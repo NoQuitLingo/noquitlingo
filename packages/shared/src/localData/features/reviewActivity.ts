@@ -1,4 +1,4 @@
-import { analyticsApi, ApiError, authService } from "@lumoralingo/api";
+import { analyticsApi, ApiError, authService } from "@noquitlingo/api";
 import { LocalDataError } from "../contracts";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import { projectedRecord, readRecord } from "../records";

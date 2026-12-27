@@ -1,6 +1,6 @@
 import React from "react";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 import {
   fireEvent,
   render,
@@ -76,8 +76,8 @@ describe("LoginSurface", () => {
 
     renderLoginSurface(<LoginSurface actions={actions} state={baseState} />);
 
-    expect(screen.queryByText("LumoraLingo")).toBeNull();
-    expect(screen.queryByText("LumoraLingo English Platform")).toBeNull();
+    expect(screen.queryByText("NoQuitLingo")).toBeNull();
+    expect(screen.queryByText("NoQuitLingo English Platform")).toBeNull();
     expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
     expect(screen.getByText("Sign-in options")).toBeTruthy();
     expect(screen.queryByText("Server")).toBeNull();
@@ -99,7 +99,7 @@ describe("LoginSurface", () => {
     );
 
     expect(
-      screen.getByRole("header", { name: "登录 LumoraLingo" }),
+      screen.getByRole("header", { name: "登录 NoQuitLingo" }),
     ).toBeVisible();
     await userEvent
       .setup()

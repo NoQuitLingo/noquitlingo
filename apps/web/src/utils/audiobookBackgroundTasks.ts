@@ -2,18 +2,18 @@ import {
   authService,
   type AudiobookBook,
   type AudiobookChapter,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   removeAudiobookBackgroundTask,
   upsertAudiobookBackgroundTask,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 export function audiobookTranscriptionTaskId(bookId: string, trackId: string) {
   return `transcription:${bookId}:${trackId}`;
 }
 
 function activityPlatform() {
-  return typeof window !== "undefined" && window.lumoraDesktop
+  return typeof window !== "undefined" && window.noQuitLingoDesktop
     ? ("desktop" as const)
     : ("web" as const);
 }

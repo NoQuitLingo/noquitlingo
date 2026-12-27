@@ -3,7 +3,7 @@ import {
   useSentenceHelp,
   type SentenceHelpSelection,
   type SentenceHelpTarget,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   createWebContextualLookupStreamClient,
   createWebFollowUpStreamClient,
@@ -13,7 +13,7 @@ import WordInspector from "./WordInspector";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { useOptionalToast } from "../ui/Toast";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 const followUpClient = createWebContextualLookupStreamClient();
 const explanationClient = createWebFollowUpStreamClient<

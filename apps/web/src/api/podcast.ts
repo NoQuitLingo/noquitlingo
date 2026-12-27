@@ -15,15 +15,15 @@ import {
   type PodcastDiscoveryEntry,
   type PodcastFeed,
   type ApiRequestInit,
-} from "@lumoralingo/api";
-import { podcastActivity } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/api";
+import { podcastActivity } from "@noquitlingo/shared/current-activity";
 import {
   expirePodcastPositionPreviews,
   getLocalDataRuntime,
   refreshPodcastRecentlyPlayedAfterCompletion,
   unsubscribePodcastFeed,
-} from "@lumoralingo/shared/local-data";
-import { isDesktopRuntime } from "../utils/desktopBridge";
+} from "@noquitlingo/shared/local-data";
+import { includeDeviceLocalAudiobooks } from "../utils/desktopCapabilities";
 import { authFetch, apiDelete, apiGet, apiPost } from "./auth";
 import { readPodcastPreview } from "../lib/podcastPreviewRead";
 import {
@@ -614,7 +614,8 @@ export async function syncPosition(
     request,
   );
   if (runtime && previewCurrent()) {
-    if (periodic) expirePodcastPositionPreviews(runtime, isDesktopRuntime());
+    if (periodic)
+      expirePodcastPositionPreviews(runtime, includeDeviceLocalAudiobooks());
     if (
       finishing &&
       result?.success === true &&

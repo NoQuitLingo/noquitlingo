@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { DictionaryHtmlBody } from "@lumoralingo/shared/local-dictionaries";
-import { useDeviceDictionaryEntries } from "@lumoralingo/shared/local-dictionaries/entries-view-model";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { DictionaryHtmlBody } from "@noquitlingo/shared/local-dictionaries";
+import { useDeviceDictionaryEntries } from "@noquitlingo/shared/local-dictionaries/entries-view-model";
 import {
   useDictionaryPresentation,
   type DictionaryViewerCommand,
-} from "@lumoralingo/shared/local-dictionaries/presentation-view-model";
-import { useHelpDisclosure, type LookupOrigin } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/local-dictionaries/presentation-view-model";
+import { useHelpDisclosure, type LookupOrigin } from "@noquitlingo/shared";
 import { useWebTheme } from "../../theme/webThemeContext";
 import { resolveDictionaryWebTheme } from "../../theme/dictionaryWebTheme";
-import type { ResolvedDictionaryTheme } from "@lumoralingo/shared/local-dictionaries/presentation";
+import type { ResolvedDictionaryTheme } from "@noquitlingo/shared/local-dictionaries/presentation";
 import { DictionaryHtmlView } from "./DictionaryHtmlView";
 import { DictionaryRuntimeBody } from "./DictionaryRuntimeBody";
 interface DeviceDictionaryBodyProps {
@@ -49,7 +49,7 @@ export function DeviceDictionaryBody(props: DeviceDictionaryBodyProps) {
 function ThemedDeviceDictionaryBody(
   props: DeviceDictionaryBodyProps & { theme: ResolvedDictionaryTheme },
 ) {
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   return port?.runtime?.available ? (
     <DictionaryRuntimeBody {...props} port={port} runtime={port.runtime} />
   ) : (
@@ -69,7 +69,7 @@ function StaticDeviceDictionaryBody({
   disclosureIdentity,
 }: DeviceDictionaryBodyProps & { theme: ResolvedDictionaryTheme }) {
   const { t, formatter } = useI18n();
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   const entries = useDeviceDictionaryEntries({
     port,
     installationId,
@@ -185,7 +185,7 @@ function StaticDeviceDictionaryBody({
             onClick={() => {
               const url = model.data.externalLink;
               model.actions.dismissExternalLink();
-              if (url) void window.lumoraDesktop?.openExternal?.(url);
+              if (url) void window.noQuitLingoDesktop?.openExternal?.(url);
             }}
           >
             {t("dictionary:linked.openBrowser")}

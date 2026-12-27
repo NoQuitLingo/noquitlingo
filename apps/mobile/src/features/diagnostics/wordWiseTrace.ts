@@ -1,7 +1,7 @@
 import {
   WORDWISE_CONTROLLER_TRACE_STAGES,
   type ReadingWordWiseTrace,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export const WORDWISE_TRACE_ENABLED =
   process.env.EXPO_PUBLIC_WORDWISE_TRACE === "true";
@@ -72,7 +72,7 @@ export function startWordWiseTrace(sentenceIndex: number) {
       try {
         const wallMs = Date.now();
         console.info(
-          "[LumoraWordWise]",
+          "[NoQuitLingoWordWise]",
           JSON.stringify({
             attempt: id,
             sentenceIndex,

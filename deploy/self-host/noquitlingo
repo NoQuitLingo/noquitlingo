@@ -1,0 +1,2297 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+DEFAULT_ROOT=/opt/noquitlingo
+DEFAULT_BIN=/usr/local/bin/noquitlingo
+SCRIPT_PATH=$(readlink -f -- "${BASH_SOURCE[0]}")
+RUNTIME_ROOT=${NOQUITLINGO_RUNTIME_ROOT:-$(dirname "$SCRIPT_PATH")}
+NOQUITLINGO_VERSION=$(tr -d '[:space:]' < "$RUNTIME_ROOT/runtime-version")
+NOQUITLINGO_ROOT=${NOQUITLINGO_ROOT:-$DEFAULT_ROOT}
+NOQUITLINGO_BIN_PATH=${NOQUITLINGO_BIN_PATH:-$DEFAULT_BIN}
+RELEASES_ROOT="$NOQUITLINGO_ROOT/releases"
+SHARED_ROOT="$NOQUITLINGO_ROOT/shared"
+USER_ENV="$SHARED_ROOT/.env"
+RUNTIME_ENV="$SHARED_ROOT/runtime.env"
+RELEASE_SOURCE="$NOQUITLINGO_ROOT/release-source"
+GUIDED_INSTALL_STATE="$NOQUITLINGO_ROOT/connection/pending.sha256"
+SERVICE_ENV_ROOT="$SHARED_ROOT/service-envs"
+RECOVERY_INCOMPLETE="$SHARED_ROOT/recovery-incomplete"
+LOCAL_RECOVERY="$SHARED_ROOT/local-recovery"
+MAINTENANCE_ROOT="$SHARED_ROOT/maintenance"
+ROUTING_ROOT="$SHARED_ROOT/deployment"
+CURRENT_LINK="$NOQUITLINGO_ROOT/current"
+PREVIOUS_LINK="$NOQUITLINGO_ROOT/previous"
+STAGE_PARENT=
+STAGED_RELEASE=
+INSTALLED_RELEASE=
+RESOLVED_MANIFEST=
+RESOLVED_BOOTSTRAP=
+LAST_BACKUP=
+LAST_BACKUP_RESTORABLE=true
+UPDATE_RECOVERY_SOURCE=
+UPDATE_RECOVERY_PREVIOUS=
+UPDATE_RECOVERY_REVISION=
+UPDATE_MIGRATING=false
+
+cleanup_temporary_files() {
+  if [[ -n "$STAGE_PARENT" && -d "$STAGE_PARENT" ]]; then
+    rm -rf -- "$STAGE_PARENT"
+  fi
+}
+
+finish() {
+  local status=$? recovery_status
+  trap - EXIT
+  if (( status > 0 && status < 128 )) && \
+     [[ -n "$UPDATE_RECOVERY_SOURCE" && -f "$MAINTENANCE_ROOT/enabled" ]]; then
+    # Capture recovery failure without disabling errexit inside its commands.
+    set +e
+    ( set -e; recover_failed_update "$UPDATE_RECOVERY_SOURCE" "$UPDATE_RECOVERY_PREVIOUS" )
+    recovery_status=$?
+    if (( recovery_status != 0 )); then
+      warn "Automatic update recovery did not restore the source Release (exit $recovery_status)."
+    fi
+  fi
+  cleanup_temporary_files
+  if (( status != 0 )) && [[ -f "$MAINTENANCE_ROOT/enabled" ]]; then
+    echo "NoQuitLingo remains in maintenance." >&2
+    echo "Inspect: noquitlingo status" >&2
+    echo "Logs:   noquitlingo compose logs --tail=200 app dictionary-service gateway postgres" >&2
+    if [[ -n "$LAST_BACKUP" ]]; then
+      echo "Safety backup: $LAST_BACKUP" >&2
+      if [[ "$LAST_BACKUP_RESTORABLE" == true ]]; then
+        printf "Recover: noquitlingo restore %q --yes\n" "$LAST_BACKUP" >&2
+      else
+        echo "This forensic SQL archive requires manual inspection; retry the original verified input with its original restore mode." >&2
+      fi
+    fi
+  fi
+  exit "$status"
+}
+
+trap finish EXIT
+trap 'exit 130' HUP INT TERM
+
+fail() {
+  echo "Error: $*" >&2
+  exit 1
+}
+
+warn() {
+  echo "Warning: $*" >&2
+}
+
+require_command() {
+  command -v "$1" >/dev/null 2>&1 || fail "$1 is required."
+}
+
+acquire_lifecycle_lock() {
+  local wait_seconds=${1:-0}
+  require_command flock
+  mkdir -p -- "$NOQUITLINGO_ROOT"
+  exec 9>>"$NOQUITLINGO_ROOT/.lifecycle.lock"
+  if [[ "$wait_seconds" == 0 ]]; then
+    flock -n 9 || fail "Another noquitlingo lifecycle command is already running."
+  else
+    flock -w "$wait_seconds" 9 || fail "Timed out waiting for another noquitlingo lifecycle command."
+  fi
+}
+
+usage() {
+  cat <<'EOF'
+Usage: noquitlingo <command> [options]
+
+Commands:
+  version
+  install [<local Release>] [--env-file <path>] [--image-archive <tar[.gz]>]
+  setup-admin
+  guide                     Show optional AI setup examples offline
+  update [<local Release>] [--image-archive <tar[.gz]>] [--blue-green] [--drain-timeout SECONDS] [--min-available-mb MIB] [--keep-maintenance [--defer-start]] [--yes]
+  drain [--timeout SECONDS]
+  resume
+  rollback [--dry-run] [--yes]
+  backup [--scheduled | --defer-start --yes]
+  pgbackrest configure|enable|backup|status|check|info|restore|cleanup-begin|cleanup-end [options]
+  restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]
+  status [--json]
+  cleanup
+  reload-tls
+  renew-tls [<fullchain.pem> <privkey.pem>]
+  compose <docker-compose-arguments...>
+
+Without a local Release, install and update use the configured stable channel.
+On an interactive first install, bare install guides HTTPS setup. Rerun it to
+finish a saved connection check without reinstalling. Local installs require
+--env-file. --image-archive requires a local Release.
+Interactive installs offer to create the first administrator after the checks
+pass. Run setup-admin in a terminal to do this later.
+
+--keep-maintenance holds ingress but still starts services, checks internal health
+and performs normal Release/image cleanup. --defer-start requires --keep-maintenance;
+it leaves managed writers stopped after selection/migrations and skips startup,
+all health checks and Release/image cleanup. Verify data, then run noquitlingo resume.
+
+--retain-content is v2 SQL/Clip-only, same-host recovery. It attests that original
+local content, S3 objects and storage configuration remain available and unchanged.
+It does not verify retained bytes and is not independent/offline recovery.
+EOF
+}
+
+print_getting_started_guide() {
+  cat <<'EOF'
+You can read books, listen to podcasts and audiobooks, and review vocabulary
+without any AI API keys.
+
+────────────────────────────────────────────────────────────────
+  Explore Optional AI Features
+────────────────────────────────────────────────────────────────
+
+  1. Text AI
+     Explain words and phrases in context, simplify difficult sentences,
+     and ask follow-up questions.
+     Providers: OpenAI, DeepSeek, Qwen, and other OpenAI-compatible APIs.
+
+  2. Live Assistant
+     Practice speaking in real-time voice conversations with AI.
+     Providers: OpenAI Realtime, GPT-Live, Gemini Live.
+
+  3. Podcast Clip & Transcription
+     Transcribe the last 15 seconds of playback or an entire episode.
+     Clip:         Alibaba Cloud or Deepgram.
+     Full episode: Alibaba Cloud, a local engine, or a self-hosted worker.
+
+  4. Podcast Subtitles
+     Generate live captions or sync an existing transcript with the audio.
+     Live CC:   Alibaba Cloud, iFLYTEK, or local Voxtral.
+     Alignment: Alibaba Cloud.
+
+  5. Dictation
+     Speak instead of typing to look up words and phrases.
+     Providers: Alibaba Cloud, iFLYTEK, or local Voxtral (device-dependent).
+
+────────────────────────────────────────────────────────────────
+  Configure AI Services
+────────────────────────────────────────────────────────────────
+
+  Set up only the services you want. Cloud providers may charge for usage.
+  Edit your server configuration and replace the placeholders below:
+
+EOF
+  printf '    sudoedit %q\n' "$USER_ENV"
+  cat <<'EOF'
+
+  ▸ Text AI (1) — OpenAI-compatible Chat Completions
+
+    Use the base URL without /chat/completions.
+
+LLM_PRIMARY_BASE_URL=<your-api-base-url>
+LLM_PRIMARY_API_KEY='<your-api-key>'
+LLM_PRIMARY_MODEL=<your-model>
+
+  ▸ Live Assistant (2) — choose one or both providers
+
+OPENAI_API_KEY='<your-openai-api-key>'
+GEMINI_API_KEY='<your-gemini-api-key>'
+LIVE_ASSISTANT_ENABLED_MODELS=gpt-realtime-2.1-mini,gemini-4-live
+
+    For OpenAI only, keep gpt-realtime-2.1-mini and set OPENAI_API_KEY.
+    For Gemini only, keep gemini-4-live and set GEMINI_API_KEY.
+    To offer both, keep both models and set both keys.
+
+  ▸ Speech Recognition (3–5) — Alibaba Cloud Model Studio example
+
+ASR_MAIN_PROVIDER=aliyun
+ASR_MAIN_WORKSPACE_HOST=example-workspace.region.maas.aliyuncs.com
+ASR_MAIN_API_KEY='<your-api-key>'
+ASR_MAIN_FEATURES=live_cc,podcast_alignment,dictation,clip,podcast_transcription
+
+    Uncomment these four lines. Replace the entire example hostname with
+    your workspace hostname (no https:// or path) and use its matching key.
+    Keep only the features you need. You can split them across profiles,
+    but list each feature only once.
+
+      live_cc                 Live captions
+      podcast_alignment       Subtitle sync (also requires a Live CC profile)
+      dictation               Voice input
+      clip                    Podcast Clip
+      podcast_transcription   Full-episode transcription
+
+────────────────────────────────────────────────────────────────
+  Apply Your Changes
+────────────────────────────────────────────────────────────────
+
+  If you edited the file, recreate the App to load the new settings:
+
+    sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+    sudo noquitlingo status
+
+  In the app, review Settings → AI permissions. For voice conversations,
+  also enable Settings → Beta features → Live Assistant.
+
+  More examples and troubleshooting:
+  https://github.com/NoQuitLingo/noquitlingo/tree/main/deploy/self-host#ai-setup
+EOF
+}
+
+env_value() {
+  local file=$1
+  local wanted=$2
+  [[ -f "$file" ]] || return 1
+  awk -v wanted="$wanted" '
+    /^[[:space:]]*#/ || /^[[:space:]]*$/ { next }
+    {
+      line = $0
+      sub(/^[[:space:]]*export[[:space:]]+/, "", line)
+      equals = index(line, "=")
+      if (!equals) next
+      key = substr(line, 1, equals - 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", key)
+      if (key != wanted) next
+      count++
+      value = substr(line, equals + 1)
+      gsub(/^[[:space:]]+|[[:space:]]+$/, "", value)
+      if (value ~ /^\047.*\047$/ || value ~ /^".*"$/) {
+        value = substr(value, 2, length(value) - 2)
+      }
+      result = value
+    }
+    END {
+      if (count == 1) print result
+      else if (count > 1) exit 2
+      else exit 1
+    }
+  ' "$file"
+}
+
+bootstrap_value() {
+  env_value "$1/release-bootstrap.env" "$2"
+}
+
+host_platform() {
+  case "$(uname -m)" in
+    x86_64|amd64) echo "linux/amd64" ;;
+    aarch64|arm64) echo "linux/arm64" ;;
+    *) fail "Unsupported host architecture: $(uname -m)" ;;
+  esac
+}
+
+absolute_path() {
+  realpath -m -- "$1"
+}
+
+current_release() {
+  [[ -L "$CURRENT_LINK" ]] || return 1
+  readlink -f -- "$CURRENT_LINK"
+}
+
+previous_release() {
+  [[ -L "$PREVIOUS_LINK" ]] || return 1
+  readlink -f -- "$PREVIOUS_LINK"
+}
+
+validate_release_path() {
+  local release=$1
+  [[ -d "$release" ]] || fail "Release directory does not exist: $release"
+  case "$(readlink -f -- "$release")" in
+    "$(readlink -f -- "$RELEASES_ROOT")"/*) ;;
+    *) fail "Release path is outside $RELEASES_ROOT: $release" ;;
+  esac
+  [[ -f "$release/release-manifest.json" ]] || fail "Release manifest is missing: $release"
+  [[ -f "$release/release-bootstrap.env" ]] || fail "Release bootstrap is missing: $release"
+}
+
+set_release_link() {
+  local link=$1
+  local target=$2
+  validate_release_path "$target"
+  local temporary
+  temporary="$NOQUITLINGO_ROOT/.$(basename "$link").tmp.$$"
+  rm -f -- "$temporary"
+  ln -s "releases/$(basename "$target")" "$temporary"
+  mv -Tf -- "$temporary" "$link"
+}
+
+select_target_release() {
+  local target=$1
+  local old_current=
+  if old_current=$(current_release); then
+    set_release_link "$PREVIOUS_LINK" "$old_current"
+  fi
+  set_release_link "$CURRENT_LINK" "$target"
+}
+
+swap_release_links() {
+  local old_current old_previous
+  old_current=$(current_release) || fail "No current Release is selected."
+  old_previous=$(previous_release) || fail "No previous Release is available."
+  set_release_link "$PREVIOUS_LINK" "$old_current"
+  set_release_link "$CURRENT_LINK" "$old_previous"
+}
+
+resolve_release_descriptor() {
+  local input=$1 path
+  [[ "$input" != *://* ]] || fail "Remote manifests are not supported by this runtime yet."
+  path=$(absolute_path "$input")
+  if [[ -d "$path" ]]; then
+    RESOLVED_MANIFEST="$path/release-manifest.json"
+    RESOLVED_BOOTSTRAP="$path/release-bootstrap.env"
+  else
+    [[ "$(basename "$path")" == "release-manifest.json" ]] || fail \
+      "Release input must be a directory or release-manifest.json."
+    RESOLVED_MANIFEST=$path
+    RESOLVED_BOOTSTRAP="$(dirname "$path")/release-bootstrap.env"
+  fi
+  [[ -f "$RESOLVED_MANIFEST" ]] || fail "Release manifest does not exist: $RESOLVED_MANIFEST"
+  [[ -f "$RESOLVED_BOOTSTRAP" ]] || fail "Release bootstrap does not exist: $RESOLVED_BOOTSTRAP"
+}
+
+load_image_archive() {
+  local input=$1 archive
+  archive=$(absolute_path "$input")
+  [[ -f "$archive" ]] || fail "Image archive does not exist: $archive"
+  case "$archive" in
+    *.tar.gz|*.tgz) gzip -dc -- "$archive" | docker load ;;
+    *.tar) docker load --input "$archive" ;;
+    *) fail "Image archive must end in .tar, .tar.gz, or .tgz." ;;
+  esac
+}
+
+runtime_satisfies() {
+  local minimum=$1
+  [[ "$minimum" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || return 1
+  [[ "$(printf '%s\n%s\n' "$minimum" "$NOQUITLINGO_VERSION" | sort -V | head -n 1)" == "$minimum" ]]
+}
+
+fetch_release_file() {
+  curl --disable --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --connect-timeout 10 --max-time 60 --max-filesize 65536 --output "$2" "$1" \
+    || fail "Could not download $1. Check your connection or pass a local Release."
+}
+
+require_online_release_source() {
+  [[ -f "$RELEASE_SOURCE" ]] || fail \
+    "Online releases are not configured. Install the Runtime with the NoQuitLingo bootstrap or pass a local Release."
+}
+
+fetch_stable_release() {
+  local base signature platform slug manifest_hash bootstrap_hash release_url key sig document
+  local -a catalog
+  require_online_release_source
+  require_command curl
+  require_command openssl
+  require_command sha256sum
+  IFS= read -r base < "$RELEASE_SOURCE" || fail "Cannot read the online release source."
+  [[ "$base" == https://* ]] || fail "The online release source must use HTTPS."
+  key="$STAGE_PARENT/channel-key.pem"
+  sig="$STAGE_PARENT/channel.sig"
+  document="$STAGE_PARENT/channel"
+  tail -n +2 -- "$RELEASE_SOURCE" > "$key"
+  fetch_release_file "$base/stable" "$STAGE_PARENT/stable"
+  IFS= read -r signature < "$STAGE_PARENT/stable" || fail "The release index is empty."
+  [[ "$signature" =~ ^[A-Za-z0-9+/]{86}==$ ]] || fail "Invalid release index signature."
+  printf '%s' "$signature" | openssl base64 -d -A > "$sig"
+  tail -n +2 -- "$STAGE_PARENT/stable" > "$document"
+  openssl pkeyutl -verify -pubin -inkey "$key" -sigfile "$sig" -rawin -in "$document" \
+    >/dev/null 2>&1 || fail "Could not verify the release index. Try again later."
+  mapfile -t catalog < "$document"
+  [[ ${#catalog[@]} == 4 && "${catalog[0]}" == noquitlingo-release-index-v1 && \
+    "${catalog[1]}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && \
+    "${catalog[2]}" =~ ^linux/amd64\ [0-9a-f]{64}\ [0-9a-f]{64}$ && \
+    "${catalog[3]}" =~ ^linux/arm64\ [0-9a-f]{64}\ [0-9a-f]{64}$ ]] || fail "Invalid stable release index."
+  platform=$(host_platform) || exit "$?"
+  if [[ "$platform" == linux/amd64 ]]; then
+    read -r slug manifest_hash bootstrap_hash <<< "${catalog[2]}"
+  else
+    read -r slug manifest_hash bootstrap_hash <<< "${catalog[3]}"
+  fi
+  ONLINE_RELEASE_VERSION=${catalog[1]}
+  release_url="$base/releases/$ONLINE_RELEASE_VERSION/${slug//\//-}"
+  fetch_release_file "$release_url/release-manifest.json" "$STAGED_RELEASE/release-manifest.json"
+  fetch_release_file "$release_url/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env"
+  ( cd "$STAGED_RELEASE" && printf '%s  %s\n' \
+    "$manifest_hash" release-manifest.json "$bootstrap_hash" release-bootstrap.env \
+    | sha256sum --check --status ) || fail "Downloaded release files did not match the signed index."
+}
+
+stage_release_descriptor() {
+  local input=$1 parent=$2
+  mkdir -p -- "$parent"
+  STAGE_PARENT=$(mktemp -d "$parent/.release.XXXXXX")
+  STAGED_RELEASE="$STAGE_PARENT/release"
+  mkdir -p -- "$STAGED_RELEASE"
+  if [[ -n "$input" ]]; then
+    resolve_release_descriptor "$input"
+    cp -- "$RESOLVED_MANIFEST" "$STAGED_RELEASE/release-manifest.json"
+    cp -- "$RESOLVED_BOOTSTRAP" "$STAGED_RELEASE/release-bootstrap.env"
+  else
+    fetch_stable_release
+  fi
+
+  local contract version platform minimum='' ref key
+  contract=$(bootstrap_value "$STAGED_RELEASE" RUNTIME_CONTRACT) || fail "Invalid bootstrap runtime contract."
+  version=$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION) || fail "Invalid bootstrap Release version."
+  platform=$(bootstrap_value "$STAGED_RELEASE" RELEASE_PLATFORM) || fail "Invalid bootstrap platform."
+  [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || fail "Invalid Release SemVer: $version"
+  [[ "$platform" == "$(host_platform)" ]] || fail "Release platform $platform does not match $(host_platform)."
+  if [[ -z "$input" ]]; then
+    [[ "$version" == "$ONLINE_RELEASE_VERSION" && "$contract" == single-host-v1 ]] || fail \
+      "Online release descriptor does not match the signed index."
+    for key in APP_IMAGE_REF GATEWAY_IMAGE_REF DEFAULT_POSTGRES_IMAGE; do
+      ref=$(bootstrap_value "$STAGED_RELEASE" "$key") || fail "Online release is missing $key."
+      [[ "$ref" =~ ^[a-z0-9][A-Za-z0-9._:/-]*@sha256:[0-9a-f]{64}$ ]] || fail \
+        "Online release image $key must be pinned to a SHA-256 digest."
+    done
+  fi
+  case "$contract" in
+    single-host-v1)
+      minimum=$(bootstrap_value "$STAGED_RELEASE" MINIMUM_NOQUITLINGO_VERSION) || fail "Invalid minimum NoQuitLingo runtime version."
+      runtime_satisfies "$minimum" || fail "Release $version requires noquitlingo >= $minimum; installed: $NOQUITLINGO_VERSION."
+      ;;
+    self-host-v2)
+      [[ "${3:-}" == restore ]] || fail "New installs and updates require a single-host-v1 Release."
+      ;;
+    *) fail "Unsupported runtime contract: $contract" ;;
+  esac
+}
+
+image_identity_matches() {
+  local ref=$1 expected_id=$2 actual_id=$3 pin=${1##*@}
+  [[ -n "$actual_id" ]] || return 1
+  [[ "$actual_id" == "$expected_id" ]] && return 0
+  # The classic store reports the config ID. The containerd store can report
+  # the exact OCI manifest digest, which also pins the config and all layers.
+  [[ "$ref" == *@* && "$pin" =~ ^sha256:[0-9a-f]{64}$ && "$actual_id" == "$pin" ]]
+}
+
+verify_image() {
+  local ref=$1
+  local expected_id=$2
+  local expected_platform=$3
+  local actual_id actual_platform
+  actual_id=$(docker image inspect --format '{{.Id}}' "$ref" 2>/dev/null) || return 1
+  image_identity_matches "$ref" "$expected_id" "$actual_id" || fail "Image ID mismatch for $ref."
+  actual_platform=$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "$ref")
+  [[ "$actual_platform" == "$expected_platform" ]] || fail \
+    "Image platform mismatch for $ref: $actual_platform != $expected_platform"
+}
+
+metadata_validate_release_with_image() {
+  local release=$1
+  local app_ref=$2
+  docker run --rm \
+    -v "$release:/release:ro" \
+    --entrypoint python \
+    "$app_ref" \
+    /app/scripts/self_host_metadata.py validate-release \
+    --manifest /release/release-manifest.json \
+    --bootstrap /release/release-bootstrap.env >/dev/null
+}
+
+metadata_validate_release() {
+  local release=$1
+  metadata_validate_release_with_image "$release" "$(bootstrap_value "$release" APP_IMAGE_REF)"
+}
+
+metadata_release_field() {
+  local release=$1
+  local field=$2
+  local app_ref
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
+  docker run --rm \
+    -v "$release:/release:ro" \
+    --entrypoint python \
+    "$app_ref" \
+    /app/scripts/self_host_metadata.py release-field \
+    --manifest /release/release-manifest.json \
+    --field "$field"
+}
+
+metadata_validate_user_env() {
+  local release=$1
+  local env_file=$2
+  local app_ref
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
+  docker run --rm \
+    -v "$env_file:/config/noquitlingo.env:ro" \
+    --entrypoint python \
+    "$app_ref" \
+    /app/scripts/self_host_metadata.py validate-env \
+    --env-file /config/noquitlingo.env >/dev/null
+}
+
+metadata_validate_backup() {
+  local release=$1
+  local backup=$2
+  local app_ref backup_dir backup_name
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
+  backup_dir=$(dirname "$backup")
+  backup_name=$(basename "$backup")
+  docker run --rm \
+    -v "$backup_dir:/backup:ro" \
+    -v "$RUNTIME_ROOT/scripts/recovery.py:/runtime/recovery.py:ro" \
+    --entrypoint python \
+    "$app_ref" /runtime/recovery.py validate \
+    --backup "/backup/$backup_name" >/dev/null
+}
+
+ensure_image() {
+  local ref=$1 expected_id=$2 platform=$3
+  if verify_image "$ref" "$expected_id" "$platform"; then
+    return
+  fi
+  echo "Pulling missing image: $ref"
+  docker pull "$ref" || fail "Image is not loaded and could not be pulled: $ref"
+  verify_image "$ref" "$expected_id" "$platform" || fail "Pulled image identity does not match the Release: $ref"
+}
+
+ensure_release_images() {
+  local release=$1
+  local app_ref app_id gateway_ref gateway_id platform
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
+  app_id=$(bootstrap_value "$release" APP_IMAGE_ID)
+  gateway_ref=$(bootstrap_value "$release" GATEWAY_IMAGE_REF)
+  gateway_id=$(bootstrap_value "$release" GATEWAY_IMAGE_ID)
+  platform=$(bootstrap_value "$release" RELEASE_PLATFORM)
+  ensure_image "$app_ref" "$app_id" "$platform"
+  ensure_image "$gateway_ref" "$gateway_id" "$platform"
+  metadata_validate_release "$release"
+}
+
+ensure_postgres_image() {
+  local release=$1 postgres_ref postgres_id platform
+  postgres_ref=$(bootstrap_value "$release" DEFAULT_POSTGRES_IMAGE)
+  postgres_id=$(bootstrap_value "$release" DEFAULT_POSTGRES_IMAGE_ID)
+  platform=$(bootstrap_value "$release" RELEASE_PLATFORM)
+  ensure_image "$postgres_ref" "$postgres_id" "$platform"
+}
+
+verify_release_images_present() {
+  local release=$1
+  local app_ref app_id gateway_ref gateway_id platform
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
+  app_id=$(bootstrap_value "$release" APP_IMAGE_ID)
+  gateway_ref=$(bootstrap_value "$release" GATEWAY_IMAGE_REF)
+  gateway_id=$(bootstrap_value "$release" GATEWAY_IMAGE_ID)
+  platform=$(bootstrap_value "$release" RELEASE_PLATFORM)
+  verify_image "$app_ref" "$app_id" "$platform" || fail "App image is missing for $(basename "$release")."
+  verify_image "$gateway_ref" "$gateway_id" "$platform" || fail "Gateway image is missing for $(basename "$release")."
+  metadata_validate_release "$release"
+}
+
+install_staged_release() {
+  local version target
+  version=$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)
+  target="$RELEASES_ROOT/$version"
+  if [[ -e "$target" ]]; then
+    [[ -d "$target" ]] || fail "Installed Release path is not a directory: $target"
+    cmp -s "$target/release-manifest.json" "$STAGED_RELEASE/release-manifest.json" \
+      || fail "Installed Release $version differs from the supplied manifest."
+    cmp -s "$target/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env" \
+      || fail "Installed Release $version differs from the supplied bootstrap."
+  else
+    mkdir -p -- "$RELEASES_ROOT"
+    mv -- "$STAGED_RELEASE" "$target"
+  fi
+  # The exit trap removes the staging directory. First install may still
+  # need the generated, private environment beside the staged Release.
+  STAGED_RELEASE=
+  INSTALLED_RELEASE="$target"
+}
+
+compose_for() {
+  local release=$1
+  shift
+  [[ -d "$release" && -f "$release/release-bootstrap.env" ]] \
+    || fail "Release metadata is incomplete: $release"
+  [[ -f "$RUNTIME_ROOT/compose.yml" && -f "$RUNTIME_ROOT/compose.https.yml" ]] \
+    || fail "NoQuitLingo runtime Compose files are incomplete: $RUNTIME_ROOT"
+  [[ -f "$USER_ENV" ]] || fail "User configuration is missing: $USER_ENV"
+  [[ -f "$RUNTIME_ENV" ]] || fail "Runtime configuration is missing: $RUNTIME_ENV"
+  local -a files=(
+    -f "$RUNTIME_ROOT/compose.yml"
+    -f "$RUNTIME_ROOT/compose.rolling.yml"
+  )
+  local https
+  https=$(env_value "$USER_ENV" USE_HTTPS) || fail "USE_HTTPS is missing from user configuration."
+  case "${https,,}" in
+    true) files+=(-f "$RUNTIME_ROOT/compose.https.yml") ;;
+    false) ;;
+    *) fail "USE_HTTPS must be true or false." ;;
+  esac
+  local -a guided_env=() project=()
+  case "$(env_value "$USER_ENV" NOQUITLINGO_GUIDED_MODE || true)" in
+    automatic|certificate|proxy)
+      files+=(-f "$RUNTIME_ROOT/compose.guided.yml")
+      # Compose otherwise prefers the calling shell over the saved environment.
+      local key value
+      value=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME) || fail 'Missing guided project name.'
+      project=(--project-name "$value")
+      for key in NOQUITLINGO_GUIDED_PUBLISH NOQUITLINGO_GUIDED_AUTHORITY HTTPS_PORT HTTPS_SERVER_NAME \
+          TLS_CERTS_PATH TLS_CERTIFICATE_FILE TLS_PRIVATE_KEY_FILE; do
+        value=$(env_value "$USER_ENV" "$key") || fail "Missing guided configuration: $key."
+        guided_env+=("$key=$value")
+      done
+      ;;
+  esac
+  if [[ "$(env_value "$RUNTIME_ENV" PGBACKREST_ENABLED || true)" == true ]]; then
+    [[ -f "$RUNTIME_ROOT/compose.pgbackrest.yml" ]] || fail "Physical backup runtime overlay is missing."
+    files+=(-f "$RUNTIME_ROOT/compose.pgbackrest.yml")
+  fi
+  mkdir -p -- "$ROUTING_ROOT"
+  chmod 0755 "$ROUTING_ROOT"
+  if [[ ! -f "$ROUTING_ROOT/upstream.conf" ]]; then
+    printf 'upstream lumora_backend { server app:8000; }\n' > "$ROUTING_ROOT/upstream.conf"
+    chmod 0644 "$ROUTING_ROOT/upstream.conf"
+  fi
+  local slot=app argument app_ref release_version
+  [[ ! -f "$ROUTING_ROOT/active" ]] || slot=$(tr -d '[:space:]' < "$ROUTING_ROOT/active")
+  [[ "$slot" =~ ^(app|blue|green)$ ]] || fail "Invalid active backend slot."
+  if [[ "$slot" != app ]]; then
+    files+=(-f "$RUNTIME_ROOT/compose.gateway-$slot.yml")
+  fi
+  if [[ -f "$SHARED_ROOT/compose.override.yml" ]]; then
+    files+=(-f "$SHARED_ROOT/compose.override.yml")
+  fi
+  local -a arguments=() slot_env=() slot_file=()
+  for argument in "$@"; do
+    if [[ "$argument" == app ]]; then argument=$slot; fi
+    arguments+=("$argument")
+  done
+  [[ ! -f "$ROUTING_ROOT/slots.env" ]] || slot_file=(--env-file "$ROUTING_ROOT/slots.env")
+  # Outside a pending overlap, the selected service follows the selected Release
+  # for ordinary maintenance updates/restores as well as diagnostic commands.
+  if [[ "$slot" != app && ! -f "$ROUTING_ROOT/pending.json" ]]; then
+    app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
+    release_version=$(bootstrap_value "$release" RELEASE_VERSION)
+    slot_env+=("LUMORA_${slot^^}_IMAGE_REF=$app_ref" "LUMORA_${slot^^}_RELEASE=$release_version")
+  fi
+  local -a compose_command=(
+    docker compose
+    --project-directory "$RUNTIME_ROOT"
+    "${project[@]}"
+    --env-file "$USER_ENV"
+    --env-file "$release/release-bootstrap.env"
+    --env-file "$RUNTIME_ENV"
+    "${slot_file[@]}"
+    "${files[@]}"
+    "${arguments[@]}"
+  )
+  env \
+    "LUMORA_USER_ENV_PATH=$USER_ENV" \
+    "LUMORA_SHARED_ROOT=$SHARED_ROOT" \
+    "LUMORA_SERVICE_ENV_ROOT=$SERVICE_ENV_ROOT" \
+    "LUMORA_MAINTENANCE_ROOT=$MAINTENANCE_ROOT" \
+    "LUMORA_ROUTING_ROOT=$ROUTING_ROOT" \
+    "LUMORA_PGBACKREST_ROOT=$SHARED_ROOT/pgbackrest" \
+    "${guided_env[@]}" \
+    "${slot_env[@]}" \
+    "${compose_command[@]}"
+}
+
+prepare_service_environment() {
+  local release=$1 app_ref
+  local -a recovery_arguments=()
+  [[ ! -f "$LOCAL_RECOVERY" ]] || recovery_arguments+=(--local-recovery)
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF) || return $?
+  mkdir -p -- "$SERVICE_ENV_ROOT" || return $?
+  chmod 0700 "$SERVICE_ENV_ROOT" || return $?
+  env "LUMORA_USER_ENV_PATH=$USER_ENV" \
+    docker compose --project-directory "$RUNTIME_ROOT" --env-file "$USER_ENV" \
+    -f "$RUNTIME_ROOT/compose.config.yml" config --format json \
+    | docker run --rm -i \
+      -v "$RUNTIME_ROOT/scripts/database.py:/runtime/database.py:ro" \
+      -v "$SERVICE_ENV_ROOT:/runtime/service-envs" \
+      --entrypoint python "$app_ref" /runtime/database.py render \
+      --root /runtime/service-envs "${recovery_arguments[@]}" >/dev/null
+}
+
+prepare_database_access() {
+  local release=$1
+  prepare_service_environment "$release" || return $?
+  compose_for "$release" run --rm --no-deps db-admin >/dev/null
+}
+
+run_migrations() {
+  local release=$1 direction=$2 revision=$3
+  prepare_database_access "$release" || return $?
+  compose_for "$release" run --rm --no-deps migrator alembic "$direction" "$revision"
+}
+
+wait_for_service() {
+  local release=$1
+  local service=$2
+  local timeout_seconds=${3:-180}
+  local deadline=$((SECONDS + timeout_seconds))
+  while (( SECONDS < deadline )); do
+    local container_id status
+    container_id=$(compose_for "$release" ps -q "$service" 2>/dev/null || true)
+    if [[ -n "$container_id" ]]; then
+      status=$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container_id")
+      case "$status" in
+        healthy|running) return 0 ;;
+        unhealthy|exited|dead)
+          compose_for "$release" logs --tail=100 "$service" >&2 || true
+          return 1
+          ;;
+      esac
+    fi
+    sleep 2
+  done
+  compose_for "$release" logs --tail=100 "$service" >&2 || true
+  return 1
+}
+
+observed_revision() {
+  local release=$1
+  # Variables expand inside the PostgreSQL container.
+  # shellcheck disable=SC2016
+  compose_for "$release" exec -T postgres sh -c \
+    'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atqc "SELECT version_num FROM alembic_version"'
+}
+
+observed_postgres_version() {
+  local release=$1
+  compose_for "$release" exec -T postgres sh -c 'postgres --version' \
+    | awk '{ print $NF }'
+}
+
+initialize_postgres_extensions() {
+  local release=$1
+  # Variables expand inside the PostgreSQL container.
+  # shellcheck disable=SC2016
+  compose_for "$release" exec -T postgres sh -c \
+    'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"' \
+    >/dev/null
+}
+
+release_for_revision() {
+  local preferred=$1
+  local revision=$2
+  if [[ "$(bootstrap_value "$preferred" ALEMBIC_REVISION)" == "$revision" ]]; then
+    printf '%s\n' "$preferred"
+    return
+  fi
+  local previous
+  previous=$(previous_release || true)
+  if [[ -n "$previous" && "$(bootstrap_value "$previous" ALEMBIC_REVISION)" == "$revision" ]]; then
+    printf '%s\n' "$previous"
+    return
+  fi
+  [[ -f "$ROUTING_ROOT/expansion.json" ]] || return 1
+  run_bluegreen --schema-release "$revision"
+}
+
+run_bluegreen() {
+  require_command python3
+  python3 "$RUNTIME_ROOT/scripts/bluegreen.py" --root "$NOQUITLINGO_ROOT" --runtime "$RUNTIME_ROOT" "$@"
+}
+
+revision_is_compatible() {
+  local release=$1 expected=$2 actual=$3
+  [[ -n "$actual" ]] || return 1
+  [[ "$actual" != "$expected" ]] || return 0
+  [[ -f "$ROUTING_ROOT/expansion.json" || -f "$ROUTING_ROOT/pending.json" ]] || return 1
+  run_bluegreen --compatible-revision "$release" "$actual"
+}
+
+health_internal() {
+  local release=$1
+  wait_for_service "$release" postgres 180 || fail "PostgreSQL did not become healthy."
+  wait_for_service "$release" dictionary-service 180 || fail "Dictionary service did not become healthy."
+  wait_for_service "$release" app 300 || fail "App did not become healthy."
+  wait_for_service "$release" gateway 180 || fail "Gateway did not become healthy."
+
+  local expected_revision actual_revision
+  expected_revision=$(bootstrap_value "$release" ALEMBIC_REVISION)
+  actual_revision=$(observed_revision "$release")
+  revision_is_compatible "$release" "$expected_revision" "$actual_revision" || fail \
+    "Alembic revision mismatch: $actual_revision != $expected_revision"
+
+  local app_readiness dictionary_readiness
+  app_readiness=$(compose_for "$release" exec -T app curl -fsS http://127.0.0.1:8000/readyz)
+  [[ "$app_readiness" == *'"db_connected":true'* ]] || fail "App is not database-ready."
+  dictionary_readiness=$(compose_for "$release" exec -T dictionary-service curl -fsS http://127.0.0.1:8011/readyz)
+  [[ -n "$dictionary_readiness" ]] || fail "Dictionary readiness is empty."
+  compose_for "$release" exec -T gateway nginx -t
+
+  local app_id gateway_id app_container gateway_container
+  local postgres_ref postgres_id postgres_container
+  app_id=$(bootstrap_value "$release" APP_IMAGE_ID)
+  gateway_id=$(bootstrap_value "$release" GATEWAY_IMAGE_ID)
+  app_container=$(compose_for "$release" ps -q app)
+  gateway_container=$(compose_for "$release" ps -q gateway)
+  postgres_ref=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE)
+  postgres_id=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID) || fail \
+    "Runtime PostgreSQL image identity is missing."
+  postgres_container=$(compose_for "$release" ps -q postgres)
+  image_identity_matches "$(bootstrap_value "$release" APP_IMAGE_REF)" "$app_id" \
+    "$(docker inspect --format '{{.Image}}' "$app_container")" || fail "Running App image ID is incorrect."
+  image_identity_matches "$(bootstrap_value "$release" GATEWAY_IMAGE_REF)" "$gateway_id" \
+    "$(docker inspect --format '{{.Image}}' "$gateway_container")" || fail "Running Gateway image ID is incorrect."
+  image_identity_matches "$postgres_ref" "$postgres_id" \
+    "$(docker inspect --format '{{.Image}}' "$postgres_container")" || fail "Running PostgreSQL image ID is incorrect."
+}
+
+enable_maintenance() {
+  mkdir -p -- "$MAINTENANCE_ROOT"
+  : > "$MAINTENANCE_ROOT/enabled"
+  chmod 0644 "$MAINTENANCE_ROOT/enabled"
+}
+
+disable_maintenance() {
+  rm -f -- "$MAINTENANCE_ROOT/enabled"
+}
+
+health_ingress() {
+  local release=$1
+  local https health_url root_url
+  https=$(env_value "$USER_ENV" USE_HTTPS)
+  if [[ "${https,,}" == "true" ]]; then
+    health_url=https://127.0.0.1/health
+    root_url=https://127.0.0.1/
+    compose_for "$release" exec -T gateway wget --no-check-certificate -qO- "$health_url" \
+      | grep -q '"db_connected":true' &&
+    compose_for "$release" exec -T gateway wget --no-check-certificate -qO- "$root_url" \
+      | grep -qi '<html'
+  else
+    health_url=http://127.0.0.1/health
+    root_url=http://127.0.0.1/
+    compose_for "$release" exec -T gateway wget -qO- "$health_url" \
+      | grep -q '"db_connected":true' &&
+    compose_for "$release" exec -T gateway wget -qO- "$root_url" \
+      | grep -qi '<html'
+  fi
+}
+
+complete_health() {
+  local release=$1
+  health_internal "$release"
+  disable_maintenance
+  if ! health_ingress "$release"; then
+    enable_maintenance
+    compose_for "$release" logs --tail=100 app gateway >&2 || true
+    fail "Ingress or Web root health verification failed."
+  fi
+}
+
+verify_writers_stopped() {
+  local release=$1 containers container running
+  shift
+  local -a writer_services=(app dictionary-service backup-cron content-export content-restore "$@")
+  containers=$(compose_for "$release" ps --all --quiet "${writer_services[@]}") \
+    || fail "Unable to inspect writer containers."
+  for container in $containers; do
+    running=$(docker inspect --format '{{.State.Running}}' "$container") \
+      || fail "Unable to verify stopped writer: $container"
+    [[ "$running" == false ]] || fail "A writer is still running: $container"
+  done
+}
+
+stop_writers() {
+  local release=$1
+  compose_for "$release" stop app dictionary-service backup-cron content-export content-restore >/dev/null \
+    || fail "Unable to stop writers; backup/migration aborted."
+  verify_writers_stopped "$release"
+}
+
+verify_database_quiescent() {
+  local release=$1 connections
+  # Variables expand inside the PostgreSQL container.
+  # shellcheck disable=SC2016
+  connections=$(compose_for "$release" exec -T postgres sh -c \
+    'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At' <<'SQL'
+SELECT count(*) FROM pg_stat_activity
+WHERE datname=current_database() AND backend_type='client backend'
+  AND pid<>pg_backend_pid();
+SQL
+  ) || fail "Unable to inspect database clients."
+  [[ "$connections" == 0 ]] || fail "Other database clients remain; stop external writers before continuing."
+}
+
+validate_backup_schedule() {
+  local schedule=$1 field part base step first last index=0
+  local -a fields parts minimum=(0 0 1 1 0) maximum=(59 23 31 12 7)
+  [[ "$schedule" =~ ^([0-9*/,-]+[[:space:]]+){4}[0-9*/,-]+$ ]] || return 1
+  read -r -a fields <<< "$schedule"
+  for field in "${fields[@]}"; do
+    [[ "$field" != ,* && "$field" != *, && "$field" != *,,* ]] || return 1
+    IFS=, read -r -a parts <<< "$field"
+    for part in "${parts[@]}"; do
+      [[ "$part" =~ ^([0-9]+(-[0-9]+)?|\*)(/[0-9]+)?$ ]] || return 1
+      base=${part%%/*}
+      if [[ "$part" == */* ]]; then
+        step=${part#*/}
+        (( 10#$step > 0 && 10#$step <= maximum[index] + 1 )) || return 1
+      fi
+      if [[ "$base" != '*' ]]; then
+        first=${base%%-*}
+        last=${base##*-}
+        (( 10#$first >= minimum[index] && 10#$last <= maximum[index] && 10#$first <= 10#$last )) \
+          || return 1
+      fi
+    done
+    index=$((index + 1))
+  done
+}
+
+configure_backup_schedule() {
+  local schedule project cron_root cron_file temporary command='backup --scheduled'
+  if [[ "$(env_value "$RUNTIME_ENV" PGBACKREST_ENABLED || true)" == true ]]; then
+    command='pgbackrest backup --scheduled'
+  fi
+  schedule=$(env_value "$USER_ENV" BACKUP_SCHEDULE || printf '%s' '0 2 * * *')
+  project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME || printf '%s' noquitlingo)
+  [[ "$project" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Invalid Compose project name for backup scheduling."
+  cron_root=${NOQUITLINGO_CRON_ROOT:-/etc/cron.d}
+  cron_file="$cron_root/noquitlingo-$project"
+  if [[ "$schedule" == disabled ]]; then
+    rm -f -- "$cron_file"
+    return
+  fi
+  validate_backup_schedule "$schedule" || fail "BACKUP_SCHEDULE must contain five numeric cron fields or disabled."
+  [[ "$NOQUITLINGO_ROOT$NOQUITLINGO_BIN_PATH" != *%* ]] || fail "Cron command paths cannot contain %."
+  mkdir -p -- "$cron_root" || return $?
+  temporary="$cron_file.tmp.$$"
+  {
+    printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin\n'
+    printf '%s root NOQUITLINGO_ROOT=%q %q %s\n' "$schedule" "$NOQUITLINGO_ROOT" "$NOQUITLINGO_BIN_PATH" "$command"
+    if [[ "$command" == 'pgbackrest backup --scheduled' ]]; then
+      printf '*/5 * * * * root NOQUITLINGO_ROOT=%q %q pgbackrest status --check --quiet\n' "$NOQUITLINGO_ROOT" "$NOQUITLINGO_BIN_PATH"
+    fi
+  } > "$temporary" || return $?
+  chmod 0644 "$temporary" || return $?
+  mv -f -- "$temporary" "$cron_file"
+}
+
+require_backup_cleanup_complete() {
+  [[ ! -f "$SHARED_ROOT/pgbackrest/cleanup-incomplete" ]] \
+    || fail "Off-host backup cleanup is incomplete; verify its worker has stopped, then use noquitlingo pgbackrest cleanup-end --token <recorded-token> --worker-stopped --yes."
+}
+
+require_backup_enable_complete() {
+  [[ ! -f "$SHARED_ROOT/pgbackrest/enable-incomplete" ]] \
+    || fail "Online backup enablement is incomplete; retry noquitlingo pgbackrest enable --passphrase-escrowed --yes before other lifecycle commands."
+}
+
+start_application_services() {
+  local release=$1
+  require_backup_enable_complete
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete; retry noquitlingo restore with the verified input and its original restore mode before starting App."
+  prepare_database_access "$release" || return $?
+  # Retire any container scheduler left by an older runtime.
+  compose_for "$release" stop backup-cron >/dev/null || return $?
+  configure_backup_schedule || return $?
+  if [[ -f "$ROUTING_ROOT/active" && ! -f "$ROUTING_ROOT/pending.json" ]]; then
+    local slot
+    slot=$(tr -d '[:space:]' < "$ROUTING_ROOT/active")
+    if [[ "$slot" != app ]]; then
+      # Maintenance starts a new solo owner after all writers stopped; do not
+      # reuse a historical predecessor to justify skipping crash recovery.
+      export "LUMORA_${slot^^}_PREDECESSOR="
+    fi
+  fi
+  compose_for "$release" up -d --no-build --no-deps \
+    dictionary-service app gateway
+  # Ordinary maintenance replacement can change a slot's container IP. Reload
+  # only after the replacement is ready, including after a rollback/restore.
+  wait_for_service "$release" app 300 || fail "App did not become healthy."
+  wait_for_service "$release" gateway 180 || fail "Gateway did not become healthy."
+  compose_for "$release" exec -T gateway nginx -t
+  compose_for "$release" exec -T gateway nginx -s reload
+}
+
+create_shared_directories() {
+  local data_root cache_root backup_root resources dictionary
+  data_root=$(env_value "$USER_ENV" DATA_ROOT) || fail "DATA_ROOT is required."
+  cache_root=$(env_value "$USER_ENV" CACHE_ROOT) || fail "CACHE_ROOT is required."
+  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || fail "BACKUP_ROOT is required."
+  resources=$(env_value "$USER_ENV" RESOURCE_DATA_PATH) || fail "RESOURCE_DATA_PATH is required."
+  dictionary=$(env_value "$USER_ENV" DICTIONARY_ARTIFACTS_PATH) || fail "DICTIONARY_ARTIFACTS_PATH is required."
+  for path in "$data_root" "$cache_root" "$backup_root" "$resources" "$dictionary"; do
+    [[ "$path" == /* ]] || fail "Persistent paths must be absolute: $path"
+  done
+  mkdir -p \
+    "$data_root/app/logs" \
+    "$data_root/app/content/review/podcast-clips" \
+    "$data_root/postgres" \
+    "$data_root/acme" \
+    "$cache_root/podcast" \
+    "$backup_root" \
+    "$resources" \
+    "$dictionary" \
+    "$MAINTENANCE_ROOT"
+  chmod 0755 "$MAINTENANCE_ROOT"
+}
+
+verify_backup_destination() {
+  local backup_root path key
+  backup_root=$(absolute_path "$(env_value "$USER_ENV" BACKUP_ROOT)") || return $?
+  [[ "$backup_root" != / ]] || fail "BACKUP_ROOT must be a dedicated backup directory."
+  for key in DATA_ROOT CACHE_ROOT RESOURCE_DATA_PATH DICTIONARY_ARTIFACTS_PATH; do
+    path=$(env_value "$USER_ENV" "$key") || return $?
+    path=$(absolute_path "$path") || return $?
+    if [[ "$backup_root/" == "$path/"* || "$path/" == "$backup_root/"* ]]; then
+      fail "BACKUP_ROOT must be separate from application, cache and resource mounts."
+    fi
+  done
+}
+
+verify_recovery_mounts() {
+  local release=$1 app_ref
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF) || return $?
+  compose_for "$release" --profile '*' config --format json \
+    | docker run --rm -i \
+      -v "$RUNTIME_ROOT/scripts/recovery.py:/runtime/recovery.py:ro" \
+      --entrypoint python "$app_ref" /runtime/recovery.py mounts >/dev/null \
+    || fail "App and recovery tools must mount the same content and clip storage."
+}
+
+create_backup() {
+  local release=$1 label=$2
+  local identity_release=${3:-$release}
+  local validator_release=${4:-$identity_release}
+  local backup_root output filename candidate release_version expected_revision include_content
+  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || fail "BACKUP_ROOT is required."
+  include_content=$(env_value "$USER_ENV" BACKUP_INCLUDE_CONTENT || true)
+  include_content=${include_content:-true}
+  case "$include_content" in
+    true|false) ;;
+    *) fail "BACKUP_INCLUDE_CONTENT must be true or false." ;;
+  esac
+  release_version=$(bootstrap_value "$identity_release" RELEASE_VERSION)
+  expected_revision=$(bootstrap_value "$identity_release" ALEMBIC_REVISION)
+  verify_writers_stopped "$release"
+  verify_backup_destination || return $?
+  if [[ "$include_content" == true ]]; then
+    verify_recovery_mounts "$release" || return $?
+  fi
+  prepare_database_access "$release" || return $?
+  verify_database_quiescent "$release"
+  if [[ "$include_content" == true ]]; then
+    compose_for "$release" run --rm --no-deps content-export preflight \
+      --content-root /var/lib/lumoralingo/content --destination /backups \
+      || fail "Content backup preflight failed."
+  fi
+  if ! output=$(compose_for "$release" run --rm --no-deps \
+    -e "BACKUP_LABEL=$label" \
+    -e "RELEASE_VERSION=$release_version" \
+    -e "EXPECTED_ALEMBIC_REVISION=$expected_revision" \
+    --entrypoint /bin/sh backup-cron /usr/local/bin/noquitlingo-backup); then
+    fail "Backup failed."
+  fi
+  printf '%s\n' "$output"
+  filename=$(printf '%s\n' "$output" | sed -n 's|^Database backup complete: /backups/||p' | tail -n 1)
+  [[ -n "$filename" && "$filename" == "$(basename "$filename")" && "$filename" == *.sql.gz ]] \
+    || fail "Backup command did not report a safe output filename."
+  candidate="$backup_root/$filename"
+  [[ -f "$candidate" && -f "$candidate.manifest.json" ]] || fail "Backup files are not visible under BACKUP_ROOT."
+  if [[ "$include_content" == true ]]; then
+    compose_for "$release" run --rm --no-deps content-export capture \
+      --backup "/backups/$filename" --content-root /var/lib/lumoralingo/content \
+      || fail "Content export failed; partial SQL/Clip artifact: $candidate"
+    metadata_validate_backup "$validator_release" "$candidate" || return $?
+  else
+    [[ "$(backup_field "$validator_release" "$candidate" manifest_version)" == 2 ]] \
+      || fail "Database and Podcast Clip backup verification failed."
+    echo "Backup scope: database and Podcast Clips; existing local and S3 content was not copied."
+  fi
+  verify_writers_stopped "$release"
+  verify_database_quiescent "$release"
+  LAST_BACKUP=$candidate
+  LAST_BACKUP_RESTORABLE=true
+}
+
+create_forensic_backup() {
+  local release=$1 backup_root temporary candidate exists
+  verify_writers_stopped "$release"
+  verify_backup_destination || return $?
+  # A prior dropdb may have completed before createdb failed. Inspect the
+  # maintenance database before provisioning or trying to dump the absent DB.
+  # shellcheck disable=SC2016
+  exists=$(compose_for "$release" exec -T postgres sh -c \
+    'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -At --set=db="$POSTGRES_DB"' \
+    <<< "SELECT EXISTS(SELECT 1 FROM pg_database WHERE datname=:'db');") \
+    || fail "Unable to inspect the incomplete recovery database."
+  case "$exists" in
+    f)
+      LAST_BACKUP=
+      LAST_BACKUP_RESTORABLE=false
+      warn "Canonical database is absent; no forensic SQL was available. Retrying the verified restore input."
+      return 0
+      ;;
+    t) ;;
+    *) fail "Unable to determine whether the recovery database exists." ;;
+  esac
+  prepare_database_access "$release" || return $?
+  verify_database_quiescent "$release"
+  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT) || return $?
+  temporary=$(mktemp "$backup_root/.forensic-sql.XXXXXX") || return $?
+  candidate="$backup_root/noquitlingo-$(date -u +%Y%m%dT%H%M%SZ)-$$.forensic.sql.gz"
+  # A partial schema may have no Alembic table. Preserve raw SQL without claiming
+  # a Release/revision or producing a restorable completion manifest.
+  if ! compose_for "$release" run --rm --no-deps --entrypoint /bin/sh \
+    backup-cron -c 'exec pg_dump --no-owner --no-privileges --lock-wait-timeout=5s' \
+    | gzip -c > "$temporary"; then
+    fail "Forensic SQL dump failed; partial evidence retained at $temporary"
+  fi
+  gzip -t "$temporary" || fail "Forensic SQL gzip failed; evidence retained at $temporary"
+  mv -- "$temporary" "$candidate" || return $?
+  LAST_BACKUP=$candidate
+  LAST_BACKUP_RESTORABLE=false
+  verify_writers_stopped "$release"
+  verify_database_quiescent "$release"
+  echo "Forensic SQL archive (partial, no recovery manifest): $candidate"
+}
+
+write_runtime_image() {
+  local image=$1
+  local image_id=${2:-}
+  local temporary="$SHARED_ROOT/.runtime.env.tmp.$$"
+  if [[ -z "$image_id" ]]; then
+    image_id=$(docker image inspect --format '{{.Id}}' "$image") || fail \
+      "Unable to inspect PostgreSQL image identity: $image"
+  fi
+  [[ "$image_id" =~ ^sha256:[0-9a-f]{64}$ ]] || fail \
+    "Invalid PostgreSQL image identity: $image_id"
+  umask 077
+  if [[ -f "$RUNTIME_ENV" ]]; then
+    awk '!/^POSTGRES_IMAGE=|^POSTGRES_IMAGE_ID=/' "$RUNTIME_ENV" > "$temporary"
+  else
+    : > "$temporary"
+  fi
+  printf 'POSTGRES_IMAGE=%s\nPOSTGRES_IMAGE_ID=%s\n' \
+    "$image" "$image_id" >> "$temporary"
+  chmod 0600 "$temporary"
+  mv -f -- "$temporary" "$RUNTIME_ENV"
+}
+
+ensure_runtime_postgres_identity() {
+  [[ -f "$RUNTIME_ENV" ]] || return
+  local image expected_id='' release='' container='' observed_id=''
+  image=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE) || fail \
+    "Runtime PostgreSQL image ref is missing."
+  expected_id=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID || true)
+  if [[ -z "$expected_id" ]]; then
+    expected_id=$(docker image inspect --format '{{.Id}}' "$image") || fail \
+      "Unable to inspect PostgreSQL image identity: $image"
+  fi
+  release=$(current_release || true)
+  if [[ -n "$release" ]]; then
+    container=$(compose_for "$release" ps -q postgres 2>/dev/null || true)
+    [[ -n "$container" ]] || fail "PostgreSQL container is not running."
+    observed_id=$(docker inspect --format '{{.Image}}' "$container")
+    image_identity_matches "$image" "$expected_id" "$observed_id" || fail \
+      "Running PostgreSQL image ID $observed_id does not match runtime identity $expected_id."
+  fi
+  if ! env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID >/dev/null 2>&1; then
+    write_runtime_image "$image" "$expected_id"
+  fi
+}
+
+version_is_greater() {
+  local current=$1
+  local target=$2
+  [[ "$current" != "$target" ]] || return 1
+  [[ "$(printf '%s\n%s\n' "$current" "$target" | sort -V | head -n 1)" == "$current" ]]
+}
+
+confirm_operation() {
+  local auto_yes=$1
+  local prompt=$2
+  [[ "$auto_yes" == true ]] && return 0
+  local reply
+  read -r -p "$prompt (y/N) " reply || fail "Operation cancelled."
+  [[ "$reply" =~ ^[Yy]$ ]] || fail "Operation cancelled."
+}
+
+image_ref_for_comparison() {
+  case "$1" in
+    docker.io/*|index.docker.io/*) printf '%s\n' "${1#*/}" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+
+cleanup_releases() {
+  local current_path previous_path=
+  current_path=$(current_release) || return 0
+  previous_path=$(previous_release || true)
+  # A backend-only Release can still need an older Gateway for offline rollback.
+  local release key ref comparison kept
+  local -a retained_refs=()
+  for release in "$current_path" "$previous_path"; do
+    [[ -n "$release" ]] || continue
+    for key in APP_IMAGE_REF GATEWAY_IMAGE_REF; do
+      if ! ref=$(bootstrap_value "$release" "$key") || [[ -z "$ref" ]]; then
+        warn "Skipping Release cleanup: cannot determine retained $key."
+        return 0
+      fi
+      retained_refs+=("$(image_ref_for_comparison "$ref")")
+    done
+  done
+  shopt -s nullglob
+  for release in "$RELEASES_ROOT"/*; do
+    [[ -d "$release" ]] || continue
+    if [[ "$(readlink -f -- "$release")" == "$current_path" || \
+          ( -n "$previous_path" && "$(readlink -f -- "$release")" == "$previous_path" ) ]]; then
+      continue
+    fi
+    local app_ref gateway_ref
+    app_ref=$(bootstrap_value "$release" APP_IMAGE_REF 2>/dev/null || true)
+    gateway_ref=$(bootstrap_value "$release" GATEWAY_IMAGE_REF 2>/dev/null || true)
+    rm -rf -- "$release"
+    for ref in "$app_ref" "$gateway_ref"; do
+      [[ -n "$ref" ]] || continue
+      comparison=$(image_ref_for_comparison "$ref")
+      for kept in "${retained_refs[@]}"; do
+        if [[ "$comparison" == "$kept" ]]; then continue 2; fi
+      done
+      docker image rm "$ref" >/dev/null 2>&1 || true
+    done
+  done
+  shopt -u nullglob
+}
+
+prepare_common_tools() {
+  require_command docker
+  local compose_version
+  compose_version=$(docker compose version --short) || fail "Docker Compose is required."
+  compose_version=${compose_version#v}
+  [[ "$compose_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]] \
+    && [[ "$(printf '%s\n%s\n' 2.30.0 "$compose_version" | sort -V | head -n 1)" == 2.30.0 ]] \
+    || fail "Docker Compose 2.30 or newer is required."
+  require_command gzip
+  require_command realpath
+  require_command sort
+  require_command tar
+}
+
+generate_install_env() {
+  require_command openssl
+  local db_password secret_key line template="$RUNTIME_ROOT/.env.example"
+  db_password=$(openssl rand -hex 32) || fail "Could not generate the database password."
+  secret_key=$(openssl rand -hex 32) || fail "Could not generate the application secret."
+  [[ "$db_password" =~ ^[0-9a-f]{64}$ && "$secret_key" =~ ^[0-9a-f]{64}$ && \
+    "$db_password" != "$secret_key" ]] || fail "Could not generate independent install secrets."
+  (
+    umask 077
+    while IFS= read -r line || [[ -n "$line" ]]; do
+      case "$line" in
+        DB_PASSWORD=*) line="DB_PASSWORD='$db_password'" ;;
+        SECRET_KEY=*) line="SECRET_KEY='$secret_key'" ;;
+        HTTP_BIND_ADDRESS=*) line=HTTP_BIND_ADDRESS=127.0.0.1 ;;
+        *) line=${line/"/opt/noquitlingo/shared/"/"$SHARED_ROOT/"} ;;
+      esac
+      printf '%s\n' "$line"
+    done < "$template" > "$1"
+  ) || fail "Could not prepare the first-install configuration."
+}
+
+cmd_setup_admin() {
+  [[ $# == 0 ]] || fail 'setup-admin takes no arguments. Enter credentials only at the prompts.'
+  [[ -t 0 && -t 1 ]] || fail 'Run sudo noquitlingo setup-admin in an interactive terminal.'
+  [[ ! -e "$MAINTENANCE_ROOT/enabled" && ! -e "$RECOVERY_INCOMPLETE" ]] || \
+    fail 'Finish maintenance or recovery before creating an administrator.'
+  local release
+  release=$(current_release) || fail 'No current Release is selected.'
+  validate_release_path "$release"
+  # Keep the terminal attached: the App reads the password, not the host shell.
+  compose_for "$release" exec app python /app/scripts/user_admin.py setup-admin
+}
+
+cmd_install() {
+  local manifest='' env_file='' image_archive='' generated_env=false guided=false argc=$#
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --env-file)
+        shift
+        [[ $# -gt 0 ]] || fail "--env-file requires a path."
+        env_file=$1
+        ;;
+      --image-archive)
+        shift
+        [[ $# -gt 0 ]] || fail "--image-archive requires a path."
+        image_archive=$1
+        ;;
+      -*) fail "Unknown install option: $1" ;;
+      *)
+        [[ -z "$manifest" ]] || fail "install accepts one Release manifest."
+        manifest=$1
+        ;;
+    esac
+    shift
+  done
+  [[ -z "$manifest" || -n "$env_file" ]] || fail "--env-file is required when installing a local Release."
+  [[ -n "$manifest" || -z "$image_archive" ]] || fail "--image-archive requires a local Release."
+  if [[ -e "$GUIDED_INSTALL_STATE" || -L "$GUIDED_INSTALL_STATE" ]]; then
+    (( argc == 0 )) || fail 'Use bare sudo noquitlingo install to check a pending guided setup.'
+    # shellcheck source=deploy/self-host/scripts/guided-install.sh
+    source "$RUNTIME_ROOT/scripts/guided-install.sh"
+    resume_guided_connection
+    return
+  fi
+  [[ ! -e "$CURRENT_LINK" && ! -L "$CURRENT_LINK" ]] || fail "NoQuitLingo is already installed; use update."
+  [[ ! -e "$USER_ENV" && ! -L "$USER_ENV" && ! -e "$RUNTIME_ENV" && ! -L "$RUNTIME_ENV" ]] || fail \
+    "Existing Self-host configuration was found under $SHARED_ROOT; refusing to overwrite it."
+  if [[ -n "$env_file" ]]; then
+    env_file=$(absolute_path "$env_file")
+    [[ -f "$env_file" ]] || fail "Environment file does not exist: $env_file"
+  fi
+  [[ -n "$manifest" ]] || require_online_release_source
+  prepare_common_tools
+  mkdir -p -- "$NOQUITLINGO_ROOT" "$RELEASES_ROOT"
+  stage_release_descriptor "$manifest" "$NOQUITLINGO_ROOT"
+  if [[ -z "$env_file" ]]; then
+    env_file="$STAGE_PARENT/noquitlingo.env"
+    generated_env=true
+    if (( argc == 0 )) && [[ -t 0 && -t 1 ]]; then
+      [[ ! -e "$SHARED_ROOT" && ! -L "$SHARED_ROOT" ]] || \
+        fail "Existing Self-host files were found under $SHARED_ROOT; refusing a guided first install."
+      # shellcheck source=deploy/self-host/scripts/guided-install.sh
+      source "$RUNTIME_ROOT/scripts/guided-install.sh"
+      choose_guided_connection
+      guided=true
+    fi
+  fi
+  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
+  ensure_release_images "$STAGED_RELEASE"
+  ensure_postgres_image "$STAGED_RELEASE"
+  if [[ "$generated_env" == true ]]; then generate_install_env "$env_file"; fi
+  if [[ "$guided" == true ]]; then prepare_guided_env "$env_file"; fi
+  metadata_validate_user_env "$STAGED_RELEASE" "$env_file"
+  install_staged_release
+  if [[ "$guided" == true ]]; then check_guided_port; fi
+
+  mkdir -p -- "$SHARED_ROOT"
+  umask 077
+  cp -- "$env_file" "$USER_ENV"
+  chmod 0600 "$USER_ENV"
+  if [[ "$generated_env" == true ]]; then rm -f -- "$env_file"; fi
+  write_runtime_image \
+    "$(bootstrap_value "$INSTALLED_RELEASE" DEFAULT_POSTGRES_IMAGE)" \
+    "$(bootstrap_value "$INSTALLED_RELEASE" DEFAULT_POSTGRES_IMAGE_ID)"
+  create_shared_directories
+  set_release_link "$CURRENT_LINK" "$INSTALLED_RELEASE"
+  rm -f -- "$PREVIOUS_LINK"
+  compose_for "$INSTALLED_RELEASE" config --quiet
+  compose_for "$INSTALLED_RELEASE" up -d --no-build postgres
+  wait_for_service "$INSTALLED_RELEASE" postgres 180 || fail "PostgreSQL did not start."
+  initialize_postgres_extensions "$INSTALLED_RELEASE"
+  run_migrations "$INSTALLED_RELEASE" upgrade \
+    "$(bootstrap_value "$INSTALLED_RELEASE" ALEMBIC_REVISION)"
+  if [[ "$guided" == true ]]; then check_guided_port; fi
+  start_application_services "$INSTALLED_RELEASE"
+  complete_health "$INSTALLED_RELEASE"
+  if [[ "$guided" == true ]]; then save_guided_pending; fi
+  echo "Installed NoQuitLingo $(bootstrap_value "$INSTALLED_RELEASE" RELEASE_VERSION)."
+  if [[ "$guided" == true ]]; then
+    finish_guided_connection "$INSTALLED_RELEASE"
+  elif [[ "$generated_env" == true ]]; then
+    echo "Open http://127.0.0.1 on this host. To connect from another device, configure HTTPS or use an SSH tunnel."
+  fi
+}
+
+recover_failed_update() {
+  local release=$1 previous=$2 selected expected actual version
+  selected=$(current_release) || fail "Unable to determine the selected Release for automatic recovery."
+  [[ "$selected" == "$release" || "$selected" == "$(readlink -f -- "$INSTALLED_RELEASE")" ]] \
+    || fail "The selected Release changed during the update."
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Content recovery is incomplete."
+
+  if [[ "$UPDATE_MIGRATING" == true ]]; then
+    verify_writers_stopped "$release" migrator db-admin
+    verify_database_quiescent "$release"
+  fi
+  expected=$UPDATE_RECOVERY_REVISION
+  actual=$(observed_revision "$release") || fail "Unable to read the Alembic revision for automatic recovery."
+  [[ -n "$expected" && "$actual" == "$expected" ]] || fail \
+    "Automatic recovery requires Alembic revision $expected. Observed ${actual:-none}."
+  verify_release_images_present "$release"
+  version=$(bootstrap_value "$release" RELEASE_VERSION)
+
+  echo "Recovering NoQuitLingo $version after failed update." >&2
+  if [[ "$selected" != "$release" ]]; then
+    set_release_link "$CURRENT_LINK" "$release"
+  fi
+  if [[ "$(previous_release || true)" != "$previous" ]]; then
+    if [[ -n "$previous" ]]; then
+      set_release_link "$PREVIOUS_LINK" "$previous"
+    else
+      rm -f -- "$PREVIOUS_LINK"
+    fi
+  fi
+  start_application_services "$release"
+  complete_health "$release"
+  echo "Automatically restored NoQuitLingo $version after the failed update." >&2
+}
+
+cmd_update() {
+  local manifest='' image_archive='' auto_yes=false keep_maintenance=false defer_start=false
+  local blue_green=auto drain_timeout=300 min_available_mb=''
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --image-archive)
+        shift
+        [[ $# -gt 0 ]] || fail "--image-archive requires a path."
+        image_archive=$1
+        ;;
+      --yes) auto_yes=true ;;
+      --keep-maintenance) keep_maintenance=true ;;
+      --defer-start) defer_start=true ;;
+      --blue-green) blue_green=required ;;
+      --min-available-mb)
+        shift
+        [[ ${1:-} =~ ^[1-9][0-9]*$ ]] || fail "--min-available-mb requires positive MiB."
+        min_available_mb=$1
+        ;;
+      --drain-timeout)
+        shift
+        [[ $# -gt 0 && "$1" =~ ^[1-9][0-9]*$ ]] || fail "--drain-timeout requires positive seconds."
+        drain_timeout=$1
+        ;;
+      -*) fail "Unknown update option: $1" ;;
+      *)
+        [[ -z "$manifest" ]] || fail "update accepts one Release manifest."
+        manifest=$1
+        ;;
+    esac
+    shift
+  done
+  [[ -n "$manifest" || -z "$image_archive" ]] || fail "--image-archive requires a local Release."
+  [[ "$defer_start" != true || "$keep_maintenance" == true ]] || fail \
+    "--defer-start requires --keep-maintenance."
+  [[ -z "$min_available_mb" || "$blue_green" == required ]] || fail "--min-available-mb requires --blue-green."
+  [[ -n "$manifest" ]] || require_online_release_source
+  prepare_common_tools
+  ensure_runtime_postgres_identity
+  local source
+  source=$(current_release) || fail "NoQuitLingo is not installed."
+  validate_release_path "$source"
+  verify_release_images_present "$source"
+  metadata_validate_user_env "$source" "$USER_ENV"
+  stage_release_descriptor "$manifest" "$NOQUITLINGO_ROOT"
+  local source_version target_version source_revision target_revision source_pg_major target_pg_major actual_revision
+  local active_postgres_version active_postgres_major
+  source_version=$(bootstrap_value "$source" RELEASE_VERSION)
+  target_version=$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)
+  if [[ -z "$manifest" && "$source_version" == "$target_version" ]]; then
+    if ! cmp -s "$source/release-manifest.json" "$STAGED_RELEASE/release-manifest.json" || \
+      ! cmp -s "$source/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env"; then
+      fail "Downloaded Release $target_version differs from the installed Release."
+    fi
+    echo "NoQuitLingo is up to date ($source_version)."
+    return
+  fi
+  version_is_greater "$source_version" "$target_version" || fail "update only accepts a higher SemVer: $source_version -> $target_version"
+  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
+  ensure_release_images "$STAGED_RELEASE"
+  metadata_validate_user_env "$STAGED_RELEASE" "$USER_ENV"
+  source_revision=$(bootstrap_value "$source" ALEMBIC_REVISION)
+  target_revision=$(bootstrap_value "$STAGED_RELEASE" ALEMBIC_REVISION)
+  source_pg_major=$(bootstrap_value "$source" POSTGRES_MAJOR)
+  target_pg_major=$(bootstrap_value "$STAGED_RELEASE" POSTGRES_MAJOR)
+  [[ "$source_pg_major" == "$target_pg_major" ]] || fail "PostgreSQL major changes are not supported by update."
+  active_postgres_version=$(observed_postgres_version "$source")
+  active_postgres_major=${active_postgres_version%%.*}
+  [[ "$active_postgres_major" == "$target_pg_major" ]] || fail \
+    "Active PostgreSQL major $active_postgres_major does not match Release major $target_pg_major."
+  actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
+  revision_is_compatible "$source" "$source_revision" "$actual_revision" || fail \
+    "Active Alembic revision $actual_revision does not match current Release $source_revision."
+  compose_for "$STAGED_RELEASE" config --quiet
+
+  echo "Update: $source_version -> $target_version"
+  echo "Alembic: $actual_revision -> $target_revision"
+  echo "PostgreSQL major: $source_pg_major"
+
+  local capable=false protocol='' result target
+  if [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" && \
+        "$(bootstrap_value "$source" GATEWAY_IMAGE_ID)" == "$(bootstrap_value "$STAGED_RELEASE" GATEWAY_IMAGE_ID)" ]] && \
+      command -v python3 >/dev/null; then
+    protocol=$(compose_for "$source" exec -T app python -m app.services.core.deployment_control protocol 2>/dev/null || true)
+    [[ "$protocol" != 1 ]] || capable=true
+  fi
+  if [[ "$blue_green" == required || "$capable" == true ]]; then
+    [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" && ! -f "$RECOVERY_INCOMPLETE" ]] || \
+      fail "Blue/green requires open ingress and a complete recovery state."
+    install_staged_release
+    target=$INSTALLED_RELEASE
+    [[ -n "$min_available_mb" ]] || min_available_mb=$(env_value "$USER_ENV" BLUE_GREEN_MIN_AVAILABLE_MB || echo 1024)
+    if run_bluegreen --source "$source" --target "$target" --timeout "$drain_timeout" \
+        --min-available-mb "$min_available_mb"; then
+      health_internal "$target"
+      health_ingress "$target"
+      cleanup_releases
+      echo "Updated NoQuitLingo to $target_version with backend blue/green."
+      return
+    else
+      result=$?
+      # Only a missing marker allows an automatic update to offer maintenance.
+      [[ "$blue_green" != required && "$result" == 5 ]] || return "$result"
+    fi
+  fi
+
+  if [[ "$auto_yes" != true && ! -t 0 ]]; then
+    echo "Maintenance update requires confirmation before interrupting traffic." >&2
+    return 4
+  fi
+  confirm_operation "$auto_yes" "Update to $target_version in maintenance mode and interrupt traffic?"
+  [[ -n "$INSTALLED_RELEASE" ]] || install_staged_release
+  target=$INSTALLED_RELEASE
+  if [[ "$keep_maintenance" != true && ! -f "$MAINTENANCE_ROOT/enabled" ]]; then
+    UPDATE_RECOVERY_PREVIOUS=$(previous_release || true)
+    UPDATE_RECOVERY_REVISION=$actual_revision
+    UPDATE_RECOVERY_SOURCE=$source
+  fi
+  local backup_identity
+  if [[ "$actual_revision" != "$target_revision" ]]; then
+    backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
+      "No Release descriptor matches active Alembic revision $actual_revision."
+  fi
+  enable_maintenance
+  if [[ "$actual_revision" == "$target_revision" ]]; then
+    if [[ "$defer_start" == true ]]; then
+      stop_writers "$source"
+    fi
+    select_target_release "$target"
+  else
+    echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
+    stop_writers "$source"
+    create_backup "$source" "pre-update-$target_version" "$backup_identity" "$target"
+    echo "Safety backup: $LAST_BACKUP"
+    select_target_release "$target"
+    UPDATE_MIGRATING=true
+    run_migrations "$target" upgrade "$target_revision" \
+      || fail "Alembic upgrade failed. Safety backup: $LAST_BACKUP"
+    UPDATE_RECOVERY_SOURCE=
+    rm -f -- "$ROUTING_ROOT/expansion.json"
+  fi
+  if [[ "$defer_start" == true ]]; then
+    echo "Staged NoQuitLingo $target_version; application startup is deferred."
+    echo "Maintenance remains enabled; managed writers remain stopped."
+    echo "Health checks and Release/image cleanup were not run."
+    echo "After authorized offline work and independent data verification, run: noquitlingo resume"
+    return 0
+  fi
+  start_application_services "$target"
+  if [[ "$keep_maintenance" == true ]]; then
+    health_internal "$target"
+  else
+    complete_health "$target"
+  fi
+  UPDATE_RECOVERY_SOURCE=
+  cleanup_releases
+  if [[ "$keep_maintenance" == true ]]; then
+    echo "Updated NoQuitLingo to $target_version; maintenance remains enabled."
+    echo "Internal health passed. Ingress verification and resume are still pending."
+    echo "After offline migration and independent data gates pass, run: noquitlingo resume"
+  else
+    echo "Updated NoQuitLingo to $target_version."
+  fi
+}
+
+cmd_drain() {
+  local timeout=300
+  if [[ $# -gt 0 ]]; then
+    [[ $# -eq 2 && "$1" == --timeout && "$2" =~ ^[1-9][0-9]*$ ]] || fail "Usage: noquitlingo drain [--timeout SECONDS]"
+    timeout=$2
+  fi
+  run_bluegreen --timeout "$timeout"
+}
+
+cmd_resume() {
+  [[ $# -eq 0 ]] || fail "resume accepts no arguments."
+  enable_maintenance
+  prepare_common_tools
+  local release
+  release=$(current_release) || fail "No current Release is selected."
+  validate_release_path "$release"
+  verify_release_images_present "$release"
+  metadata_validate_user_env "$release" "$USER_ENV"
+  ensure_runtime_postgres_identity
+  compose_for "$release" config --quiet
+  start_application_services "$release"
+  complete_health "$release"
+  echo "Resumed NoQuitLingo $(bootstrap_value "$release" RELEASE_VERSION)."
+}
+
+cmd_rollback() {
+  local dry_run=false auto_yes=false
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --dry-run) dry_run=true ;;
+      --yes) auto_yes=true ;;
+      *) fail "Unknown rollback option: $1" ;;
+    esac
+    shift
+  done
+  prepare_common_tools
+  if [[ "$dry_run" != true ]]; then
+    ensure_runtime_postgres_identity
+  fi
+  local source target source_version target_version target_revision
+  source=$(current_release) || fail "No current Release is selected."
+  target=$(previous_release) || fail "No previous Release is available."
+  validate_release_path "$source"
+  validate_release_path "$target"
+  verify_release_images_present "$source"
+  metadata_validate_release_with_image "$target" "$(bootstrap_value "$source" APP_IMAGE_REF)"
+  metadata_validate_user_env "$source" "$USER_ENV"
+  compose_for "$target" config --quiet
+  source_version=$(bootstrap_value "$source" RELEASE_VERSION)
+  target_version=$(bootstrap_value "$target" RELEASE_VERSION)
+  target_revision=$(bootstrap_value "$target" ALEMBIC_REVISION)
+  local active_major target_major actual_revision backup_identity preserve_schema=false
+  active_major=$(observed_postgres_version "$source")
+  active_major=${active_major%%.*}
+  target_major=$(bootstrap_value "$target" POSTGRES_MAJOR)
+  [[ "$active_major" == "$target_major" ]] || fail "Previous Release does not support active PostgreSQL major $active_major."
+  version_is_greater "$target_version" "$source_version" || fail "previous must be lower than current: $source_version -> $target_version"
+  actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
+  backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
+    "No Release descriptor matches active Alembic revision $actual_revision."
+  echo "Rollback: $source_version -> $target_version"
+  echo "PostgreSQL image remains: $(env_value "$RUNTIME_ENV" POSTGRES_IMAGE)"
+  if revision_is_compatible "$target" "$target_revision" "$actual_revision"; then
+    preserve_schema=true
+    echo "Keeping Alembic revision $actual_revision and its data."
+  else
+    echo "Alembic: $actual_revision -> $target_revision"
+    echo "Data introduced by the newer Release may be discarded."
+  fi
+  if [[ "$dry_run" == true ]]; then
+    echo "Dry run complete; no runtime state was changed."
+    return
+  fi
+  ensure_release_images "$source"
+  ensure_release_images "$target"
+  confirm_operation "$auto_yes" "Continue with rollback to $target_version?"
+
+  if [[ "$preserve_schema" == true ]]; then
+    if [[ "$actual_revision" != "$target_revision" && ! -f "$MAINTENANCE_ROOT/enabled" && \
+          "$(bootstrap_value "$source" GATEWAY_IMAGE_ID)" == "$(bootstrap_value "$target" GATEWAY_IMAGE_ID)" ]] && \
+        health_ingress "$source" >/dev/null 2>&1; then
+      local min_available_mb
+      min_available_mb=$(env_value "$USER_ENV" BLUE_GREEN_MIN_AVAILABLE_MB || echo 1024)
+      run_bluegreen --source "$source" --target "$target" --min-available-mb "$min_available_mb"
+      health_internal "$target"
+      health_ingress "$target"
+    else
+      swap_release_links
+      start_application_services "$target"
+      complete_health "$target"
+    fi
+    echo "Rolled back NoQuitLingo to $target_version."
+    return
+  fi
+
+  enable_maintenance
+  stop_writers "$source"
+  create_backup "$source" "pre-rollback-$target_version" "$backup_identity"
+  echo "Safety backup: $LAST_BACKUP"
+  run_migrations "$source" downgrade "$target_revision" \
+    || fail "Alembic downgrade failed. Safety backup: $LAST_BACKUP"
+  rm -f -- "$ROUTING_ROOT/expansion.json"
+  swap_release_links
+  start_application_services "$target"
+  complete_health "$target"
+  echo "Rolled back NoQuitLingo to $target_version."
+}
+
+cmd_backup() {
+  [[ ! -f "$RECOVERY_INCOMPLETE" ]] || fail "Finish the incomplete recovery before making a complete backup."
+  local label=manual defer_start=false
+  if [[ $# -eq 1 && "$1" == --scheduled ]]; then
+    label=scheduled
+  elif [[ $# -eq 2 && "$1" == --defer-start && "$2" == --yes ]]; then
+    defer_start=true
+  elif [[ $# -ne 0 ]]; then
+    fail "Usage: noquitlingo backup [--scheduled | --defer-start --yes]"
+  fi
+  prepare_common_tools
+  ensure_runtime_postgres_identity
+  local release actual_revision identity_release was_maintenance=false service
+  local -a running_services=()
+  release=$(current_release) || fail "No current Release is selected."
+  actual_revision=$(observed_revision "$release") || fail "Unable to read the active Alembic revision."
+  identity_release=$(release_for_revision "$release" "$actual_revision") || fail \
+    "No Release descriptor matches active Alembic revision $actual_revision."
+  ensure_release_images "$identity_release"
+  if [[ "$defer_start" != true ]]; then
+    local running
+    running=$(compose_for "$release" ps --status running --services app dictionary-service) \
+      || fail "Unable to capture pre-backup service state."
+    while IFS= read -r service; do
+      case "$service" in
+        app|dictionary-service) running_services+=("$service") ;;
+        '') ;;
+        *) fail "Unexpected service in backup state: $service" ;;
+      esac
+    done <<< "$running"
+  fi
+  [[ ! -f "$MAINTENANCE_ROOT/enabled" ]] || was_maintenance=true
+  enable_maintenance
+  stop_writers "$release"
+  create_backup "$release" "$label" "$identity_release"
+  cleanup_backup_retention "$LAST_BACKUP"
+  if [[ "$defer_start" == true ]]; then
+    echo "Verified backup: $LAST_BACKUP. Managed writers remain stopped. Verify offline work, then run noquitlingo resume."
+    return 0
+  fi
+  if [[ ${#running_services[@]} -gt 0 ]]; then
+    prepare_database_access "$release" || return $?
+    compose_for "$release" up -d --no-build --no-deps "${running_services[@]}"
+    for service in "${running_services[@]}"; do
+      wait_for_service "$release" "$service" 180 || fail "Previously running service did not recover: $service"
+    done
+  fi
+  if [[ "$was_maintenance" == false ]]; then
+    disable_maintenance
+    if [[ " ${running_services[*]} " == *' app '* ]] && ! health_ingress "$release"; then
+      enable_maintenance
+      fail "Backup succeeded, but resumed ingress health failed."
+    fi
+  fi
+  echo "Verified backup: $LAST_BACKUP"
+}
+
+backup_field() {
+  local release=$1
+  local backup=$2
+  local field=$3
+  local app_ref backup_dir backup_name
+  app_ref=$(bootstrap_value "$release" APP_IMAGE_REF)
+  backup_dir=$(dirname "$backup")
+  backup_name=$(basename "$backup")
+  docker run --rm \
+    -v "$backup_dir:/backup:ro" \
+    -v "$RUNTIME_ROOT/scripts/recovery.py:/runtime/recovery.py:ro" \
+    --entrypoint python \
+    "$app_ref" /runtime/recovery.py field \
+    --backup "/backup/$backup_name" --field "$field"
+}
+
+restore_podcast_clip_assets() {
+  local backup=$1
+  local archive_filename=$2
+  local safety_backup=$3
+  local data_root archive_path target parent staging previous
+  data_root=$(env_value "$USER_ENV" DATA_ROOT) || fail "DATA_ROOT is required."
+  archive_path="$(dirname "$backup")/$archive_filename"
+  target="$data_root/app/content/review/podcast-clips"
+  parent=$(dirname "$target")
+  mkdir -p -- "$parent"
+  staging=$(mktemp -d "$parent/.podcast-clips.restore.XXXXXX")
+  previous="$parent/.podcast-clips.previous.$$"
+
+  if ! tar --extract --gzip --file "$archive_path" --directory "$staging" \
+    --no-same-owner --no-same-permissions; then
+    rm -rf -- "$staging"
+    fail "Podcast Clip restore failed. Safety backup: $safety_backup"
+  fi
+  if [[ -e "$target" ]]; then
+    if ! mv -- "$target" "$previous"; then
+      rm -rf -- "$staging"
+      fail "Unable to stage existing Podcast Clips. Safety backup: $safety_backup"
+    fi
+  fi
+  if ! mv -- "$staging" "$target"; then
+    if [[ -e "$previous" ]]; then
+      mv -- "$previous" "$target" || true
+    fi
+    rm -rf -- "$staging"
+    fail "Unable to activate restored Podcast Clips. Safety backup: $safety_backup"
+  fi
+  if [[ -e "$previous" ]]; then
+    rm -rf -- "$previous"
+  fi
+  echo "Restored Podcast Clip assets from $archive_filename."
+}
+
+cmd_restore() {
+  local backup='' release_manifest='' image_archive='' auto_yes=false database_only=false retain_content=false
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --release)
+        shift
+        [[ $# -gt 0 ]] || fail "--release requires a manifest path."
+        release_manifest=$1
+        ;;
+      --image-archive)
+        shift
+        [[ $# -gt 0 ]] || fail "--image-archive requires a path."
+        image_archive=$1
+        ;;
+      --yes) auto_yes=true ;;
+      --database-only) database_only=true ;;
+      --retain-content) retain_content=true ;;
+      -*) fail "Unknown restore option: $1" ;;
+      *)
+        [[ -z "$backup" ]] || fail "restore accepts one backup."
+        backup=$1
+        ;;
+    esac
+    shift
+  done
+  [[ -n "$backup" ]] || fail \
+    "Usage: noquitlingo restore <backup.sql.gz> [--release <release-manifest.json>] [--image-archive <tar[.gz]>] [--database-only | --retain-content] [--yes]"
+  [[ "$database_only" != true || "$retain_content" != true ]] || fail "--retain-content and --database-only are mutually exclusive."
+  if [[ "$retain_content" == true && -f "$LOCAL_RECOVERY" ]]; then
+    fail "--retain-content is unavailable after local recovery; it cannot undo local content rebinding. Do not remove recovery markers."
+  fi
+  prepare_common_tools
+  ensure_runtime_postgres_identity
+  backup=$(absolute_path "$backup")
+  [[ -f "$backup" && -f "$backup.manifest.json" ]] || fail "Backup or manifest is missing."
+  local source target_version target_revision backup_major target actual_revision backup_identity
+  local backup_manifest_version clip_archive_filename=''
+  source=$(current_release) || fail "No current Release is selected."
+  validate_release_path "$source"
+  ensure_release_images "$source"
+  metadata_validate_user_env "$source" "$USER_ENV"
+  verify_recovery_mounts "$source" || return $?
+  if [[ -f "$RECOVERY_INCOMPLETE" ]]; then
+    backup_identity=$source
+  else
+    actual_revision=$(observed_revision "$source") || fail "Unable to read the active Alembic revision."
+    backup_identity=$(release_for_revision "$source" "$actual_revision") || fail \
+      "No Release descriptor matches active Alembic revision $actual_revision."
+  fi
+  ensure_release_images "$backup_identity"
+  backup_manifest_version=$(backup_field "$source" "$backup" manifest_version)
+  if [[ "$retain_content" == true && "$backup_manifest_version" != 2 ]]; then
+    fail "--retain-content requires a v2 SQL/Clip backup; v1 and complete v3 inputs are not supported in this mode."
+  fi
+  target_version=$(backup_field "$source" "$backup" release_version)
+  target_revision=$(backup_field "$source" "$backup" alembic_revision)
+  backup_major=$(backup_field "$source" "$backup" postgres_major)
+  if [[ "$backup_manifest_version" == 3 ]]; then
+    metadata_validate_backup "$source" "$backup" || fail "Complete content verification failed before restore."
+  elif [[ "$database_only" != true && "$retain_content" != true ]]; then
+    fail "SQL/Clip-only backups require --database-only, or --retain-content for v2 same-host recovery; application startup otherwise remains blocked."
+  fi
+  if [[ "$backup_manifest_version" == 2 ]]; then
+    clip_archive_filename=$(backup_field "$source" "$backup" clip_archive_filename)
+  fi
+  target="$RELEASES_ROOT/$target_version"
+  [[ -z "$image_archive" ]] || load_image_archive "$image_archive"
+  if [[ ! -d "$target" ]]; then
+    [[ -n "$release_manifest" ]] || fail \
+      "Release $target_version is not installed; provide --release."
+    stage_release_descriptor "$release_manifest" "$NOQUITLINGO_ROOT" restore
+    [[ "$(bootstrap_value "$STAGED_RELEASE" RELEASE_VERSION)" == "$target_version" ]] || fail \
+      "Release manifest does not match backup Release $target_version."
+    ensure_release_images "$STAGED_RELEASE"
+    install_staged_release
+    target=$INSTALLED_RELEASE
+  fi
+  validate_release_path "$target"
+  ensure_release_images "$target"
+  [[ "$(bootstrap_value "$target" ALEMBIC_REVISION)" == "$target_revision" ]] || fail "Backup revision does not match target Release."
+  metadata_validate_user_env "$target" "$USER_ENV"
+  compose_for "$target" config --quiet
+  if [[ "$retain_content" == true ]]; then
+    verify_recovery_mounts "$target" || return $?
+  fi
+  local active_major
+  active_major=$(observed_postgres_version "$source")
+  active_major=${active_major%%.*}
+  [[ "$active_major" == "$backup_major" ]] || fail "Cross-major restore is not supported."
+  echo "Safety backup directory: $(env_value "$USER_ENV" BACKUP_ROOT)"
+  if [[ "$retain_content" == true ]]; then
+    warn "--retain-content attests that original same-host local content, S3 objects and storage configuration remain available and unchanged, including when using --yes."
+    warn "Recovery depends on that retained storage and access; retained local/S3 bytes are not verified or restored. This is not independent/offline recovery."
+    confirm_operation "$auto_yes" "Restore $backup and select $target_version, relying on original unchanged same-host local/S3 content and configuration (not independent/offline recovery)?"
+  else
+    confirm_operation "$auto_yes" "Restore $backup and select $target_version?"
+  fi
+
+  enable_maintenance
+  stop_writers "$source"
+  if [[ -f "$RECOVERY_INCOMPLETE" ]]; then
+    create_forensic_backup "$source"
+  else
+    create_backup "$source" "pre-restore-$target_version" "$backup_identity" "$backup_identity"
+  fi
+  local safety_backup=${LAST_BACKUP:-unavailable}
+  echo "Safety backup: $safety_backup"
+  [[ "$LAST_BACKUP_RESTORABLE" == true ]] || warn "Retrying incomplete recovery; forensic SQL is partial or unavailable."
+  touch "$RECOVERY_INCOMPLETE"
+  if [[ "$retain_content" != true ]]; then
+    touch "$LOCAL_RECOVERY"
+  fi
+  if [[ "$(readlink -f -- "$source")" != "$(readlink -f -- "$target")" ]]; then
+    select_target_release "$target"
+  fi
+  rm -f -- "$ROUTING_ROOT/expansion.json"
+  # Variables expand inside the PostgreSQL container.
+  # shellcheck disable=SC2016
+  compose_for "$target" exec -T postgres sh -c \
+    'dropdb --if-exists -U "$POSTGRES_USER" "$POSTGRES_DB" && createdb -U "$POSTGRES_USER" -O "$POSTGRES_USER" "$POSTGRES_DB"'
+  # Variables expand inside the PostgreSQL container.
+  # shellcheck disable=SC2016
+  gzip -dc "$backup" | compose_for "$target" exec -T postgres sh -c \
+    'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' >/dev/null \
+    || fail "Database restore failed. Safety backup: $safety_backup"
+  [[ "$(observed_revision "$target")" == "$target_revision" ]] || fail "Restored Alembic revision is incorrect. Safety backup: $safety_backup"
+  if [[ "$backup_manifest_version" == 2 ]]; then
+    restore_podcast_clip_assets "$backup" "$clip_archive_filename" "$safety_backup"
+  fi
+  if [[ "$database_only" == false ]]; then
+    prepare_database_access "$target" || fail "Restored database provisioning failed."
+    verify_database_quiescent "$target"
+    if [[ "$retain_content" == true ]]; then
+      verify_writers_stopped "$target"
+      verify_recovery_mounts "$target" || return $?
+    else
+      compose_for "$target" run --rm --no-deps \
+        -v "$(dirname "$backup"):/backup:ro" content-restore restore \
+        --backup "/backup/$(basename "$backup")" --content-root /var/lib/lumoralingo/content \
+        || fail "Complete content restore failed. Safety backup: $safety_backup"
+    fi
+    verify_database_quiescent "$target"
+    rm -f -- "$RECOVERY_INCOMPLETE"
+    start_application_services "$target"
+    wait_for_service "$target" app 180 || fail "Restored App health failed."
+    wait_for_service "$target" dictionary-service 180 || fail "Restored dictionary health failed."
+    echo "Restored $backup and selected $target_version; maintenance remains enabled."
+    echo "Verify authenticated learning/content/audio flows, then run noquitlingo resume."
+  else
+    echo "Imported database-only recovery; maintenance and the incomplete marker remain enabled."
+  fi
+}
+
+json_escape() {
+  local value=$1
+  value=${value//\\/\\\\}
+  value=${value//\"/\\\"}
+  value=${value//$'\n'/\\n}
+  value=${value//$'\r'/\\r}
+  value=${value//$'\t'/\\t}
+  printf '%s' "$value"
+}
+
+normalize_json_objects() {
+  local raw=$1
+  local trimmed=${raw#"${raw%%[![:space:]]*}"}
+  if [[ "$trimmed" == \[* ]]; then
+    printf '%s' "$raw"
+    return
+  fi
+  local output='[' separator=''
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    output+="$separator$line"
+    separator=','
+  done <<< "$raw"
+  output+=']'
+  printf '%s' "$output"
+}
+
+observed_service_image_id() {
+  local release=$1 service=$2 ref=$3 expected_id=$4 container observed_id
+  container=$(compose_for "$release" ps -q "$service" 2>/dev/null || true)
+  [[ -n "$container" ]] || return 0
+  observed_id=$(docker inspect --format '{{.Image}}' "$container" 2>/dev/null) || return 0
+  # Status reports the Release's identity format on both image stores, but
+  # preserves the actual value when it doesn't match either trusted identity.
+  if image_identity_matches "$ref" "$expected_id" "$observed_id"; then
+    printf '%s\n' "$expected_id"
+  else
+    printf '%s\n' "$observed_id"
+  fi
+}
+
+latest_complete_backup() {
+  local backup_root=$1
+  local latest='' manifest backup
+  shopt -s nullglob
+  for manifest in "$backup_root"/lumoralingo-*.sql.gz.manifest.json; do
+    backup=${manifest%.manifest.json}
+    [[ -f "$backup" ]] || continue
+    grep -Eq '"manifest_version"[[:space:]]*:[[:space:]]*3([[:space:],}]|$)' "$manifest" || continue
+    [[ -f "$backup.podcast-clips.tar.gz" && -f "$backup.content/manifest.json" ]] || continue
+    if [[ -z "$latest" || "$backup" > "$latest" ]]; then
+      latest=$backup
+    fi
+  done
+  shopt -u nullglob
+  printf '%s' "$latest"
+}
+
+cmd_status() {
+  local json=false
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --json) json=true ;;
+      *) fail "Unknown status option: $1" ;;
+    esac
+    shift
+  done
+  local current previous='' current_version previous_version='' expected_revision source_commit source_dirty='' platform
+  local observed='' postgres_image='' postgres_version='' postgres_major='' services='[]'
+  local expected_app_id expected_gateway_id observed_app_id='' observed_gateway_id=''
+  local expected_postgres_id='' observed_postgres_id=''
+  local ingress_healthy=false latest_backup='' backup_root=''
+  current=$(current_release) || fail "NoQuitLingo is not installed."
+  previous=$(previous_release || true)
+  current_version=$(bootstrap_value "$current" RELEASE_VERSION)
+  expected_revision=$(bootstrap_value "$current" ALEMBIC_REVISION)
+  platform=$(bootstrap_value "$current" RELEASE_PLATFORM)
+  source_commit=$(metadata_release_field "$current" release.source_commit 2>/dev/null || true)
+  source_dirty=$(metadata_release_field "$current" release.source_dirty 2>/dev/null || true)
+  expected_app_id=$(bootstrap_value "$current" APP_IMAGE_ID)
+  expected_gateway_id=$(bootstrap_value "$current" GATEWAY_IMAGE_ID)
+  [[ -z "$previous" ]] || previous_version=$(bootstrap_value "$previous" RELEASE_VERSION)
+  postgres_image=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE || true)
+  expected_postgres_id=$(env_value "$RUNTIME_ENV" POSTGRES_IMAGE_ID || true)
+  observed=$(observed_revision "$current" 2>/dev/null || true)
+  postgres_version=$(observed_postgres_version "$current" 2>/dev/null || true)
+  [[ -z "$postgres_version" ]] || postgres_major=${postgres_version%%.*}
+  observed_app_id=$(observed_service_image_id "$current" app \
+    "$(bootstrap_value "$current" APP_IMAGE_REF)" "$expected_app_id")
+  observed_gateway_id=$(observed_service_image_id "$current" gateway \
+    "$(bootstrap_value "$current" GATEWAY_IMAGE_REF)" "$expected_gateway_id")
+  observed_postgres_id=$(observed_service_image_id "$current" postgres "$postgres_image" "$expected_postgres_id")
+  if health_ingress "$current" >/dev/null 2>&1; then ingress_healthy=true; fi
+  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT || true)
+  [[ -z "$backup_root" ]] || latest_backup=$(latest_complete_backup "$backup_root")
+  services=$(compose_for "$current" ps --format json 2>/dev/null || true)
+  services=$(normalize_json_objects "$services")
+  local maintenance=false compatible=false
+  [[ ! -f "$MAINTENANCE_ROOT/enabled" ]] || maintenance=true
+  if revision_is_compatible "$current" "$expected_revision" "$observed"; then compatible=true; fi
+  if [[ "$json" == true ]]; then
+    printf '{\n'
+    printf '  "status_version": 1,\n'
+    printf '  "current_release": "%s",\n' "$(json_escape "$current_version")"
+    if [[ -n "$previous_version" ]]; then
+      printf '  "previous_release": "%s",\n' "$(json_escape "$previous_version")"
+    else
+      printf '  "previous_release": null,\n'
+    fi
+    printf '  "source_commit": "%s",\n' "$(json_escape "$source_commit")"
+    if [[ -n "$source_dirty" ]]; then
+      printf '  "source_dirty": %s,\n' "$source_dirty"
+    else
+      printf '  "source_dirty": null,\n'
+    fi
+    printf '  "noquitlingo_version": "%s",\n' "$(json_escape "$NOQUITLINGO_VERSION")"
+    printf '  "platform": "%s",\n' "$(json_escape "$platform")"
+    printf '  "maintenance": %s,\n' "$maintenance"
+    printf '  "expected_app_image_id": "%s",\n' "$(json_escape "$expected_app_id")"
+    printf '  "observed_app_image_id": "%s",\n' "$(json_escape "$observed_app_id")"
+    printf '  "expected_gateway_image_id": "%s",\n' "$(json_escape "$expected_gateway_id")"
+    printf '  "observed_gateway_image_id": "%s",\n' "$(json_escape "$observed_gateway_id")"
+    printf '  "expected_postgres_image_id": "%s",\n' "$(json_escape "$expected_postgres_id")"
+    printf '  "observed_postgres_image_id": "%s",\n' "$(json_escape "$observed_postgres_id")"
+    printf '  "expected_alembic_revision": "%s",\n' "$(json_escape "$expected_revision")"
+    printf '  "observed_alembic_revision": "%s",\n' "$(json_escape "$observed")"
+    printf '  "alembic_compatible": %s,\n' "$compatible"
+    printf '  "postgres_image": "%s",\n' "$(json_escape "$postgres_image")"
+    printf '  "postgres_version": "%s",\n' "$(json_escape "$postgres_version")"
+    printf '  "postgres_major": "%s",\n' "$(json_escape "$postgres_major")"
+    printf '  "ingress_healthy": %s,\n' "$ingress_healthy"
+    if [[ -n "$latest_backup" ]]; then
+      printf '  "latest_backup": "%s",\n' "$(json_escape "$latest_backup")"
+    else
+      printf '  "latest_backup": null,\n'
+    fi
+    if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
+      printf '  "deployment": %s,\n' "$(python3 -c 'import json,sys; print(json.dumps(json.load(open(sys.argv[1]))))' "$ROUTING_ROOT/pending.json")"
+    else
+      printf '  "deployment": null,\n'
+    fi
+    printf '  "services": %s\n' "$services"
+    printf '}\n'
+  else
+    echo "Current Release:  $current_version"
+    echo "Previous Release: ${previous_version:-none}"
+    echo "Source commit:    ${source_commit:-unavailable}"
+    echo "Source dirty:     ${source_dirty:-unknown}"
+    echo "Runtime version:  $NOQUITLINGO_VERSION"
+    echo "Platform:         $platform"
+    echo "Maintenance:      $maintenance"
+    if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
+      echo "Backend deployment is pending; continue with: noquitlingo drain"
+    fi
+    echo "App image ID:     ${observed_app_id:-unavailable} (expected $expected_app_id)"
+    echo "Gateway image ID: ${observed_gateway_id:-unavailable} (expected $expected_gateway_id)"
+    echo "Postgres image ID: ${observed_postgres_id:-unavailable} (expected ${expected_postgres_id:-unavailable})"
+    echo "Alembic expected: $expected_revision"
+    echo "Alembic observed: ${observed:-unavailable}"
+    if [[ "$observed" != "$expected_revision" && "$compatible" == true ]]; then
+      echo "The observed schema is a verified online expansion compatible with the current App."
+    fi
+    echo "PostgreSQL image: ${postgres_image:-unavailable}"
+    echo "PostgreSQL:       ${postgres_version:-unavailable}"
+    echo "Ingress healthy:  $ingress_healthy"
+    echo "Latest backup:    ${latest_backup:-none}"
+    compose_for "$current" ps || true
+  fi
+}
+
+cleanup_backup_retention() {
+  local latest=${1:-} backup_root retention release manifest candidate local_backup latest_complete=''
+  backup_root=$(env_value "$USER_ENV" BACKUP_ROOT || true)
+  retention=$(env_value "$USER_ENV" BACKUP_RETENTION_DAYS || true)
+  [[ -n "$backup_root" && "$retention" =~ ^[0-9]+$ && "$retention" -gt 0 ]] || return 0
+  verify_backup_destination || return $?
+  release=$(current_release) || return 0
+  # Preserve the newest independently verified complete backup even when a
+  # newer database/Clip-only backup is selected for the current installation.
+  while IFS= read -r manifest; do
+    candidate=${manifest%.manifest.json}
+    if metadata_validate_backup "$release" "$candidate" >/dev/null 2>&1; then
+      latest_complete=$candidate
+      break
+    fi
+  done < <(find "$backup_root" -maxdepth 1 -type f -name 'lumoralingo-*.sql.gz.manifest.json' -print | sort -r)
+  latest=${latest:-$latest_complete}
+  [[ -n "$latest" ]] || return 0
+  find "$backup_root" -maxdepth 1 -type f -name 'lumoralingo-*.sql.gz.manifest.json' \
+    -mtime "+$retention" -print | while IFS= read -r manifest; do
+      local_backup=${manifest%.manifest.json}
+      [[ "$local_backup" != "$latest" && "$local_backup" != "$latest_complete" ]] || continue
+      rm -f -- "$manifest" || return $?
+      rm -rf -- "$local_backup.content" || return $?
+      rm -f -- "$local_backup" "$local_backup.podcast-clips.tar.gz" || return $?
+    done
+}
+
+cmd_cleanup() {
+  [[ $# -eq 0 ]] || fail "cleanup accepts no arguments."
+  cleanup_releases
+  rm -rf -- "$NOQUITLINGO_ROOT"/.release.* 2>/dev/null || true
+  cleanup_backup_retention
+  echo "NoQuitLingo cleanup complete."
+}
+
+cmd_version() {
+  [[ $# -eq 0 ]] || fail "version accepts no arguments."
+  echo "$NOQUITLINGO_VERSION"
+}
+
+cmd_reload_tls() {
+  [[ $# -eq 0 ]] || fail "reload-tls accepts no arguments."
+  local release
+  release=$(current_release) || fail "No current Release is selected."
+  compose_for "$release" exec -T gateway nginx -t
+  compose_for "$release" exec -T gateway nginx -s reload
+  health_ingress "$release" || fail "Ingress health failed after TLS reload."
+  echo "Gateway TLS configuration reloaded."
+}
+
+cmd_compose() {
+  local release
+  release=$(current_release) || fail "No current Release is selected."
+  [[ $# -gt 0 ]] || fail "compose requires Docker Compose arguments."
+  if [[ -f "$RECOVERY_INCOMPLETE" ]]; then
+    case "$1" in
+      ps|logs|config|top|version|images|exec) ;;
+      *) fail "Content recovery is incomplete; Compose startup is blocked." ;;
+    esac
+  fi
+  prepare_service_environment "$release" || return $?
+  compose_for "$release" "$@"
+}
+
+# Existing installations without the optional module retain their legacy path.
+if [[ -f "$RUNTIME_ROOT/scripts/pgbackrest.sh" ]]; then
+  # shellcheck source=deploy/self-host/scripts/pgbackrest.sh
+  source "$RUNTIME_ROOT/scripts/pgbackrest.sh"
+fi
+
+main() {
+  local subcommand=${1:-}
+  if [[ -z "$subcommand" || "$subcommand" == --help || "$subcommand" == -h ]]; then
+    usage
+    return
+  fi
+  shift
+  case "$subcommand" in
+    guide)
+      [[ $# == 0 ]] || fail 'guide takes no arguments.'
+      print_getting_started_guide
+      return
+      ;;
+    status|version) ;;
+    pgbackrest)
+      if [[ ${1:-} != status ]]; then
+        if [[ ${1:-} == backup && ${2:-} == --scheduled ]]; then
+          require_command flock
+          mkdir -p -- "$NOQUITLINGO_ROOT"
+          exec 9>>"$NOQUITLINGO_ROOT/.lifecycle.lock"
+          if ! flock -n 9; then
+            echo '{"status":"skipped","reason":"lifecycle_busy"}'
+            return
+          fi
+        else
+          acquire_lifecycle_lock
+        fi
+      fi
+      ;;
+    install|setup-admin|update|drain|resume|rollback|backup|restore|cleanup|compose)
+      acquire_lifecycle_lock
+      case "$subcommand" in
+        install|update|resume|rollback|backup|restore) require_backup_enable_complete ;;
+      esac
+      ;;
+    reload-tls|renew-tls)
+      acquire_lifecycle_lock 600
+      ;;
+    *) usage >&2; fail "Unknown command: $subcommand" ;;
+  esac
+  if [[ -f "$ROUTING_ROOT/pending.json" ]]; then
+    case "$subcommand:${1:-}" in
+      status:*|version:*|drain:*|compose:ps|compose:logs|compose:top|compose:config) ;;
+      *) fail "A backend deployment is unfinished; use noquitlingo status and noquitlingo drain before other lifecycle changes." ;;
+    esac
+  fi
+  case "$subcommand:${1:-}" in
+    status:*|version:*|pgbackrest:status|pgbackrest:info|pgbackrest:cleanup-end) ;;
+    *)
+      if [[ -f "$SHARED_ROOT/pgbackrest/cleanup-incomplete" && \
+            "$subcommand" == pgbackrest && ${1:-} == backup && ${2:-} == --scheduled ]]; then
+        echo '{"status":"skipped","reason":"cleanup_in_progress"}'
+        return
+      fi
+      require_backup_cleanup_complete
+      ;;
+  esac
+  case "$subcommand" in
+    version) cmd_version "$@" ;;
+    install)
+      cmd_install "$@"
+      if [[ -t 0 && -t 1 ]]; then
+        if cmd_setup_admin; then
+          printf '\n✓ NoQuitLingo is ready!\n\n'
+          print_getting_started_guide
+          printf '\nShow this guide again: sudo noquitlingo guide\n'
+        else
+          warn 'NoQuitLingo is installed, but admin setup did not finish. Retry with sudo noquitlingo setup-admin.'
+        fi
+      else
+        echo 'To create your first administrator, run sudo noquitlingo setup-admin in a terminal.'
+      fi
+      ;;
+    setup-admin) cmd_setup_admin "$@" ;;
+    update) cmd_update "$@" ;;
+    drain) cmd_drain "$@" ;;
+    resume) cmd_resume "$@" ;;
+    rollback) cmd_rollback "$@" ;;
+    backup) cmd_backup "$@" ;;
+    pgbackrest) cmd_pgbackrest "$@" ;;
+    restore) cmd_restore "$@" ;;
+    status) cmd_status "$@" ;;
+    cleanup) cmd_cleanup "$@" ;;
+    reload-tls) cmd_reload_tls "$@" ;;
+    renew-tls)
+      # shellcheck source=deploy/self-host/scripts/guided-install.sh
+      source "$RUNTIME_ROOT/scripts/guided-install.sh"
+      cmd_renew_tls "$@"
+      ;;
+    compose) cmd_compose "$@" ;;
+  esac
+}
+
+main "$@"

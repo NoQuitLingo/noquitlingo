@@ -6,7 +6,7 @@ declare global {
   interface ImportMetaEnv {
     readonly VITE_API_BASE_URL?: string;
     readonly VITE_WS_URL?: string;
-    readonly VITE_LUMORALINGO_CLOUD_API_ORIGIN?: string;
+    readonly VITE_NOQUITLINGO_CLOUD_API_ORIGIN?: string;
     readonly VITE_OFFICIAL_CLOUD_API_ORIGIN?: string;
   }
 
@@ -15,10 +15,10 @@ declare global {
   }
 
   interface Window {
-    __LUMORALINGO_DEBUG__?: boolean;
+    __NOQUITLINGO_DEBUG__?: boolean;
     ReactNativeWebView?: { postMessage: (message: string) => void };
-    __lumoraNativePdfBootstrap?: unknown;
-    lumoraDesktop?: DesktopApi;
+    __noQuitLingoNativePdfBootstrap?: unknown;
+    noQuitLingoDesktop?: DesktopApi;
   }
 }
 

@@ -12,8 +12,8 @@ This document records pitfalls encountered when debugging the Mobile Reading ben
 
 ## Key Conclusions
 
-- Metro normally uses `8081`, and the API backend normally uses `8000`. The `192.168.0.101` address below is only a historical example; replace it with the current Metro address reachable from the device.
-- When cold-starting the dev client through ADB, open `exp+lumoralingo-mobile://expo-development-client/?url=...:8081` before opening an in-app deep link.
+- Metro normally uses `8081`, and the API backend normally uses `8000`. Use the dev-client URL for the current Metro server, reachable from the device.
+- On a cold start, launch the dev client through ADB with that URL (`exp+noquitlingo://expo-development-client/…`) before opening an in-app deep link.
 - Isolate offline-fixture timing from account setup and backend networking. Login and server selection belong in preflight, not inside the timed window, and are not reasons to bypass the auth guard. Real product cold-start scenarios must retain and report these costs as appropriate.
 - React Profiler's `commitCount` increases with actual render updates. New commits while scrolling a virtualized list are normal.
 - Separate initial-render and scroll benchmarks. Freeze the initial profile after a settling window; scrolling must not continue changing initial metrics.
@@ -22,12 +22,13 @@ This document records pitfalls encountered when debugging the Mobile Reading ben
 
 ## Historical Entry-Point Startup Sequence
 
-Use the historical commands below only after preparing a temporary entry point and completing development-account preflight.
+Use this sequence only after temporarily restoring the fixture entry point and completing development-account preflight. The commands use the current app identifiers, not the original benchmark build.
 Connect the dev client to the current Metro server before opening the benchmark route. Accept the initial profile only after confirming that the foreground screen is the fixture,
 not a login screen or unmatched route. Trigger scroll/jump timing after readiness:
 
 ```powershell
-adb logcat -c; if ($?) { adb shell am force-stop com.lumoralingo.practice }; if ($?) { adb shell am start -W -a android.intent.action.VIEW -d "exp+lumoralingo-mobile://expo-development-client/?url=http%3A%2F%2F192.168.0.101%3A8081" com.lumoralingo.practice }; if ($?) { Start-Sleep -Seconds 10 }; if ($?) { adb shell am start -W -a android.intent.action.VIEW -d "lumoralingo://reading-benchmark" com.lumoralingo.practice }; if ($?) { Start-Sleep -Seconds 8 }; if ($?) { adb logcat -d | findstr "\[ReadingBenchmark\]" }
+$devClientUrl = Read-Host "Paste the current Metro development build URL"
+adb logcat -c; if ($?) { adb shell am force-stop com.noquitlingo.practice }; if ($?) { adb shell am start -W -a android.intent.action.VIEW -d "$devClientUrl" com.noquitlingo.practice }; if ($?) { Start-Sleep -Seconds 10 }; if ($?) { adb shell am start -W -a android.intent.action.VIEW -d "noquitlingo://reading-benchmark" com.noquitlingo.practice }; if ($?) { Start-Sleep -Seconds 8 }; if ($?) { adb logcat -d | findstr "\[ReadingBenchmark\]" }
 ```
 
 To verify that scrolling does not contaminate the initial profile:
@@ -40,9 +41,9 @@ adb shell input swipe 500 1700 500 500 700; Start-Sleep -Seconds 8; adb logcat -
 
 Symptom: Opening through ADB shows Expo Dev Launcher's server selector instead of the benchmark page.
 
-Root cause: The dev client has not yet loaded the Metro bundle when `lumoralingo://reading-benchmark` is opened directly.
+Root cause: The dev client has not yet loaded the Metro bundle when `noquitlingo://reading-benchmark` is opened directly.
 
-Fix: First open `exp+lumoralingo-mobile://expo-development-client/?url=http://192.168.0.101:8081`, wait for the bundle to load, then open `lumoralingo://reading-benchmark`.
+Fix: First open the current Metro dev-client URL, wait for the bundle to load, then open `noquitlingo://reading-benchmark`.
 
 Signal: Logcat should show `Running "main"`, followed by `[ReadingBenchmark] data`.
 
@@ -231,7 +232,7 @@ Use these to inspect the requested restore sentence, final visible sentence, and
 
 ## Verification Checklist
 
-- Open the Expo dev-client URL through ADB before opening `lumoralingo://reading-benchmark`.
+- Open the Expo dev-client URL through ADB before opening `noquitlingo://reading-benchmark`.
 - Confirm `[ReadingBenchmark] data` in logcat.
 - Confirm `[ReadingBenchmark] profile` in logcat.
 - Swipe after initial lock; no new initial-profile log should appear.
@@ -242,9 +243,9 @@ Use these to inspect the requested restore sentence, final visible sentence, and
 - Keep the auth guard on the temporary entry point; complete login and account/backend confirmation before offline-fixture timing.
 - Time the offline fixture's initial mount and post-ready interactions separately. Do not present these results as a real product cold start including auth/bootstrap.
 - Ensure fixture data covers the complete article body, lookup logs, and collocations.
-- Run `pnpm --filter @lumoralingo/mobile typecheck`.
-- Run `pnpm --filter @lumoralingo/mobile run lint:styles`.
-- Run `pnpm --filter @lumoralingo/mobile run lint:routes`.
+- Run `pnpm --filter @noquitlingo/mobile typecheck`.
+- Run `pnpm --filter @noquitlingo/mobile run lint:styles`.
+- Run `pnpm --filter @noquitlingo/mobile run lint:routes`.
 
 ## Reading Problem Observation Matrix
 

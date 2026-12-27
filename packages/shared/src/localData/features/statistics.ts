@@ -5,13 +5,13 @@ import {
   ApiError,
   RequestTimeoutError,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
-import { getCalendarDateKey, resolveTimeZone } from "@lumoralingo/i18n";
+} from "@noquitlingo/api";
+import { getCalendarDateKey, resolveTimeZone } from "@noquitlingo/i18n";
 import {
   enabledLanguages,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import {
   projectPerformanceTotals,
   type PerformanceData,

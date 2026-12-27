@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Platform } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getUsageAnalyticsDataExample,
   type AnalyticsInvitationOffer,
   type UsageAnalytics,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 import {
   confirmNativeDialog,
   getActiveNativeDialog,

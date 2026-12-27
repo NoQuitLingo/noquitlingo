@@ -1,4 +1,4 @@
-import { subscribeApiMutations, type SourceShelfItem } from "@lumoralingo/api";
+import { subscribeApiMutations, type SourceShelfItem } from "@noquitlingo/api";
 import {
   navigationContinueResource,
   navigationSummaryResource,
@@ -35,7 +35,7 @@ import {
   type ContinueBookState,
   continueBookId,
   continueBookStates,
-  continueItemBookId,
+  continueVisibilityKey,
   registerContinueVisibility,
 } from "./continueVisibility";
 
@@ -98,7 +98,7 @@ async function continueCandidates(
 ) {
   const books = new Map<string, string | undefined>();
   for (const item of remote?.items ?? []) {
-    const key = continueItemBookId(item);
+    const key = continueVisibilityKey(item);
     if (key) books.set(key, undefined);
   }
   const states = new Map<string, ContinueBookState>();
@@ -162,7 +162,7 @@ export function navigationContinueLocalResource(
         !!store,
       );
       const stateFor = (item: NavigationContinueItem) =>
-        states.get(continueItemBookId(item) ?? "");
+        states.get(continueVisibilityKey(item) ?? "");
       const remoteItems = (remote.data?.items ?? []).filter(
         (item) => !stateFor(item)?.hidden,
       );
@@ -187,6 +187,7 @@ export function navigationContinueLocalResource(
         ).map((row) => [row.id, row.value as unknown as SourceShelfItem]),
       );
       const local: NavigationContinueItem[] = [];
+      const localReadingIds = new Set<string>();
       const binding = createReadingProgressBinding(
         context.scope,
         () =>
@@ -200,7 +201,19 @@ export function navigationContinueLocalResource(
           identity: entry.bookmarkIdentity,
           signal: context.signal,
         });
-        if (!saved || saved.value.completed) continue;
+        if (!saved) continue;
+        const { anchor, completed, pending, confirmed } = saved.value;
+        // Opening a reader seeds position zero even when the server has no
+        // progress. Don't invent a card or override a real server position.
+        if (!completed && anchor.index === 0 && !pending && !confirmed)
+          continue;
+        // A terminal bookmark supersedes a stale server card even offline.
+        // Leave confirmed manual completions at earlier positions to the
+        // server: they can be undone independently of the bookmark.
+        const atEnd = anchor.index + 1 === entry.bookmarkIdentity.total;
+        if (completed && !atEnd && !pending) continue;
+        localReadingIds.add(entry.sourceId);
+        if (completed || atEnd) continue;
         const existing = remoteReading.get(entry.sourceId);
         const pointer = shelfFor(entry.sourceId);
         const shelf = pointer && shelfItems.get(pointer.id);
@@ -221,21 +234,22 @@ export function navigationContinueLocalResource(
             chapter_title: entry.title,
             path: `/reading?source_id=${encodeURIComponent(entry.sourceId)}`,
           }),
-          // Match the server's whole-percent badge at the same position.
-          progress_percent: Math.round(
-            (100 * (saved.value.anchor.index + 1)) /
-              entry.bookmarkIdentity.total,
+          progress_percent: Math.min(
+            99,
+            Math.round(
+              (100 * (anchor.index + 1)) / entry.bookmarkIdentity.total,
+            ),
           ),
         });
       }
-      const ids = new Set(local.map((item) => item.source_id));
       const items = [
         ...local,
         ...remoteItems.filter(
           (item) =>
             item.source_type !== "epub" ||
             item.mode !== "reading" ||
-            !ids.has(item.source_id),
+            !item.source_id ||
+            !localReadingIds.has(item.source_id),
         ),
       ];
       // Advance only the latest eligible chapter. Giving every chapter the same
@@ -244,7 +258,7 @@ export function navigationContinueLocalResource(
         Date.parse(item.updated_at ?? "") || 0;
       const newest = new Map<string, number>();
       items.forEach((item, index) => {
-        const key = continueItemBookId(item);
+        const key = continueVisibilityKey(item);
         if (!key || !states.get(key)?.reopenedAt) return;
         const previous = newest.get(key);
         if (previous === undefined || updated(item) > updated(items[previous]))

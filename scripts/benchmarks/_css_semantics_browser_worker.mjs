@@ -13,7 +13,7 @@ const APPROVED_KINDS = [
   "subscript",
 ];
 
-const ORACLE_RESET = `<style id="lumora-css-oracle-reset">
+const ORACLE_RESET = `<style id="noquitlingo-css-oracle-reset">
 :where(*) {
   display: initial;
   visibility: visible;
@@ -140,7 +140,7 @@ const generatedDocuments = [];
 const availableResources = new Set(
   Object.keys(manifest.files || {}).map(normalizePath),
 );
-const oraclePath = path.join(preparedRoot, ".lumora-css-oracle.html");
+const oraclePath = path.join(preparedRoot, ".noquitlingo-css-oracle.html");
 await fs.writeFile(oraclePath, ORACLE_SHELL, "utf8");
 const page = await context.newPage();
 await page.route("**/*", async (route) => {
@@ -194,7 +194,7 @@ try {
           "script",
         ]);
         const resetStyle = document
-          .getElementById("lumora-css-oracle-reset")
+          .getElementById("noquitlingo-css-oracle-reset")
           .cloneNode(true);
         document.head.replaceChildren(resetStyle);
         document.body.replaceChildren();
@@ -781,7 +781,8 @@ try {
       };
       const stylesheetFailures = [];
       for (const stylesheet of document.styleSheets) {
-        if (stylesheet.ownerNode?.id === "lumora-css-oracle-reset") continue;
+        if (stylesheet.ownerNode?.id === "noquitlingo-css-oracle-reset")
+          continue;
         try {
           collectRules(stylesheet.cssRules);
         } catch {

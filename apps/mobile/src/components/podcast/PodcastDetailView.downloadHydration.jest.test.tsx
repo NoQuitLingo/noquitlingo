@@ -13,9 +13,15 @@ import {
   screen,
   within,
 } from "@testing-library/react-native";
-import { useDownloadStore, usePodcastStore } from "@lumoralingo/store";
+import { useDownloadStore, usePodcastStore } from "@noquitlingo/store";
 
 import { colorTokensByTheme } from "../../styles/tokens";
+import {
+  dismissActiveNativeDialog,
+  getActiveNativeDialog,
+  resetNativeDialogsForTests,
+} from "../ui/nativeDialog";
+import { downloadService } from "../../services/DownloadService";
 import { PodcastDetailView, PodcastEpisodeRow } from "./PodcastDetailView";
 
 jest.mock("lucide-react-native", () => {
@@ -148,6 +154,24 @@ describe("PodcastEpisodeRow isolated download action", () => {
       usePodcastStore.setState(priorPlayback);
     });
   });
+  it("cancels an active transfer immediately without asking to delete saved audio", () => {
+    render(
+      <PodcastEpisodeRow
+        item={episode as never}
+        isOffline={false}
+        isCurrentEpisode={false}
+        isCurrentEpisodePlaying={false}
+        isCurrentEpisodeBuffering={false}
+        activeDownload={{ status: "downloading" }}
+        onPlayEpisode={jest.fn()}
+      />,
+    );
+    fireEvent.press(
+      screen.getByLabelText(`Cancel download for ${episode.title}`),
+    );
+    expect(downloadService.cancelDownload).toHaveBeenCalledWith(42);
+    expect(getActiveNativeDialog()).toBeNull();
+  });
   it("refreshes the preview icon and handler without invoking the download service", () => {
     const onPress = jest.fn();
     const props = {
@@ -186,9 +210,7 @@ describe("PodcastEpisodeRow isolated download action", () => {
     );
     expect(screen.queryByText("Candidate A")).toBeNull();
     expect(screen.getByText("Candidate B")).toBeTruthy();
-    const { downloadService } = jest.requireMock(
-      "../../services/DownloadService",
-    );
+    expect(getActiveNativeDialog()).toBeNull();
     expect(downloadService.deleteDownload).not.toHaveBeenCalled();
     expect(downloadService.downloadEpisode).not.toHaveBeenCalled();
   });
@@ -201,6 +223,7 @@ describe("PodcastDetailView download hydration", () => {
 
   afterEach(() => {
     act(() => {
+      resetNativeDialogsForTests();
       useDownloadStore.setState({ downloads: {}, activeDownloads: {} });
     });
   });
@@ -329,16 +352,25 @@ describe("PodcastDetailView download hydration", () => {
     expect(props.onIntensiveEpisode).toHaveBeenLastCalledWith(episode);
   });
 
-  it("keeps offline status visible in Finished when persisted downloads hydrate", async () => {
+  it("switches from immediate download to confirmed removal when offline status hydrates in Finished", async () => {
+    const onDownloadEpisode = jest.fn();
     const view = render(
       <PodcastDetailView
         data={
           {
             ...detail,
-            episodes: [{ ...episode, is_finished: true }],
+            feed: { ...detail.feed, image_url: "https://media.test/feed.jpg" },
+            episodes: [
+              {
+                ...episode,
+                image_url: "https://media.test/episode.jpg",
+                is_finished: true,
+              },
+            ],
           } as never
         }
         onPlayEpisode={jest.fn()}
+        onDownloadEpisode={onDownloadEpisode}
         progressFilter="finished"
         onProgressFilterChange={jest.fn()}
       />,
@@ -352,6 +384,9 @@ describe("PodcastDetailView download hydration", () => {
 
     expect(await screen.findByText("Hydrated offline episode")).toBeTruthy();
     expect(screen.queryByText("Offline")).toBeNull();
+    fireEvent.press(screen.getByLabelText(`Download ${episode.title}`));
+    expect(onDownloadEpisode).toHaveBeenCalledTimes(1);
+    expect(getActiveNativeDialog()).toBeNull();
 
     await act(async () => {
       useDownloadStore.setState({
@@ -377,9 +412,16 @@ describe("PodcastDetailView download hydration", () => {
         name: "Delete download for Hydrated offline episode",
       }),
     );
-    const { downloadService } = jest.requireMock(
-      "../../services/DownloadService",
-    );
+    expect(downloadService.deleteDownload).not.toHaveBeenCalled();
+    expect(getActiveNativeDialog()).toMatchObject({
+      role: "destructive",
+      message: { values: { title: episode.title } },
+      coverUri: "https://media.test/episode.jpg",
+      coverFallbackUris: ["https://media.test/feed.jpg"],
+    });
+    await act(async () => dismissActiveNativeDialog(true));
+    expect(downloadService.deleteDownload).toHaveBeenCalledTimes(1);
     expect(downloadService.deleteDownload).toHaveBeenCalledWith(42);
+    expect(onDownloadEpisode).toHaveBeenCalledTimes(1);
   });
 });

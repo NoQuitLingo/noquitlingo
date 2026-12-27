@@ -1,4 +1,4 @@
-import { INSECURE_PODCAST_AUDIO } from "@lumoralingo/shared/podcast-media";
+import { INSECURE_PODCAST_AUDIO } from "@noquitlingo/shared/podcast-media";
 import type { DownloadItemState } from "../../context/podcast/usePodcastDownloadManager";
 
 export function getTerminalDownloadMessage(

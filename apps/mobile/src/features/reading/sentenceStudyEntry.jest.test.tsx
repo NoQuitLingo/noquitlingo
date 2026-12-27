@@ -1,12 +1,12 @@
 import React from "react";
 import { render } from "@testing-library/react-native";
-import { contentProgressApi, readingApi } from "@lumoralingo/api";
+import { contentProgressApi, readingApi } from "@noquitlingo/api";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import UnifiedArticleListMobile from "../../components/UnifiedArticleListMobile";
 import { getMobileReadingCatalog } from "../../lib/mobileReadingCatalog";
 import SentenceStudyEntryScreen from "../../../app/sentence-study";
 
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   readingApi: { getArticlesWithStatus: jest.fn() },
   contentProgressApi: { putProgress: jest.fn() },
 }));
@@ -14,7 +14,7 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: jest.fn(),
   useRouter: jest.fn(),
 }));
-jest.mock("@lumoralingo/i18n/react", () => ({
+jest.mock("@noquitlingo/i18n/react", () => ({
   useI18n: () => ({ t: (key: string) => key }),
 }));
 jest.mock("../../components/UnifiedArticleListMobile", () => ({

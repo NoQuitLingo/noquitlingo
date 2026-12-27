@@ -3,7 +3,7 @@ import {
   subscribeApiRequestObserver,
   type ApiRequestObservation,
   type PreviewDiagnosticUpload,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import Constants from "expo-constants";
 import * as Crypto from "expo-crypto";
 import * as Device from "expo-device";

@@ -2,7 +2,7 @@ import {
   createI18nRuntime,
   type I18nRuntime,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { getActivityFactDefinitions } from "../domains/registry";

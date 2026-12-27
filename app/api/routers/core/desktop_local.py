@@ -42,7 +42,7 @@ async def get_desktop_local_runtime(
 ):
     if not is_desktop_local_sqlite_database(
         database_url=settings.DATABASE_URL,
-        local_database_path=settings.LUMORALINGO_LOCAL_DATABASE_PATH,
+        local_database_path=settings.NOQUITLINGO_LOCAL_DATABASE_PATH,
     ):
         raise HTTPException(status_code=404, detail="Desktop local runtime unavailable")
     return DesktopLocalRuntimeResponse(content_root=str(settings.content_root))
@@ -55,7 +55,7 @@ async def get_desktop_local_backup(
 ):
     if not is_desktop_local_sqlite_database(
         database_url=settings.DATABASE_URL,
-        local_database_path=settings.LUMORALINGO_LOCAL_DATABASE_PATH,
+        local_database_path=settings.NOQUITLINGO_LOCAL_DATABASE_PATH,
     ):
         raise HTTPException(status_code=404, detail="Desktop local runtime unavailable")
     return await build_desktop_local_backup_payload(db, user_id=user_id)

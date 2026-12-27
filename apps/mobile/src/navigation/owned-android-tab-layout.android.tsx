@@ -1,6 +1,6 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useAuthStore } from "@lumoralingo/store";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   ActivityIndicator,
   Pressable,

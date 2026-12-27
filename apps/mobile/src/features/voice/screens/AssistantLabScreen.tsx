@@ -2,13 +2,13 @@ import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { AppState, Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { Redirect, useIsFocused, useRouter } from "expo-router";
-import { authService } from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   useClientCapabilities,
   useContinuingClientOffer,
-} from "@lumoralingo/shared/client-policy";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared/client-policy";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   AssistantLesson,
   type AssistantController,
@@ -16,7 +16,7 @@ import {
   createAssistantSession,
   isLocalAssistantOrigin,
   liveAssistantFeature,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { getApiBaseUrl } from "../../../lib/platform-init";
 import { tabNavigatorRoutes } from "../../../navigation/routes";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";

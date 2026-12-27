@@ -1,5 +1,5 @@
-import { analyticsApi, type AnalyticsEventRecord } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { analyticsApi, type AnalyticsEventRecord } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { RefreshCw, Send, Trash2 } from "lucide-react";

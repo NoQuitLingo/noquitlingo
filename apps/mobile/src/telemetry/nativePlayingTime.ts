@@ -2,7 +2,7 @@ import type { AudioPlayer } from "expo-audio";
 import {
   parseActualPlayingSnapshot,
   type ActualPlayingSnapshot,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 
 /** A fresh synchronous native read, never the hook's queued/cached status. */
 export function readExpoActualPlaying(

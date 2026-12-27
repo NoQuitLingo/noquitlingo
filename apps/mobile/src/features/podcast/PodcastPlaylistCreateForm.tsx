@@ -1,7 +1,16 @@
 import { useContext } from "react";
-import { I18nManager, Platform, TextInput, TouchableOpacity, View } from "react-native";
-import { ChromeFontScale, LayoutText as Text } from "../../components/ui/ChromeText";
-import { useI18n } from "@lumoralingo/i18n/react";
+import {
+  I18nManager,
+  Platform,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import {
+  ChromeFontScale,
+  LayoutText as Text,
+} from "../../components/ui/ChromeText";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useBoundedViewport } from "../../lib/mobileWindowInsets";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
@@ -59,16 +68,20 @@ export function PodcastPlaylistCreateForm({
         className="rounded-2xl border bg-surface-canvas px-4 py-3 text-text-primary"
         allowFontScaling={!constrained || Platform.OS !== "ios"}
         maxFontSizeMultiplier={2}
-        style={[STYLE_BORDER_DEFAULT, {
-          // A focused iOS field can report its old intrinsic height until
-          // the next width change, leaving the submit button below its
-          // scroll pane. Commit the line box and padding with the glyphs.
-          ...(constrained && Platform.OS === "ios" && {
-            fontSize: inputSize,
-            height: Math.max(44, Math.ceil(inputSize * 1.25) + 24),
-          }),
-          textAlign: I18nManager.isRTL ? "right" : "auto",
-        }]}
+        style={[
+          STYLE_BORDER_DEFAULT,
+          {
+            // A focused iOS field can report its old intrinsic height until
+            // the next width change, leaving the submit button below its
+            // scroll pane. Commit the line box and padding with the glyphs.
+            ...(constrained &&
+              Platform.OS === "ios" && {
+                fontSize: inputSize,
+                height: Math.max(44, Math.ceil(inputSize * 1.25) + 24),
+              }),
+            textAlign: I18nManager.isRTL ? "right" : "auto",
+          },
+        ]}
         placeholder={t("podcast:playlists.playlistName")}
         placeholderTextColor={colors.text.muted}
         returnKeyType="done"

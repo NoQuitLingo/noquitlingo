@@ -4,14 +4,14 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { authService } from "@lumoralingo/api";
+} from "@noquitlingo/shared/client-cache";
+import { authService } from "@noquitlingo/api";
 import { clearPdfAnnotationApiTestState } from "./pdfAnnotationApiTestAdapter";
 import {
   createClientReadQueryClient,
   usePdfReadModel,
   createPageProgressStore,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getPdfBundle, getPdfProgress, putPdfProgress } from "../../api/pdf";
 
 let bookmarks = new Map<string, string>();
@@ -109,9 +109,9 @@ const readResponse = async (path: string, init?: RequestInit) => {
       {
         headers: {
           "Cache-Control": "private, max-age=0",
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": `visual-manifest/${encodeURIComponent(sourceId)}/v1`,
-          "X-Lumora-Content-Revision": documentRevision,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": `visual-manifest/${encodeURIComponent(sourceId)}/v1`,
+          "X-NoQuitLingo-Content-Revision": documentRevision,
           ETag: `"${documentRevision.slice(7)}"`,
         },
       },

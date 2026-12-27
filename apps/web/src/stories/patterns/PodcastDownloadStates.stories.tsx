@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { Button } from "../../components/ui";
 import { PodcastDownloadedButton } from "../../components/podcast/PodcastDownloadedButton";
@@ -21,7 +21,7 @@ function DownloadedEpisode() {
       episode={{
         id: 42,
         title: "Small habits that make a lasting difference",
-        image_url: "/lumoralingo-icon-bubble.svg",
+        image_url: "/noquitlingo-icon-bubble.svg",
         duration_seconds: 1800,
         published_at: "2026-08-24T00:00:00Z",
       }}
@@ -55,7 +55,7 @@ function DownloadTasks() {
       title: "How to stay curious when life gets busy",
       status: "error" as "error" | "downloading",
       progress: 0.76,
-      artworkUrl: "/lumoralingo-icon-bubble.svg",
+      artworkUrl: "/noquitlingo-icon-bubble.svg",
     },
     {
       id: 2,
@@ -69,7 +69,7 @@ function DownloadTasks() {
       title: "A little progress, every single day",
       status: "downloading" as "error" | "downloading",
       progress: 0.64,
-      artworkUrl: "/lumoralingo-icon-bubble.svg",
+      artworkUrl: "/noquitlingo-icon-bubble.svg",
     },
   ]);
   return (

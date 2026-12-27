@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   CacheReadError,
   createMediaDescriptor,
@@ -12,7 +12,7 @@ import {
   isOriginalImageDeliveryCandidate,
   podcastArtworkRetentionKey,
   type MediaResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { createWebTransientCover } from "./webTransientCover";
 import type { ImageRequestAdmission } from "../hooks/useImageRequestAdmission";
 

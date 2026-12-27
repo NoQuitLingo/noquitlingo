@@ -43,7 +43,7 @@ final class LookupAccessProbeViewController: UIViewController {
   @objc private func finish() { retire(); extensionContext?.completeRequest(returningItems: [], completionHandler: nil) }
 
   private func probe(acceptedText: Bool) {
-    guard let group = Bundle.main.object(forInfoDictionaryKey: "LumoraStandaloneLookupAppGroup") as? String,
+    guard let group = Bundle.main.object(forInfoDictionaryKey: "NoQuitLingoStandaloneLookupAppGroup") as? String,
       let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { show("App Group unavailable."); return }
     let area = container.appendingPathComponent("LookupAccessProbe", isDirectory: true)
     var receipt: [String: Any] = ["version": 1, "extensionPID": getpid(), "acceptedText": acceptedText,
@@ -54,7 +54,7 @@ final class LookupAccessProbeViewController: UIViewController {
       defer { try? file.close() }
       guard let data = try file.read(upToCount: 2 * 1024 * 1024 + 1), data.count <= 2 * 1024 * 1024,
         let snapshot = try JSONSerialization.jsonObject(with: data) as? [String: Any], snapshot["version"] as? Int == 1,
-        snapshot["ownerBundleID"] as? String == Bundle.main.object(forInfoDictionaryKey: "LumoraContainingBundleIdentifier") as? String,
+        snapshot["ownerBundleID"] as? String == Bundle.main.object(forInfoDictionaryKey: "NoQuitLingoContainingBundleIdentifier") as? String,
         snapshot["externalFolder"] as? Bool == true,
         let bookmarkString = snapshot["bookmark"] as? String, let bookmark = Data(base64Encoded: bookmarkString), bookmark.count <= 64 * 1024,
         let files = snapshot["files"] as? [[String: String]], files.count == 3, Set(files.compactMap { $0["kind"] }) == Set(["mdx", "mdd", "sidecar"]) else { throw ProbeFailure() }

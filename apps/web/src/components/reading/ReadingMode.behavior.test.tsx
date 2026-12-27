@@ -10,24 +10,24 @@ import {
 } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { MessageDescriptor } from "@lumoralingo/i18n";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
 import { ToastProvider } from "../ui";
 import ReadingMode, { sortReadingArticleListItems } from "./ReadingMode";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import { NanoPreparationController } from "@lumoralingo/shared/speech/nano/preparation";
+import { notifyContentProgressChanged } from "@noquitlingo/shared";
+import { NanoPreparationController } from "@noquitlingo/shared/speech/nano/preparation";
 import * as nanoSpeech from "../../services/NanoSpeechService";
 import {
   authService,
   vocabularyApi,
   type SourceShelfItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
   epubStudyCatalogResource,
-} from "@lumoralingo/shared/client-cache";
-import { snapshotLocalResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { snapshotLocalResource } from "@noquitlingo/shared/local-data";
 import {
   businessJson,
   createWebLocalFixture,
@@ -243,8 +243,8 @@ const apiClientMocks = vi.hoisted(() => ({
 vi.mock("./ReaderView", async () => {
   const React = await vi.importActual<typeof import("react")>("react");
   const { useI18n } = await vi.importActual<
-    typeof import("@lumoralingo/i18n/react")
-  >("@lumoralingo/i18n/react");
+    typeof import("@noquitlingo/i18n/react")
+  >("@noquitlingo/i18n/react");
   return {
     default: function MockReaderView(props: MockReaderViewProps) {
       const { formatMessage } = useI18n();
@@ -518,8 +518,8 @@ vi.mock("../../context/PodcastContext", () => ({
   usePodcast: () => ({ currentEpisode: null }),
 }));
 
-vi.mock("@lumoralingo/shared", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumoralingo/shared")>();
+vi.mock("@noquitlingo/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@noquitlingo/shared")>();
   return {
     ...actual,
     // Library persistence is exercised by the shared readingBook SQL tests.

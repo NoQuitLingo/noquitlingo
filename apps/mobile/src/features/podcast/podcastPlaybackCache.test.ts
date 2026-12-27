@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   hasBridge: true,
 }));
 vi.mock("react-native", () => ({ Platform: { OS: "ios" } }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: { captureRuntimeGuard: () => mocks.isCurrent },
 }));
 vi.mock("./media3Audio", () => ({

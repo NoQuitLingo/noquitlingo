@@ -1,11 +1,11 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
 - runFlow: flows/login-dev-admin.yaml
 - runFlow: flows/set-ui-locale-english.yaml
 
-- openLink: "lumoralingo://sentence-study"
+- openLink: "noquitlingo://sentence-study"
 - extendedWaitUntil:
     visible: "Sentence Study"
     timeout: 30000

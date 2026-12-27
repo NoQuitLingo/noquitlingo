@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   assertReadRefreshSucceeded,
   type ReadRefreshOutcome,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 /** Track an explicit refresh independently of background reads. */
 export function useManualRefresh(

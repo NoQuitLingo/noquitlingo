@@ -278,7 +278,7 @@ async def test_run_job_persists_repaired_playback_audio_before_completing(
     tmp_path,
 ):
     source_path = tmp_path / "42_episode.mp3"
-    repaired_path = tmp_path / "42_episode.lumora-repaired.tmp.mp3"
+    repaired_path = tmp_path / "42_episode.noquitlingo-repaired.tmp.mp3"
     source_path.write_bytes(b"source")
     repaired_path.write_bytes(b"repaired")
     captured: dict[str, Any] = {}
@@ -299,7 +299,9 @@ async def test_run_job_persists_repaired_playback_audio_before_completing(
             return SimpleNamespace(
                 to_dict=lambda: {
                     "source_path": str(source_path),
-                    "repaired_path": str(tmp_path / "42_episode.lumora-repaired.mp3"),
+                    "repaired_path": str(
+                        tmp_path / "42_episode.noquitlingo-repaired.mp3"
+                    ),
                     "source_duration_seconds": 7007.5,
                     "repaired_duration_seconds": 6997.3,
                     "reason": "duration_mismatch",
@@ -369,7 +371,7 @@ async def test_run_job_persists_repaired_playback_audio_before_completing(
     assert router._jobs["j-repair"]["status"] == router._JobStatus.COMPLETED
     assert router._jobs["j-repair"]["result"]["playback_audio_repair"] == {
         "source_path": str(source_path),
-        "repaired_path": str(tmp_path / "42_episode.lumora-repaired.mp3"),
+        "repaired_path": str(tmp_path / "42_episode.noquitlingo-repaired.mp3"),
         "source_duration_seconds": 7007.5,
         "repaired_duration_seconds": 6997.3,
         "reason": "duration_mismatch",

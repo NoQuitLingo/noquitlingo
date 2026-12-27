@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type { AssistantController, View } from "./controller";
 import { allTools, clientTools, serverTools, type Name } from "./domain";
 

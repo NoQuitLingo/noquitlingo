@@ -37,7 +37,7 @@ index 0000000..9c4766b
 +    static final String HOST = "appassets.androidplatform.net";
 +    private static final int MAX_BYTES = 16 * 1024 * 1024;
 +    private static final Pattern HEADER = Pattern.compile(
-+            "<!--lumora-pdf-v1:([0-9]{1,8}):([0-9a-f]{64}):([0-9]{1,8}):([0-9]{1,8}):([0-9]{1,8}):([0-9]{1,8}):([0-9]{1,8}):([0-9]{1,8})-->");
++            "<!--noquitlingo-pdf-v1:([0-9]{1,8}):([0-9a-f]{64}):([0-9]{1,8}):([0-9]{1,8}):([0-9]{1,8}):([0-9]{1,8}):([0-9]{1,8}):([0-9]{1,8})-->");
 +    private static final Pattern RANGE = Pattern.compile("([0-9]{1,8})-([0-9]{1,8})");
 +    // Only the immutable, verified APK template. Never retain a view, its
 +    // session-specific HTML, its allowed origin or any document/API bytes.
@@ -50,7 +50,7 @@ index 0000000..9c4766b
 +
 +    @Nullable
 +    static PackagedPdf bind(Context context, @Nullable String baseUrl, String html) {
-+        if (baseUrl == null || !html.startsWith("<!--lumora-pdf-v1:")) return null;
++        if (baseUrl == null || !html.startsWith("<!--noquitlingo-pdf-v1:")) return null;
 +        Matcher header = HEADER.matcher(html);
 +        if (!header.lookingAt()) return null;
 +        int size = Integer.parseInt(header.group(1));
@@ -86,7 +86,7 @@ index 0000000..9c4766b
 +                        int readerStart, int readerLength, int workerStart, int workerLength,
 +                        int filesStart, int filesLength) {
 +        this.origin = origin;
-+        String prefix = "https://" + HOST + "/lumora-pdf/" + hash + "/";
++        String prefix = "https://" + HOST + "/noquitlingo-pdf/" + hash + "/";
 +        readerUrl = prefix + "reader.mjs";
 +        workerUrl = prefix + "worker.mjs";
 +        filesUrl = prefix + "files/";
@@ -102,8 +102,8 @@ index 0000000..9c4766b
 +
 +    String activate(String html) {
 +        // An older native binary must not dispatch either request to the network.
-+        return html.replace("<script type=\"application/x-lumora-pdf\">", "<script>")
-+                .replace("<script type=\"application/x-lumora-pdf\" ", "<script type=\"module\" ");
++        return html.replace("<script type=\"application/x-noquitlingo-pdf\">", "<script>")
++                .replace("<script type=\"application/x-noquitlingo-pdf\" ", "<script type=\"module\" ");
 +    }
 +
 +    @Nullable
@@ -264,7 +264,7 @@ index 24e55ed..70bf9af 100644
 +    // Optional, one-way idle hint. Start the engine, not a WebView, URL,
 +    // renderer session or document. Normal reader startup never waits for it.
 +    public static final class PdfEngine extends ReactContextBaseJavaModule {
-+        static final String NAME = "LumoraPdfEngine";
++        static final String NAME = "NoQuitLingoPdfEngine";
 +        PdfEngine(ReactApplicationContext context) { super(context); }
 +        @Override public String getName() { return NAME; }
 +

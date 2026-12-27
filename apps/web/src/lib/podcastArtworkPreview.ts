@@ -1,13 +1,15 @@
-import { authService } from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import {
   createMediaDescriptor,
   podcastArtworkRetentionKey,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
 import { getWebMediaCache } from "./webClientCache";
 
-type Admission = ReturnType<ReturnType<typeof getWebMediaCache>["getAdmission"]>;
+type Admission = ReturnType<
+  ReturnType<typeof getWebMediaCache>["getAdmission"]
+>;
 
 // A single navigation hint, not a file lease. History stores only the token;
 // the receiving player acquires its own lease from the admitted media cache.

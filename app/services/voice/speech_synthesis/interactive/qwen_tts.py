@@ -135,7 +135,7 @@ class QwenTTSRealtimeAdapter:
 
 
 class QwenTTSRealtimeProviderSession:
-    """One logical Lumora session; each utterance owns one Qwen connection."""
+    """One logical NoQuitLingo session; each utterance owns one Qwen connection."""
 
     def __init__(
         self,

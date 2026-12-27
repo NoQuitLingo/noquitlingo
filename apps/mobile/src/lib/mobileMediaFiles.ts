@@ -8,7 +8,7 @@ import {
   MEDIA_CACHE_LIMITS,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaFiles,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 /** Only these two private OS-reclaimable raster roots, never caller paths. */
 export async function createMobileMediaFiles(

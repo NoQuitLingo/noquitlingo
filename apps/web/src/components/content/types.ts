@@ -1,5 +1,5 @@
 import type { ReactNode, RefObject } from "react";
-import type { SourceTextLayout, ReadingTextLayout } from "@lumoralingo/shared";
+import type { SourceTextLayout, ReadingTextLayout } from "@noquitlingo/shared";
 
 // ============================================================
 // Source & Block Types (Mirror backend enums)
@@ -85,6 +85,7 @@ export interface ContentBlock extends SourceTextLayout {
   audio_url?: string;
   start_time?: number;
   end_time?: number;
+  timed_spans?: import("@noquitlingo/shared").ClipTimedSpans;
 }
 
 // ============================================================

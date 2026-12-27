@@ -58,7 +58,7 @@ export default createFixtureActivityScenario({
       },
       async action({ page }) {
         await page.evaluate(() => {
-          window.__LL_ACTIVITY_FIXTURE_CAPTION_FAILURE__ = true;
+          window.__NOQUITLINGO_ACTIVITY_FIXTURE_CAPTION_FAILURE__ = true;
         });
         await page
           .getByTestId("desktop-podcast-player-bar")

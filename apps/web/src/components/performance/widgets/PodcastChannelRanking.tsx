@@ -2,8 +2,8 @@ import { memo, useState, type CSSProperties } from "react";
 import { useStatsEntrance } from "../useStatsEntrance";
 import "../statsMotion.css";
 import { Radio } from "lucide-react";
-import { buildPodcastFeedArtworkPath } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { buildPodcastFeedArtworkPath } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import PodcastArtworkImage from "../../podcast/PodcastArtworkImage";
 import {

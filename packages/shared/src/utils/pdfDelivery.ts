@@ -9,7 +9,7 @@ export interface PdfDeliveryTransport {
   edgeRequest(url: string, init: RequestInit): Promise<Response>;
 }
 
-const DELIVERY_TYPE = "application/vnd.lumora.delivery+json";
+const DELIVERY_TYPE = "application/vnd.noquitlingo.delivery+json";
 const CONTROL_LIMIT = 64 * 1024;
 const digest = /^[a-f0-9]{64}$/;
 const revisionPattern = /^sha256:[a-f0-9]{64}$/;
@@ -375,7 +375,7 @@ export class PdfDeliverySession {
       this.check(signal);
       const headers = new Headers(init.headers);
       if (negotiate && init.method === "GET")
-        headers.set("X-Lumora-Accept-Delivery", "v3");
+        headers.set("X-NoQuitLingo-Accept-Delivery", "v3");
       const response = await this.accept(
         await this.options.sessionRequest(url, {
           method: init.method,
@@ -416,7 +416,10 @@ export class PdfDeliverySession {
         let response: Response | undefined;
         try {
           const headers = new Headers(init.headers);
-          headers.set("X-Lumora-Delivery-Capability", current.read.capability);
+          headers.set(
+            "X-NoQuitLingo-Delivery-Capability",
+            current.read.capability,
+          );
           response = await this.options.edgeRequest(current.read.url, {
             method: init.method,
             signal,

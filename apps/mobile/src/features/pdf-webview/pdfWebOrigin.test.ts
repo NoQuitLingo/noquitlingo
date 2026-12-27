@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PdfReaderSession } from "@lumoralingo/shared/pdf-reader";
+import type { PdfReaderSession } from "@noquitlingo/shared/pdf-reader";
 import { pdfReaderBaseUrl, pdfReaderDocumentGuard } from "./pdfWebOrigin";
 
 const session: PdfReaderSession = {

@@ -1,4 +1,4 @@
-# LumoraLingo Desktop
+# NoQuitLingo Desktop
 
 Electron desktop shell for the existing web app.
 
@@ -17,9 +17,9 @@ the sandbox automatically.
 
 This command starts:
 
-- backend (`@lumoralingo/backend`) on `http://127.0.0.1:8000`
-- web (`@lumoralingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
-- desktop shell (`@lumoralingo/desktop`)
+- backend (`@noquitlingo/backend`) on `http://127.0.0.1:8000`
+- web (`@noquitlingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
+- desktop shell (`@noquitlingo/desktop`)
 
 ### Linux Chromium sandbox
 
@@ -30,16 +30,16 @@ namespaces, a matching AppArmor `userns` grant, or a correctly installed SUID
 helper. Diagnose the host before changing permissions:
 
 ```bash
-pnpm --filter @lumoralingo/desktop sandbox:doctor
-pnpm --filter @lumoralingo/desktop sandbox:doctor --json
+pnpm --filter @noquitlingo/desktop sandbox:doctor
+pnpm --filter @noquitlingo/desktop sandbox:doctor --json
 ```
 
 On Ubuntu 24.04+ hosts where AppArmor restricts unprivileged user namespaces,
 install a path-specific development profile and rerun the normal `dev` command:
 
 ```bash
-pnpm --filter @lumoralingo/desktop sandbox:setup:apparmor
-pnpm --filter @lumoralingo/desktop dev
+pnpm --filter @noquitlingo/desktop sandbox:setup:apparmor
+pnpm --filter @noquitlingo/desktop dev
 ```
 
 Some Ubuntu hosts prevent unprivileged processes from reading the kernel's
@@ -53,7 +53,7 @@ Electron binary path. Re-run setup after moving the repository or replacing the
 Electron binary. Remove it explicitly when it is no longer needed:
 
 ```bash
-pnpm --filter @lumoralingo/desktop sandbox:remove:apparmor
+pnpm --filter @noquitlingo/desktop sandbox:remove:apparmor
 ```
 
 Do not run `sudo pnpm install`, globally disable AppArmor's user-namespace
@@ -61,7 +61,7 @@ restriction, or turn the dependency-tree helper into a permanent `4755` file.
 For short-lived diagnosis only, Linux has an explicit unsafe entry point:
 
 ```bash
-pnpm --filter @lumoralingo/desktop dev:unsafe-linux
+pnpm --filter @noquitlingo/desktop dev:unsafe-linux
 ```
 
 That command disables Chromium's OS sandbox and must never be used for a
@@ -70,31 +70,31 @@ packaged build, release artifact, or normal development workflow.
 To validate or repair only the Electron runtime without starting the app:
 
 ```bash
-pnpm --filter @lumoralingo/desktop desktop:runtime:ensure
+pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 ```
 
 ## Environment Variables
 
 - `ELECTRON_MIRROR`: override Electron's binary mirror when GitHub Releases is unavailable
 - `ELECTRON_GET_USE_PROXY`: enable Electron's documented proxy support (with the applicable proxy environment variables)
-- `LUMORALINGO_DESKTOP_WEB_URL`: override URL loaded by desktop app
-- `LUMORALINGO_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
-- `LUMORALINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (default: dev=`external`, packaged=`sidecar`)
-- `LUMORALINGO_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `LUMORALINGO_DESKTOP_BACKEND_MODE=managed`
-- `LUMORALINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
-- `LUMORALINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
-- `LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
-- `LUMORALINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the official packaged Windows x64 updater
-- `LUMORALINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
-- `LUMORALINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
-- `LUMORALINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
-- `LUMORALINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
-- `LUMORALINGO_DESKTOP_USER_DATA_DIR`: optional Chromium profile override, primarily for automation
-- `LUMORALINGO_DESKTOP_APP_DATA_DIR`: optional Electron app-data override; automated runs should isolate this with the user-data directory
+- `NOQUITLINGO_DESKTOP_WEB_URL`: override the renderer URL outside packaged Windows
+- `NOQUITLINGO_DESKTOP_OPEN_DEVTOOLS=true`: open devtools automatically in development
+- `NOQUITLINGO_DESKTOP_BACKEND_MODE`: `external|managed|sidecar|off` (dev default `external`, macOS/Linux package default `sidecar`, Windows package always `off`)
+- `NOQUITLINGO_DESKTOP_MANAGED_BACKEND=true`: legacy shortcut for `NOQUITLINGO_DESKTOP_BACKEND_MODE=managed`
+- `NOQUITLINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
+- `NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
+- `NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
+- `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the official packaged Windows x64 updater
+- `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
+- `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
+- `NOQUITLINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
+- `NOQUITLINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
+- `NOQUITLINGO_DESKTOP_USER_DATA_DIR`: optional Chromium profile override, primarily for automation
+- `NOQUITLINGO_DESKTOP_APP_DATA_DIR`: optional Electron app-data override; automated runs should isolate this with the user-data directory
 
 ## Desktop API Bridge (Preload)
 
-Renderer gets a scoped `window.lumoraDesktop` API:
+Renderer gets a scoped `window.noQuitLingoDesktop` API:
 
 - `retryLoad()`
 - `upsertTask(task)` / `removeTask(taskId)` / `listTasks()` / `clearTasks()`
@@ -132,14 +132,14 @@ Desktop app now provides native menus:
 
 ## Deep Link Protocol
 
-Desktop registers `lumoralingo://` protocol on startup.
+Desktop registers `noquitlingo://` protocol on startup.
 
-- Example: `lumoralingo://player/podcast/123`
+- Example: `noquitlingo://player/podcast/123`
 - App maps protocol URL to the configured web base URL and focuses existing window
 
 ## Tray Mode (Optional)
 
-By default tray mode is enabled. Set `LUMORALINGO_DESKTOP_TRAY=false` to disable it.
+By default tray mode is enabled. Set `NOQUITLINGO_DESKTOP_TRAY=false` to disable it.
 
 When tray mode is enabled:
 
@@ -160,7 +160,7 @@ Desktop icon assets live in `apps/desktop/assets/icons`.
 After editing a tray SVG, regenerate the assets:
 
 ```bash
-pnpm --filter @lumoralingo/desktop icons:generate
+pnpm --filter @noquitlingo/desktop icons:generate
 ```
 
 Generation uses the pinned Electron renderer without additional image-tool dependencies. Windows passes its file-backed ICO through unchanged so Electron can select the native size. macOS preserves both PNG scale representations for Retina menu bars. Do not resize or PNG-round-trip these primary images; the older PNG assets remain fallbacks (and the existing Linux path).
@@ -192,13 +192,13 @@ pnpm build:desktop
 
 This builds Electron main/preload bundles under `apps/desktop/out`.
 
-To build packaged sidecar backend binary only:
+To build the backend and dictionary executables separately (not required for Windows packaging):
 
 ```bash
-pnpm --filter @lumoralingo/desktop build:sidecar:backend
+pnpm --filter @noquitlingo/desktop build:sidecar:backend
 ```
 
-This compiles `scripts/desktop_sidecar_backend.py` into `apps/desktop/resources/backend/lumoralingo-backend(.exe)` and bundles `apps/web/dist` for packaged startup.
+This writes `noquitlingo-backend` and `noquitlingo-dictionary-service` to `apps/desktop/resources/backend/` and bundles `apps/web/dist` with the backend. Windows adds `.exe` to both names.
 
 ## Smoke Test
 
@@ -211,32 +211,48 @@ The smoke command builds the desktop shell, runs the audio network journey, and 
 ## Runtime E2E Regression
 
 ```bash
-pnpm --filter @lumoralingo/desktop test:e2e
+pnpm --filter @noquitlingo/desktop test:e2e
 ```
 
-This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`lumoralingo://...`).
+This Playwright Electron test validates preload IPC runtime access, settings snapshot persistence, tray task-summary IPC, and deep-link routing (`noquitlingo://...`).
 
 ## Route Performance Diagnostics
 
 Desktop route performance journeys use a generic Electron runner with isolated `userData` and `appData`, repeated timings, semantic readiness checks, sanitized request timelines, and optional budgets.
 
 ```bash
-pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
+pnpm --filter @noquitlingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 
-The Podcast Downloads scenario runs with `pnpm --filter @lumoralingo/desktop diagnose:podcast-downloads` after setting the `LL_PERF_*` environment variables documented in `docs/playbooks/desktop-e2e-automation.md`. Real remote scenarios are diagnostic by default; enforce budgets only against controlled fixtures.
+The Podcast Downloads scenario runs with `pnpm --filter @noquitlingo/desktop diagnose:podcast-downloads` after setting the `NOQUITLINGO_PERF_*` environment variables documented in `docs/playbooks/desktop-e2e-automation.md`. Real remote scenarios are diagnostic by default; enforce budgets only against controlled fixtures.
 
 ## Package Installer
 
 ### Windows
 
-```bash
-pnpm dist:desktop:win
+Windows x64 ships the Web UI with Electron. It connects to NoQuitLingo Cloud or a self-hosted server. Neither Python service is built or shipped. Native linked dictionaries, downloads and client caches remain available. Local-Only profiles and their backup/restore tools still require a local backend and are not available in this package.
+
+For private podcast transcripts, open **Settings → Content & Playback → Podcast transcription → On this device**. Cloud remains the default. Select and download a model, then download an episode. Choosing a different model does not download it or change existing transcripts.
+
+- **Cohere Transcribe 2.0 Nano** (528 MB) and **Full** (2.35 GB) support word timing and optional spoken-word highlighting.
+- **Faster Whisper large-v3** (3.09 GB) runs on CPU. Its download includes speech detection; Whisper supplies word timing.
+- **Fun-ASR-Nano-2512** (1.16 GB) uses its own trained CTC head. Its highlights follow token emissions, which can be shorter than the spoken word.
+- **Qwen3-ASR 1.7B** (4.03 GB including **Qwen3 Forced Aligner 0.6B**) uses the aligner for word timing. The aligner and Fun-ASR timing run on CPU even when a GPU is selected for recognition.
+
+In **Podcast → Downloads**, click the Intensive Listening book to transcribe offline. Click the spinner to cancel, or click the finished book to listen. Right-click or hold the book to retranscribe or remove the private transcript. Removing a model keeps saved transcripts intact.
+
+The packaged Windows x64 engine uses Windows Media Foundation and requires the Microsoft Visual C++ x64 runtime 14.40 or later. Auto can use Vulkan or CPU; you can also pin CPU or a detected GPU. No CUDA installation is required. See [On-device podcast transcription](../../docs/playbooks/podcast-transcription-deployment-modes.md#on-device-transcription-on-windows-x64) for limits and privacy boundaries.
+
+For a Cloud-enabled unsigned build, install Visual Studio 2022 C++ x64 tools with CMake and Ninja, and the pinned Rust toolchain. The first build fetches pinned native sources and the Windows ONNX Runtime binding, not model weights. Run from the repository root:
+
+```powershell
+rustup toolchain install 1.98.1 --profile minimal --no-self-update
+$env:VITE_NOQUITLINGO_CLOUD_API_ORIGIN = 'https://api.noquitlingo.net'
+pnpm --filter @noquitlingo/desktop dist:win nsis --x64 --publish never
+pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs
 ```
 
-Generated installer artifacts are output to `apps/desktop/release`.
-
-Desktop packaging now automatically builds sidecar backend before `electron-builder`.
+Generated installer artifacts are output to `apps/desktop/release`. The official updater requires a separate build-time opt-in.
 
 Installer defaults:
 
@@ -263,9 +279,9 @@ Set a real maintainer identity in the process environment; do not commit a
 developer's private email address:
 
 ```bash
-export LUMORALINGO_DESKTOP_LINUX_MAINTAINER='LumoraLingo Team <maintainer@example.com>'
-export LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/path/to/electron-cache  # optional
-pnpm --filter @lumoralingo/desktop dist:linux
+export NOQUITLINGO_DESKTOP_LINUX_MAINTAINER='NoQuitLingo Team <maintainer@example.com>'
+export NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE=/absolute/path/to/electron-cache  # optional
+pnpm --filter @noquitlingo/desktop dist:linux
 ```
 
 `dist:linux` builds both PyInstaller sidecars, creates only a `.deb`, then fails
@@ -283,7 +299,7 @@ the build unless all of the following pass:
 The recommended end-user installation command is:
 
 ```bash
-sudo apt install ./lumoralingo-desktop-*-linux-amd64.deb
+sudo apt install ./noquitlingo-desktop-*-linux-amd64.deb
 ```
 
 `apt install ./...` resolves dependencies. `sudo dpkg -i ...` also executes the
@@ -292,19 +308,19 @@ the recommended user instruction.
 
 The package delegates Linux sandbox installation to the pinned
 `electron-builder 26.15.6` templates. The archive ships
-`/opt/LumoraLingo/chrome-sandbox` root-owned at `0755`; during installation the
+`/opt/NoQuitLingo/chrome-sandbox` root-owned at `0755`; during installation the
 official `postinst` probes user namespaces, keeps `0755` when they work, and may
 set root-owned `4755` as Chromium's official SUID sandbox fallback when they do
 not. On AppArmor ABI 4 hosts (including Ubuntu 24.04+), the same official
-template installs `/etc/apparmor.d/lumoralingo`, granting `userns` to the exact
-`/opt/LumoraLingo/lumoralingo` path. Removing the package uses builder's
+template installs `/etc/apparmor.d/noquitlingo`, granting `userns` to the exact
+`/opt/NoQuitLingo/noquitlingo` path. Removing the package uses builder's
 official `postrm` to unload and remove that profile.
 
 Manual artifact verification is available independently of the build wrapper:
 
 ```bash
-pnpm --filter @lumoralingo/desktop verify:linux-package
-pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime
+pnpm --filter @noquitlingo/desktop verify:linux-package
+pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime
 ```
 
 The second command runs a `--no-sandbox` negative control. Its positive control
@@ -327,7 +343,7 @@ Build workflow `.github/workflows/desktop-build.yml`:
 - push: Windows typecheck/build/smoke/package
 - workflow_dispatch: additional macOS and verified Linux `.deb` artifacts
 
-After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, stops the local services and restarts the app. Windows may still prompt for confirmation. The checksums verify content, not publisher identity. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
+After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The checksums verify content, not publisher identity. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
 
 Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
 checksum-identified `.deb` in clean VMs for all three releases and verify
@@ -342,9 +358,6 @@ copyright holder. Linux packages are currently accompanied by a SHA-256
 checksum but are not repository-signed; add an appropriate signing and
 key-distribution policy before representing them as signed/trusted packages.
 
-## Bundled Backend in Packaged App
+## Bundled Backend on macOS and Linux
 
-Desktop packages include `apps/desktop/resources/backend` as sidecar runtime files.
-
-- Sidecar mode expects `lumoralingo-backend.exe` (Windows) or `lumoralingo-backend` (macOS/Linux).
-- If not present, fallback launcher scripts (`start-backend.cmd` / `start-backend.sh`) can dispatch `LUMORALINGO_DESKTOP_BACKEND_CMD`.
+These packages include the backend and dictionary service from `apps/desktop/resources/backend`. Sidecar mode expects `noquitlingo-backend`; the fallback launcher `start-backend.sh` can dispatch `NOQUITLINGO_DESKTOP_BACKEND_CMD`.

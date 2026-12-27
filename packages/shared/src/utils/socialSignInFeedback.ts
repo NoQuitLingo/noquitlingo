@@ -1,5 +1,5 @@
-import { ApiError } from "@lumoralingo/api";
-import type { MessageKey } from "@lumoralingo/i18n";
+import { ApiError } from "@noquitlingo/api";
+import type { MessageKey } from "@noquitlingo/i18n";
 
 export function signupInviteErrorKey(error: unknown): MessageKey | undefined {
   if (!(error instanceof ApiError)) return;

@@ -1,6 +1,6 @@
 import { memo } from "react";
-import { usePodcastStore } from "@lumoralingo/store";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { usePodcastStore } from "@noquitlingo/store";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import {
   NowPlayingStatus,

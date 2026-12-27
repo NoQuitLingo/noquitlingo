@@ -9,7 +9,7 @@ describe("generated token integration", () => {
   it("loads generated CSS before app CSS", () => {
     const source = readProjectFile("src/main.tsx");
     const generatedImportIndex = source.indexOf(
-      'import "@lumoralingo/ui-tokens/generated/css"',
+      'import "@noquitlingo/ui-tokens/generated/css"',
     );
     const appCssImportIndex = source.indexOf('import "./index.css"');
 
@@ -26,7 +26,9 @@ describe("generated token integration", () => {
   it("uses the generated Tailwind preset without local token scales", () => {
     const source = readProjectFile("tailwind.config.js");
 
-    expect(source).toContain("@lumoralingo/ui-tokens/generated/tailwind/preset");
+    expect(source).toContain(
+      "@noquitlingo/ui-tokens/generated/tailwind/preset",
+    );
     expect(source).not.toMatch(/colors\s*:/);
     expect(source).not.toMatch(/fontFamily\s*:/);
     expect(source).not.toMatch(/boxShadow\s*:/);
@@ -36,7 +38,7 @@ describe("generated token integration", () => {
     const source = readProjectFile("vite.config.js");
     const legacyDark = `#${"0f0f0f"}`;
 
-    expect(source).toContain("@lumoralingo/ui-tokens/generated/ts");
+    expect(source).toContain("@noquitlingo/ui-tokens/generated/ts");
     expect(source).toContain("resolveTokenColor");
     expect(source).not.toContain(`theme_color: "${legacyDark}"`);
     expect(source).not.toContain(`background_color: "${legacyDark}"`);

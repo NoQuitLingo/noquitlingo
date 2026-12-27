@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   memo,
   useCallback,
@@ -128,7 +128,10 @@ const TabLabel = memo(function TabLabel({
           importantForAccessibility="no-hide-descendants"
           style={[StyleSheet.absoluteFill, highlightStyle]}
         >
-          <Text maxFontSizeMultiplier={labelScale} style={[styles.label, { color: colors.text.primary }]}>
+          <Text
+            maxFontSizeMultiplier={labelScale}
+            style={[styles.label, { color: colors.text.primary }]}
+          >
             {label}
           </Text>
         </Animated.View>
@@ -174,7 +177,11 @@ export function MobileTopTabButton({
       testID={tab.testID ?? `${testIDPrefix}-tab-${tab.key}`}
       onLayout={onLayout}
       onPress={onPress}
-      style={[styles.tab, compact && styles.compactTab, { flexDirection: rtl ? "row-reverse" : "row" }]}
+      style={[
+        styles.tab,
+        compact && styles.compactTab,
+        { flexDirection: rtl ? "row-reverse" : "row" },
+      ]}
     >
       <TabLabel
         tab={tab}
@@ -349,7 +356,9 @@ export function MobileTopTabPager({
         }
       }
       if (changed) setMountVersion((version) => version + 1);
-      onVisibleTabsChange?.(physicalTabs.slice(first, last + 1).map((tab) => tab.key));
+      onVisibleTabsChange?.(
+        physicalTabs.slice(first, last + 1).map((tab) => tab.key),
+      );
     },
     [onVisibleTabsChange, physicalTabs],
   );
@@ -390,7 +399,8 @@ export function MobileTopTabPager({
   );
 
   const pageCount = physicalTabs.length;
-  const trackExposure = Boolean(onVisibleTabsChange) || (!mountAllPages && !mountAdjacentPages);
+  const trackExposure =
+    Boolean(onVisibleTabsChange) || (!mountAllPages && !mountAdjacentPages);
   // User-driven motion may expose a page before the settled selection reaches
   // React. Mount it at that point, not on app startup or after the spring ends.
   // Notify only when the exposed page interval changes, not on every frame.
@@ -493,7 +503,8 @@ export function MobileTopTabPager({
         next !== null &&
         // A manual strip drag may have moved the selected tab offscreen
         // even when the new calculated destination is still zero.
-        (next.page !== previous?.page || next.offset !== previous?.offset ||
+        (next.page !== previous?.page ||
+          next.offset !== previous?.offset ||
           next.viewport !== previous?.viewport)
       ) {
         manuallyScrollingTabs.value = false;
@@ -505,7 +516,11 @@ export function MobileTopTabPager({
 
   const tabBarContent = (
     <View
-      style={[styles.tabBar, compact && styles.compactBar, tabBarAccessory && styles.tabBarWithAccessory]}
+      style={[
+        styles.tabBar,
+        compact && styles.compactBar,
+        tabBarAccessory && styles.tabBarWithAccessory,
+      ]}
       onLayout={
         contentHeight
           ? ({ nativeEvent }) =>
@@ -601,7 +616,12 @@ export function MobileTopTabPager({
             contentHeight && styles.contentHeightPages,
             // The viewport can grow before JS receives onLayout. Size the
             // track and each page from the same native bounds as its clip.
-            { width: Platform.OS === "ios" ? `${100 * physicalTabs.length}%` : width * physicalTabs.length },
+            {
+              width:
+                Platform.OS === "ios"
+                  ? `${100 * physicalTabs.length}%`
+                  : width * physicalTabs.length,
+            },
             contentHeight && { height: activePageHeight },
             animatedStyle,
           ]}
@@ -614,7 +634,10 @@ export function MobileTopTabPager({
               style={[
                 styles.page,
                 {
-                  width: Platform.OS === "ios" ? `${100 / physicalTabs.length}%` : width,
+                  width:
+                    Platform.OS === "ios"
+                      ? `${100 / physicalTabs.length}%`
+                      : width,
                   direction: rtl ? "rtl" : "ltr",
                 },
                 contentHeight && styles.contentHeightPage,

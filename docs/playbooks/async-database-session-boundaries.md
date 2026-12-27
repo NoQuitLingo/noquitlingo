@@ -72,7 +72,7 @@ uv run pytest tests/integration/test_connection_lifecycle_api.py -m integration 
 For PostgreSQL-specific uniqueness and transaction-state coverage, set a loopback/CI rehearsal database whose name contains `test` or `rehearsal`:
 
 ```powershell
-$env:LUMORA_TEST_POSTGRES_URL = "postgresql+asyncpg://.../lumora_test_rehearsal"
+$env:NOQUITLINGO_TEST_POSTGRES_URL = "postgresql+asyncpg://.../noquitlingo_test_rehearsal"
 uv run pytest tests/integration/test_connection_lifecycle_postgres.py -m integration -v
 ```
 

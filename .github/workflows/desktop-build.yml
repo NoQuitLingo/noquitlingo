@@ -36,46 +36,67 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      - name: Setup Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-
-      - name: Setup uv
-        uses: astral-sh/setup-uv@v8.2.0
+      - name: Install pinned native dictionary toolchain
+        run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
       - name: Lint desktop
-        run: pnpm --filter @lumoralingo/desktop lint
+        run: pnpm --filter @noquitlingo/desktop lint
 
       - name: Typecheck desktop
-        run: pnpm --filter @lumoralingo/desktop typecheck
+        run: pnpm --filter @noquitlingo/desktop typecheck
 
       - name: Build desktop bundles
-        run: pnpm --filter @lumoralingo/desktop build
+        run: pnpm --filter @noquitlingo/desktop build
 
       - name: Run desktop smoke test
-        run: pnpm --filter @lumoralingo/desktop test:smoke
+        run: pnpm --filter @noquitlingo/desktop test:smoke
 
       - name: Run desktop runtime E2E
-        run: pnpm --filter @lumoralingo/desktop test:e2e
+        run: pnpm --filter @noquitlingo/desktop test:e2e
 
       - name: Package Windows installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm --filter @lumoralingo/desktop dist:win
+          VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
+        run: pnpm --filter @noquitlingo/desktop dist:win --x64 --publish never
+
+      - name: Verify packaged Windows client
+        run: pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs
+
+      - name: Verify Windows installer and blockmap names
+        id: windows-installer
+        working-directory: apps/desktop
+        shell: pwsh
+        run: |
+          $version = (Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+          $name = "noquitlingo-desktop-${version}-win-x64.exe"
+          $installers = @(Get-ChildItem -LiteralPath release -Filter '*.exe' -File)
+          if ($installers.Count -ne 1 -or $installers[0].Name -cne $name) {
+            throw "Expected exactly one Windows installer: $name"
+          }
+          $installer = $installers[0]
+          if ($installer.VersionInfo.ProductName -cne 'NoQuitLingo' -or $installer.VersionInfo.ProductVersion -cne $version) {
+            throw 'NSIS product metadata does not match the desktop build.'
+          }
+          $maps = @(Get-ChildItem -LiteralPath release -Filter '*.blockmap' -File)
+          if ($maps.Count -ne 1 -or $maps[0].Name -cne "${name}.blockmap" -or $maps[0].Length -eq 0) {
+            throw "Expected exactly one Windows blockmap: ${name}.blockmap"
+          }
+          "name=$name" >> $env:GITHUB_OUTPUT
 
       - name: Upload Windows artifacts
         if: ${{ !inputs.publish_unsigned_windows_beta }}
         uses: actions/upload-artifact@v4
         with:
-          name: lumoralingo-desktop-win
+          name: noquitlingo-desktop-win
           path: |
-            apps/desktop/release/*.exe
-            apps/desktop/release/*.blockmap
+            apps/desktop/release/noquitlingo-desktop-*-win-x64.exe
+            apps/desktop/release/noquitlingo-desktop-*-win-x64.exe.blockmap
             apps/desktop/release/latest*.yml
+          if-no-files-found: error
           retention-days: 1
 
       - name: Verify unsigned installer and write checksum
@@ -83,12 +104,10 @@ jobs:
         if: ${{ inputs.publish_unsigned_windows_beta }}
         working-directory: apps/desktop
         shell: pwsh
+        env:
+          INSTALLER: ${{ steps.windows-installer.outputs.name }}
         run: |
-          $installers = @(Get-ChildItem -LiteralPath release -Filter 'lumoralingo-desktop-*.exe' -File)
-          if ($installers.Count -ne 1) {
-            throw "Expected one Windows installer, found $($installers.Count)."
-          }
-          $installer = $installers[0]
+          $installer = Get-Item -LiteralPath "release/$env:INSTALLER"
           $signature = Get-AuthenticodeSignature -LiteralPath $installer.FullName
           if ($signature.Status -ne 'NotSigned') {
             throw "Expected an unsigned Windows installer, got $($signature.Status)."
@@ -109,10 +128,10 @@ jobs:
         if: ${{ inputs.publish_unsigned_windows_beta }}
         uses: actions/upload-artifact@v4
         with:
-          name: lumoralingo-desktop-win-unsigned-beta
+          name: noquitlingo-desktop-win-unsigned-beta
           path: |
-            apps/desktop/release/*-unsigned-beta.exe
-            apps/desktop/release/*-unsigned-beta.exe.sha256
+            apps/desktop/release/noquitlingo-desktop-*-win-x64-unsigned-beta.exe
+            apps/desktop/release/noquitlingo-desktop-*-win-x64-unsigned-beta.exe.sha256
           if-no-files-found: error
           retention-days: 1
 
@@ -126,7 +145,7 @@ jobs:
       - name: Download verified unsigned beta assets
         uses: actions/download-artifact@v4
         with:
-          name: lumoralingo-desktop-win-unsigned-beta
+          name: noquitlingo-desktop-win-unsigned-beta
           path: windows-beta
 
       - name: Publish unsigned Windows prerelease
@@ -137,7 +156,7 @@ jobs:
           BETA_TAG: ${{ needs.desktop-windows.outputs.beta_tag }}
         run: |
           shopt -s nullglob
-          installers=(lumoralingo-desktop-*-unsigned-beta.exe)
+          installers=(noquitlingo-desktop-*-win-x64-unsigned-beta.exe)
           if [[ ${#installers[@]} -ne 1 ]]; then
             echo '::error::Expected one unsigned beta installer.'
             exit 1
@@ -184,38 +203,41 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Lint desktop
-        run: pnpm --filter @lumoralingo/desktop lint
+        run: pnpm --filter @noquitlingo/desktop lint
 
       - name: Typecheck desktop
-        run: pnpm --filter @lumoralingo/desktop typecheck
+        run: pnpm --filter @noquitlingo/desktop typecheck
 
       - name: Build desktop bundles
-        run: pnpm --filter @lumoralingo/desktop build
+        run: pnpm --filter @noquitlingo/desktop build
 
       - name: Package desktop installer
-        run: pnpm --filter @lumoralingo/desktop dist:mac
+        run: |
+          pnpm --filter @noquitlingo/desktop dist:mac
+          test -s apps/desktop/release/noquitlingo-desktop-*.dmg
 
       - name: Upload desktop artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: lumoralingo-desktop-mac
+          name: noquitlingo-desktop-mac
           path: |
-            apps/desktop/release/*.dmg
-            apps/desktop/release/*.zip
-            apps/desktop/release/*.blockmap
+            apps/desktop/release/noquitlingo-desktop-*.dmg
+            apps/desktop/release/noquitlingo-desktop-*.zip
+            apps/desktop/release/noquitlingo-desktop-*.blockmap
             apps/desktop/release/latest*.yml
+          if-no-files-found: error
           retention-days: 1
 
   desktop-linux:
     if: ${{ !inputs.publish_unsigned_windows_beta }}
     runs-on: ubuntu-22.04
     env:
-      LUMORALINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
+      NOQUITLINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
     steps:
       - name: Configure Electron caches
         shell: bash
         run: |
-          echo "LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
+          echo "NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
           echo "ELECTRON_BUILDER_CACHE=${RUNNER_TEMP}/electron-builder-cache" >> "$GITHUB_ENV"
 
       - name: Checkout
@@ -224,7 +246,7 @@ jobs:
       - name: Check Linux package metadata
         shell: bash
         run: |
-          if [[ -z "${LUMORALINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
+          if [[ -z "${NOQUITLINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
             echo "::error::Configure repository variable LUMORALINGO_DESKTOP_LINUX_MAINTAINER as 'Name <email@example.com>'."
             exit 1
           fi
@@ -251,25 +273,26 @@ jobs:
 
       - name: Lint and typecheck desktop
         run: |
-          pnpm --filter @lumoralingo/desktop lint
-          pnpm --filter @lumoralingo/desktop typecheck
+          pnpm --filter @noquitlingo/desktop lint
+          pnpm --filter @noquitlingo/desktop typecheck
 
       - name: Build and verify Linux .deb
-        run: pnpm --filter @lumoralingo/desktop dist:linux
+        run: pnpm --filter @noquitlingo/desktop dist:linux
 
       - name: Verify published checksum
         working-directory: apps/desktop/release
-        run: sha256sum --check *.deb.sha256
+        run: sha256sum --check noquitlingo-desktop-*.deb.sha256
 
       - name: Verify packaged Chromium sandbox runtime
-        run: xvfb-run -a pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required
+        run: xvfb-run -a pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required
 
       - name: Upload verified Linux artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: lumoralingo-desktop-linux-deb
+          name: noquitlingo-desktop-linux-deb
           path: |
-            apps/desktop/release/*.deb
-            apps/desktop/release/*.deb.sha256
+            apps/desktop/release/noquitlingo-desktop-*.deb
+            apps/desktop/release/noquitlingo-desktop-*.deb.sha256
             apps/desktop/release/latest-linux.yml
+          if-no-files-found: error
           retention-days: 1

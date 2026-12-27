@@ -17,32 +17,73 @@ const withIosDictation = require("../plugins/with-ios-dictation.js");
 
 afterEach(() => vi.unstubAllEnvs());
 
+describe("release identity", () => {
+  it("uses the new EAS project without a preset owner, OTA or submit target", () => {
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
+    const config = appConfig();
+    expect(config).toMatchObject({
+      name: "NoQuitLingo",
+      slug: "noquitlingo",
+      scheme: "noquitlingo",
+      ios: {
+        bundleIdentifier: "com.noquitlingo.practice",
+        usesAppleSignIn: true,
+      },
+      android: { package: "com.noquitlingo.practice" },
+      extra: { eas: { projectId: "ef1845e0-7ce7-459d-8c49-de567b873dad" } },
+    });
+    expect(config).not.toHaveProperty("owner");
+    expect(config.updates).toEqual({ enabled: false });
+    expect(require("../eas.json")).not.toHaveProperty("submit");
+  });
+
+  it("separates the Play bundle, direct APK and ARM64 preview", () => {
+    const { build } = require("../eas.json");
+    expect(build.production).toMatchObject({
+      android: { buildType: "app-bundle" },
+      env: {
+        EXPO_PUBLIC_API_BASE_URL: "https://api.noquitlingo.net",
+        EXPO_PUBLIC_OFFICIAL_APK_UPDATES: "false",
+      },
+    });
+    expect(build["github-release"]).toMatchObject({
+      extends: "production",
+      android: { buildType: "apk" },
+      env: { EXPO_PUBLIC_OFFICIAL_APK_UPDATES: "true" },
+    });
+    expect(build["preview-arm64"]).toMatchObject({
+      extends: "preview",
+      android: { gradleCommand: expect.stringContaining("=arm64-v8a") },
+    });
+  });
+});
+
 describe("iOS lookup extension signing", () => {
   it.each([
-    ["production", undefined, undefined, "com.lumoralingo.practice.lookup"],
+    ["production", undefined, undefined, "com.noquitlingo.practice.lookup"],
     [
       "linked development",
       "1",
       undefined,
-      "com.lumoralingo.practice.linkeddev.lookup",
+      "com.noquitlingo.practice.linkeddev.lookup",
     ],
     [
       "linked offline",
       "1",
       "offline",
-      "com.lumoralingo.practice.linkedoffline.lookup",
+      "com.noquitlingo.practice.linkedoffline.lookup",
     ],
   ])(
     "declares the extension in resolved Expo config for %s",
     (_, acceptance, variant, bundleIdentifier) => {
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", acceptance);
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", variant);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", acceptance);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", variant);
       const { exp } = getConfig(fileURLToPath(new URL("../", import.meta.url)));
 
       expect(exp.extra.eas.projectId).toBe(base.extra.eas.projectId);
       expect(exp.extra.eas.build.experimental.ios.appExtensions).toContainEqual(
         {
-          targetName: "LumoraLookup",
+          targetName: "NoQuitLingoLookup",
           bundleIdentifier,
           entitlements: {
             "com.apple.security.application-groups": [
@@ -85,7 +126,7 @@ describe("iOS native lookup dictation", () => {
       NSMicrophoneUsageDescription:
         "We use the microphone for voice input and speaking practice.",
       NSSpeechRecognitionUsageDescription:
-        "LumoraLingo uses speech recognition to turn your voice into text in the dictionary. Apple may process your audio online.",
+        "NoQuitLingo uses speech recognition to turn your voice into text in the dictionary. Apple may process your audio online.",
     });
   });
 });
@@ -149,14 +190,15 @@ describe("Android release optimizations", () => {
       "android.enableBundleCompression": "true",
       "android.enableMinifyInReleaseBuilds": "true",
       "android.enableShrinkResourcesInReleaseBuilds": "true",
-      "expo.camera.barcode-scanner-enabled": "false",
     });
+    // Expo enables the extension QR scanner by removing its opt-out property.
+    expect(properties["expo.camera.barcode-scanner-enabled"]).toBeUndefined();
   });
 
   it("adds scanner exceptions once and removes them if scanning returns", async ({
     onTestFinished,
   }) => {
-    const root = await mkdtemp(join(tmpdir(), "lumora-proguard-"));
+    const root = await mkdtemp(join(tmpdir(), "noquitlingo-proguard-"));
     onTestFinished(() => rm(root, { recursive: true, force: true }));
     await mkdir(join(root, "app"));
     const file = join(root, "app", "proguard-rules.pro");
@@ -176,18 +218,17 @@ describe("Android release optimizations", () => {
       });
       return readFile(file, "utf8");
     };
-    const rules = await prebuild(appConfig());
+    const withoutScanner = () => ({
+      ...appConfig(),
+      plugins: [["expo-camera", { barcodeScannerEnabled: false }]],
+    });
+    const rules = await prebuild(withoutScanner());
     expect(rules).toContain(
       "-dontwarn com.google.mlkit.vision.barcode.common.Barcode",
     );
     expect(rules).not.toContain("-dontwarn com.google.mlkit.**");
-    expect(await prebuild(appConfig())).toBe(rules);
-    expect(
-      await prebuild({
-        ...appConfig(),
-        plugins: [["expo-camera", { barcodeScannerEnabled: true }]],
-      }),
-    ).toBe(original);
+    expect(await prebuild(withoutScanner())).toBe(rules);
+    expect(await prebuild(appConfig())).toBe(original);
   });
 });
 
@@ -257,8 +298,8 @@ describe("linked dictionary default capability", () => {
   ])(
     "maps availability override %s to %s without changing identity",
     async (flag, enabled) => {
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", flag);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", undefined);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ENABLED", flag);
       const config = appConfig();
       expect(config.android.package).toBe(base.android.package);
       expect(config.ios.bundleIdentifier).toBe(base.ios.bundleIdentifier);
@@ -267,7 +308,11 @@ describe("linked dictionary default capability", () => {
       const result = await modified.mods.android.gradleProperties({
         ...modified,
         modResults: [
-          { type: "property", key: "lumoraLinkedDictionaries", value: "false" },
+          {
+            type: "property",
+            key: "noQuitLingoLinkedDictionaries",
+            value: "false",
+          },
           { type: "property", key: "unrelated", value: "kept" },
         ],
         modRequest: {
@@ -287,13 +332,13 @@ describe("linked dictionary default capability", () => {
       });
       expect(apple.modResults).toEqual({
         Kept: true,
-        LumoraLinkedDictionariesEnabled: enabled,
+        NoQuitLingoLinkedDictionariesEnabled: enabled,
       });
       expect(result.modResults).toEqual([
         { type: "property", key: "unrelated", value: "kept" },
         {
           type: "property",
-          key: "lumoraLinkedDictionaries",
+          key: "noQuitLingoLinkedDictionaries",
           value: String(enabled),
         },
       ]);
@@ -301,8 +346,8 @@ describe("linked dictionary default capability", () => {
   );
 
   it("does not override an explicit opt-out for acceptance builds", () => {
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ENABLED", "0");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ENABLED", "0");
     const config = appConfig();
     expect(config.extra.linkedDictionaryAcceptance).toBe(true);
     expect(config.extra.linkedDictionariesEnabled).toBe(false);
@@ -313,9 +358,9 @@ describe("isolated linked dictionary acceptance identity", () => {
   it.each([undefined, "0", "true"])(
     "keeps the normal identity without an acceptance flag for %s",
     (flag) => {
-      vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", flag);
+      vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", flag);
       vi.stubEnv(
-        "LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT",
+        "NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT",
         "offline",
       );
       const config = appConfig();
@@ -327,33 +372,37 @@ describe("isolated linked dictionary acceptance identity", () => {
   );
 
   it("preserves the existing explicitly enabled development variant", () => {
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", undefined);
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", undefined);
     const config = appConfig();
-    expect(config.android.package).toBe("com.lumoralingo.practice.linkeddev");
+    expect(config.name).toBe("NoQuitLingo Linked Dev");
+    expect(config.android.package).toBe("com.noquitlingo.practice.linkeddev");
     expect(config.ios.bundleIdentifier).toBe(
-      "com.lumoralingo.practice.linkeddev",
+      "com.noquitlingo.practice.linkeddev",
     );
-    expect(config.scheme).toBe("lumoralingo-linkeddev");
+    expect(config.scheme).toBe("noquitlingo-linkeddev");
+    expect(config.locales.en.ios.CFBundleDisplayName).toBe(config.name);
+    expect(config.locales.en.android.app_name).toBe(config.name);
     expect(config.extra.linkedDictionaryAcceptance).toBe(true);
   });
 
   it("isolates bundled offline acceptance from both existing apps", () => {
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
-    vi.stubEnv("LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", "offline");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE", "1");
+    vi.stubEnv("NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE_VARIANT", "offline");
     const config = appConfig();
-    expect(config.name).toBe("Lumora Linked Offline");
-    expect(config.scheme).toBe("lumoralingo-linkedoffline");
+    expect(config.name).toBe("NoQuitLingo Linked Offline");
+    expect(config.scheme).toBe("noquitlingo-linkedoffline");
     expect(config.android.package).toBe(
-      "com.lumoralingo.practice.linkedoffline",
+      "com.noquitlingo.practice.linkedoffline",
     );
     expect(config.extra.linkedDictionaryAcceptance).toBe(true);
     expect(config.ios.bundleIdentifier).toBe(
-      "com.lumoralingo.practice.linkedoffline",
+      "com.noquitlingo.practice.linkedoffline",
     );
     expect(config.android.permissions).toEqual(base.android.permissions);
     expect(config.plugins).toEqual([
       ...base.plugins,
+      ["expo-dev-client", { addGeneratedScheme: false }],
       "expo-web-browser",
       "./plugins/with-android-release-optimizations",
       "./plugins/with-linked-dictionaries",

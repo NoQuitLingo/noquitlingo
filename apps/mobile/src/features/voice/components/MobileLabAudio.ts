@@ -6,7 +6,7 @@ import {
   type AudioStream,
 } from "expo-audio";
 import { AppState, Platform } from "react-native";
-import type { MediaPort } from "@lumoralingo/shared/assistant";
+import type { MediaPort } from "@noquitlingo/shared/assistant";
 import { AssistantPlaybackState } from "./AssistantPlaybackState";
 import {
   CONVERSATION_INPUT_SAMPLE_RATE_HZ,

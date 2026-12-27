@@ -1,17 +1,17 @@
 # Speech Synthesis Workers
 
-This directory owns LumoraLingo's independently deployable speech-synthesis
+This directory owns NoQuitLingo's independently deployable speech-synthesis
 workers. The main backend talks to every worker through the same versioned HTTP
 protocol; model and CUDA dependencies stay outside the backend and standard
 Desktop sidecar.
 
 The maintained runtime set is:
 
-| Profile | Engine ID | Host port | Runtime behavior |
-| --- | --- | ---: | --- |
-| `cosyvoice3` | `cosyvoice3` | 8021 | Incremental PCM (`auto`), complete WAV, reference voice, instruction, speaking rate |
-| `indextts2_5` | `indextts2_5` | 8022 | Incremental PCM (`auto`), complete WAV, reference voice, speaking rate |
-| `qwen3_tts` | `qwen3_tts_0_6b_base` | 8023 | Complete WAV response, reference voice |
+| Profile       | Engine ID             | Host port | Runtime behavior                                                                    |
+| ------------- | --------------------- | --------: | ----------------------------------------------------------------------------------- |
+| `cosyvoice3`  | `cosyvoice3`          |      8021 | Incremental PCM (`auto`), complete WAV, reference voice, instruction, speaking rate |
+| `indextts2_5` | `indextts2_5`         |      8022 | Incremental PCM (`auto`), complete WAV, reference voice, speaking rate              |
+| `qwen3_tts`   | `qwen3_tts_0_6b_base` |      8023 | Complete WAV response, reference voice                                              |
 
 Start only one GPU worker at a time on an ordinary consumer GPU. Each worker
 uses execution concurrency `1` and rejects excess work with `429`.
@@ -23,7 +23,7 @@ auxiliary IndexTTS files, and the shared reference recording. Never replace a
 pinned revision with a branch name such as `main`.
 
 Weights are deliberately external to the repository and are owned by the
-Worker operator, not by the LumoraLingo product configuration. Prepare one
+Worker operator, not by the NoQuitLingo product configuration. Prepare one
 models directory outside the Git checkout with this layout:
 
 ```text
@@ -58,11 +58,11 @@ when an artifact is missing; it must not download into the mounted model tree.
 
 `hf download` is resumable, so rerunning a command against the same exact
 `--local-dir` is supported. A relative `--local-dir=checkpoints` also works at
-the CLI level, but it is not the layout expected by this compose file. On this
-Windows host, use:
+the CLI level, but it is not the layout expected by this compose file. For a
+new Windows installation, for example:
 
 ```powershell
-$modelsRoot = "C:\work\lumoralingo-runtime\speech-synthesis\models"
+$modelsRoot = "D:\models\noquitlingo\speech-synthesis"
 
 hf download FunAudioLLM/Fun-CosyVoice3-0.5B-2512 `
   --revision 29e01c4e8d000f4bcd70751be16fa94bf3d85a18 `
@@ -146,7 +146,7 @@ Copy-Item apps/services/speech-synthesis/.env.example `
 ```
 
 ```env
-SPEECH_SYNTHESIS_MODELS_DIR=C:/work/lumoralingo-runtime/speech-synthesis/models
+SPEECH_SYNTHESIS_MODELS_DIR=D:/models/noquitlingo/speech-synthesis
 SPEECH_SYNTHESIS_WORKER_API_KEY=replace-with-a-random-secret
 ```
 

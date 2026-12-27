@@ -10,11 +10,11 @@ import {
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { podcastApi } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { formatPodcastImportSummary } from "@lumoralingo/shared";
-import { podcastActivity } from "@lumoralingo/shared/current-activity";
+import { podcastApi } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { formatPodcastImportSummary } from "@noquitlingo/shared";
+import { podcastActivity } from "@noquitlingo/shared/current-activity";
 import {
   writeAsStringAsync,
   cacheDirectory,

@@ -33,21 +33,21 @@ fn response(f: impl FnOnce() -> native_host::Response) -> MdictResponse {
     }
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn lumora_mdict_begin() -> i64 {
+pub extern "C" fn noquitlingo_mdict_begin() -> i64 {
     native_host::begin()
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn lumora_mdict_cancel(id: i64) {
+pub extern "C" fn noquitlingo_mdict_cancel(id: i64) {
     native_host::cancel(id)
 }
 #[unsafe(no_mangle)]
-pub extern "C" fn lumora_mdict_finish(id: i64) {
+pub extern "C" fn noquitlingo_mdict_finish(id: i64) {
     native_host::finish(id)
 }
 /// # Safety
 /// `command` addresses `len` readable bytes; `fd` stays open until return.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumora_mdict_run(
+pub unsafe extern "C" fn noquitlingo_mdict_run(
     id: i64,
     fd: i32,
     command: *const u8,
@@ -66,7 +66,7 @@ pub unsafe extern "C" fn lumora_mdict_run(
 /// # Safety
 /// `input` addresses `len` readable bytes until return.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumora_mdict_speex(
+pub unsafe extern "C" fn noquitlingo_mdict_speex(
     id: i64,
     input: *const u8,
     len: usize,
@@ -83,7 +83,7 @@ pub unsafe extern "C" fn lumora_mdict_speex(
 /// Pass an unchanged response returned by this ABI exactly once; no other owner
 /// may access its buffers after this call. Empty buffers use NULL and zero.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn lumora_mdict_free(response: MdictResponse) {
+pub unsafe extern "C" fn noquitlingo_mdict_free(response: MdictResponse) {
     for (ptr, len) in [
         (response.json, response.json_len),
         (response.bytes, response.bytes_len),
@@ -100,26 +100,26 @@ mod tests {
     use super::*;
     #[test]
     fn bounded_abi_returns_owned_errors_and_cancellation() {
-        let id = lumora_mdict_begin();
+        let id = noquitlingo_mdict_begin();
         assert_ne!(id, 0);
         let command = br#"{"operation":"check"}"#;
-        lumora_mdict_cancel(id);
+        noquitlingo_mdict_cancel(id);
         // No descriptor is accessed once the job is cancelled.
-        let r = unsafe { lumora_mdict_run(id, 0, command.as_ptr(), command.len()) };
+        let r = unsafe { noquitlingo_mdict_run(id, 0, command.as_ptr(), command.len()) };
         assert!(
             unsafe { std::str::from_utf8(std::slice::from_raw_parts(r.json, r.json_len)) }
                 .unwrap()
                 .contains("cancelled")
         );
         unsafe {
-            lumora_mdict_free(r);
+            noquitlingo_mdict_free(r);
         }
-        lumora_mdict_finish(id);
-        let r = unsafe { lumora_mdict_run(id, -1, ptr::null(), 65537) };
+        noquitlingo_mdict_finish(id);
+        let r = unsafe { noquitlingo_mdict_run(id, -1, ptr::null(), 65537) };
         assert!(!r.json.is_null());
         assert!(r.bytes.is_null());
         unsafe {
-            lumora_mdict_free(r);
+            noquitlingo_mdict_free(r);
         }
     }
 }

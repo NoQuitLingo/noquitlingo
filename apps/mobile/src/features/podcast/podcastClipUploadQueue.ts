@@ -4,15 +4,15 @@ import {
   podcastReviewApi,
   type PodcastClipPlanConfirmResponse,
   type PodcastRecentClipRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   isLearningLanguage,
   resolveLanguageContext,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import type {
   PreparedRecentPodcastClip,
   RecentPodcastClipSaveResult,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { Directory, File, Paths } from "expo-file-system";
 import { CryptoDigestAlgorithm, digestStringAsync } from "expo-crypto";
 

@@ -29,7 +29,7 @@ def _unavailable() -> ApplicationError:
 @router.get("/api/operations/health", response_model=OperationsHealth)
 async def operations_health(
     response: Response,
-    key: str | None = Header(default=None, alias="X-Lumora-Operations-Key"),
+    key: str | None = Header(default=None, alias="X-NoQuitLingo-Operations-Key"),
 ) -> OperationsHealth:
     if not enabled(settings):
         raise HTTPException(404, "Not found", headers=_HEADERS)

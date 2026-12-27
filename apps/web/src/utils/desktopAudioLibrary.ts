@@ -1,4 +1,4 @@
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
 import {
   getDesktopSystemPath,
   deleteDesktopPath,
@@ -118,7 +118,7 @@ async function getDesktopMapFilePath(scope: string): Promise<string | null> {
   const scopeHash = await getDesktopAudioScopeDigest();
   const filePath = await getDesktopAppDataFilePath(
     `${DESKTOP_AUDIO_MAP_FILE_BASE}_${scopeHash}.json`,
-    "lumoralingo",
+    "noquitlingo",
   );
   if (filePath) cachedDesktopMapFilePathByScope.set(scope, filePath);
   return filePath;
@@ -423,7 +423,7 @@ export function isDesktopPodcastFileNameCompatibleWithEpisodeTitle(
   const suffix = normalized.slice(expectedPrefix.length);
   return (
     normalized.startsWith(expectedPrefix) &&
-    /^\.(?:lumora-[a-f0-9]{64}\.)?[a-z0-9]+$/.test(suffix)
+    /^\.(?:noquitlingo-[a-f0-9]{64}\.)?[a-z0-9]+$/.test(suffix)
   );
 }
 
@@ -672,7 +672,7 @@ export async function restoreDesktopExportedAudioPathsFromSearchDirectories(
         continue;
       }
       const fileScope = entry.name
-        .match(/\.lumora-([a-f0-9]{64})\.[a-z0-9]+$/i)?.[1]
+        .match(/\.noquitlingo-([a-f0-9]{64})\.[a-z0-9]+$/i)?.[1]
         ?.toLowerCase();
       if (fileScope !== scopeDigest) continue;
 
@@ -917,7 +917,7 @@ export async function purgeDesktopExportedAudioIndex(
     ).join("");
     const path = await getDesktopAppDataFilePath(
       `${DESKTOP_AUDIO_MAP_FILE_BASE}_${hash}.json`,
-      "lumoralingo",
+      "noquitlingo",
     );
     if (!path) throw new Error("Audio index cleanup unavailable");
     const info = await statDesktopPath(path);

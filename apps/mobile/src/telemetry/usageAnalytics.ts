@@ -1,6 +1,6 @@
 import { randomUUID } from "expo-crypto";
 import { Platform } from "react-native";
-import { UsageAnalytics } from "@lumoralingo/shared/telemetry";
+import { UsageAnalytics } from "@noquitlingo/shared/telemetry";
 import { mobileStorage } from "../lib/mmkvStorage";
 import { readMobileAnalyticsConfiguration } from "./configuration";
 

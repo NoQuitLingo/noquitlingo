@@ -4,7 +4,7 @@ from time import perf_counter
 
 import pytest
 
-from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from noquitlingo_dictionary.parsers.ldoce import ldoce_parser
 
 
 RUN_LOCAL_DICTIONARY_PERF = os.getenv("RUN_LOCAL_DICTIONARY_PERF") == "1"
@@ -31,7 +31,9 @@ def _load_large_synthetic_fixture(word: str) -> str:
     ("word", "threshold_ms"),
     (("run", 1200.0), ("work", 1200.0)),
 )
-def test_ldoce_large_entry_cold_parse_stays_under_threshold(word: str, threshold_ms: float):
+def test_ldoce_large_entry_cold_parse_stays_under_threshold(
+    word: str, threshold_ms: float
+):
     html = _load_large_synthetic_fixture(word)
 
     # Use a unique probe word so parser cache hits do not hide cold-path cost.

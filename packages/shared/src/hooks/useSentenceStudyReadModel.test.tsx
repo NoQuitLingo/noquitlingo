@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient } from "@tanstack/react-query";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
@@ -121,7 +121,7 @@ describe("Sentence Study chapter delivery ownership", () => {
     expect(bound.sha256).toBeUndefined();
     const init = {
       signal: new AbortController().signal,
-      headers: { "X-Lumora-Delivery-Capability": "synthetic" },
+      headers: { "X-NoQuitLingo-Delivery-Capability": "synthetic" },
     };
     expect(await bound.edgeRequest(edgeUrl, init)).toBe(response);
     expect(delivery.edgeRequest).toHaveBeenCalledExactlyOnceWith(edgeUrl, init);

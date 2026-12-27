@@ -3,9 +3,9 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
   createStandaloneLookupSession,
   type StandaloneLookupDependencies,
-} from "@lumoralingo/shared";
-import type { StandaloneLookupExplainResponse } from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
+} from "@noquitlingo/shared";
+import type { StandaloneLookupExplainResponse } from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
 import { Platform } from "react-native";
 import type { useStandaloneLookupDictation } from "./useStandaloneLookupDictation";
 import {
@@ -47,7 +47,7 @@ jest.mock("./useStandaloneLookup", () => ({
     };
   },
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useSettingsStore: (select: (settings: unknown) => unknown) =>
     select({ explanationLocale: mockExplanationLocale }),
 }));

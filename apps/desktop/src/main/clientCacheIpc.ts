@@ -10,7 +10,7 @@ import {
   type CacheInvalidation,
   isCachePageMetadataValid,
   hasRevisionRetention,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { MAIN_IPC_CHANNELS } from "../shared/mainIpcChannels";
 import type { DesktopClientCacheStore } from "./clientCacheStore";
 

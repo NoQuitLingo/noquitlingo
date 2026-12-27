@@ -38,7 +38,7 @@ function mount() {
           ({
             "data-presentation": "viewer",
             "data-capability": "owned",
-            "data-assets": "lumora-dictionary://assets/owned/asset/",
+            "data-assets": "noquitlingo-dictionary://assets/owned/asset/",
           }) as Record<string, string>
         )[key],
     },

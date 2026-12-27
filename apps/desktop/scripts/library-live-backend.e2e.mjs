@@ -9,18 +9,18 @@ import { _electron as electron } from "playwright";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
-const PORT = Number(process.env.LUMORALINGO_LIBRARY_E2E_WEB_PORT ?? "4187");
+const PORT = Number(process.env.NOQUITLINGO_LIBRARY_E2E_WEB_PORT ?? "4187");
 const BASE_URL = `http://${HOST}:${PORT}`;
-const backendOrigin = process.env.LUMORALINGO_LIBRARY_E2E_BACKEND_URL;
-const email = process.env.LUMORALINGO_LIBRARY_E2E_EMAIL;
-const password = process.env.LUMORALINGO_LIBRARY_E2E_PASSWORD;
+const backendOrigin = process.env.NOQUITLINGO_LIBRARY_E2E_BACKEND_URL;
+const email = process.env.NOQUITLINGO_LIBRARY_E2E_EMAIL;
+const password = process.env.NOQUITLINGO_LIBRARY_E2E_PASSWORD;
 
-assert(backendOrigin, "LUMORALINGO_LIBRARY_E2E_BACKEND_URL is required");
-assert(email, "LUMORALINGO_LIBRARY_E2E_EMAIL is required");
-assert(password, "LUMORALINGO_LIBRARY_E2E_PASSWORD is required");
+assert(backendOrigin, "NOQUITLINGO_LIBRARY_E2E_BACKEND_URL is required");
+assert(email, "NOQUITLINGO_LIBRARY_E2E_EMAIL is required");
+assert(password, "NOQUITLINGO_LIBRARY_E2E_PASSWORD is required");
 assert(
   Number.isInteger(PORT) && PORT > 0 && PORT <= 65_535,
-  "LUMORALINGO_LIBRARY_E2E_WEB_PORT must be a valid TCP port",
+  "NOQUITLINGO_LIBRARY_E2E_WEB_PORT must be a valid TCP port",
 );
 
 const __filename = fileURLToPath(import.meta.url);
@@ -124,8 +124,8 @@ async function loadLiveAccount() {
 function childEnvironment() {
   // Only this runner handles credentials; children use the normal login UI.
   const environment = { ...process.env };
-  delete environment.LUMORALINGO_LIBRARY_E2E_EMAIL;
-  delete environment.LUMORALINGO_LIBRARY_E2E_PASSWORD;
+  delete environment.NOQUITLINGO_LIBRARY_E2E_EMAIL;
+  delete environment.NOQUITLINGO_LIBRARY_E2E_PASSWORD;
   return environment;
 }
 
@@ -133,7 +133,7 @@ function startVite() {
   const pnpmCli = process.env.npm_execpath;
   const pnpmArguments = [
     "--filter",
-    "@lumoralingo/web",
+    "@noquitlingo/web",
     "exec",
     "vite",
     "--host",
@@ -194,7 +194,7 @@ async function openHomeCategory(page, categoryId, expectedPath) {
 async function run() {
   const { rssBook } = await loadLiveAccount();
   const vite = startVite();
-  const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-library-e2e-"));
+  const userDataDir = mkdtempSync(join(tmpdir(), "noquitlingo-library-e2e-"));
   let electronApp;
   let page;
   let runError;
@@ -214,16 +214,16 @@ async function run() {
       ],
       env: {
         ...childEnvironment(),
-        LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: BASE_URL,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 
@@ -239,7 +239,7 @@ async function run() {
     });
 
     const configured = await page.evaluate(async () => {
-      const shell = window.lumoraDesktop;
+      const shell = window.noQuitLingoDesktop;
       if (!shell?.saveSettingsSnapshot || !shell.getRuntimeInfo) return false;
       const settings = {
         desktopRuntimeMode: "cloud",

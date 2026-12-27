@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { authService } from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { RetryIconButton } from "../../components/ui/RetryIconButton";
 import {
   dismissNativeNotice,

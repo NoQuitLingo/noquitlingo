@@ -1,6 +1,6 @@
 # Transcription Service Guide
 
-LumoraLingo can run transcription locally or send work to a dedicated GPU worker. The client uses the remote-worker APIs when the main runtime should avoid local ASR resource use.
+NoQuitLingo can run transcription locally or send work to a dedicated GPU worker. The client uses the remote-worker APIs when the main runtime should avoid local ASR resource use.
 
 ## Server Setup
 

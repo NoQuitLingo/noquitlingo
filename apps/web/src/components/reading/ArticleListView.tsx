@@ -1,7 +1,7 @@
 import UnifiedArticleListView from "../shared/UnifiedArticleListView";
 import { BookOpen } from "lucide-react";
-import type { EpubTocItem } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { EpubTocItem } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 interface StudyProgress {
   studied_count: number;

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import tokenRows from "@lumoralingo/ui-tokens/generated/docs/tokens.table.json";
+import tokenRows from "@noquitlingo/ui-tokens/generated/docs/tokens.table.json";
 
-import type { ThemeId } from "@lumoralingo/shared/theme";
+import type { ThemeId } from "@noquitlingo/shared/theme";
 
 import { useWebTheme } from "../../theme";
 import { StorySection } from "../storybook-layout";

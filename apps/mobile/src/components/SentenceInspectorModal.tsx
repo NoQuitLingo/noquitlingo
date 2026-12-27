@@ -6,10 +6,10 @@ import {
   ScrollView,
   ActivityIndicator,
 } from "react-native";
-import { useSentenceExplainer } from "@lumoralingo/shared";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSentenceExplainer } from "@noquitlingo/shared";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useSettingsStore } from "@noquitlingo/store";
 import { BookOpenText, HelpCircle, X } from "lucide-react-native";
 import { NativeBottomSheet } from "./ui/NativeBottomSheet";
 import { ForwardChevronIcon } from "./ui/DirectionalIcons";

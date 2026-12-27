@@ -1,12 +1,12 @@
 import { useEffect, useId, useState } from "react";
-import type { PodcastClipPlanResponse } from "@lumoralingo/api";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { PodcastClipPlanResponse } from "@noquitlingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getActionFailureFeedback,
   usePodcastClipPlan,
   type UsePodcastClipPlanResult,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   Check,
   CloudUpload,

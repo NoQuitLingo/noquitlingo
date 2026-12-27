@@ -7,7 +7,7 @@
 import { apiGet, apiPost, authFetch, type FetchImplementation } from "../auth";
 import { runWithRequestDeadline } from "../requestDeadline";
 import type { components } from "../schema";
-import { isLearningLanguage } from "@lumoralingo/language-core";
+import { isLearningLanguage } from "@noquitlingo/language-core";
 
 export type DictionaryEntry = components["schemas"]["DictionaryEntry"];
 export type StandaloneLookupExplainRequest =

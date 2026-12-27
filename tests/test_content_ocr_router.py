@@ -338,7 +338,7 @@ async def test_start_content_ocr_job_records_provider_job_for_local_outbox(
 ):
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local-test.sqlite",
     )
     content_ocr.content_ocr_job_service = _FakeOcrJobService()

@@ -1,4 +1,4 @@
-"""Lumora Realtime Conversation Protocol V1 control messages."""
+"""NoQuitLingo Realtime Conversation Protocol V1 control messages."""
 
 import json
 import re

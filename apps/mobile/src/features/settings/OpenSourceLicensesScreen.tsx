@@ -2,11 +2,11 @@ import { useState } from "react";
 import { useRouter } from "expo-router";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import { Platform, ScrollView, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   readThirdPartyNotices,
   type LicenseNotice,
-} from "@lumoralingo/shared/open-source-licenses";
+} from "@noquitlingo/shared/open-source-licenses";
 
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { StyledPressable } from "../../components/ui/StyledPressable";

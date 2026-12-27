@@ -1,9 +1,13 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ApiError, type SocialProvider } from "@lumoralingo/api";
+import {
+  ApiError,
+  RequestTimeoutError,
+  type SocialProvider,
+} from "@noquitlingo/api";
 import { onlineManager } from "@tanstack/react-query";
 import { Pressable, Text } from "react-native";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 
 import {
   act,
@@ -134,8 +138,8 @@ vi.mock("./mobileProviderSignIn", () => ({
   supportsMobileProvider: async () => true,
 }));
 
-vi.mock("@lumoralingo/store", async (importOriginal) => {
-  const stores = await importOriginal<typeof import("@lumoralingo/store")>();
+vi.mock("@noquitlingo/store", async (importOriginal) => {
+  const stores = await importOriginal<typeof import("@noquitlingo/store")>();
   const authState = {
     login: loginMocks.login,
     reauthenticate: loginMocks.reauthenticate,
@@ -281,6 +285,7 @@ describe("LoginScreen behavior", () => {
     loginMocks.socialChannel = "ios";
     loginMocks.fetch
       .mockRejectedValueOnce(new TypeError("Network request failed"))
+      .mockResolvedValueOnce(Response.json({ registration_allowed: false }))
       .mockResolvedValueOnce(
         Response.json({
           providers: ["google", "apple"],
@@ -291,7 +296,7 @@ describe("LoginScreen behavior", () => {
 
     renderWithProviders(<LoginScreen />);
     await advanceDiscovery(0);
-    expect(loginMocks.fetch).toHaveBeenCalledTimes(1);
+    expect(loginMocks.fetch).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: "google" })).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
     expect(screen.getByTestId("login-submit-button")).toBeTruthy();
@@ -303,6 +308,7 @@ describe("LoginScreen behavior", () => {
     const url = "https://native.test/api/auth/social/providers?channel=ios";
     expect(loginMocks.fetch.mock.calls.map(([target]) => target)).toEqual([
       url,
+      "https://native.test/api/auth/registration-status",
       url,
     ]);
   });
@@ -317,12 +323,12 @@ describe("LoginScreen behavior", () => {
     onlineManager.setOnline(false);
     try {
       await advanceDiscovery(60_000);
-      expect(loginMocks.fetch).toHaveBeenCalledTimes(1);
+      expect(loginMocks.fetch).toHaveBeenCalledTimes(2);
     } finally {
       onlineManager.setOnline(true);
     }
     await advanceDiscovery(60_000);
-    expect(loginMocks.fetch).toHaveBeenCalledTimes(3);
+    expect(loginMocks.fetch).toHaveBeenCalledTimes(4);
     expect(screen.queryByRole("button", { name: "apple" })).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
   });
@@ -334,7 +340,9 @@ describe("LoginScreen behavior", () => {
     loginMocks.socialChannel = "ios";
     loginMocks.fetch
       .mockRejectedValueOnce(new TypeError("Network request failed"))
-      .mockResolvedValueOnce(new Response(null, { status: 403 }));
+      .mockResolvedValueOnce(Response.json({ registration_allowed: true }))
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(Response.json({ registration_allowed: true }));
     renderWithProviders(<LoginScreen />);
     await advanceDiscovery(0);
     await act(() => {
@@ -346,7 +354,9 @@ describe("LoginScreen behavior", () => {
     await advanceDiscovery(60_000);
     expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
       "https://native.test/api/auth/social/providers?channel=ios",
+      "https://native.test/api/auth/registration-status",
       "https://self-hosted.example.com/api/auth/social/providers?channel=ios",
+      "https://self-hosted.example.com/api/auth/registration-status",
     ]);
     expect(screen.queryByText("Create account")).toBeNull();
   });
@@ -357,6 +367,7 @@ describe("LoginScreen behavior", () => {
     const response = deferred<Response>();
     loginMocks.fetch
       .mockReturnValueOnce(response.promise)
+      .mockResolvedValueOnce(Response.json({ registration_allowed: true }))
       .mockResolvedValueOnce(Response.json({ providers: ["apple"] }))
       .mockResolvedValueOnce(Response.json({ registration_allowed: true }));
 
@@ -371,7 +382,7 @@ describe("LoginScreen behavior", () => {
     );
     expect(await screen.findByRole("button", { name: "apple" })).toBeTruthy();
     expect(
-      screen.queryByText("Existing LumoraLingo accounts only."),
+      screen.queryByText("Existing NoQuitLingo accounts only."),
     ).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
     expect(getActiveNativeDialog()).toBeNull();
@@ -389,7 +400,8 @@ describe("LoginScreen behavior", () => {
     expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
     expect(getActiveNativeDialog()).toBeNull();
     expect(loginMocks.fetch.mock.calls.map(([url]) => url)).toEqual([
-      "https://app.lumoralingo.com/api/auth/social/providers?channel=ios",
+      "https://api.noquitlingo.net/api/auth/social/providers?channel=ios",
+      "https://api.noquitlingo.net/api/auth/registration-status",
       "https://self-hosted.example.com/api/auth/social/providers?channel=ios",
       "https://self-hosted.example.com/api/auth/registration-status",
     ]);
@@ -465,7 +477,7 @@ describe("LoginScreen behavior", () => {
       fireEvent.press(screen.getByRole("button", { name: "apple" })),
     );
     expect(loginMocks.signInWithMobileProvider).toHaveBeenCalledWith(
-      "https://app.lumoralingo.com",
+      "https://api.noquitlingo.net",
       "apple",
       expect.any(AbortSignal),
       {
@@ -508,7 +520,7 @@ describe("LoginScreen behavior", () => {
     );
     await act(async () => fireEvent.press(apple));
     expect(loginMocks.signInWithMobileProvider).toHaveBeenLastCalledWith(
-      "https://app.lumoralingo.com",
+      "https://api.noquitlingo.net",
       "apple",
       expect.any(AbortSignal),
       expect.objectContaining({ invitationCode: "replacement-code" }),
@@ -544,7 +556,7 @@ describe("LoginScreen behavior", () => {
     const apple = await screen.findByRole("button", { name: "apple" });
     await act(async () => fireEvent.press(apple));
     expect(loginMocks.signInWithMobileProvider).toHaveBeenCalledWith(
-      "https://app.lumoralingo.com",
+      "https://api.noquitlingo.net",
       "apple",
       expect.any(AbortSignal),
       expect.objectContaining({ invitationCode: undefined }),
@@ -589,18 +601,18 @@ describe("LoginScreen behavior", () => {
   it("renders the compact login shell and copy", () => {
     renderWithProviders(<LoginScreen />);
 
-    expect(screen.queryByText("LumoraLingo")).toBeNull();
+    expect(screen.queryByText("NoQuitLingo")).toBeNull();
     expect(screen.getByRole("header", { name: "Sign in" })).toBeTruthy();
     expect(screen.getByText("Email")).toBeTruthy();
     expect(screen.getByPlaceholderText("name@example.com")).toBeTruthy();
     expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();
     expect(screen.queryByText("Server")).toBeNull();
-    expect(screen.queryByText("LumoraLingo English Platform")).toBeNull();
+    expect(screen.queryByText("NoQuitLingo English Platform")).toBeNull();
     expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
   });
 
   it.each([
-    ["LumoraLingo service", true, "https://app.lumoralingo.com"],
+    ["NoQuitLingo service", true, "https://api.noquitlingo.net"],
     ["Self-hosted server", false, "https://self-hosted.example.com"],
   ])(
     "signs in to the selected %s",
@@ -675,37 +687,45 @@ describe("LoginScreen behavior", () => {
     },
   );
 
-  it("shows a sign-in service notice and lets the user resubmit the same draft", async () => {
-    loginMocks.login.mockRejectedValueOnce(
+  it.each([
+    [
       new ApiError(503, "private failure"),
-    );
-    renderWithProviders(<LoginScreen />);
-    fireEvent.changeText(
-      screen.getByLabelText("Email address"),
-      "reader@test.com",
-    );
-    fireEvent.changeText(screen.getByLabelText("Password"), "saved-draft");
-    const submit = () =>
-      fireEvent.press(screen.getByTestId("login-submit-button"));
-    submit();
-    await waitFor(() =>
-      expect(getActiveNativeNotice()).toMatchObject({
-        placement: "top",
-        message: { id: "auth:login.errors.serviceUnavailable" },
-      }),
-    );
-    expect(screen.getByDisplayValue("reader@test.com")).toBeTruthy();
-    expect(screen.getByDisplayValue("saved-draft")).toBeTruthy();
-    submit();
-    await waitFor(() =>
-      expect(loginMocks.replace).toHaveBeenCalledWith("/nav"),
-    );
-    expect(loginMocks.login).toHaveBeenNthCalledWith(
-      2,
-      "reader@test.com",
-      "saved-draft",
-    );
-  });
+      "auth:login.errors.serviceUnavailable",
+    ],
+    [new RequestTimeoutError(), "auth:login.errors.timeout"],
+  ] as const)(
+    "shows %s as %s and only resubmits the draft on tap",
+    async (failure, notice) => {
+      loginMocks.login.mockRejectedValueOnce(failure);
+      renderWithProviders(<LoginScreen />);
+      fireEvent.changeText(
+        screen.getByLabelText("Email address"),
+        "reader@test.com",
+      );
+      fireEvent.changeText(screen.getByLabelText("Password"), "saved-draft");
+      const submit = () =>
+        fireEvent.press(screen.getByTestId("login-submit-button"));
+      submit();
+      await waitFor(() =>
+        expect(getActiveNativeNotice()).toMatchObject({
+          placement: "top",
+          message: { id: notice },
+        }),
+      );
+      expect(screen.getByDisplayValue("reader@test.com")).toBeTruthy();
+      expect(screen.getByDisplayValue("saved-draft")).toBeTruthy();
+      expect(loginMocks.login).toHaveBeenCalledTimes(1);
+      submit();
+      await waitFor(() =>
+        expect(loginMocks.replace).toHaveBeenCalledWith("/nav"),
+      );
+      expect(loginMocks.login).toHaveBeenNthCalledWith(
+        2,
+        "reader@test.com",
+        "saved-draft",
+      );
+    },
+  );
 
   it("reauthenticates the saved owner and returns without switching accounts", async () => {
     loginMocks.searchParams = {

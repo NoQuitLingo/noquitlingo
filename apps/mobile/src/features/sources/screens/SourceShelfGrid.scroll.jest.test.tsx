@@ -1,6 +1,6 @@
 import React from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceShelfItem } from "@noquitlingo/api";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 
 const mockScrollToOffset = jest.fn();

@@ -3,8 +3,8 @@ import {
   message as describeMessage,
   type I18nRuntime,
   type LocaleFormatter,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useAnalyticsStoppingPoint } from "../telemetry/useActiveLearning";
 import {
   useCallback,
@@ -30,7 +30,7 @@ import {
   authService,
   type LocalSourceLibrarySource,
   type SourceShelfItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   assertReadRefreshSucceeded,
   buildLibraryCatalogCollectionOptions,
@@ -42,12 +42,12 @@ import {
   useSourceLibraryReadModel,
   useSourceShelfSearch,
   type SourceShelfSearchRequest,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getLocalDataRuntime,
   libraryPageLocalResource,
-} from "@lumoralingo/shared/local-data";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/local-data";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../api/auth";
 import {
   getWebClientCache,
@@ -82,7 +82,7 @@ import {
 import "./sourceLibrary/sourceShelfEntrance.css";
 import { SourceShelfSkeleton } from "./sourceLibrary/SourceShelfSkeleton";
 import { useDetailedActivitySource } from "../currentActivity/useDetailedActivitySource";
-import { libraryActivity } from "@lumoralingo/shared/current-activity";
+import { libraryActivity } from "@noquitlingo/shared/current-activity";
 import {
   reportWebActionFailure,
   resolveWebActionFailure,

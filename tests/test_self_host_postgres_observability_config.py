@@ -37,8 +37,8 @@ def test_self_host_rotates_every_container_log_and_uses_structured_app_logs():
     assert "CONTAINER_LOG_MAX_FILES=10" in environment
 
 
-def test_lumora_install_creates_pg_stat_statements_extension():
-    cli = Path("deploy/self-host/lumora").read_text(encoding="utf-8")
+def test_noquitlingo_install_creates_pg_stat_statements_extension():
+    cli = Path("deploy/self-host/noquitlingo").read_text(encoding="utf-8")
 
     assert "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" in cli
 
@@ -48,7 +48,7 @@ def test_self_host_backup_pairs_database_with_podcast_clip_assets():
     backup_script = Path("deploy/self-host/scripts/backup.sh").read_text(
         encoding="utf-8"
     )
-    cli = Path("deploy/self-host/lumora").read_text(encoding="utf-8")
+    cli = Path("deploy/self-host/noquitlingo").read_text(encoding="utf-8")
 
     assert "app/content/review/podcast-clips:/podcast-clips:ro" in compose
     assert '"manifest_version": 2' in backup_script

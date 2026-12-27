@@ -19,8 +19,8 @@ def configured(monkeypatch):
         "AUTH_TURNSTILE_REQUIRED": True,
         "TURNSTILE_SITE_KEY": "0x4AAAAAAFqfm32397n2s46R",
         "TURNSTILE_SECRET_KEY": SecretStr("unit-secret-never-a-live-credential"),
-        "TURNSTILE_ALLOWED_HOSTNAMES": ["app.lumoralingo.com"],
-        "AUTH_CHALLENGE_PAGE_URL": "https://app.lumoralingo.com/auth/bot-check",
+        "TURNSTILE_ALLOWED_HOSTNAMES": ["app.noquitlingo.com"],
+        "AUTH_CHALLENGE_PAGE_URL": "https://app.noquitlingo.com/auth/bot-check",
         "DEBUG": False,
     }.items():
         monkeypatch.setattr(challenge.settings, key, value)
@@ -57,7 +57,7 @@ async def test_register_requires_proof_and_rejects_replay_before_account_creatio
             200,
             json={
                 "success": success,
-                "hostname": "app.lumoralingo.com",
+                "hostname": "app.noquitlingo.com",
                 "action": "registration",
             },
         )
@@ -113,9 +113,9 @@ async def test_register_requires_proof_and_rejects_replay_before_account_creatio
     "result",
     [
         {"success": False},
-        {"success": 1, "hostname": "app.lumoralingo.com", "action": "registration"},
+        {"success": 1, "hostname": "app.noquitlingo.com", "action": "registration"},
         {"success": True, "hostname": "attacker.example", "action": "registration"},
-        {"success": True, "hostname": "app.lumoralingo.com", "action": "login"},
+        {"success": True, "hostname": "app.noquitlingo.com", "action": "login"},
         [],
     ],
 )
@@ -149,7 +149,7 @@ async def test_provider_failures_close_signup(configured, monkeypatch, failure):
     [
         ("TURNSTILE_SECRET_KEY", SecretStr("")),
         ("TURNSTILE_ALLOWED_HOSTNAMES", []),
-        ("TURNSTILE_ALLOWED_HOSTNAMES", ["app.lumoralingo.com", "localhost"]),
+        ("TURNSTILE_ALLOWED_HOSTNAMES", ["app.noquitlingo.com", "localhost"]),
         ("TURNSTILE_SITE_KEY", "1x00000000000000000000AA"),
         ("AUTH_CHALLENGE_PAGE_URL", "https://other.example/auth/bot-check"),
     ],
@@ -168,7 +168,7 @@ def test_status_exposes_only_public_settings(configured):
     result = challenge.registration_status()
     assert result.registration_allowed
     assert result.turnstile_site_key == "0x4AAAAAAFqfm32397n2s46R"
-    assert result.challenge_page_url == "https://app.lumoralingo.com/auth/bot-check"
+    assert result.challenge_page_url == "https://app.noquitlingo.com/auth/bot-check"
     assert "unit-secret" not in result.model_dump_json()
 
 

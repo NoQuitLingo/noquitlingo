@@ -107,7 +107,7 @@ export default function CachedImage({
       {...props}
       ref={element}
       crossOrigin={
-        canvasReadable && imageUri?.startsWith("lumoralingo-cover:")
+        canvasReadable && imageUri?.startsWith("noquitlingo-cover:")
           ? "anonymous"
           : props.crossOrigin
       }
@@ -130,7 +130,7 @@ export default function CachedImage({
       }
       data-client-media-source={
         model.data.uri
-          ? /^(blob:|lumoralingo-cover:)/.test(model.data.uri)
+          ? /^(blob:|noquitlingo-cover:)/.test(model.data.uri)
             ? "local"
             : "remote"
           : undefined

@@ -4,18 +4,18 @@ import {
   getAudiobookBackgroundTasks,
   subscribeAudiobookBackgroundTasks,
   useActivitySource,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import {
   audiobookApi,
   authService,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import {
   audiobookShelfLocalResource,
   getLocalDataRuntime,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 
 import { useAudiobookPlayback } from "../context/AudiobookPlaybackContext";
 import { getActivityPlatform } from "./platform";

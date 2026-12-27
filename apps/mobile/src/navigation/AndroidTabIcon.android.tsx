@@ -28,14 +28,15 @@ const originalIcons = {
 // A shared Metro may still serve older installed binaries. Keep their accepted
 // static artwork until the native image owner is available in that binary.
 const NativeIcon =
-  Platform.OS === "android" && requireOptionalNativeModule("LumoraTabIcons")
+  Platform.OS === "android" &&
+  requireOptionalNativeModule("NoQuitLingoTabIcons")
     ? requireNativeViewManager<{
         icon: string;
         tabKey: string;
         selectedTemplate: boolean;
         color: number;
         style: StyleProp<ViewStyle>;
-      }>("LumoraTabIcons")
+      }>("NoQuitLingoTabIcons")
     : null;
 
 const headphonesGlyph =

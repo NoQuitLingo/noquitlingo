@@ -1,5 +1,5 @@
-import type { I18nRuntime, MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { I18nRuntime, MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useState } from "react";
 import {
   Platform,
@@ -128,11 +128,13 @@ export function GeneratedCover({
   const bounded = useBoundedViewport();
   const responsive = bounded && kind === "audio" && !compact;
   const narrow = responsive && size === "narrow" && !reserveMenu;
-  const symbol = compact === "icon" || (responsive && size !== "full" && !narrow);
+  const symbol =
+    compact === "icon" || (responsive && size !== "full" && !narrow);
   const measure = responsive
     ? ({ nativeEvent }: LayoutChangeEvent) => {
         const width = nativeEvent.layout.width;
-        if (width > 0) setSize(width < 96 ? "icon" : width < 116 ? "narrow" : "full");
+        if (width > 0)
+          setSize(width < 96 ? "icon" : width < 116 ? "narrow" : "full");
       }
     : undefined;
 
@@ -140,14 +142,28 @@ export function GeneratedCover({
     return (
       <View
         onLayout={measure}
-        accessibilityLabel={responsive ? t("sources:library.generatedCover.accessibility", {
-          title,
-          kind: displayLabel,
-        }) : undefined}
+        accessibilityLabel={
+          responsive
+            ? t("sources:library.generatedCover.accessibility", {
+                title,
+                kind: displayLabel,
+              })
+            : undefined
+        }
         style={[themedGeneratedCoverStyles.iconTile, style]}
       >
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: kindStyles.backgroundColor }]} />
-        <View style={[themedGeneratedCoverStyles.iconSpine, { backgroundColor: kindStyles.spineColor }]} />
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            { backgroundColor: kindStyles.backgroundColor },
+          ]}
+        />
+        <View
+          style={[
+            themedGeneratedCoverStyles.iconSpine,
+            { backgroundColor: kindStyles.spineColor },
+          ]}
+        />
         <Icon size={responsive ? 28 : 18} color={textColor} />
       </View>
     );
@@ -188,7 +204,10 @@ export function GeneratedCover({
             ? themedGeneratedCoverStyles.headerCompact
             : bounded && reserveMenu
               ? themedGeneratedCoverStyles.headerWithMenu
-              : [themedGeneratedCoverStyles.header, narrow && { left: 18, right: 6 }]
+              : [
+                  themedGeneratedCoverStyles.header,
+                  narrow && { left: 18, right: 6 },
+                ]
         }
       >
         <Icon size={compact ? 10 : narrow ? 14 : 16} color={textColor} />
@@ -205,7 +224,12 @@ export function GeneratedCover({
         </Text>
       </View>
       {compact ? null : (
-        <View style={[themedGeneratedCoverStyles.titleBlock, narrow && { left: 16, right: 4 }]}>
+        <View
+          style={[
+            themedGeneratedCoverStyles.titleBlock,
+            narrow && { left: 16, right: 4 },
+          ]}
+        >
           <Text
             style={[
               themedGeneratedCoverStyles.title,

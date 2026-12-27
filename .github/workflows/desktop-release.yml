@@ -66,11 +66,14 @@ jobs:
 
       - name: Build unsigned Windows x64 NSIS installer
         env:
-          # Only new Cloud connections use this origin. Existing accounts stay pinned.
-          VITE_LUMORALINGO_CLOUD_API_ORIGIN: "https://api.lumoralingo.net"
-          LUMORALINGO_OFFICIAL_UPDATES: "true"
+          # Only new Cloud connections use this origin. Saved accounts stay pinned.
+          VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
+          NOQUITLINGO_OFFICIAL_UPDATES: "true"
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
-        run: pnpm --filter @lumoralingo/desktop run dist:win nsis --x64 --publish never --config.detectUpdateChannel=false
+        run: pnpm --filter @noquitlingo/desktop run dist:win nsis --x64 --publish never --config.detectUpdateChannel=false
+
+      - name: Verify packaged Windows client
+        run: pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs --official
 
       - name: Verify unsigned installer and stage update bundle
         shell: pwsh
@@ -82,7 +85,7 @@ jobs:
             throw "Expected one NSIS installer, found $($installers.Count)."
           }
           $installer = $installers[0]
-          if ($installer.VersionInfo.ProductName -cne 'LumoraLingo' -or $installer.VersionInfo.ProductVersion -cne $env:EXPECTED_VERSION) {
+          if ($installer.VersionInfo.ProductName -cne 'NoQuitLingo' -or $installer.VersionInfo.ProductVersion -cne $env:EXPECTED_VERSION) {
             throw 'NSIS product metadata does not match the desktop release.'
           }
           $signature = Get-AuthenticodeSignature -LiteralPath $installer.FullName
@@ -105,12 +108,12 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.target == 'linux'
     runs-on: ubuntu-22.04
     env:
-      LUMORALINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
+      NOQUITLINGO_DESKTOP_LINUX_MAINTAINER: ${{ vars.LUMORALINGO_DESKTOP_LINUX_MAINTAINER }}
     steps:
       - name: Configure Electron caches
         shell: bash
         run: |
-          echo "LUMORALINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
+          echo "NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE=${RUNNER_TEMP}/electron-cache" >> "$GITHUB_ENV"
           echo "ELECTRON_BUILDER_CACHE=${RUNNER_TEMP}/electron-builder-cache" >> "$GITHUB_ENV"
 
       - name: Checkout
@@ -121,7 +124,7 @@ jobs:
       - name: Check Linux package metadata
         shell: bash
         run: |
-          if [[ -z "${LUMORALINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
+          if [[ -z "${NOQUITLINGO_DESKTOP_LINUX_MAINTAINER}" ]]; then
             echo "::error::Configure repository variable LUMORALINGO_DESKTOP_LINUX_MAINTAINER as 'Name <email@example.com>'."
             exit 1
           fi
@@ -150,29 +153,29 @@ jobs:
         run: rustup toolchain install 1.98.1 --profile minimal --no-self-update
 
       - name: Lint desktop
-        run: pnpm --filter @lumoralingo/desktop lint
+        run: pnpm --filter @noquitlingo/desktop lint
 
       - name: Build and verify Linux .deb
         # dist:linux wraps electron-builder without forwarding --publish never.
         # Suppress v26's implicit CI/tag publishing for this command only.
-        run: env -u GITHUB_REF_TYPE CI=false pnpm --filter @lumoralingo/desktop dist:linux
+        run: env -u GITHUB_REF_TYPE CI=false pnpm --filter @noquitlingo/desktop dist:linux
 
       - name: Verify Linux checksum and update metadata
         working-directory: apps/desktop/release
         run: |
-          sha256sum --strict --check *.deb.sha256
+          sha256sum --strict --check noquitlingo-desktop-*.deb.sha256
           test -s latest-linux.yml
 
       - name: Verify packaged Chromium sandbox runtime
-        run: xvfb-run -a pnpm --filter @lumoralingo/desktop test:linux-sandbox-runtime:required
+        run: xvfb-run -a pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required
 
       - name: Upload verified Linux artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: lumoralingo-desktop-linux-deb
+          name: noquitlingo-desktop-linux-deb
           path: |
-            apps/desktop/release/*.deb
-            apps/desktop/release/*.deb.sha256
+            apps/desktop/release/noquitlingo-desktop-*.deb
+            apps/desktop/release/noquitlingo-desktop-*.deb.sha256
             apps/desktop/release/latest-linux.yml
           if-no-files-found: error
           retention-days: 1

@@ -1,4 +1,4 @@
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 

@@ -10,11 +10,11 @@ import {
   authService,
   type AudiobookBook,
   type AudiobookChapter,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { onlineManager } from "@tanstack/react-query";
 import { getApiBaseUrl } from "../lib/platform-init";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import type { MediaFile } from "@lumoralingo/shared/client-cache";
+import { notifyContentProgressChanged } from "@noquitlingo/shared";
+import type { MediaFile } from "@noquitlingo/shared/client-cache";
 
 import { getMobileMediaCache } from "../lib/mobileClientCache";
 import { createMobileImageResource } from "../lib/mobileImageResource";
@@ -396,8 +396,11 @@ class AudiobookPlaybackService {
     const playbackRate = clampRate(input.playbackRate ?? 1);
     // This display hint must never become a clip boundary or queue metadata.
     const hint = input.resumeDurationSeconds ?? 0;
-    const initialDuration = itemDurationSeconds(current) ||
-      (Number.isFinite(hint) && hint > (input.startPositionSeconds ?? 0) ? hint : 0);
+    const initialDuration =
+      itemDurationSeconds(current) ||
+      (Number.isFinite(hint) && hint > (input.startPositionSeconds ?? 0)
+        ? hint
+        : 0);
     this.publishForItem(current, {
       errorCode: null,
       isAudioBuffering: true,
@@ -439,7 +442,8 @@ class AudiobookPlaybackService {
             if (!this.isCurrent(generation, lease)) return;
             if (
               !this.blockedMedia3NextChapterId &&
-              (event.type === "playback_failed" || event.type === "start_failed")
+              (event.type === "playback_failed" ||
+                event.type === "start_failed")
             ) {
               this.patch({
                 errorCode:
@@ -719,7 +723,10 @@ class AudiobookPlaybackService {
     this.currentIndex = index;
     this.expoTransitionInFlight = false;
     this.publishForItem(item, {
-      audioDurationMillis: Math.max(1, (initialDuration ?? itemDurationSeconds(item)) * 1000),
+      audioDurationMillis: Math.max(
+        1,
+        (initialDuration ?? itemDurationSeconds(item)) * 1000,
+      ),
       audioPositionMillis: relativeStartSeconds * 1000,
       errorCode: null,
       isAudioBuffering: true,
@@ -897,12 +904,14 @@ class AudiobookPlaybackService {
       status.currentTime - Math.max(0, item.startTimeSeconds ?? 0),
     );
     this.patch({
-      audioDurationMillis: durationSeconds > 0
-        ? durationSeconds * 1000
-        : this.state.audioDurationMillis,
-      audioPositionMillis: (durationSeconds > 0
-        ? Math.min(positionSeconds, durationSeconds)
-        : positionSeconds) * 1000,
+      audioDurationMillis:
+        durationSeconds > 0
+          ? durationSeconds * 1000
+          : this.state.audioDurationMillis,
+      audioPositionMillis:
+        (durationSeconds > 0
+          ? Math.min(positionSeconds, durationSeconds)
+          : positionSeconds) * 1000,
       isAudioBuffering: status.isBuffering,
       isAudioPlaying: status.playing,
       isAudioReady: true,

@@ -2,94 +2,333 @@
   "engineering": {
     "nativeWindFallbacks": {
       "$extensions": {
-        "com.lumoralingo": {
+        "com.noquitlingo": {
           "visibility": "engineering",
           "role": "nativewind-fallback",
           "generated": false,
           "deprecated": false
         }
       },
-      "borderDefault": { "borderColor": { "$value": "{color.border.default}", "$type": "color" } },
-      "borderSubtle": { "borderColor": { "$value": "{color.border.subtle}", "$type": "color" } },
-      "borderTransparent": { "borderColor": { "$value": "{color.border.transparent}", "$type": "color" } },
-      "borderTopDefault": { "borderTopColor": { "$value": "{color.border.default}", "$type": "color" } },
-      "borderTopSubtle": { "borderTopColor": { "$value": "{color.border.subtle}", "$type": "color" } },
-      "borderBottomDefault": { "borderBottomColor": { "$value": "{color.border.default}", "$type": "color" } },
-      "borderBottomSubtle": { "borderBottomColor": { "$value": "{color.border.subtle}", "$type": "color" } },
-      "borderBottomTransparent": { "borderBottomColor": { "$value": "{color.border.transparent}", "$type": "color" } },
-      "borderLeftDefault": { "borderLeftColor": { "$value": "{color.border.default}", "$type": "color" } },
-      "borderLeftSubtle": { "borderLeftColor": { "$value": "{color.border.subtle}", "$type": "color" } },
-      "primaryBorder": { "borderColor": { "$value": "{color.action.primary.bg}", "$type": "color" } },
-      "primaryBottomBorder": { "borderBottomColor": { "$value": "{color.action.primary.bg}", "$type": "color" } },
-      "infoLeftBorder": { "borderLeftColor": { "$value": "{color.status.info.fg}", "$type": "color" } },
-      "infoBorder": { "borderColor": { "$value": "{color.action.info.bg}", "$type": "color" } },
-      "infoSelected": {
-        "backgroundColor": { "$value": "{color.action.info.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
+      "borderDefault": {
+        "borderColor": { "$value": "{color.border.default}", "$type": "color" }
+      },
+      "borderSubtle": {
+        "borderColor": { "$value": "{color.border.subtle}", "$type": "color" }
+      },
+      "borderTransparent": {
+        "borderColor": {
+          "$value": "{color.border.transparent}",
+          "$type": "color"
+        }
+      },
+      "borderTopDefault": {
+        "borderTopColor": {
+          "$value": "{color.border.default}",
+          "$type": "color"
+        }
+      },
+      "borderTopSubtle": {
+        "borderTopColor": {
+          "$value": "{color.border.subtle}",
+          "$type": "color"
+        }
+      },
+      "borderBottomDefault": {
+        "borderBottomColor": {
+          "$value": "{color.border.default}",
+          "$type": "color"
+        }
+      },
+      "borderBottomSubtle": {
+        "borderBottomColor": {
+          "$value": "{color.border.subtle}",
+          "$type": "color"
+        }
+      },
+      "borderBottomTransparent": {
+        "borderBottomColor": {
+          "$value": "{color.border.transparent}",
+          "$type": "color"
+        }
+      },
+      "borderLeftDefault": {
+        "borderLeftColor": {
+          "$value": "{color.border.default}",
+          "$type": "color"
+        }
+      },
+      "borderLeftSubtle": {
+        "borderLeftColor": {
+          "$value": "{color.border.subtle}",
+          "$type": "color"
+        }
+      },
+      "primaryBorder": {
+        "borderColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color"
+        }
+      },
+      "primaryBottomBorder": {
+        "borderBottomColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color"
+        }
+      },
+      "infoLeftBorder": {
+        "borderLeftColor": {
+          "$value": "{color.status.info.fg}",
+          "$type": "color"
+        }
+      },
+      "infoBorder": {
         "borderColor": { "$value": "{color.action.info.bg}", "$type": "color" }
       },
-      "infoBottomBorder": { "borderBottomColor": { "$value": "{color.action.info.bg}", "$type": "color" } },
-      "warningBorder": { "borderColor": { "$value": "{color.status.warning.fg}", "$type": "color" } },
-      "warningSelected": {
-        "backgroundColor": { "$value": "{color.status.warning.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
-        "borderColor": { "$value": "{color.status.warning.fg}", "$type": "color" }
+      "infoSelected": {
+        "backgroundColor": {
+          "$value": "{color.action.info.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": { "$value": "{color.action.info.bg}", "$type": "color" }
       },
-      "warningBottomBorder": { "borderBottomColor": { "$value": "{color.status.warning.fg}", "$type": "color" } },
-      "dangerBorder": { "borderColor": { "$value": "{color.status.error.fg}", "$type": "color" } },
+      "infoBottomBorder": {
+        "borderBottomColor": {
+          "$value": "{color.action.info.bg}",
+          "$type": "color"
+        }
+      },
+      "warningBorder": {
+        "borderColor": {
+          "$value": "{color.status.warning.fg}",
+          "$type": "color"
+        }
+      },
+      "warningSelected": {
+        "backgroundColor": {
+          "$value": "{color.status.warning.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": {
+          "$value": "{color.status.warning.fg}",
+          "$type": "color"
+        }
+      },
+      "warningBottomBorder": {
+        "borderBottomColor": {
+          "$value": "{color.status.warning.fg}",
+          "$type": "color"
+        }
+      },
+      "dangerBorder": {
+        "borderColor": { "$value": "{color.status.error.fg}", "$type": "color" }
+      },
       "dangerSelected": {
-        "backgroundColor": { "$value": "{color.status.error.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.2 } } },
+        "backgroundColor": {
+          "$value": "{color.status.error.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.2 } }
+        },
         "borderColor": { "$value": "{color.status.error.fg}", "$type": "color" }
       },
       "primarySoft": {
-        "backgroundColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
-        "borderColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.3 } } }
+        "backgroundColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.3 } }
+        }
       },
       "primarySubtle": {
-        "backgroundColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.05 } } },
-        "borderColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.2 } } }
+        "backgroundColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.05 } }
+        },
+        "borderColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.2 } }
+        }
       },
-      "primaryTopBorder20": { "borderTopColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.2 } } } },
-      "primaryLeftBorder30": { "borderLeftColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.3 } } } },
+      "primaryTopBorder20": {
+        "borderTopColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.2 } }
+        }
+      },
+      "primaryLeftBorder30": {
+        "borderLeftColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.3 } }
+        }
+      },
       "primaryStrong": {
-        "backgroundColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.15 } } },
-        "borderColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.3 } } }
+        "backgroundColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.15 } }
+        },
+        "borderColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.3 } }
+        }
       },
       "primarySelected": {
-        "backgroundColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
-        "borderColor": { "$value": "{color.action.primary.bg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.4 } } }
+        "backgroundColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": {
+          "$value": "{color.action.primary.bg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.4 } }
+        }
       },
       "infoSoft": {
-        "backgroundColor": { "$value": "{color.status.info.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
-        "borderColor": { "$value": "{color.status.info.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.3 } } }
+        "backgroundColor": {
+          "$value": "{color.status.info.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": {
+          "$value": "{color.status.info.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.3 } }
+        }
       },
       "dangerSoft": {
-        "backgroundColor": { "$value": "{color.status.error.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
-        "borderColor": { "$value": "{color.status.error.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.3 } } }
+        "backgroundColor": {
+          "$value": "{color.status.error.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": {
+          "$value": "{color.status.error.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.3 } }
+        }
       },
       "warningSoft": {
-        "backgroundColor": { "$value": "{color.status.warning.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
-        "borderColor": { "$value": "{color.status.warning.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.3 } } }
+        "backgroundColor": {
+          "$value": "{color.status.warning.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": {
+          "$value": "{color.status.warning.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.3 } }
+        }
       },
       "warningSubtle": {
-        "backgroundColor": { "$value": "{color.status.warning.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
-        "borderColor": { "$value": "{color.status.warning.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.4 } } }
+        "backgroundColor": {
+          "$value": "{color.status.warning.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": {
+          "$value": "{color.status.warning.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.4 } }
+        }
       },
-      "whiteBorder05": { "borderColor": { "$value": "{color.overlay.white}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.05 } } } },
-      "whiteBorder10": { "borderColor": { "$value": "{color.overlay.white}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } } },
+      "whiteBorder05": {
+        "borderColor": {
+          "$value": "{color.overlay.white}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.05 } }
+        }
+      },
+      "whiteBorder10": {
+        "borderColor": {
+          "$value": "{color.overlay.white}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        }
+      },
       "whiteOverlay": {
-        "backgroundColor": { "$value": "{color.overlay.white}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.15 } } },
-        "borderColor": { "$value": "{color.overlay.white}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.35 } } }
+        "backgroundColor": {
+          "$value": "{color.overlay.white}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.15 } }
+        },
+        "borderColor": {
+          "$value": "{color.overlay.white}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.35 } }
+        }
       },
-      "whiteBottomBorder05": { "borderBottomColor": { "$value": "{color.overlay.white}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.05 } } } },
-      "whiteTopBorder05": { "borderTopColor": { "$value": "{color.overlay.white}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.05 } } } },
+      "whiteBottomBorder05": {
+        "borderBottomColor": {
+          "$value": "{color.overlay.white}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.05 } }
+        }
+      },
+      "whiteTopBorder05": {
+        "borderTopColor": {
+          "$value": "{color.overlay.white}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.05 } }
+        }
+      },
       "successSoft": {
-        "backgroundColor": { "$value": "{color.status.success.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.1 } } },
-        "borderColor": { "$value": "{color.status.success.fg}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.3 } } }
+        "backgroundColor": {
+          "$value": "{color.status.success.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.1 } }
+        },
+        "borderColor": {
+          "$value": "{color.status.success.fg}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.3 } }
+        }
       },
-      "bgBase20": { "backgroundColor": { "$value": "{color.surface.canvas}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.2 } } } },
-      "bgBase40": { "backgroundColor": { "$value": "{color.surface.canvas}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.4 } } } },
-      "bgBase50": { "backgroundColor": { "$value": "{color.surface.canvas}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.5 } } } },
-      "bgSurface80": { "backgroundColor": { "$value": "{color.surface.card}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.8 } } } },
-      "bgElevated30": { "backgroundColor": { "$value": "{color.surface.raised}", "$type": "color", "$extensions": { "lumoralingo": { "opacity": 0.3 } } } }
+      "bgBase20": {
+        "backgroundColor": {
+          "$value": "{color.surface.canvas}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.2 } }
+        }
+      },
+      "bgBase40": {
+        "backgroundColor": {
+          "$value": "{color.surface.canvas}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.4 } }
+        }
+      },
+      "bgBase50": {
+        "backgroundColor": {
+          "$value": "{color.surface.canvas}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.5 } }
+        }
+      },
+      "bgSurface80": {
+        "backgroundColor": {
+          "$value": "{color.surface.card}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.8 } }
+        }
+      },
+      "bgElevated30": {
+        "backgroundColor": {
+          "$value": "{color.surface.raised}",
+          "$type": "color",
+          "$extensions": { "com.noquitlingo": { "opacity": 0.3 } }
+        }
+      }
     }
   }
 }

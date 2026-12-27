@@ -31,7 +31,7 @@ const createApi = () => ({
     {
       itunes_id: 1,
       title: "Science English",
-      author: "Lumora",
+      author: "NoQuitLingo",
       episode_count: 12,
       rss_url: "https://example.test/feed.xml",
       artwork_url: "https://example.test/search-artwork.jpg",
@@ -265,7 +265,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
     api.getTrendingPodcasts.mockResolvedValue([
       {
         title: "Backend Artwork Show",
-        author: "Lumora",
+        author: "NoQuitLingo",
         rss_url: "https://example.test/backend-artwork.xml",
         artwork_url: "https://provider.example/direct.jpg",
         artwork: {
@@ -334,7 +334,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
       {
         itunes_id: 7,
         title: "Library Style Podcast",
-        author: "Lumora",
+        author: "NoQuitLingo",
         episode_count: 24,
         rss_url: "https://example.test/library-style.xml",
         artwork_url: "https://example.test/artwork.jpg",
@@ -372,7 +372,7 @@ describe("PodcastChannelDiscovery network behavior", () => {
     api.getTrendingPodcasts.mockResolvedValue([
       {
         title: "Education Show",
-        author: "Lumora",
+        author: "NoQuitLingo",
         episode_count: 1,
         rss_url: "https://example.test/education.xml",
         categories: [{ slug: "education", name: "Education" }],

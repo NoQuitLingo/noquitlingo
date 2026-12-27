@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getAdjacentNavigableEpubTocItems,
   readReadingState,
   type EpubTocItem,
   type NavigableEpubTocNeighbor,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   CacheReadError,
   CLIENT_CACHE_LIMITS,
   readingCoreResource,
   type CacheReadResult,
   type ReadingCore,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";

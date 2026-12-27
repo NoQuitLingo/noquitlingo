@@ -1,6 +1,6 @@
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { sha256 } from "@noble/hashes/sha2.js";
-import { removeAudiobookBackgroundTasksForOwner } from "@lumoralingo/shared/current-activity";
+import { removeAudiobookBackgroundTasksForOwner } from "@noquitlingo/shared/current-activity";
 
 export function audiobookOwnerScopeHash(scope: string): string {
   return bytesToHex(sha256(new TextEncoder().encode(scope))).slice(0, 24);
@@ -17,7 +17,7 @@ export function signalAudiobookOwnerRevocation(
   if (!ownerScope) return;
   removeAudiobookBackgroundTasksForOwner(ownerScope);
   if (typeof window === "undefined") return;
-  void window.lumoraDesktop
+  void window.noQuitLingoDesktop
     ?.revokeAudiobookDownloadOwner?.({ ownerScope })
     .catch(() => undefined);
 }

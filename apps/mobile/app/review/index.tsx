@@ -6,7 +6,7 @@ import {
   useRouter,
 } from "expo-router";
 import { CommonActions } from "expo-router/react-navigation";
-import { parseReviewBrowseLocation } from "@lumoralingo/shared";
+import { parseReviewBrowseLocation } from "@noquitlingo/shared";
 import { mobileRoutes } from "../../src/navigation/routes";
 
 export default function ReviewBrowseRedirect() {

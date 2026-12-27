@@ -1,12 +1,12 @@
 import React from "react";
 import { Linking } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,

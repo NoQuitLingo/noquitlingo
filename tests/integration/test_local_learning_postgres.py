@@ -49,7 +49,7 @@ def isolated_side_effects(monkeypatch):
         return None
 
     monkeypatch.setattr(local, "invalidate_vocab_review_content", invalidate_cache)
-    monkeypatch.setattr(settings, "LUMORALINGO_LOCAL_DATABASE_PATH", "")
+    monkeypatch.setattr(settings, "NOQUITLINGO_LOCAL_DATABASE_PATH", "")
 
 
 @asynccontextmanager
@@ -60,7 +60,7 @@ async def rehearsal():
     assert url.host in {"127.0.0.1", "localhost", "::1"}
     assert any(word in (url.database or "").lower() for word in ("test", "rehearsal"))
     url = url.set(drivername="postgresql+asyncpg")
-    schema = "lumora_learning_local_" + uuid4().hex
+    schema = "noquitlingo_learning_local_" + uuid4().hex
     admin = create_async_engine(url)
     engine = create_async_engine(
         url,

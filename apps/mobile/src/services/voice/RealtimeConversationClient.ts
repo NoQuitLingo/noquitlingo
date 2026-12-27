@@ -1,8 +1,8 @@
-import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+import { isUsageErrorCode, safeUsageParams } from "@noquitlingo/api";
 import {
   getSafeVoiceErrorCode,
   getSafeVoiceProtocolId,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import {
   readVoiceBinaryMessage,

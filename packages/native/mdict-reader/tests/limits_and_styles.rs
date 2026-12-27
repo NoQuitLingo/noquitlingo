@@ -1,4 +1,4 @@
-use lumoralingo_mdict_reader::{
+use noquitlingo_mdict_reader::{
     Dictionary, MAX_DOCUMENT_BYTES, MAX_RESOURCE_BYTES, Resources, SourceControl,
 };
 use mdictlib::{MddBuilder, MdxBuilder, WriteEncoding, WriteOptions};

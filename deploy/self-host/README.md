@@ -1,27 +1,49 @@
-# LumoraLingo Single-host Runtime
+# NoQuitLingo Single-host Runtime
 
-LumoraLingo runs on one Linux Docker Compose host. App Releases are described by
+NoQuitLingo runs on one Linux Docker Compose host. App Releases are described by
 small manifests; App and Gateway images arrive either through a local Docker
 archive or a registry. PostgreSQL and protected data remain host-owned runtime
 state.
 
 Supported hosts are `linux/amd64` and `linux/arm64`. The host needs Bash, Docker
-Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, and `flock`.
+Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, `tar`, and `flock`.
 Backend blue/green deployment additionally requires Python 3.10 or newer on the
 host. Source code, Git, Node.js, `uv`, and pnpm are not needed on the host.
 
+## Build a local release
+
+The standalone installer is not publicly available. `install-public.sh` is a
+packaging template, not an installer. Start with a trusted Git checkout of this
+repository. On a build machine matching the server architecture, use PowerShell
+7.2 or newer, `uv`, and Docker with Buildx and Linux containers. From the
+repository root, build your first release:
+
+```powershell
+pwsh -File ./scripts/build-self-host-release.ps1 -Version v0.2.0 -Platform linux/amd64 -InitialBaseline
+```
+
+`v0.2.0` is an example local version, not a download. For ARM64, use
+`linux/arm64` in the command and `linux-arm64` in the paths below.
+Securely copy these two directories into a private working directory on the
+Linux host, naming the copies `runtime/` and `release/`:
+
+- `deploy/self-host/` → `runtime/` (include hidden files).
+- `dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/` → `release/`.
+  Keep `release-manifest.json`, `release-bootstrap.env`, and `images/` together.
+
 ## Install Runtime
 
-Copy this Runtime directory to the host and install it:
+Review the copied Runtime files, then run these commands from the Runtime
+directory (`runtime/` in the example):
 
 ```bash
 sudo bash ./install-runtime.sh .
-lumora version
+noquitlingo version
 ```
 
 The installer stores the versioned Runtime under
-`/opt/lumoralingo/runtimes/`, selects it through `active-runtime`, and installs
-`/usr/local/bin/lumora` as a symlink. App updates do not replace the Runtime.
+`/opt/noquitlingo/runtimes/`, selects it through `active-runtime`, and installs
+`/usr/local/bin/noquitlingo` as a symlink. App updates do not replace the Runtime.
 Runtime versions are immutable: the installer refuses changed files under an
 existing version and never replaces a newer active Runtime with an older one.
 
@@ -31,14 +53,20 @@ existing Runtime or data directories to force the install.
 
 ## First Install
 
-Once the Runtime is installed with a signed stable release source, run this in a
+**For a local build, follow the [manual install steps](#manual-offline-and-unattended-installs).**
+The source Runtime does not configure a signed release source. Without one,
+`install` and `update` both require a local release.
+
+### Guided install with a signed release source
+
+Only if your Runtime already has a signed stable release source, run this in a
 terminal on the Linux Docker host:
 
 ```bash
-sudo lumora install
+sudo noquitlingo install
 ```
 
-Choose a public domain or IPv4 address. For IPv4, Lumora looks up the host’s
+Choose a public domain or IPv4 address. For IPv4, NoQuitLingo looks up the host’s
 likely public address with ipify; confirm it or enter the address clients use.
 Choose one HTTPS setup:
 
@@ -47,36 +75,36 @@ Choose one HTTPS setup:
   renewal. The root cron job must reach the same Docker Engine as setup. Public
   IPv4 requires Certbot 5.4 or newer. If TCP 80 is occupied,
   configure the existing service to serve `/.well-known/acme-challenge/` from
-  the directory Lumora prints, or choose another option. Lumora never stops
+  the directory NoQuitLingo prints, or choose another option. NoQuitLingo never stops
   or edits that service. If host-wide Certbot settings can affect issuance or
   renewal, use your existing certificate or proxy instead.
 - **Certificate files:** Provide a trusted full chain and its unencrypted
   private key. The certificate must cover the chosen domain or IPv4 address and
-  be trusted by your client devices. Lumora stores a private copy.
+  be trusted by your client devices. NoQuitLingo stores a private copy.
 - **Existing HTTPS reverse proxy (domain only):** Requires Docker Engine 28 or
-  newer. Route the hostname to the `http://127.0.0.1:<port>` destination Lumora
+  newer. Route the hostname to the `http://127.0.0.1:<port>` destination NoQuitLingo
   prints. Forward all paths and WebSocket upgrades. Your host proxy owns TLS;
-  Lumora does not edit or reload its configuration.
+  NoQuitLingo does not edit or reload its configuration.
 
 For either direct HTTPS option, enter a free TCP port or press Enter to choose a
 random free port in `20000–29999`. Automatic HTTPS reserves TCP 80 for certificate
-validation, so choose a different HTTPS port. Lumora publishes only the chosen
+validation, so choose a different HTTPS port. NoQuitLingo publishes only the chosen
 port and saves it in `shared/.env`. Allow or forward it yourself if needed.
 
 Guided setup also needs `curl`, OpenSSL, and `ss`. It never changes firewall or
-router settings or offers public HTTP instead of HTTPS. After Lumora checks TLS
+router settings or offers public HTTP instead of HTTPS. After NoQuitLingo checks TLS
 and verifies that the URL reaches this installation, copy the printed
 **Server address** (including any port). Use **Connect to my server** on desktop
 or **Sign-in options → Self-hosted server** on Android or iPhone. The installer
 checks from the server itself; verify access from the network your clients use.
 
 If connection verification is pending, correct the DNS, TLS, or proxy route,
-then run `sudo lumora install` again. It retries the connection check without
+then run `sudo noquitlingo install` again. It retries the connection check without
 recreating services, regenerating secrets, or selecting another port. A failure
 before the local stack is healthy is not a pending connection; if App setup has
-already written configuration, inspect `lumora status` and the service logs
+already written configuration, inspect `noquitlingo status` and the service logs
 rather than starting over. For stable releases, continue to use
-`sudo lumora update` without arguments.
+`sudo noquitlingo update` without arguments.
 
 ### First administrator
 
@@ -89,7 +117,7 @@ Press Enter at the email prompt to skip. If you skipped setup or installed
 without a terminal, run this on the server:
 
 ```bash
-sudo lumora setup-admin
+sudo noquitlingo setup-admin
 ```
 
 Setup never changes an existing account or adds a second administrator.
@@ -100,29 +128,40 @@ Regular updates do not prompt for credentials.
 Explicit `--env-file` and local Release installs skip the HTTPS wizard but still
 offer first-admin setup in a terminal. A non-interactive bare install of a
 signed Release retains the loopback-only HTTP configuration for automation.
-Prepare the operator-owned environment for a manual install:
+From the copied `runtime/` directory, prepare a private configuration file:
 
 ```bash
-cp .env.example lumora.env
-# Replace DB_PASSWORD and SECRET_KEY and configure absolute data paths.
+umask 077
+cp .env.example noquitlingo.env
 ```
+
+Before installing, edit `noquitlingo.env`: replace `DB_PASSWORD` and `SECRET_KEY`
+with distinct random values and check the absolute data paths. For
+[manual HTTPS](#https), enter the certificate and origin settings here. The
+installer copies this file to `shared/.env`.
 
 Speech synthesis uses the zero-key Edge provider by default and therefore
 needs outbound internet access. Operators may select `deepgram`, an explicitly
-reachable `worker`, or `disabled` in `lumora.env`. The template explains which
+reachable `worker`, or `disabled` in `noquitlingo.env`. The template explains which
 adjacent values belong to each choice; the full provider contract is documented
 in `docs/playbooks/voice-integrations.md` in the source repository.
 
-Install a Release whose images were transferred locally:
+For a new install or update, use a `single-host-v1` Release with a minimum
+NoQuitLingo Runtime version. Older descriptors are not install candidates.
+An explicit restore can still use the matching descriptor for its backup.
+
+From the same `runtime/` directory, install the [local build](#build-a-local-release)
+and check its status:
 
 ```bash
-sudo lumora install ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.2.0-linux-amd64.tar.gz \
-  --env-file ./lumora.env
+sudo noquitlingo install ../release/release-manifest.json \
+  --image-archive ../release/images/noquitlingo-images-v0.2.0-linux-amd64.tar.gz \
+  --env-file ./noquitlingo.env
+sudo noquitlingo status
 ```
 
 If all manifest image refs are available from a registry, omit
-`--image-archive`. `lumora` pulls only missing images and verifies their exact
+`--image-archive`. `noquitlingo` pulls only missing images and verifies their exact
 image IDs and platform.
 
 ## AI setup
@@ -132,13 +171,13 @@ Runtime `1.0.19` and newer show optional setup examples after the first
 interactive install, even if you skip admin creation. To see them again:
 
 ```bash
-sudo lumora guide
+sudo noquitlingo guide
 ```
 
 The guide works offline, without Docker or a running App. It does not read
 or change your `.env`. Cloud providers may charge for usage.
 
-To configure a service, run `sudoedit /opt/lumoralingo/shared/.env` or use the
+To configure a service, run `sudoedit /opt/noquitlingo/shared/.env` or use the
 custom path printed by the guide. Edit existing entries rather than adding
 duplicates. On older installations, copy only the missing settings from the
 [template](.env.example); do not replace the whole file.
@@ -163,8 +202,8 @@ duplicates. On older installations, copy only the missing settings from the
 After editing, recreate just the App. A restart does not reload the file.
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps --force-recreate app
-sudo lumora status
+sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+sudo noquitlingo status
 ```
 
 Review **Settings → AI permissions** in the client. For live conversations,
@@ -175,7 +214,7 @@ not confirm your provider's permissions or quota.
 ## Runtime Layout
 
 ```text
-/opt/lumoralingo/
+/opt/noquitlingo/
   active-runtime -> runtimes/<runtime-version>
   runtimes/
   connection/                    # guided TLS and pending connection state
@@ -239,9 +278,9 @@ uv run python scripts/deploy_prod.py --config /private/deployment.json --target 
 uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
 ```
 
-On the host use `lumora update ... --blue-green [--drain-timeout 300]` and
-`lumora drain [--timeout 900]`. A timeout retains both Apps with new traffic
-on the new instance; it does not force-stop old work. `lumora status --json`
+On the host use `noquitlingo update ... --blue-green [--drain-timeout 300]` and
+`noquitlingo drain [--timeout 900]`. A timeout retains both Apps with new traffic
+on the new instance; it does not force-stop old work. `noquitlingo status --json`
 includes the unfinished deployment. The default observation timeout is 300
 seconds. There is no background watcher or automatic retry after the command
 exits; run `--drain` on the same target to continue checking and stop the old App
@@ -252,17 +291,23 @@ requires both Apps to share the same local persistent mounts. See
 [the release playbook](../../docs/playbooks/self-host-release.md#backend-bluegreen-updates)
 for recovery and compatibility constraints.
 
-With a local image archive:
+### Update from a local release
+
+Repeat the [build](#build-a-local-release) with a higher version (for example,
+`v0.3.0`) and replace `-InitialBaseline` with `-PreviousManifest` followed by the
+path to the currently installed release’s manifest. If `runtime-version` has
+increased, [install the new Runtime](#install-runtime) first. Transfer the new
+release directory and run this from inside it on the server:
 
 ```bash
-sudo lumora update ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz
+sudo noquitlingo update ./release-manifest.json \
+  --image-archive ./images/noquitlingo-images-v0.3.0-linux-amd64.tar.gz
 ```
 
 With registry images or already loaded images:
 
 ```bash
-sudo lumora update ./release-manifest.json
+sudo noquitlingo update ./release-manifest.json
 ```
 
 Update accepts only a greater SemVer. Eligible updates use blue/green when the
@@ -282,11 +327,11 @@ Runtime 2.4.4 or newer supports a stopped-writer handoff after Release selection
 and any required schema migration:
 
 ```bash
-sudo lumora update ./release-manifest.json \
-  --image-archive ./lumoralingo-images-v0.3.0-linux-amd64.tar.gz \
+sudo noquitlingo update ./release-manifest.json \
+  --image-archive ./noquitlingo-images-v0.3.0-linux-amd64.tar.gz \
   --keep-maintenance --defer-start
 # Complete the authorized offline work and independent data gates with writers stopped.
-sudo lumora resume
+sudo noquitlingo resume
 ```
 
 `--keep-maintenance` alone (Runtime 2.1.9+) holds public ingress closed but still
@@ -308,19 +353,19 @@ Stop any additional operator-managed/external writers before the update and keep
 them stopped during offline work. The command does not perform or validate that
 work. Older Release descriptors and App/Gateway tags remain available, even outside
 `current`/`previous`; resume also leaves them intact. A later ordinary update or
-`lumora cleanup` can still prune them, so avoid those commands while the artifacts
+`noquitlingo cleanup` can still prune them, so avoid those commands while the artifacts
 are required. Omit both flags to retain ordinary update behavior.
 
 For offline work that does **not** need a Release change, public Runtime 1.0.14+
-offers `sudo lumora backup --defer-start --yes`. It performs the normal verified
+offers `sudo noquitlingo backup --defer-start --yes`. It performs the normal verified
 manual backup, keeps ingress in maintenance and leaves managed writers stopped.
 It cannot be combined with `--scheduled`. Check the reported backup and the
-stopped state, finish and verify the offline work, then use `sudo lumora resume`.
+stopped state, finish and verify the offline work, then use `sudo noquitlingo resume`.
 Do not resume after a failed migration until the database and selected Release
 are known to be compatible. The handoff is not a lock across commands: prevent
 other lifecycle operations and stop external writers throughout the window.
 
-`lumora resume` accepts no arguments and holds the normal lifecycle lock. It enables
+`noquitlingo resume` accepts no arguments and holds the normal lifecycle lock. It enables
 maintenance before service checks, validates `current`, starts the application
 services if needed, and runs the complete health gate. Internal/startup failure
 leaves maintenance enabled; ingress/Web-root failure re-enables it. Only successful
@@ -331,7 +376,7 @@ It cannot repair a failed schema migration.
 ## Rollback, Backup, And Restore
 
 Runtime 2.4.0 also offers optional online PostgreSQL backup and time-target
-recovery exports through `lumora pgbackrest`. See the
+recovery exports through `noquitlingo pgbackrest`. See the
 [online backup runbook](../../docs/playbooks/postgres-online-backup.md) for image
 preparation, separate repository credentials, passphrase escrow, enablement and
 isolated replay. When enabled, the schedule uses online database-only backups;
@@ -339,7 +384,7 @@ manual and lifecycle SQL/content safety backups remain available.
 
 Runtime 2.3.0 introduced complete SQL/content backups. By default, scheduled backups run through
 the host cron daemon and the same
-exclusive lifecycle lock as manual `lumora backup`. Keep host cron running.
+exclusive lifecycle lock as manual `noquitlingo backup`. Keep host cron running.
 `BACKUP_SCHEDULE` uses host time and five numeric cron fields, defaults to
 `0 2 * * *`, and accepts `disabled`. The CLI maintains a root entry under
 `/etc/cron.d`; the old `backup-cron` container is now a one-shot tool.
@@ -348,17 +393,17 @@ Manual and default scheduled SQL/content backups enter maintenance, stop and ver
 database clients before dumping. Stop any external writers as well. Success
 restores only previously running App/dictionary services and the previous
 maintenance state. Failure keeps maintenance enabled and writers stopped; inspect
-the error before running `lumora resume`. Backup validates source paths and
+the error before running `noquitlingo resume`. Backup validates source paths and
 capacity, captures SQL, managed local/S3 objects and the legacy content/upload
 tree, then publishes a version 3 manifest after independent hash checks. An
 interrupted export leaves a partial SQL/clip artifact; it never counts as complete.
 Keep `BACKUP_ROOT` separate from application, cache, resource and dictionary mounts.
 
 ```bash
-sudo lumora rollback --dry-run
-sudo lumora rollback
-sudo lumora backup
-sudo lumora restore <backup.sql.gz>
+sudo noquitlingo rollback --dry-run
+sudo noquitlingo rollback
+sudo noquitlingo backup
+sudo noquitlingo restore <backup.sql.gz>
 ```
 
 Rollback targets only local `previous` and keeps the PostgreSQL version. A
@@ -369,7 +414,7 @@ rollbacks create a safety backup and run Alembic downgrade.
 If restore needs a Release that cleanup removed:
 
 ```bash
-sudo lumora restore <backup.sql.gz> \
+sudo noquitlingo restore <backup.sql.gz> \
   --release <matching-release-manifest.json> \
   --image-archive <matching-images.tar.gz>
 ```
@@ -399,7 +444,7 @@ The original operator environment remains preserved.
 
 A successful complete restore starts App and dictionary-service for acceptance
 and **keeps maintenance enabled**. Verify ordinary authenticated login, retained
-learning state, content reads and audio Range access, then run `sudo lumora resume`.
+learning state, content reads and audio Range access, then run `sudo noquitlingo resume`.
 An incomplete recovery marker blocks startup and resume until complete content
 has been activated. Updating to a newer Release is a separate operation.
 
@@ -414,14 +459,14 @@ and recreates it from the verified complete input.
 ## Status And Compose
 
 ```bash
-sudo lumora status
-sudo lumora status --json
-sudo lumora compose ps
-sudo lumora compose logs --tail=200 app dictionary-service gateway postgres
-sudo lumora cleanup
+sudo noquitlingo status
+sudo noquitlingo status --json
+sudo noquitlingo compose ps
+sudo noquitlingo compose logs --tail=200 app dictionary-service gateway postgres
+sudo noquitlingo cleanup
 ```
 
-Use `lumora compose` rather than bare Compose so the selected Release,
+Use `noquitlingo compose` rather than bare Compose so the selected Release,
 operator environment, Runtime PostgreSQL image, HTTPS overlay, and optional
 `shared/compose.override.yml` are included consistently.
 
@@ -436,17 +481,17 @@ complete backup pairs, and App Releases other than `current` and `previous`
 together with their App/Gateway tags. It does not delete Runtime versions,
 Docker volumes, user configuration, protected data, or globally prune Docker.
 
-Mutating lifecycle commands and `lumora compose` hold the same host lock. A
-concurrent invocation fails or waits before changing state; `lumora status`
+Mutating lifecycle commands and `noquitlingo compose` hold the same host lock. A
+concurrent invocation fails or waits before changing state; `noquitlingo status`
 remains available for observation.
 
 ## HTTPS
 
-For guided automatic HTTPS, Lumora rehearses renewal before starting the App
-and schedules `lumora renew-tls` four times a day. Keep the original public
-TCP 80 validation route available. A renewed certificate reloads only Lumora’s
+For guided automatic HTTPS, NoQuitLingo rehearses renewal before starting the App
+and schedules `noquitlingo renew-tls` four times a day. Keep the original public
+TCP 80 validation route available. A renewed certificate reloads only NoQuitLingo’s
 Gateway. For guided certificate files, renew externally and pass the new files
-with `sudo lumora renew-tls <fullchain.pem> <privkey.pem>`. Keep `connection/`
+with `sudo noquitlingo renew-tls <fullchain.pem> <privkey.pem>`. Keep `connection/`
 with the other host configuration. In proxy mode, renew through your proxy.
 
 For **manual HTTPS with `--env-file`**, Gateway terminates TLS. Configure the
@@ -476,7 +521,7 @@ default data root; substitute the configured absolute path when it differs:
 ```bash
 sudo certbot certonly \
   --webroot \
-  --webroot-path /opt/lumoralingo/shared/data/acme \
+  --webroot-path /opt/noquitlingo/shared/data/acme \
   -d learn.example.com
 ```
 
@@ -484,17 +529,17 @@ After enabling HTTPS or changing allowed origins, apply only the affected
 application services:
 
 ```bash
-sudo lumora compose config --quiet
-sudo lumora compose up -d --no-build --no-deps app gateway
-sudo lumora compose exec -T gateway nginx -t
-sudo lumora status
+sudo noquitlingo compose config --quiet
+sudo noquitlingo compose up -d --no-build --no-deps app gateway
+sudo noquitlingo compose exec -T gateway nginx -t
+sudo noquitlingo status
 ```
 
 After certificate renewal:
 
 ```bash
-sudo lumora reload-tls
-sudo lumora status
+sudo noquitlingo reload-tls
+sudo noquitlingo status
 ```
 
 Direct IPv4 HTTPS requires a trusted certificate whose subject alternative name
@@ -508,6 +553,10 @@ Let's Encrypt IP certificates require Certbot 5.4 or newer and the
 is mandatory. In this manual example, public TCP ports 80 and 443 must reach
 Gateway.
 
+For a fresh install, check that both example certificate names are unused.
+If either exists, choose distinct names throughout. Delete only the staging
+lineage created in this procedure. Do not rename an existing lineage.
+
 Issue a staging certificate first, then the trusted certificate:
 
 ```bash
@@ -518,9 +567,9 @@ sudo certbot certonly \
   --email <operator-email> \
   --preferred-profile shortlived \
   --webroot \
-  --webroot-path /opt/lumoralingo/shared/data/acme \
+  --webroot-path /opt/noquitlingo/shared/data/acme \
   --ip-address <public-ip> \
-  --cert-name lumoralingo-ip-staging
+  --cert-name noquitlingo-ip-staging
 
 sudo certbot certonly \
   --non-interactive \
@@ -528,12 +577,12 @@ sudo certbot certonly \
   --email <operator-email> \
   --preferred-profile shortlived \
   --webroot \
-  --webroot-path /opt/lumoralingo/shared/data/acme \
+  --webroot-path /opt/noquitlingo/shared/data/acme \
   --ip-address <public-ip> \
-  --cert-name lumoralingo-ip \
-  --deploy-hook '/usr/local/bin/lumora reload-tls'
+  --cert-name noquitlingo-ip \
+  --deploy-hook '/usr/local/bin/noquitlingo reload-tls'
 
-sudo certbot delete --cert-name lumoralingo-ip-staging --non-interactive
+sudo certbot delete --cert-name noquitlingo-ip-staging --non-interactive
 ```
 
 Use these operator values:
@@ -542,8 +591,8 @@ Use these operator values:
 USE_HTTPS=true
 HTTPS_SERVER_NAME=<public-ip>
 TLS_CERTS_PATH=/etc/letsencrypt
-TLS_CERTIFICATE_FILE=live/lumoralingo-ip/fullchain.pem
-TLS_PRIVATE_KEY_FILE=live/lumoralingo-ip/privkey.pem
+TLS_CERTIFICATE_FILE=live/noquitlingo-ip/fullchain.pem
+TLS_PRIVATE_KEY_FILE=live/noquitlingo-ip/privkey.pem
 CORS_ALLOWED_ORIGINS='["https://<public-ip>"]'
 WS_ALLOWED_ORIGINS='["https://<public-ip>"]'
 ```
@@ -551,9 +600,9 @@ WS_ALLOWED_ORIGINS='["https://<public-ip>"]'
 Verify renewal and the trusted endpoint:
 
 ```bash
-sudo certbot renew --cert-name lumoralingo-ip --dry-run
-sudo lumora reload-tls
-sudo lumora status
+sudo certbot renew --cert-name noquitlingo-ip --dry-run
+sudo noquitlingo reload-tls
+sudo noquitlingo status
 curl --fail --show-error https://<public-ip>/health
 ```
 
@@ -563,8 +612,8 @@ per day through its systemd timer, Snap timer, or cron integration.
 ### Migrate legacy stop/start renewal hooks
 
 An existing Certbot lineage can retain `authenticator = standalone` and hooks
-that stop Gateway before renewal and run `lumora compose up ... gateway` after
-it. Updating Lumora does not rewrite operator-owned Certbot configuration.
+that stop Gateway before renewal and run `noquitlingo compose up ... gateway` after
+it. Updating NoQuitLingo does not rewrite operator-owned Certbot configuration.
 These hooks interrupt ingress, and older Runtimes can start the retired `app`
 slot instead of the active blue/green backend. Certificate renewal can succeed
 while the post-hook fails and leaves Gateway stopped; inspect hook errors as
@@ -581,12 +630,12 @@ newer to test and save the replacement configuration (substitute the actual
 certificate name and configured data root):
 
 ```bash
-sudo certbot reconfigure --cert-name lumoralingo-ip \
-  --webroot --webroot-path /opt/lumoralingo/shared/data/acme \
-  --deploy-hook '/usr/local/bin/lumora reload-tls'
-sudo certbot renew --cert-name lumoralingo-ip --dry-run
-sudo lumora reload-tls
-sudo lumora status
+sudo certbot reconfigure --cert-name '<existing-cert-name>' \
+  --webroot --webroot-path /opt/noquitlingo/shared/data/acme \
+  --deploy-hook '/usr/local/bin/noquitlingo reload-tls'
+sudo certbot renew --cert-name '<existing-cert-name>' --dry-run
+sudo noquitlingo reload-tls
+sudo noquitlingo status
 ```
 
 Require successful reconfiguration and dry-run, confirm the saved lineage uses
@@ -598,17 +647,17 @@ renewal interruption-free. Install that Runtime through the normal installer,
 not by editing an installed immutable version.
 
 If Gateway was already left stopped, first verify the selected backend and
-routing with `lumora status` and inspect all backend containers. After confirming
+routing with `noquitlingo status` and inspect all backend containers. After confirming
 the selected backend is healthy, recover Gateway without starting dependencies:
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps gateway
-sudo lumora status
+sudo noquitlingo compose up -d --no-build --no-deps gateway
+sudo noquitlingo status
 ```
 
 Do not stop a second backend merely because it exists: an unfinished deployment
 may still be draining admitted work. A proven accidentally started container
-should be addressed by its exact identity; `lumora compose ... app` resolves to
+should be addressed by its exact identity; `noquitlingo compose ... app` resolves to
 the active backend slot and can stop the healthy serving instance.
 
 Cloudflare Origin CA certificates use a separate lifecycle. Do not install
@@ -632,7 +681,7 @@ The directory is mounted read-only in dictionary-service. Empty, invalid, and
 ready dictionary states do not block the main App. Inspect readiness with:
 
 ```bash
-sudo lumora compose exec -T dictionary-service \
+sudo noquitlingo compose exec -T dictionary-service \
   curl -fsS http://127.0.0.1:8011/readyz
 ```
 
@@ -646,7 +695,7 @@ for the artifact contract.
 ## Podcast Discovery
 
 The default Self-host configuration uses Apple discovery only. Podcast Index
-credentials stay in the operator-owned `/opt/lumoralingo/shared/.env`; never add
+credentials stay in the operator-owned `/opt/noquitlingo/shared/.env`; never add
 them to Web/Mobile public variables or Release descriptors. To enable Podcast
 Index after its external-use requirements are approved, set a recognizable
 User-Agent and update the enabled provider list, for example:
@@ -655,7 +704,7 @@ User-Agent and update the enabled provider list, for example:
 PODCAST_DISCOVERY_ENABLED_PROVIDERS=apple,podcast_index
 PODCAST_INDEX_API_KEY='<secret>'
 PODCAST_INDEX_API_SECRET='<secret>'
-PODCAST_INDEX_USER_AGENT=LumoraLingo/<deployed-version> (<operator-contact>)
+PODCAST_INDEX_USER_AGENT=NoQuitLingo/<deployed-version> (<operator-contact>)
 ```
 
 Keep the outer single quotes around credentials containing `$`, `#`, or spaces.
@@ -669,8 +718,8 @@ shared file explicitly. Container environment is fixed at creation time, so
 the App and verify status:
 
 ```bash
-sudo lumora compose up -d --no-build --no-deps --force-recreate app
-sudo lumora status
+sudo noquitlingo compose up -d --no-build --no-deps --force-recreate app
+sudo noquitlingo status
 ```
 
 The current integration keeps discovery provider-neutral and also resolves
@@ -724,25 +773,25 @@ requests. Replace any placeholder with a private random key on the worker. See
 
 ## Filesystem Backups
 
-`lumora backup` protects PostgreSQL and the supported content tree. Use host
+`noquitlingo backup` protects PostgreSQL and the supported content tree. Use host
 snapshots or another backup tool for host configuration and other durable files:
 
 ```text
-/opt/lumoralingo/shared/.env
-/opt/lumoralingo/shared/runtime.env
-/opt/lumoralingo/shared/compose.override.yml
-/opt/lumoralingo/shared/data/app
-/opt/lumoralingo/shared/data/dictionary-artifacts
-/opt/lumoralingo/shared/data/resources
-/opt/lumoralingo/shared/data/tls
-/opt/lumoralingo/shared/backups
+/opt/noquitlingo/shared/.env
+/opt/noquitlingo/shared/runtime.env
+/opt/noquitlingo/shared/compose.override.yml
+/opt/noquitlingo/shared/data/app
+/opt/noquitlingo/shared/data/dictionary-artifacts
+/opt/noquitlingo/shared/data/resources
+/opt/noquitlingo/shared/data/tls
+/opt/noquitlingo/shared/backups
 ```
 
 Back up an external `TLS_CERTS_PATH`, such as `/etc/letsencrypt`, separately.
 The content exporter refuses private-key paths, symlinks and unknown content
 roots; host configuration, dictionaries, resources and TLS follow the operator's
 separate backup policy. Do not copy a live PostgreSQL data directory as an ordinary
-filesystem backup; use `lumora backup` or a storage snapshot with PostgreSQL-consistent
+filesystem backup; use `noquitlingo backup` or a storage snapshot with PostgreSQL-consistent
 quiescing. ACME challenge files and the Gateway podcast cache are disposable.
 
 ## Failed Operations
@@ -752,15 +801,15 @@ as `previous`. Without `--keep-maintenance`, it does not proactively enter
 maintenance because no database mutation runs, but a failed final ingress check
 enables maintenance as a fail-closed health response. With `--keep-maintenance`,
 maintenance stays enabled even when internal health succeeds. Inspect logs and use
-`lumora rollback` when returning to `previous`.
+`noquitlingo rollback` when returning to `previous`.
 
 A failed database-changing operation leaves maintenance enabled and prints its
 verified safety backup. Inspect state before recovery:
 
 ```bash
-sudo lumora status
-sudo lumora compose logs --tail=200 app dictionary-service gateway postgres
-sudo lumora restore <printed-safety-backup.sql.gz> --yes
+sudo noquitlingo status
+sudo noquitlingo compose logs --tail=200 app dictionary-service gateway postgres
+sudo noquitlingo restore <printed-safety-backup.sql.gz> --yes
 ```
 
 Do not delete the maintenance marker merely to hide a failed migration. See

@@ -12,7 +12,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AuthProvider, useAuth } from "./AuthContext";
-import { authService, CACHED_SESSION_LEASE_MS } from "@lumoralingo/api";
+import { authService, CACHED_SESSION_LEASE_MS } from "@noquitlingo/api";
 import { getWebClientCache } from "../lib/webClientCache";
 
 const mocks = vi.hoisted(() => {
@@ -43,7 +43,7 @@ const mocks = vi.hoisted(() => {
 // Auth routing units do not mount the browser business-data composition.
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   return { getWebClientCache: () => cache };
 });

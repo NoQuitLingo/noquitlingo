@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import {
   CLIENT_CACHE_CATEGORY_MESSAGES,
   clientCacheClearMessage,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { NativeDialogRenderer } from "../../components/ui/NativeDialogRenderer";
 import type { PresentedNativeDialogRequest } from "../../components/ui/NativeDialogRenderer.types";

@@ -353,7 +353,7 @@ def run_selected_engines_isolated(
             cmd.append("--vad-filter")
 
         env = {k: v for k, v in os.environ.items() if not k.upper().startswith("ASR_")}
-        env["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+        env["NOQUITLINGO_ASR_PROCESS_ONLY"] = "1"
         env["TRANSCRIPTION_SERVICE_API_KEYS"] = "[]"
         if engine_id != "aliyun":
             env.pop("BENCHMARK_ALIYUN_API_KEY", None)

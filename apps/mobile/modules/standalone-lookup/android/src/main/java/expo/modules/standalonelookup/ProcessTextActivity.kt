@@ -67,5 +67,5 @@ class ProcessTextActivity : Activity() {
       requestId?.let { ProcessTextSessions.complete(it, false) }
     super.onDestroy()
   }
-  companion object { const val REQUEST_ID = "lumora.externalLookupRequestId" }
+  companion object { const val REQUEST_ID = "noquitlingo.externalLookupRequestId" }
 }

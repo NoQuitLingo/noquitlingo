@@ -22,8 +22,8 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { authService } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   ActivityAssistant,
   canUseLiveAssistant,
@@ -31,12 +31,12 @@ import {
   labCallControls,
   useAssistantConnect,
   type View,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import {
   useClientCapabilities,
   useContinuingClientOffer,
-} from "@lumoralingo/shared/client-policy";
-import { subscribeCurrentActivity } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/client-policy";
+import { subscribeCurrentActivity } from "@noquitlingo/shared/current-activity";
 import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { useDeferDesktopUpdate } from "../../context/desktopUpdates";

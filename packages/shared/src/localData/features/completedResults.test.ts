@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { createCacheScope } from "../../clientCache/identity";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";
 import { LocalDataRuntime } from "../runtime";

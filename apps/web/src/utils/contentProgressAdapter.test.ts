@@ -13,7 +13,7 @@ vi.mock("../api/auth", async (original) => ({
   ...authMock,
 }));
 vi.mock("../../../../packages/api/src/auth", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+  ...(await original<typeof import("@noquitlingo/api")>()),
   ...authMock,
 }));
 

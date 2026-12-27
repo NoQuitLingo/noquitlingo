@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import { resolvePodcastArtworkDescriptor } from "./podcastArtworkMetadata";
 

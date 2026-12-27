@@ -39,7 +39,7 @@ jest.mock("../services/NanoSpeechService", () => ({
     }
   },
 }));
-jest.mock("@lumoralingo/store", () => {
+jest.mock("@noquitlingo/store", () => {
   const settings = {
     lookupPronunciationClientVoice: "eleanor",
     lookupPronunciationSource: "server",

@@ -3,11 +3,11 @@
  * Enhanced with playback speed control and improved styling.
  */
 
-import type { PodcastRecentTranscription } from "@lumoralingo/shared";
+import type { PodcastRecentTranscription } from "@noquitlingo/shared";
 import {
   useSeekTapSequence,
   type SeekTapDirection,
-} from "@lumoralingo/shared/seek-tap-sequence";
+} from "@noquitlingo/shared/seek-tap-sequence";
 import { PodcastRecentClipPanel } from "./PodcastRecentClipPanel";
 import {
   NarrowAudioPlayer,
@@ -29,8 +29,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   shouldRenderPlayerBar,
   shouldReservePlayerNoticeClearance,
@@ -225,7 +225,7 @@ function LiveCaptionPanel({
   if (!visible) return null;
 
   return (
-    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden min-h-[9.5rem] max-h-[calc(100dvh-7rem-var(--lumoralingo-titlebar-height,0px))] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
+    <div className="fixed bottom-[5.5rem] left-1/2 z-50 hidden min-h-[9.5rem] max-h-[calc(100dvh-7rem-var(--noquitlingo-titlebar-height,0px))] w-[min(44rem,calc(100vw-2rem))] -translate-x-1/2 overflow-hidden rounded-2xl border border-border-default bg-surface-card/95 px-4 py-3 shadow-2xl backdrop-blur-xl lg:flex lg:flex-col">
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="text-[10px] font-mono uppercase tracking-[0.2em] text-action-primary-bg">
           {status === "synced"

@@ -127,8 +127,8 @@ describe("speechSynthesisApi", () => {
         return (
           {
             "content-type": "audio/x-pcm",
-            "x-lumora-audio-sample-rate-hz": "24000",
-            "x-lumora-audio-channels": "1",
+            "x-noquitlingo-audio-sample-rate-hz": "24000",
+            "x-noquitlingo-audio-channels": "1",
           }[name.toLowerCase()] ?? null
         );
       },

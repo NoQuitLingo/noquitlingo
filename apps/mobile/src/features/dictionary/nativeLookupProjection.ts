@@ -1,6 +1,6 @@
 import { Platform } from "react-native";
-import { authService } from "@lumoralingo/api";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 import {
   publishNativeLookupState,
   retireNativeLookupState,

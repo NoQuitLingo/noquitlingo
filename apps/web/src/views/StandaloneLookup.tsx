@@ -6,8 +6,8 @@ import {
   type FormEvent,
 } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { DEFAULT_LEARNING_LANGUAGE } from "@lumoralingo/language-core";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { DEFAULT_LEARNING_LANGUAGE } from "@noquitlingo/language-core";
 import {
   createCachedDictionaryReader,
   observeDictionaryLookup,
@@ -15,8 +15,8 @@ import {
   STANDALONE_LOOKUP_MAX_CHARACTERS,
   useCacheAdmission,
   type DictionaryLookupState,
-} from "@lumoralingo/shared";
-import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
+} from "@noquitlingo/shared";
+import { createLinkedDictionaryReader } from "@noquitlingo/shared/local-dictionaries/reader";
 import { authFetch } from "../api/auth";
 import DictionaryResults from "../components/aui/DictionaryResults";
 import { DeviceDictionaryBody } from "../components/Dictionary/DeviceDictionaryBody";
@@ -175,7 +175,7 @@ function LookupResult({
       ? settings.enabledDictionarySourceIds
       : undefined;
   const { explanationLocale } = settings;
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   const [scrollOffsets] = useState(() => new Map<string, number>());
   const [{ data, pending }, setResult] = useState<DictionaryLookupState>({
     data: null,

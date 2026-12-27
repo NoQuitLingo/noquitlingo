@@ -513,9 +513,9 @@ async def serve(root: Path, port: int) -> None:
     )
 
     expected = prepare_fixture(root)
-    if os.environ.get("LUMORALINGO_MANAGED_EMAIL_PROVIDER") == "1":
+    if os.environ.get("NOQUITLINGO_MANAGED_EMAIL_PROVIDER") == "1":
         _install_email_provider_seam(root)
-    if os.environ.get("LUMORALINGO_MANAGED_SOCIAL_PROVIDER") == "1":
+    if os.environ.get("NOQUITLINGO_MANAGED_SOCIAL_PROVIDER") == "1":
         from app.config import settings
         from app.services.core import social_providers
         from tests.helpers.social_provider_fixtures import SyntheticProviders
@@ -524,9 +524,9 @@ async def serve(root: Path, port: int) -> None:
         for name, value in fake.settings().items():
             setattr(settings, name, value)
         social_providers._http = fake.client
-    if os.environ.get("LUMORALINGO_MANAGED_PDF") == "1":
+    if os.environ.get("NOQUITLINGO_MANAGED_PDF") == "1":
         _install_pdf_stream_observer(root)
-    if os.environ.get("LUMORALINGO_MANAGED_ORIGINAL_IMAGES") == "1":
+    if os.environ.get("NOQUITLINGO_MANAGED_ORIGINAL_IMAGES") == "1":
         _prepare_original_image_fixture(root)
         _install_original_image_read_observer(root)
 

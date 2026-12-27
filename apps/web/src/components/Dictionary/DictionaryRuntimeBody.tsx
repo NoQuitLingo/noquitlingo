@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useDeviceDictionaryEntries } from "@lumoralingo/shared/local-dictionaries/entries-view-model";
-import { dictionaryRequestId } from "@lumoralingo/shared/local-dictionaries/reader";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useDeviceDictionaryEntries } from "@noquitlingo/shared/local-dictionaries/entries-view-model";
+import { dictionaryRequestId } from "@noquitlingo/shared/local-dictionaries/reader";
 import type {
   DictionaryHtmlBody,
   DictionaryRuntimePort,
   LocalDictionaryErrorCode,
   LocalDictionaryPort,
-} from "@lumoralingo/shared/local-dictionaries";
-import type { ResolvedDictionaryTheme } from "@lumoralingo/shared/local-dictionaries/presentation";
-import { useHelpDisclosure, type LookupOrigin } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/local-dictionaries";
+import type { ResolvedDictionaryTheme } from "@noquitlingo/shared/local-dictionaries/presentation";
+import { useHelpDisclosure, type LookupOrigin } from "@noquitlingo/shared";
 
 /** Trusted controls stay outside the native content rectangle. The publisher
  * WebContents has no access to this renderer or its preload. */
@@ -195,7 +195,8 @@ function RuntimeViewport({
     const bounds = () => {
       const rect = node.getBoundingClientRect();
       // CSS in this renderer cannot hide a separate native content view.
-      const visible = !hiddenRef.current && disclosed && (!gated || isCurrent());
+      const visible =
+        !hiddenRef.current && disclosed && (!gated || isCurrent());
       return {
         x: Math.max(0, rect.x),
         y: Math.max(0, rect.y),

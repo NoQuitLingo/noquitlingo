@@ -74,7 +74,7 @@ class ProcessAcceptance:
             "TMP": str(root),
             "PYTHONUTF8": "1",
             "PYTHON_DOTENV_DISABLED": "1",
-            "LUMORALINGO_ASR_PROCESS_ONLY": "1",
+            "NOQUITLINGO_ASR_PROCESS_ONLY": "1",
             "PYTHONIOENCODING": "utf-8",
             "DATABASE_URL": "sqlite+aiosqlite:///:memory:",
             "JWT_SECRET_KEY": "synthetic-parent",

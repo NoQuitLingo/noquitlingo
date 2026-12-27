@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { ActivityIndicator, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { authService } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { showNativeNotice } from "../../src/components/ui/nativeNotice";
 import { startAudiobookListening } from "../../src/features/audiobook/startAudiobookListening";

@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { MouseEvent } from "react";
 import { X } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useModalFocus } from "../../hooks/useModalFocus";
 
 interface LightboxProps {

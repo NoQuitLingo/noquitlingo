@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ChevronDown, ChevronUp } from "lucide-react-native";
 import type { ReactNode } from "react";
 import { View } from "react-native";

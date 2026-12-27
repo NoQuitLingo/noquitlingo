@@ -11,9 +11,9 @@ import { Image, type ImageProps, type ImageRef } from "expo-image";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { Headphones } from "lucide-react-native";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
-import { selectCurrentEpisode, usePodcastStore } from "@lumoralingo/store";
-import type { PodcastEpisode } from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { selectCurrentEpisode, usePodcastStore } from "@noquitlingo/store";
+import type { PodcastEpisode } from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import { getMobileMediaCache } from "../../lib/mobileClientCache";
 
 import { useMobileCachedImage } from "../../hooks/useMobileCachedImage";

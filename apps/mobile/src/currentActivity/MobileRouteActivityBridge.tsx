@@ -3,7 +3,7 @@ import { usePathname } from "expo-router";
 import {
   useActivitySource,
   type ActivityContributionV1,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 const SOURCE_ID = "mobile:route";
 

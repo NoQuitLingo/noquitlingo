@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authService, publishApiMutation } from "@lumoralingo/api";
+import { authService, publishApiMutation } from "@noquitlingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
 import { createCacheScope } from "../../clientCache/identity";
@@ -32,7 +32,7 @@ afterEach(async () => {
 async function fixture(
   request: (path: string, init: RequestInit) => Promise<Response>,
 ) {
-  const folder = await mkdtemp(join(tmpdir(), "lumora-media-shelves-"));
+  const folder = await mkdtemp(join(tmpdir(), "noquitlingo-media-shelves-"));
   const file = join(folder, "business.sqlite");
   let sql = await createLocalSqliteFixture(file);
   let cache: ClientReadCache;

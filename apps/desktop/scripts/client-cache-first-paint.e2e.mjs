@@ -15,22 +15,24 @@ import {
 } from "../../../scripts/testing/cache-first-paint-fixture.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
-const natural = process.env.LL_CACHE_E2E_POPULATION === "natural";
-const ageMs = Number(process.env.LL_CACHE_E2E_AGE_MS ?? 61_100);
+const natural = process.env.NOQUITLINGO_CACHE_E2E_POPULATION === "natural";
+const ageMs = Number(process.env.NOQUITLINGO_CACHE_E2E_AGE_MS ?? 61_100);
 assert(Number.isInteger(ageMs) && ageMs >= 0 && ageMs <= 120_000);
-const opportunityMs = Number(process.env.LL_CACHE_E2E_OPPORTUNITY_MS ?? 5000);
+const opportunityMs = Number(
+  process.env.NOQUITLINGO_CACHE_E2E_OPPORTUNITY_MS ?? 5000,
+);
 assert(
   Number.isInteger(opportunityMs) &&
     opportunityMs >= 0 &&
     opportunityMs <= 30_000,
 );
-const executablePath = process.env.LL_CACHE_E2E_EXECUTABLE;
+const executablePath = process.env.NOQUITLINGO_CACHE_E2E_EXECUTABLE;
 const fixture = await startCacheFirstPaintFixture({
   webRoot: join(root, "apps/web/dist"),
 });
-const profile = await mkdtemp(join(tmpdir(), "lumora-cache-first-paint-"));
+const profile = await mkdtemp(join(tmpdir(), "noquitlingo-cache-first-paint-"));
 const output =
-  process.env.LL_CACHE_E2E_OUTPUT ??
+  process.env.NOQUITLINGO_CACHE_E2E_OUTPUT ??
   join(root, ".local/cache-first-paint/desktop-e2e.json");
 const errors = [];
 const observations = [];
@@ -50,17 +52,17 @@ async function launch() {
     ],
     env: {
       ...process.env,
-      LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
-      LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${fixture.baseUrl}/readyz`,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-      LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-      LUMORALINGO_DESKTOP_APP_DATA_DIR: profile,
-      LUMORALINGO_DESKTOP_USER_DATA_DIR: profile,
+      NOQUITLINGO_DESKTOP_WEB_URL: waitUrl,
+      NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL: `${fixture.baseUrl}/readyz`,
+      NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+      NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+      NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+      NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+      NOQUITLINGO_DESKTOP_TRAY: "false",
+      NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+      NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+      NOQUITLINGO_DESKTOP_APP_DATA_DIR: profile,
+      NOQUITLINGO_DESKTOP_USER_DATA_DIR: profile,
     },
   });
   const page = await app.firstWindow();
@@ -69,7 +71,7 @@ async function launch() {
   await page.locator("#fixture-ready").waitFor();
   assert.equal(
     await page.evaluate(
-      async () => (await window.lumoraDesktop.getRuntimeInfo()).appUrl,
+      async () => (await window.noQuitLingoDesktop.getRuntimeInfo()).appUrl,
     ),
     waitUrl,
   );
@@ -98,7 +100,7 @@ async function launch() {
       cloudSyncEnabled: true,
       localMergeRequired: false,
     };
-    await window.lumoraDesktop.saveSettingsSnapshot(settings);
+    await window.noQuitLingoDesktop.saveSettingsSnapshot(settings);
     localStorage.setItem("user_settings", JSON.stringify(settings));
     localStorage.setItem("access_token", token);
     localStorage.setItem("token_expiry", String(Date.now() + 3600000));
@@ -190,7 +192,7 @@ try {
       .poll(async () =>
         page.evaluate(
           (ownerScope) =>
-            window.lumoraDesktop.localData.checkpoint(
+            window.noQuitLingoDesktop.localData.checkpoint(
               ownerScope,
               "library:directory",
             ),
@@ -211,7 +213,7 @@ try {
         page.evaluate(
           async (ownerScope) =>
             (
-              await window.lumoraDesktop.localData.query(ownerScope, {
+              await window.noQuitLingoDesktop.localData.query(ownerScope, {
                 collection: "resource-snapshots",
                 parent: "navigation",
                 limit: 20,
@@ -366,7 +368,7 @@ try {
   try {
     const page = app.windows()[0];
     const runtime = await page.evaluate(() =>
-      window.lumoraDesktop.getRuntimeInfo(),
+      window.noQuitLingoDesktop.getRuntimeInfo(),
     );
     console.error(await readFile(runtime.logPath, "utf8"));
   } catch {}

@@ -1,4 +1,4 @@
-import { lexicalFields } from "@lumoralingo/language-core";
+import { lexicalFields } from "@noquitlingo/language-core";
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
 import {
   View,
@@ -14,10 +14,10 @@ import {
   usePathname,
   Stack,
 } from "expo-router";
-import { lexicalMasteryApi } from "@lumoralingo/api";
-import { learningContentRevision } from "@lumoralingo/shared/local-data";
-import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { lexicalMasteryApi } from "@noquitlingo/api";
+import { learningContentRevision } from "@noquitlingo/shared/local-data";
+import { message as describeMessage, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useActiveLearning,
   useLearningAttempt,
@@ -29,7 +29,7 @@ import {
   type LookupOrigin,
   type SentenceStudyReadyContent,
   type ReadingProgressBinding,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { SentenceStudyCacheBoundary } from "../../src/features/reading/SentenceStudyCacheBoundary";
 import { useReopenContinueBook } from "../../src/features/reading/useReopenContinueBook";
 import { SentenceStudyCompletedView } from "../../src/features/reading/SentenceStudyCompletedView";
@@ -40,14 +40,14 @@ import {
   sentenceStudyActivity,
   type SentenceStudyObservation,
   type SentenceStudyObservationDetail,
-} from "@lumoralingo/shared/current-activity";
-import { useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared/current-activity";
+import { useSettingsStore } from "@noquitlingo/store";
 import { useWordExplainer } from "../../src/hooks/useWordExplainer"; // Use mobile-specific version
 import { ChevronLeft, CheckCircle, HelpCircle } from "lucide-react-native";
 import {
   ReadingTextContext,
   filterCollocationsByLevel,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useEffectiveHighlightSets } from "../../src/lib/activeWordbookSnapshot";
 import { NativeSentence } from "../../src/features/reading/native/NativeSentence";
 import { DictionaryModal } from "../../src/components/DictionaryModal";

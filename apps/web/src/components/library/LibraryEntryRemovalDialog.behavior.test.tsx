@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
-import { useLibraryEntryRemoval } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useLibraryEntryRemoval } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { getWebI18nRuntime } from "../../i18n/webI18n";
 import { LibraryEntryRemovalDialog } from "./LibraryEntryRemovalDialog";
 
@@ -53,11 +53,10 @@ it("contains focus, restores the trigger, and cancels by Escape or Cancel withou
     name: t()("content:libraryRemoval.title"),
   });
   expect(within(dialog).getByText(target.title)).toBeVisible();
-  expect(
-    within(dialog).getByText(
-      t()("content:libraryRemoval.message", { title: target.title }),
-    ),
-  ).toBeVisible();
+  expect(dialog).toHaveTextContent(
+    t()("content:libraryRemoval.message", { title: target.title }),
+  );
+  expect(dialog.textContent?.match(/My book/g)).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Close dialog" })).toHaveFocus();
   await user.tab({ shift: true });
   expect(

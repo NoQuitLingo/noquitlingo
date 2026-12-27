@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { ActiveUseClock } from "@lumoralingo/shared/telemetry";
+import { ActiveUseClock } from "@noquitlingo/shared/telemetry";
 import { webUsageActivity } from "./invitationActivity";
 import { observeWebActualAudio } from "./webActualAudio";
 

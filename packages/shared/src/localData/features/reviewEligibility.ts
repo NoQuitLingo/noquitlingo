@@ -1,4 +1,4 @@
-import { isReadingTargetId } from "@lumoralingo/api";
+import { isReadingTargetId } from "@noquitlingo/api";
 import type { LocalReadContext } from "../contracts";
 import { projectedRecord, readRecord, readRecords } from "../records";
 

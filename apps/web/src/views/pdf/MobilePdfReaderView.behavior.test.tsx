@@ -6,15 +6,15 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import {
   pageProgressKey,
   type PageBookmark,
-} from "@lumoralingo/shared/page-progress";
+} from "@noquitlingo/shared/page-progress";
 import {
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { MemoryRouter, Route, Routes, useNavigate } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components/ui/Toast";
@@ -234,6 +234,13 @@ function createDeferred<T>() {
     reject = nextReject;
   });
   return { promise, resolve, reject };
+}
+
+function confirmHighlightDeletion(excerpt: string) {
+  const dialog = screen.getByRole("dialog", { name: "Delete highlight" });
+  expect(dialog).toHaveTextContent(excerpt);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }));
+  expect(dialog).not.toBeInTheDocument();
 }
 
 describe("MobilePdfReaderView", () => {
@@ -1303,7 +1310,7 @@ describe("MobilePdfReaderView", () => {
     error.mockRestore();
   });
 
-  it("uses the same compact icon menu for saved highlight actions", async () => {
+  it("keeps the saved highlight menu available after dismissing the delete dialog", async () => {
     annotationMocks.getContentAnnotations.mockResolvedValue({
       items: [
         {
@@ -1361,15 +1368,27 @@ describe("MobilePdfReaderView", () => {
     expect(
       screen.getByRole("button", { name: "Lookup highlight" }),
     ).toHaveClass("w-9");
-    expect(
-      screen.getByRole("button", { name: "Delete highlight" }),
-    ).toHaveClass("w-9");
-    expect(
-      screen.getByRole("button", { name: "Delete highlight" }),
-    ).not.toHaveTextContent("Delete");
+    const remove = screen.getByRole("button", { name: "Delete highlight" });
+    expect(remove).toHaveClass("w-9");
+    expect(remove).not.toHaveTextContent("Delete");
+    fireEvent.click(remove);
+    const dialog = screen.getByRole("dialog", { name: "Delete highlight" });
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    expect(dialog).not.toBeInTheDocument();
+    expect(annotationMocks.deleteContentAnnotation).not.toHaveBeenCalled();
+    expect(remove).toBeVisible();
+
+    fireEvent.click(remove);
+    confirmHighlightDeletion("existing highlight");
+    await waitFor(() =>
+      expect(bridgeMocks.postPdfReaderMessage).toHaveBeenCalledWith({
+        type: "HIGHLIGHT_DELETED",
+        annotationId: 41,
+      }),
+    );
   });
 
-  it("opens a mobile highlights sidebar for jump and two-step delete actions", async () => {
+  it("opens a mobile highlights sidebar for jump and confirmed deletion", async () => {
     const scrollIntoView = vi.fn();
     vi.spyOn(HTMLElement.prototype, "scrollIntoView").mockImplementation(
       scrollIntoView,
@@ -1444,18 +1463,10 @@ describe("MobilePdfReaderView", () => {
     const deleteButton = screen.getByRole("button", {
       name: "Delete highlight 41",
     });
+    expect(deleteButton.querySelector(".lucide-x")).not.toBeNull();
     fireEvent.click(deleteButton);
     expect(annotationMocks.deleteContentAnnotation).not.toHaveBeenCalled();
-    const confirmDeleteButton = screen.getByRole("button", {
-      name: "Confirm delete highlight 41",
-    });
-    expect(confirmDeleteButton).toBeVisible();
-    expect(confirmDeleteButton.querySelector(".lucide-check")).not.toBeNull();
-    expect(confirmDeleteButton.querySelector("span")).toHaveClass(
-      "bg-status-error-fg/10",
-    );
-
-    fireEvent.click(confirmDeleteButton);
+    confirmHighlightDeletion("existing highlight");
     await waitFor(() =>
       expect(annotationMocks.deleteContentAnnotation).toHaveBeenCalledWith(
         41,
@@ -1514,15 +1525,12 @@ describe("MobilePdfReaderView", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Delete highlight 41" }),
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Confirm delete highlight 41" }),
-    );
+    confirmHighlightDeletion("first highlight");
     fireEvent.click(
       screen.getByRole("button", { name: "Delete highlight 42" }),
     );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Confirm delete highlight 42" }),
-    );
+    confirmHighlightDeletion("second highlight");
+    expect(annotationMocks.deleteContentAnnotation).toHaveBeenCalledTimes(2);
 
     expect(screen.getByText("first highlight")).toBeVisible();
     expect(screen.getByText("second highlight")).toBeVisible();
@@ -1547,6 +1555,17 @@ describe("MobilePdfReaderView", () => {
     expect(await screen.findByText("Highlight not removed.")).toBeVisible();
     expect(screen.getByText("first highlight")).toBeVisible();
     expect(screen.queryByText("second highlight")).not.toBeInTheDocument();
+
+    annotationMocks.deleteContentAnnotation.mockResolvedValueOnce({});
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(screen.queryByText("first highlight")).not.toBeInTheDocument(),
+    );
+    expect(annotationMocks.deleteContentAnnotation).toHaveBeenLastCalledWith(
+      41,
+      PDF_DOCUMENT_REVISION,
+      "pdf:book-one:0",
+    );
   });
 
   it("does not render a stale PDF document after navigating to another mobile PDF", async () => {

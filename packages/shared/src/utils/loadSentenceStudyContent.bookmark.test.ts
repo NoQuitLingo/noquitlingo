@@ -8,7 +8,7 @@ import {
   authService,
   contentProgressApi,
   type LearningSnapshot,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../clientCache/memoryStorage";
 import { createCacheScope } from "../clientCache/identity";
@@ -27,8 +27,8 @@ import {
 import type { ReadingProgressStorage } from "./readingProgressOutbox";
 import { loadSentenceStudyContent } from "./loadSentenceStudyContent";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
 }));
 const scope = createCacheScope("https://loader.test", "a"),
@@ -146,9 +146,9 @@ async function fixture() {
     expect(init?.signal).toBeInstanceOf(AbortSignal);
     return Response.json(core, {
       headers: {
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": chapterContentKey(id, true),
-        "X-Lumora-Content-Revision": revision,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": chapterContentKey(id, true),
+        "X-NoQuitLingo-Content-Revision": revision,
         ETag: `"${revision}"`,
         "Cache-Control": "private, max-age=0",
       },

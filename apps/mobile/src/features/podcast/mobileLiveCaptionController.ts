@@ -1,5 +1,5 @@
 import { Buffer } from "buffer";
-import { RealtimeCaptionTranscriptAccumulator } from "@lumoralingo/shared";
+import { RealtimeCaptionTranscriptAccumulator } from "@noquitlingo/shared";
 
 import {
   RealtimeCaptionClient,

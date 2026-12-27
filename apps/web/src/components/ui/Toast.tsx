@@ -9,7 +9,7 @@ import React, {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ChevronRight, X } from "lucide-react";
 import { RetryIconButton } from "./RetryIconButton";
 
@@ -114,7 +114,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
             <div
               key={placement}
               data-toast-placement={placement}
-              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-[100] lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--lumoralingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))]"}`}
+              className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-[100] lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--noquitlingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))]"}`}
             >
               {placedToasts.map((toast) => (
                 <ToastItem key={toast.id} {...toast} onDismiss={dismissToast} />

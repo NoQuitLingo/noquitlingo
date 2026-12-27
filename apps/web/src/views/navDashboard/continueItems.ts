@@ -1,9 +1,9 @@
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
 import {
   applyEpubNextChapterHandoff,
   getContinueDisplayText,
   groupEpubContinueItems,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   BookOpen,
   FileText,
@@ -125,6 +125,7 @@ export const buildContinueItems = (
       id: record.id,
       title: displayText.title,
       type: typeLabel,
+      showTypeLabel: record.source_type !== "comic",
       subtitle,
       modeBadge,
       chapterBadge,

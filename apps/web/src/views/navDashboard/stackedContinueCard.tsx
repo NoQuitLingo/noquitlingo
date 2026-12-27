@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 

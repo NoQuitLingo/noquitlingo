@@ -1,9 +1,9 @@
 import type { ComponentType, ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import type { MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { groupEpubUnitsByToc } from "@lumoralingo/shared";
-import type { EpubTocItem } from "@lumoralingo/shared";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { groupEpubUnitsByToc } from "@noquitlingo/shared";
+import type { EpubTocItem } from "@noquitlingo/shared";
 import {
   BookOpen,
   Loader2,

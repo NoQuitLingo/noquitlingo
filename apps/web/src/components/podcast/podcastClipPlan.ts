@@ -3,4 +3,4 @@ export {
   getPodcastClipPlanSnapshot,
   type PodcastClipCoverage,
   type PodcastClipPlanSnapshot,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";

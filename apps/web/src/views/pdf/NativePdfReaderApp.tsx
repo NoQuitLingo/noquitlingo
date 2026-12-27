@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { BrowserRouter, MemoryRouter, Route, Routes } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   isNativePdfSessionActive,
   subscribeNativePdfSession,

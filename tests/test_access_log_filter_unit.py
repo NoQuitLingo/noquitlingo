@@ -104,7 +104,7 @@ def test_access_filter_installation_is_idempotent():
         installed = [
             item
             for item in logger.filters
-            if getattr(item, "_lumoralingo_sensitive_query_filter", False)
+            if getattr(item, "_noquitlingo_sensitive_query_filter", False)
         ]
         assert len(installed) == 1
     finally:

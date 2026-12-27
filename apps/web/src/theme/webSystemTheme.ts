@@ -2,7 +2,7 @@ import { useSyncExternalStore } from "react";
 import {
   DEFAULT_THEME_ID,
   type ThemeColorScheme,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 export const WEB_DARK_COLOR_SCHEME_QUERY = "(prefers-color-scheme: dark)";
 

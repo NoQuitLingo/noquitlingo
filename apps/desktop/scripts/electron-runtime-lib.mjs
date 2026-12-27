@@ -227,7 +227,7 @@ export function ensureElectronRuntime({
   if (result?.status !== 0 || result?.error || result?.signal) {
     throw new Error(
       `Electron runtime installation failed (${formatInstallerFailure(result)}).\n` +
-        "Retry with `pnpm --filter @lumoralingo/desktop desktop:runtime:ensure`.\n" +
+        "Retry with `pnpm --filter @noquitlingo/desktop desktop:runtime:ensure`.\n" +
         "If GitHub downloads are unavailable, set ELECTRON_MIRROR to a trusted mirror and retry.",
     );
   }

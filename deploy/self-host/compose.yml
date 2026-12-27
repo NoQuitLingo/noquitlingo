@@ -1,4 +1,4 @@
-name: ${COMPOSE_PROJECT_NAME:-lumoralingo}
+name: ${COMPOSE_PROJECT_NAME:-noquitlingo}
 
 x-default-logging: &default-logging
   driver: json-file
@@ -222,8 +222,8 @@ services:
     volumes:
       - ${BACKUP_ROOT:?BACKUP_ROOT must be configured}:/backups
       - ${DATA_ROOT:?DATA_ROOT must be configured}/app/content/review/podcast-clips:/podcast-clips:ro
-      - ./scripts/backup.sh:/usr/local/bin/lumoralingo-backup:ro
-    entrypoint: [/bin/sh, /usr/local/bin/lumoralingo-backup]
+      - ./scripts/backup.sh:/usr/local/bin/noquitlingo-backup:ro
+    entrypoint: [/bin/sh, /usr/local/bin/noquitlingo-backup]
     depends_on:
       postgres:
         condition: service_healthy

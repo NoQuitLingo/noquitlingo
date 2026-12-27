@@ -1,4 +1,4 @@
-import type { components, UsageErrorCode } from "@lumoralingo/api";
+import type { components, UsageErrorCode } from "@noquitlingo/api";
 import type { ActivitySceneKind } from "../currentActivity";
 
 export type ContextualLookupSceneKind = ActivitySceneKind;

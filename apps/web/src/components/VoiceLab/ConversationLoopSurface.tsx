@@ -1,6 +1,6 @@
 import type { ComponentType, RefObject } from "react";
-import type { MessageDescriptor, MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageDescriptor, MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ForwardArrowIcon } from "../ui/DirectionalIcons";
 import {
   Bot,

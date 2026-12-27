@@ -12,7 +12,7 @@ const pdfPrimary = {
 };
 
 async function selectFirstPdfText(page) {
-  const textSpan = page.locator(".lumora-pdf-text-layer span").first();
+  const textSpan = page.locator(".noquitlingo-pdf-text-layer span").first();
   await textSpan.waitFor();
   await textSpan.evaluate((span) => {
     const textNode = Array.from(span.childNodes).find(
@@ -98,7 +98,7 @@ export default createFixtureActivityScenario({
           .getByRole("heading", { name: currentActivityFixture.pdf.title })
           .waitFor();
         await page
-          .locator(".lumora-pdf-text-layer span")
+          .locator(".noquitlingo-pdf-text-layer span")
           .first()
           .waitFor({ timeout: 15_000 });
         await waitForPrimary(pdfPrimary);

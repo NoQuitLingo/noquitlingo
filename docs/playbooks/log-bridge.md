@@ -63,13 +63,13 @@ details remain on stdout.
 Trace one production request:
 
 ```bash
-lumora compose logs --since 30m app | grep '<request-id>'
+noquitlingo compose logs --since 30m app | grep '<request-id>'
 ```
 
 Search by stable event or error code when the request ID is not yet known:
 
 ```bash
-lumora compose logs --since 30m app | grep 'COLLOCATION_PROVIDER_OUTPUT_INVALID'
+noquitlingo compose logs --since 30m app | grep 'COLLOCATION_PROVIDER_OUTPUT_INVALID'
 ```
 
 ## Optional backend-only Sentry errors
@@ -116,7 +116,7 @@ Do not reuse the authentication secret or a future PostHog identity/key. The Sen
 purpose domain is independent of analytics; no user activity timeline is attached.
 
 Any local database/profile marker, frozen executable, or
-`LUMORALINGO_EMBEDDED_BACKEND=true` forces reporting off even with hosted settings.
+`NOQUITLINGO_EMBEDDED_BACKEND=true` forces reporting off even with hosted settings.
 The desktop sidecar writes that marker before importing the app. This is not a
 client diagnostics SDK or a new app consent popup.
 
@@ -178,7 +178,7 @@ one word or phrase and wait for the hint or request timeout before the next tap.
 On the test device, capture only the diagnostic tag, not the full logcat:
 
 ```bash
-adb -s <serial> logcat -v threadtime -s ReactNativeJS:I | grep --line-buffered -F '[LumoraWordWise]'
+adb -s <serial> logcat -v threadtime -s ReactNativeJS:I | grep --line-buffered -F '[NoQuitLingoWordWise]'
 ```
 
 Use `attempt` to join events for the tap. `lookup-confirmed` means the separate
@@ -223,7 +223,7 @@ mail is counted even when registration preserves the account on failure;
 already-verified no-ops do not count as attempts. Siteverify infrastructure failures
 remain unexpected internally even when public anti-enumeration/backoff returns 429.
 
-`GET /api/operations/health` requires a separate `X-Lumora-Operations-Key`, not an
+`GET /api/operations/health` requires a separate `X-NoQuitLingo-Operations-Key`, not an
 ordinary user token, and is private/no-store. The key must have at least 32 characters;
 `OPERATIONS_EXPECTED_PRODUCERS` must explicitly match every deployed web process.
 Both are disabled by default. Activation requires hosted PostgreSQL; SQLite is

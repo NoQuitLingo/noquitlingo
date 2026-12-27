@@ -14,18 +14,18 @@ import * as Crypto from "expo-crypto";
 import Constants from "expo-constants";
 import { File } from "expo-file-system";
 import { useRouter } from "expo-router";
-import { useAuthStore } from "@lumoralingo/store";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   authService,
   feedbackApi,
   feedbackImageMimeType,
   FEEDBACK_LIMITS,
   isFeedbackImageError,
-} from "@lumoralingo/api";
-import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
-import { useCacheAdmission, useFeedbackCapability } from "@lumoralingo/shared";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { refreshCapabilitiesOnRejection } from "@noquitlingo/shared/client-policy";
+import { useCacheAdmission, useFeedbackCapability } from "@noquitlingo/shared";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { MobileTabScreen } from "../../navigation/MobileTabScreen";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";
 import { IconButton } from "../../components/ui/IconButton";

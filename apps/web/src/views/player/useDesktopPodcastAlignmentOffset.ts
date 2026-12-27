@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { authService } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { usePodcastAlignmentOffset } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { usePodcastAlignmentOffset } from "@noquitlingo/shared";
 import { useOptionalToast } from "../../components/ui/Toast";
 import {
   updateDesktopPodcastSubtitleAlignment,

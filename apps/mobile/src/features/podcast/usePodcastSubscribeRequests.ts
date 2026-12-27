@@ -1,9 +1,9 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { authService, type PodcastFeed } from "@lumoralingo/api";
+import { authService, type PodcastFeed } from "@noquitlingo/api";
 import {
   usePodcastMutations,
   type PodcastQueryScopeOptions,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 // null represents an in-flight save; an entry with a feed is a server receipt.
 const NO_REQUESTS: ReadonlyMap<string, PodcastFeed | null> = new Map();

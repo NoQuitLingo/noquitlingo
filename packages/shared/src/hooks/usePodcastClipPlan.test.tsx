@@ -1,4 +1,4 @@
-import type { PodcastClipPlanConfirmResponse } from "@lumoralingo/api";
+import type { PodcastClipPlanConfirmResponse } from "@noquitlingo/api";
 import React from "react";
 import { act, create } from "react-test-renderer";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -8,7 +8,7 @@ const apiMocks = vi.hoisted(() => ({
   createPlan: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   podcastReviewApi: apiMocks,
 }));
 

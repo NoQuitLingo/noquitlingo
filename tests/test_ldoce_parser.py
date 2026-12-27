@@ -5,7 +5,7 @@ Tests for LDOCE Dictionary Parser
 import pytest
 from pathlib import Path
 
-from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from noquitlingo_dictionary.parsers.ldoce import ldoce_parser
 
 
 FIXTURES_DIR = Path(__file__).parent / "fixtures"

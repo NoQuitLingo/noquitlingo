@@ -1,5 +1,5 @@
-import type { MessageKey } from "@lumoralingo/i18n";
-import type { NavigationIconId } from "@lumoralingo/shared/navigation-icon-motion";
+import type { MessageKey } from "@noquitlingo/i18n";
+import type { NavigationIconId } from "@noquitlingo/shared/navigation-icon-motion";
 
 export type TopNavTabId = NavigationIconId;
 

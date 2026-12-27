@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "リーディング、リスニング、スピーキング、語彙練習をひとつにした英語学習プラットフォーム"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "読み込み中…",
-    "loadingApp": "LumoraLingo を読み込み中…"
+    "loadingApp": "NoQuitLingo を読み込み中…"
   },
   "a11y": {
     "dialog": "ダイアログ",
@@ -37,13 +37,13 @@
     "dismissNotification": "通知を閉じる"
   },
   "recovery": {
-    "title": "LumoraLingo の再読み込みが必要です",
+    "title": "NoQuitLingo の再読み込みが必要です",
     "message": "予期しない問題が発生しました。アプリを再読み込みすると、最後に保存された進捗から続けられます。",
-    "action": "LumoraLingo を再読み込み"
+    "action": "NoQuitLingo を再読み込み"
   },
   "desktopSetup": {
     "unavailableTitle": "デスクトップの設定が完了していません",
-    "unavailableMessage": "LumoraLingo でこの端末専用のプロフィールを開けませんでした。設定でデスクトップの構成を確認するか、診断情報をエクスポートしてください。"
+    "unavailableMessage": "NoQuitLingo でこの端末専用のプロフィールを開けませんでした。設定でデスクトップの構成を確認するか、診断情報をエクスポートしてください。"
   },
   "placeholders": {
     "learn": "学習ビュー（近日公開）",

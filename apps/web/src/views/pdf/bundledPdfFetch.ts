@@ -1,5 +1,5 @@
-import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
-import type { PdfReaderSession } from "@lumoralingo/shared/pdf-reader";
+import { isExactDocumentRevision } from "@noquitlingo/shared/client-cache";
+import type { PdfReaderSession } from "@noquitlingo/shared/pdf-reader";
 
 function permitted(session: PdfReaderSession, url: URL, init: RequestInit) {
   const prefix = `${session.baseUrl}/api/content/`;

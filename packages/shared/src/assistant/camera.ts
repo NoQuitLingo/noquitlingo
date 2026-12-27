@@ -1,4 +1,4 @@
-import type { components } from "@lumoralingo/api/src/assistant-v2";
+import type { components } from "@noquitlingo/api/src/assistant-v2";
 import { newLocalEvidenceId } from "../localData/identity";
 
 export type CameraLimits = components["schemas"]["CameraLimits"];

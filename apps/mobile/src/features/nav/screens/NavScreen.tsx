@@ -1,6 +1,6 @@
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useAnalyticsStoppingPoint } from "../../../telemetry/useActiveLearning";
 import {
   memo,
@@ -48,14 +48,14 @@ import {
   useRouter,
 } from "expo-router";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { authFetch, authService } from "@lumoralingo/api";
+import { authFetch, authService } from "@noquitlingo/api";
 import {
   assertReadRefreshSucceeded,
   useContentUploadShelfRefresh,
   useNavigationReadModel,
   useStablePreviewSources,
   type ReadRefreshOutcome,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { Download, RefreshCw, Settings } from "lucide-react-native";
 
 import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
@@ -116,7 +116,7 @@ import {
   filterNavigationContinueItems,
   filterNavigationSummary,
   isNavigationCollectionEnabled,
-} from "@lumoralingo/shared/feature-release";
+} from "@noquitlingo/shared/feature-release";
 import { useBetaFeaturesEnabled } from "../../../hooks/useFeatureEnabled";
 
 const COLLECTION_IDS: CollectionId[] = [
@@ -161,7 +161,6 @@ const navScreenStyles = createThemedStyles(({ colors }) => ({
   continueCardSlot: {
     marginEnd: CONTINUE_CARD_GAP,
   },
-  continuePressed: { opacity: 0.72 },
   continueLoadingFrame: {
     alignItems: "center",
     justifyContent: "center",
@@ -1045,6 +1044,7 @@ const NavDashboard = memo(function NavDashboard({
                       )}
                       <ScrollView
                         horizontal
+                        ref={bookHide.rail}
                         testID="mobile-home-continue-rail"
                         onScrollBeginDrag={bookHide.cancel}
                         showsHorizontalScrollIndicator={false}
@@ -1091,6 +1091,7 @@ const NavDashboard = memo(function NavDashboard({
                           return (
                             <View
                               key={item.id}
+                              ref={button ? bookHide.revealedSlot : undefined}
                               style={[
                                 styles.continueCardSlot,
                                 continueCardLayoutStyles.slots.get(item.id),
@@ -1099,9 +1100,6 @@ const NavDashboard = memo(function NavDashboard({
                               <StyledPressable
                                 accessible
                                 accessibilityRole="button"
-                                style={({ pressed }) =>
-                                  pressed && styles.continuePressed
-                                }
                                 disabled={
                                   resolvingAudiobookId === record?.content_id
                                 }

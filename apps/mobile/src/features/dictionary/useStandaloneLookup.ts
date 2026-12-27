@@ -4,8 +4,8 @@ import {
   authService,
   dictionaryApi,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
-import { useAuthStore, useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 import { onlineManager } from "@tanstack/react-query";
 import {
   createStandaloneLookupSession,
@@ -13,8 +13,8 @@ import {
   observeStandaloneDictionaryLookup,
   type DictionaryReader,
   type StandaloneLookupAccess,
-} from "@lumoralingo/shared";
-import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
+} from "@noquitlingo/shared";
+import { createLinkedDictionaryReader } from "@noquitlingo/shared/local-dictionaries/reader";
 import {
   isLocalDictionaryAvailable,
   localDictionaryPort,

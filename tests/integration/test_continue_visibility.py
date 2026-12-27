@@ -1,4 +1,4 @@
-"""Continue visibility is a book decision, not a progress write."""
+"""Hiding a Continue card is not a progress write."""
 
 import asyncio
 from datetime import timedelta
@@ -12,6 +12,12 @@ from app.api.routers.content_interfaces import content_continue
 from app.core.datetime_utils import utc_now
 from app.main import app
 from app.models.content.continue_schemas import ContinueVisibilityCommand
+from app.models.content.podcast_orm import (
+    PodcastEpisode,
+    PodcastEpisodeProgress,
+    PodcastFeed,
+    PodcastFeedSubscription,
+)
 from app.models.core.local_command_orm import LocalCommandReceipt
 from app.models.orm import (
     ContentProgress,
@@ -227,6 +233,53 @@ async def test_next_chapter_skips_hidden_book_and_reopen_can_restore_handoff(
     (card,) = (await home.get(CONTINUE)).json()["items"]
     assert card["source_id"] == "epub:new@u8:1"
     assert card["updated_at"] == opened["reopened_at"]
+
+
+async def test_hide_targets_the_episode_not_its_feed_or_subsequent_playback(
+    home, db_session, monkeypatch
+):
+    feed = PodcastFeed(id=7, rss_url="https://example.org/feed", title="Channel")
+    episode = PodcastEpisode(
+        id=42,
+        feed=feed,
+        guid="episode",
+        title="Episode",
+        audio_url="https://example.org/audio",
+    )
+    db_session.add(episode)
+    await db_session.flush()
+    activity = utc_now() - timedelta(days=1)
+    progress = PodcastEpisodeProgress(
+        user_id="reader",
+        episode_id=episode.id,
+        last_synced_at=activity,
+        position_seconds=30,
+        duration_seconds=90,
+        last_mode="podcast_normal",
+    )
+    db_session.add_all(
+        [progress, PodcastFeedSubscription(user_id="reader", feed_id=feed.id)]
+    )
+    await db_session.commit()
+    (card,) = (await home.get(CONTINUE)).json()["items"]
+    assert card["source_id"] == "podcast:7" and card["id"] == "podcast:42"
+    command = {**_command(card["id"]), "activity_at": card["updated_at"]}
+    receipt = await _apply(home, command)
+    assert await _apply(home, command) == receipt
+    assert (await home.get(CONTINUE)).json() == {
+        "items": [],
+        "visibility": {"revision": 1, "hidden": {}},
+    }
+    await db_session.refresh(progress)
+    assert (progress.position_seconds, progress.last_synced_at) == (30, activity)
+
+    # A second device delivers an old offline hide after playback has resumed.
+    progress.last_synced_at = utc_now()
+    await db_session.commit()
+    await _apply(home, {**command, "operation_id": str(uuid4())})
+    assert (await home.get(CONTINUE)).json()["items"][0]["id"] == "podcast:42"
+    monkeypatch.setitem(app.dependency_overrides, get_current_user_id, lambda: "other")
+    assert (await home.post(COMMAND, json=command)).status_code == 404
 
 
 async def test_visibility_requires_admitted_exact_epub_chapter_and_hide_reference(

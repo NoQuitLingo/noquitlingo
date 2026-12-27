@@ -126,12 +126,12 @@ credentials or require an existing application account. Tokens in the artifact
 folder belong only to the synthetic database fixture.
 
 On Windows, provide an isolated PostgreSQL 17 database at
-`127.0.0.1:55439/lumora_usage_test`, user `postgres`. For a dedicated local test
+`127.0.0.1:55439/noquitlingo_usage_test`, user `postgres`. For a dedicated local test
 container, the following command binds only loopback and uses synthetic trust
 authentication:
 
 ```powershell
-docker run --name lumora-usage-test-20261030 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=lumora_usage_test -p 127.0.0.1:55439:5432 -d postgres:17-alpine
+docker run --name noquitlingo-usage-test-20261030 -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=noquitlingo_usage_test -p 127.0.0.1:55439:5432 -d postgres:17-alpine
 .venv/Scripts/python.exe scripts/run_usage_acceptance.py --artifacts F:/Temp/operator/usage-process-acceptance
 ```
 

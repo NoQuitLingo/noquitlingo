@@ -1,8 +1,8 @@
 import React from "react";
 import { render, waitFor } from "@testing-library/react-native/pure";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { I18nRuntime } from "@lumoralingo/i18n";
-import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import type { I18nRuntime } from "@noquitlingo/i18n";
+import { createTestI18nRuntime } from "@noquitlingo/i18n/testing";
 
 const { sentenceStudyApi, contentProgressApi, flatListState } = vi.hoisted(
   () => ({
@@ -64,7 +64,7 @@ vi.mock("lucide-react-native", () => ({
   X: () => null,
 }));
 
-vi.mock("@lumoralingo/api", () => ({ sentenceStudyApi, contentProgressApi }));
+vi.mock("@noquitlingo/api", () => ({ sentenceStudyApi, contentProgressApi }));
 
 vi.mock("expo-router", () => ({
   useFocusEffect: () => undefined,

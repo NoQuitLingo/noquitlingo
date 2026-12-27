@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { StatusBar } from "expo-status-bar";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getServerHostLabel,
   validateBackendOriginInput,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   ActivityIndicator,
   AccessibilityInfo,
@@ -25,7 +25,10 @@ import {
 } from "react-native-safe-area-context";
 import { Check, Eye, EyeOff, Settings2, X } from "lucide-react-native";
 
-import { modalSupportedOrientations, useModalInsets } from "../../components/ui/modalLayout";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../components/ui/modalLayout";
 import { getSafeSidePadding } from "../../lib/mobileWindowInsets";
 import { rgbaToken } from "../../styles/tokens";
 import {
@@ -401,9 +404,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                 <View style={themedStyles.optionGroup}>
                   <ServerOption
                     description={t(
-                      "auth:login.options.lumoraServiceDescription",
+                      "auth:login.options.noQuitLingoServiceDescription",
                     )}
-                    label={t("auth:login.options.lumoraService")}
+                    label={t("auth:login.options.noQuitLingoService")}
                     onPress={() => {
                       setDraftBackendOverrideEnabled(false);
                       setServerUrlTouched(false);

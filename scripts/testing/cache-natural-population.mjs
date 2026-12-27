@@ -10,11 +10,11 @@ import { fileURLToPath } from "node:url";
 // caller's environment, never command arguments or reports. No preparation reads.
 const platform = process.argv[2];
 assert(["android", "desktop"].includes(platform), "Choose android or desktop");
-const count = Number(process.env.LL_CACHE_E2E_RUNS ?? 1);
+const count = Number(process.env.NOQUITLINGO_CACHE_E2E_RUNS ?? 1);
 assert(Number.isInteger(count) && count >= 1 && count <= 50);
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const output = resolve(
-  process.env.LL_CACHE_QUALIFICATION_OUTPUT ??
+  process.env.NOQUITLINGO_CACHE_QUALIFICATION_OUTPUT ??
     resolve(root, `.local/cache-natural-${platform}`),
 );
 await mkdir(output, { recursive: true });
@@ -29,8 +29,8 @@ async function hash(file) {
 }
 const build =
   platform === "android"
-    ? process.env.LL_CACHE_E2E_RELEASE_APK
-    : process.env.LL_CACHE_E2E_EXECUTABLE;
+    ? process.env.NOQUITLINGO_CACHE_E2E_RELEASE_APK
+    : process.env.NOQUITLINGO_CACHE_E2E_EXECUTABLE;
 assert(build, "Qualification requires a release APK or packaged executable");
 const artifacts = { executableSha256: await hash(build) };
 if (platform === "desktop") {
@@ -86,10 +86,11 @@ for (const [index, scenario] of schedule.entries()) {
         cwd: root,
         env: {
           ...process.env,
-          LL_CACHE_E2E_POPULATION: "natural",
-          LL_CACHE_E2E_OUTPUT: platform === "android" ? directory : resultPath,
-          LL_CACHE_E2E_OPPORTUNITY_MS: String(scenario.opportunityMs),
-          LL_CACHE_E2E_AGE_MS: String(scenario.ageMs),
+          NOQUITLINGO_CACHE_E2E_POPULATION: "natural",
+          NOQUITLINGO_CACHE_E2E_OUTPUT:
+            platform === "android" ? directory : resultPath,
+          NOQUITLINGO_CACHE_E2E_OPPORTUNITY_MS: String(scenario.opportunityMs),
+          NOQUITLINGO_CACHE_E2E_AGE_MS: String(scenario.ageMs),
         },
         stdio: ["ignore", "pipe", "pipe"],
         windowsHide: true,

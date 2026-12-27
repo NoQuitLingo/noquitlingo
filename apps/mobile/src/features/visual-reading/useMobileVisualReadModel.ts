@@ -1,6 +1,6 @@
-import { authFetch } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useComicReadModel, usePdfReadModel } from "@lumoralingo/shared";
+import { authFetch } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useComicReadModel, usePdfReadModel } from "@noquitlingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobilePageProgressStore } from "../../lib/mobilePageProgress";
 

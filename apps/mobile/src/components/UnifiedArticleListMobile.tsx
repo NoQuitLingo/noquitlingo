@@ -18,13 +18,13 @@ import {
   Settings,
   X,
 } from "lucide-react-native";
-import { contentProgressApi, sentenceStudyApi } from "@lumoralingo/api";
+import { contentProgressApi, sentenceStudyApi } from "@noquitlingo/api";
 import {
   message as describeMessage,
   type I18nRuntime,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   groupEpubUnitsByToc,
   getEpubUnitMetricLabel,
@@ -32,7 +32,7 @@ import {
   notifyContentProgressChanged,
   subscribeContentProgressChanged,
   type EpubTocItem,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { rgbaToken } from "../styles/tokens";
 import { CompactHeaderButton } from "./ui/CompactHeaderButton";
 import { BackChevronIcon } from "./ui/DirectionalIcons";

@@ -1,7 +1,7 @@
 import type {
   AudiobookLibraryItem,
   AudiobookLibraryResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { CacheReadError } from "../../clientCache/errors";
 import type { CacheResource } from "../../clientCache/types";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";

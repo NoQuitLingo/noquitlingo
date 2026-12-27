@@ -30,6 +30,10 @@ const podcastSegments = [
     type: "audio_segment",
     text: "Analytics tracking begins with a clear opening sentence.",
     sentences: ["Analytics tracking begins with a clear opening sentence."],
+    timed_spans: [
+      { text_start: 0, text_end: 9, start_ms: 0, end_ms: 850 },
+      { text_start: 10, text_end: 18, start_ms: 900, end_ms: 1600 },
+    ],
     start_time: 0,
     end_time: 4,
   },
@@ -357,9 +361,9 @@ async function handleApiRoute(req, res, url, state) {
       200,
       {
         "Cache-Control": "private, max-age=0",
-        "X-Lumora-Local-Retention": "v1",
-        "X-Lumora-Content-Key": `player-core/${encodeURIComponent(`podcast:${podcastEpisodeId}`)}/v1`,
-        "X-Lumora-Content-Revision": contentRevision,
+        "X-NoQuitLingo-Local-Retention": "v1",
+        "X-NoQuitLingo-Content-Key": `player-core/${encodeURIComponent(`podcast:${podcastEpisodeId}`)}/v1`,
+        "X-NoQuitLingo-Content-Revision": contentRevision,
         ETag: `"${contentRevision}"`,
       },
     );
@@ -688,13 +692,13 @@ async function run() {
   assert(existsSync(mainEntry), `Desktop main entry is missing: ${mainEntry}`);
   assert(
     existsSync(join(webDistRoot, "index.html")),
-    `Web build is missing. Run pnpm --filter @lumoralingo/web build first: ${webDistRoot}`,
+    `Web build is missing. Run pnpm --filter @noquitlingo/web build first: ${webDistRoot}`,
   );
 
   const { server, state, baseUrl } = await startWebMockServer();
   const waitUrl = `${baseUrl}/__desktop_e2e_wait__`;
   const userDataDir = mkdtempSync(
-    join(tmpdir(), "lumoralingo-desktop-podcast-full-player-"),
+    join(tmpdir(), "noquitlingo-desktop-podcast-full-player-"),
   );
   let electronApp;
   let runError;
@@ -714,18 +718,18 @@ async function run() {
       ],
       env: {
         ...process.env,
-        LUMORALINGO_DESKTOP_WEB_URL: waitUrl,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${baseUrl}/readyz`,
-        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: waitUrl,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL: `${baseUrl}/readyz`,
+        NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 
@@ -752,8 +756,8 @@ async function run() {
     );
 
     const runtimeInfo = await window.evaluate(async () =>
-      window.lumoraDesktop?.getRuntimeInfo
-        ? window.lumoraDesktop.getRuntimeInfo()
+      window.noQuitLingoDesktop?.getRuntimeInfo
+        ? window.noQuitLingoDesktop.getRuntimeInfo()
         : null,
     );
     assert(runtimeInfo, "runtime info should be exposed through preload");
@@ -761,7 +765,7 @@ async function run() {
     assert.equal(runtimeInfo.backendMode, "off");
 
     const configured = await window.evaluate(async () => {
-      const shell = window.lumoraDesktop;
+      const shell = window.noQuitLingoDesktop;
       if (!shell?.saveSettingsSnapshot) return false;
       const settings = {
         desktopRuntimeMode: "cloud",
@@ -783,13 +787,31 @@ async function run() {
           exp: 4142444800,
         }),
       );
+      const id = "desktop-player-account";
+      const now = new Date().toISOString();
       window.localStorage.setItem(
-        "access_token",
-        `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${payload}.e2e`,
-      );
-      window.localStorage.setItem(
-        "token_expiry",
-        String(Date.now() + 60 * 60 * 1000),
+        "auth_account_registry_v1",
+        JSON.stringify({
+          version: 1,
+          migratedLegacy: true,
+          activeAccountId: id,
+          accounts: [
+            {
+              id,
+              email: "desktop-e2e@example.com",
+              backendBaseUrl: location.origin,
+              status: "active",
+              createdAt: now,
+              lastUsedAt: now,
+            },
+          ],
+          tokensByAccountId: {
+            [id]: {
+              accessToken: `eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.${payload}.e2e`,
+              tokenExpiry: Date.now() + 60 * 60 * 1000,
+            },
+          },
+        }),
       );
       return saved === true;
     });
@@ -934,12 +956,33 @@ async function run() {
     await window.keyboard.press("Space");
     await waitForEpisodeAudioPaused(false);
 
-    await window
-      .locator('[data-audio-segment-index="0"] span[data-word]')
-      .first()
-      .waitFor({ state: "visible", timeout: 5000 });
     const activeTranscriptSegment = window.locator(
       '[data-audio-segment-active="true"]',
+    );
+    await activeTranscriptSegment
+      .locator('[data-word="analytics"]')
+      .waitFor({ state: "visible", timeout: 5000 });
+    const activeWord = activeTranscriptSegment.locator(
+      "[data-active-transcript-span]",
+    );
+    assert.equal(
+      await activeWord.count(),
+      0,
+      "The first timed word should not be highlighted by default",
+    );
+    const sessionTools = window.getByRole("button", { name: "Session tools" });
+    await sessionTools.click();
+    const wordFocus = window.getByRole("switch", {
+      name: "Highlight spoken words",
+    });
+    assert.equal(await wordFocus.getAttribute("aria-checked"), "false");
+    await wordFocus.click();
+    assert.equal(await wordFocus.getAttribute("aria-checked"), "true");
+    await sessionTools.click();
+    assert.equal(
+      await activeWord.innerText({ timeout: 5000 }),
+      "Analytics",
+      "Server-provided word times should follow the seek back to the first sentence",
     );
     const readActiveSubtitleMetrics = () =>
       activeTranscriptSegment.evaluate((segment) => {
@@ -1256,7 +1299,7 @@ async function run() {
       episodeId: podcastEpisodeId,
       segments: podcastSegments,
       outputDirectory:
-        process.env.LL_PODCAST_INTERACTION_OUTPUT ||
+        process.env.NOQUITLINGO_PODCAST_INTERACTION_OUTPUT ||
         join(workspaceRoot, ".tmp", "podcast-intensive-interactions"),
     });
 

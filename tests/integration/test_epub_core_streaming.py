@@ -118,19 +118,20 @@ async def test_product_streamed_core_keeps_wire_identity_conditionals_and_no_sql
         assert response.headers["cache-control"] == "private, max-age=0"
         variant = "core-sentences" if include_sentences else "core"
         expected_key = f"chapter-core/{quote(requested, safe='')}/{variant}"
-        assert response.headers["x-lumora-local-retention"] == "v1"
-        assert response.headers["x-lumora-content-key"] == expected_key
+        assert response.headers["x-noquitlingo-local-retention"] == "v1"
+        assert response.headers["x-noquitlingo-content-key"] == expected_key
         assert (
-            response.headers["x-lumora-content-revision"] == expected["core_revision"]
+            response.headers["x-noquitlingo-content-revision"]
+            == expected["core_revision"]
         )
         assert {
             value.strip().lower() for value in response.headers["vary"].split(",")
         } >= {
             "authorization",
-            "x-lumora-local-profile-id",
-            "x-lumora-delivery-capability",
+            "x-noquitlingo-local-profile-id",
+            "x-noquitlingo-delivery-capability",
             "accept-encoding",
-            "x-lumora-accept-delivery",
+            "x-noquitlingo-accept-delivery",
         }
         assert response.headers["etag"].startswith('W/"reading-core-v1-')
         assert len(opens) == 3
@@ -144,9 +145,9 @@ async def test_product_streamed_core_keeps_wire_identity_conditionals_and_no_sql
         for header in (
             "cache-control",
             "etag",
-            "x-lumora-local-retention",
-            "x-lumora-content-key",
-            "x-lumora-content-revision",
+            "x-noquitlingo-local-retention",
+            "x-noquitlingo-content-key",
+            "x-noquitlingo-content-revision",
             "vary",
         ):
             assert conditional.headers[header] == response.headers[header]
@@ -162,7 +163,7 @@ async def test_product_streamed_core_keeps_wire_identity_conditionals_and_no_sql
             headers={"x-user": "bob", "If-None-Match": "*"},
         )
         assert denied.status_code == 404
-        assert "x-lumora-local-retention" not in denied.headers
+        assert "x-noquitlingo-local-retention" not in denied.headers
         assert len(opens) == 6
     assert book.files.read_cache.used_bytes == baseline
 

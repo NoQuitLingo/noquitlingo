@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
-import { ApiError, authService, contentNotesApi } from "@lumoralingo/api";
+import { ApiError, authService, contentNotesApi } from "@noquitlingo/api";
 import { createCacheScope } from "../../clientCache/identity";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { createIndexedDbLocalDataStorage } from "../indexedDbStorage";

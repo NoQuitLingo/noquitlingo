@@ -4,7 +4,7 @@ import {
   canOpenSentenceStudySourceMode,
   getSentenceStudySentenceCount,
   isSentenceStudyCapableBundle,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 describe("sentence study bundle capabilities", () => {
   it("rejects unsupported image-heavy bundles even with caption sentences", () => {

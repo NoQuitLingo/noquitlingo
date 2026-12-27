@@ -1,12 +1,12 @@
 /**
- * @lumoralingo/store - Cross-platform state management
+ * @noquitlingo/store - Cross-platform state management
  *
  * This package provides Zustand-based global state management
  * that works identically on Web and React Native.
  *
  * Usage:
  * ```tsx
- * import { useAuthStore, setStorageAdapter } from '@lumoralingo/store';
+ * import { useAuthStore, setStorageAdapter } from '@noquitlingo/store';
  *
  * // For React Native, set the native storage adapter early in app init.
  * import { mobileStorageAsync } from './nativeStorage';

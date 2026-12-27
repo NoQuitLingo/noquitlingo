@@ -18,12 +18,12 @@ def test_podcast_index_auth_headers_match_official_sha1_vector():
     headers = build_podcast_index_auth_headers(
         api_key="key",
         api_secret="secret",
-        user_agent="LumoraLingo/test",
+        user_agent="NoQuitLingo/test",
         timestamp=1_700_000_000,
     )
 
     assert headers == {
-        "User-Agent": "LumoraLingo/test",
+        "User-Agent": "NoQuitLingo/test",
         "X-Auth-Key": "key",
         "X-Auth-Date": "1700000000",
         "Authorization": "abaf71c02050c31e4d4e6b08c1625173af0445ba",
@@ -47,7 +47,7 @@ async def test_authentication_failure_never_exposes_credentials(caplog):
     adapter = PodcastIndexDiscoveryAdapter(
         api_key="private-key",
         api_secret="private-secret",
-        user_agent="LumoraLingo/test",
+        user_agent="NoQuitLingo/test",
         client=client,
         retry_count=0,
         allow_test_base_url=True,

@@ -7,8 +7,8 @@ import {
   type PdfAnnotationId,
   type PdfAnnotationInput,
   type PdfAnnotationsPort,
-} from "@lumoralingo/shared/pdf-annotations";
-import { authService } from "@lumoralingo/api";
+} from "@noquitlingo/shared/pdf-annotations";
+import { authService } from "@noquitlingo/api";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,

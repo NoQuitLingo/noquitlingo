@@ -1,8 +1,8 @@
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
-import { runWithRequestDeadline, type components } from "@lumoralingo/api";
+} from "@noquitlingo/language-core";
+import { runWithRequestDeadline, type components } from "@noquitlingo/api";
 import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 
 export type SentenceStudyHighlights = Omit<

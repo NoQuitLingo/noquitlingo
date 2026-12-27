@@ -35,10 +35,10 @@ vi.mock("../utils/mobileActionFailure", () => ({
 }));
 
 async function runtime(initialStorage?: Record<string, string>) {
-  const { authService, preferencesApi } = await import("@lumoralingo/api");
-  const { ACCOUNT_REGISTRY_STORAGE_KEY } = await import("@lumoralingo/shared");
-  const { createCacheScope } = await import("@lumoralingo/shared/client-cache");
-  const { useAuthStore } = await import("@lumoralingo/store");
+  const { authService, preferencesApi } = await import("@noquitlingo/api");
+  const { ACCOUNT_REGISTRY_STORAGE_KEY } = await import("@noquitlingo/shared");
+  const { createCacheScope } = await import("@noquitlingo/shared/client-cache");
+  const { useAuthStore } = await import("@noquitlingo/store");
   const { mobileMMKV, mobileStorageAsync } = await import("./mmkvStorage");
   const platform = await import("./platform-init");
   mobileMMKV.clearAll();
@@ -90,7 +90,7 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 afterEach(async () => {
-  const { useAuthStore } = await import("@lumoralingo/store");
+  const { useAuthStore } = await import("@noquitlingo/store");
   useAuthStore.getState()._clearSession();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -116,33 +116,13 @@ describe("mobile account/cache runtime", () => {
     );
   });
 
-  it.each([
-    [false, "https://app.lumoralingo.com"],
-    [true, "https://web.test/old-mount"],
-  ] as const)(
-    "migrates an unscoped session before applying the pilot (override: %s)",
-    async (enabled, expected) => {
-      vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");
-      const app = await runtime({
-        access_token: "legacy-fixture",
-        token_expiry: "123",
-        "lumoralingo-settings": JSON.stringify({
-          state: {
-            backendOverrideEnabled: enabled,
-            backendBaseUrl: "https://web.test/old-mount/",
-          },
-        }),
-      });
-      const registry = await app.readMobileAccountRegistry();
-      expect(registry.accounts).toHaveLength(1);
-      expect(registry.accounts[0]?.backendBaseUrl).toBe(expected);
-      expect(app.authService.getBaseUrl()).toBe(expected);
-      expect(app.authService.getSessionScope()).toBe(
-        JSON.stringify([expected, registry.activeAccountId]),
-      );
-      expect(await app.authService.getAccessToken()).toBe("legacy-fixture");
-    },
-  );
+  it("starts signed out when no account owns the stored session", async () => {
+    vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");
+    const app = await runtime({ access_token: "unowned-fixture" });
+    expect((await app.readMobileAccountRegistry()).accounts).toHaveLength(0);
+    expect(app.authService.getSessionScope()).toBeNull();
+    expect(await app.authService.getAccessToken()).toBeNull();
+  });
 
   it("keeps the saved deployment and retires old work across A → B → A", async () => {
     vi.stubEnv("EXPO_PUBLIC_API_BASE_URL", "https://native.test");
@@ -190,7 +170,7 @@ describe("mobile account/cache runtime", () => {
       const app = await runtime();
       vi.mocked(app.authService.getCurrentUserWithAdmission).mockRestore();
       const { ACCOUNT_OWNERS_STORAGE_KEY } =
-        await import("@lumoralingo/shared");
+        await import("@noquitlingo/shared");
       const { mobileStorageAsync } = await import("./mmkvStorage");
       await mobileStorageAsync.setItem(
         ACCOUNT_OWNERS_STORAGE_KEY,
@@ -295,7 +275,7 @@ describe("mobile account/cache runtime", () => {
   it("suspends old display synchronously before switching two accounts on one backend", async () => {
     const app = await runtime();
     await app.state()._initialize();
-    const { useSettingsStore } = await import("@lumoralingo/store");
+    const { useSettingsStore } = await import("@noquitlingo/store");
     app.applySyncedPreferencesToSettingsStore({
       liveAssistantModel: "gpt-live-1.1",
     });

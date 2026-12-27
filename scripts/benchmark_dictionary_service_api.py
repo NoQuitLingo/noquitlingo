@@ -11,7 +11,7 @@ from urllib.parse import quote
 
 import httpx
 
-from lumoralingo_dictionary.benchmarking import (
+from noquitlingo_dictionary.benchmarking import (
     build_benchmark_corpus_diversity_report,
     get_benchmark_corpus,
     summarize_samples,
@@ -47,6 +47,7 @@ async def run_benchmark(
     client_factory: Callable[[], httpx.AsyncClient] | None = None,
 ) -> dict[str, Any]:
     if client_factory is None:
+
         def client_factory() -> httpx.AsyncClient:
             return httpx.AsyncClient(
                 base_url=str(args.base_url).rstrip("/"),

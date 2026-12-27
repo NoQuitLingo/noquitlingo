@@ -17,7 +17,7 @@ it("does not read remote or filesystem audio URLs", async () => {
 });
 
 it("samples the bounded local lease that feeds the player", async () => {
-  const uri = "lumoralingo-media://local/clip";
+  const uri = "noquitlingo-media://local/clip";
   const bytes = new Uint8Array([1, 2, 3]);
   const fetch = vi
     .fn()

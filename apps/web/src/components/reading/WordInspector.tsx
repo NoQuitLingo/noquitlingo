@@ -9,10 +9,10 @@ import {
   useCallback,
 } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
 import { Button } from "../ui";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   Volume2,
   Download,
@@ -36,7 +36,7 @@ import { DictionarySourceTabs } from "../Dictionary/DictionarySourceTabs";
 import type {
   DictionaryHtmlBody,
   DictionarySourceRef,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import {
   useLookupReviewToggle,
   type ContextualLookupConversationViewModel,
@@ -45,12 +45,12 @@ import {
   type LookupOrigin,
   type LookupReviewAction,
   type useSentenceHelp,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getWordContexts, getWordUsages } from "../../api/client";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { WORD_INSPECTOR_Z_CLASS } from "./reviewState";
 import {
   scheduleWordInspectorBackgroundFetch,
@@ -74,7 +74,7 @@ import { useLookupPronunciation } from "../../hooks/useLookupPronunciation";
 import {
   isNanoPreparing,
   nanoPreparationMessage,
-} from "@lumoralingo/shared/speech/nano/preparation";
+} from "@noquitlingo/shared/speech/nano/preparation";
 import { useOptionalGlobalState } from "../../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 
@@ -347,7 +347,7 @@ function WordInspectorFrame({
             htmlActive
               ? {
                   height:
-                    "min(85dvh, calc(100dvh - var(--lumoralingo-titlebar-height, 0px)))",
+                    "min(85dvh, calc(100dvh - var(--noquitlingo-titlebar-height, 0px)))",
                 }
               : undefined
           }
@@ -377,7 +377,7 @@ function WordInspectorFrame({
           {children}
         </div>
         {notice ? (
-          <div className="fixed inset-x-4 top-[calc(max(env(safe-area-inset-top,0px),var(--lumoralingo-titlebar-height,0px))+1rem)] z-20 flex justify-center md:inset-x-auto md:top-auto md:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))] md:end-[calc(var(--word-inspector-width)+3rem)] md:max-w-[calc(100vw-var(--word-inspector-width)-4rem)]">
+          <div className="fixed inset-x-4 top-[calc(max(env(safe-area-inset-top,0px),var(--noquitlingo-titlebar-height,0px))+1rem)] z-20 flex justify-center md:inset-x-auto md:top-auto md:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))] md:end-[calc(var(--word-inspector-width)+3rem)] md:max-w-[calc(100vw-var(--word-inspector-width)-4rem)]">
             {notice}
           </div>
         ) : null}
@@ -707,7 +707,7 @@ const LexicalWordInspector = ({
   );
   const linkedDictionaryAvailable =
     typeof window !== "undefined" &&
-    window.lumoraDesktop?.localDictionaries?.available === true;
+    window.noQuitLingoDesktop?.localDictionaries?.available === true;
   const canPronounceAutomatically =
     globalSettings?.lookupPronunciationSource !== "server" ||
     !linkedDictionaryAvailable ||

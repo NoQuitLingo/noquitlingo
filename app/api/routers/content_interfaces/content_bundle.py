@@ -903,7 +903,7 @@ async def get_reading_core(
     navigation_from_source_id: Annotated[str | None, Query(max_length=2048)] = None,
     navigation_from_revision: Annotated[str | None, Query(max_length=128)] = None,
     accept_delivery: Annotated[
-        Literal["v3"] | None, Header(alias="X-Lumora-Accept-Delivery")
+        Literal["v3"] | None, Header(alias="X-NoQuitLingo-Accept-Delivery")
     ] = None,
     delivery: Annotated[ContentDelivery | None, Depends(get_content_delivery)] = None,
     principal: AuthenticatedPrincipal | None = Depends(get_current_user),
@@ -911,7 +911,7 @@ async def get_reading_core(
 ):
     if (
         request is not None
-        and len(request.headers.getlist("X-Lumora-Accept-Delivery")) > 1
+        and len(request.headers.getlist("X-NoQuitLingo-Accept-Delivery")) > 1
     ):
         raise delivery_error("content.delivery.invalid_request", 422)
     admitted_epub_read = None
@@ -937,7 +937,7 @@ async def get_reading_core(
                 session_factory=session_factory,
                 user_id=user_id,
             )
-            response.headers.add_vary_header("X-Lumora-Accept-Delivery")
+            response.headers.add_vary_header("X-NoQuitLingo-Accept-Delivery")
             return response
         if (
             admitted_epub_read is not None

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { PodcastPlaybackContext } from "@lumoralingo/api";
+import type { PodcastPlaybackContext } from "@noquitlingo/api";
 
 function createSnapshot(context: PodcastPlaybackContext) {
   if (context.mode === "single") return Object.freeze({ ...context });

@@ -1,11 +1,12 @@
 {
   "ios": {
-    "CFBundleDisplayName": "LumoraLingo",
+    "CFBundleDisplayName": "NoQuitLingo",
+    "NSCameraUsageDescription": "NoQuitLingo 使用相机扫描插件二维码，也会在你开启实时助手的相机时共享画面。",
     "NSMicrophoneUsageDescription": "麦克风用于语音输入和口语练习。",
     "NSSpeechRecognitionUsageDescription": "词典的语音输入会把你说的话转成文字。Apple 可能会在线处理你的音频。",
-    "NSPhotoLibraryUsageDescription": "允许 LumoraLingo 选择头像图片。"
+    "NSPhotoLibraryUsageDescription": "允许 NoQuitLingo 选择头像图片。"
   },
   "android": {
-    "app_name": "LumoraLingo"
+    "app_name": "NoQuitLingo"
   }
 }

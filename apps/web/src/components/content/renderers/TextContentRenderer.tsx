@@ -1,11 +1,11 @@
 // apps/web/src/components/content/renderers/TextContentRenderer.tsx
 
 import React, { useRef, useEffect, useCallback } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getMathImageCompanion,
   getSourceTextLayout,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { Loader2 } from "lucide-react";
 import type {
   ContentRenderer,

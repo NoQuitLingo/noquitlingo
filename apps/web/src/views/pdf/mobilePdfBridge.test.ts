@@ -2,11 +2,11 @@
 
 import { describe, expect, it, vi } from "vitest";
 
-import { SUPPORTED_UI_LOCALES } from "@lumoralingo/i18n";
+import { SUPPORTED_UI_LOCALES } from "@noquitlingo/i18n";
 import {
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { activateNativePdfSession } from "../../lib/nativePdfSession";
 import {
   parseNativeToPdfReaderMessage,

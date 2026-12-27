@@ -2,7 +2,7 @@ import {
   canonicalizeText,
   identifyLexicalItem,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 export type CollocationDisplayLevel = "basic" | "core" | "full";
 

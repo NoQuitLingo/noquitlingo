@@ -1,5 +1,5 @@
 import { Image } from "expo-image";
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import { mobileStorageAsync } from "./mmkvStorage";
 
 const marker = "client-cache:expo-page-images:retired:v1";

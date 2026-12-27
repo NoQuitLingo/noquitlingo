@@ -3,11 +3,11 @@ import {
   useDownloadStore,
   usePodcastStore,
   useSettingsStore,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import { createAudioPlayer } from "expo-audio";
-import { authService, podcastApi } from "@lumoralingo/api";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+import { authService, podcastApi } from "@noquitlingo/api";
+import { notifyContentProgressChanged } from "@noquitlingo/shared";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { Platform } from "react-native";
 import {
@@ -62,7 +62,7 @@ vi.mock("react-native", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authFetch: vi.fn(),
   localStorageAdapter: {
     getItem: vi.fn(() => null),
@@ -100,7 +100,7 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   isPodcastPlaybackNearCompletion: (position: number, duration: number) =>
     Number.isFinite(position) &&
     position >= 0 &&
@@ -117,7 +117,7 @@ vi.mock("@lumoralingo/shared", () => ({
   PODCAST_SESSION_HEARTBEAT_MS: 15_000,
 }));
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   ensurePodcastAudioRelayAllowed: vi.fn(),
 }));
 

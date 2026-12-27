@@ -3,14 +3,14 @@ import {
   type ContentIndexStatusResponse,
   type LocalSourceLibrarySource,
   type SourceOpenResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getSemanticBackgroundTasks,
   libraryActivity,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
-import { resolveLocalSourceOpenTarget } from "@lumoralingo/shared/local-data";
+import { resolveLocalSourceOpenTarget } from "@noquitlingo/shared/local-data";
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost } from "../api/auth";
 import type { DesktopSettingsSnapshot } from "./desktopBridge";

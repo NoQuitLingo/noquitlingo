@@ -70,8 +70,9 @@ $resolvedOutputRoot = if ([IO.Path]::IsPathRooted($OutputRoot)) {
     [IO.Path]::GetFullPath((Join-Path $repoRoot $OutputRoot))
 }
 $runtimeVersionPath = Join-Path $repoRoot "deploy/self-host/runtime-version"
-$minimumLumoraVersion = (Get-Content -LiteralPath $runtimeVersionPath -Raw).Trim()
-if ($minimumLumoraVersion -notmatch '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$') {
+$minimumNoQuitLingoVersion = (Get-Content -LiteralPath $runtimeVersionPath -Raw).Trim()
+$runtimeVersionPattern = '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\z'
+if ($minimumNoQuitLingoVersion -notmatch $runtimeVersionPattern) {
     throw "deploy/self-host/runtime-version is invalid."
 }
 
@@ -92,11 +93,10 @@ $arch = if ($Platform -eq "linux/amd64") { "amd64" } else { "arm64" }
 if ($PreviousManifest) {
     $resolvedPreviousManifest = (Resolve-Path -LiteralPath $PreviousManifest).Path
     $previous = Get-Content -LiteralPath $resolvedPreviousManifest -Raw | ConvertFrom-Json
-    if ($previous.manifest_version -notin @(1, 2)) {
-        throw "Previous manifest uses an unsupported version."
-    }
-    if ($previous.runtime_contract -notin @("self-host-v2", "single-host-v1")) {
-        throw "Previous manifest uses an unsupported runtime contract."
+    $previousMinimum = $previous.runtime.minimum_noquitlingo_version
+    if ($previous.manifest_version -ne 2 -or $previous.runtime_contract -cne "single-host-v1" -or
+        $previousMinimum -isnot [string] -or $previousMinimum -notmatch $runtimeVersionPattern) {
+        throw "Previous manifest requires a NoQuitLingo Runtime minimum."
     }
     if ([string]$previous.release.platform -ne $Platform) {
         throw "Previous manifest platform does not match the target platform."
@@ -119,7 +119,7 @@ if ($PreviousManifest) {
     if ($postgresSourceRef -notmatch '@sha256:([0-9a-f]{64})$') {
         throw "Initial PostgreSQL source is not digest-pinned."
     }
-    $postgresRef = "lumoralingo/postgres:17-alpine-sha256-$($Matches[1].Substring(0, 16))-$arch"
+    $postgresRef = "noquitlingo/postgres:17-alpine-sha256-$($Matches[1].Substring(0, 16))-$arch"
     docker tag $postgresSourceRef $postgresRef
     if ($LASTEXITCODE -ne 0) { throw "Unable to tag the packaged PostgreSQL image." }
     $includePostgresImage = $true
@@ -129,13 +129,13 @@ if ($postgresRef -notmatch '^[A-Za-z0-9][A-Za-z0-9._/:@-]*$' -or $postgresImageI
 }
 
 $platformName = $Platform.Replace("/", "-")
-$releaseName = "lumoralingo-self-host-$Version-$platformName"
+$releaseName = "noquitlingo-self-host-$Version-$platformName"
 $releaseRoot = Join-Path $resolvedOutputRoot $releaseName
 $imagesRoot = Join-Path $releaseRoot "images"
-$imageTar = Join-Path $imagesRoot "lumoralingo-images-$Version-$platformName.tar"
+$imageTar = Join-Path $imagesRoot "noquitlingo-images-$Version-$platformName.tar"
 $imageArchive = "$imageTar.gz"
-$appTag = "lumoralingo/app:$Version-$arch"
-$gatewayTag = "lumoralingo/gateway:$Version-$arch"
+$appTag = "noquitlingo/app:$Version-$arch"
+$gatewayTag = "noquitlingo/gateway:$Version-$arch"
 
 $proxyBuildArgs = @()
 foreach ($proxyName in @("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")) {
@@ -146,10 +146,19 @@ foreach ($proxyName in @("HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY")) {
 }
 
 if (Test-Path -LiteralPath $releaseRoot) {
-    if (-not $Force) {
+    $existing = Get-Item -LiteralPath $releaseRoot -Force
+    if (-not $Force -or -not $existing.PSIsContainer -or
+        ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
         throw "Release output already exists: $releaseRoot"
     }
-    Remove-Item -LiteralPath $releaseRoot -Recurse -Force
+    # Retry an empty build skeleton without recursively deleting a pre-existing tree.
+    foreach ($entry in (Get-ChildItem -LiteralPath $releaseRoot -Force)) {
+        if ($entry.Name -cne "images" -or -not $entry.PSIsContainer -or
+            ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            (Get-ChildItem -LiteralPath $entry.FullName -Force)) {
+            throw "Refusing to replace existing Release output: $releaseRoot"
+        }
+    }
 }
 New-Item -ItemType Directory -Force -Path $imagesRoot | Out-Null
 
@@ -249,7 +258,7 @@ $manifest = [ordered]@{
         platform = $Platform
     }
     runtime = [ordered]@{
-        minimum_lumora_version = $minimumLumoraVersion
+        minimum_noquitlingo_version = $minimumNoQuitLingoVersion
     }
     images = [ordered]@{
         app = [ordered]@{ ref = $appTag; image_id = $appImageId }
@@ -270,7 +279,7 @@ $manifest = [ordered]@{
 
 $bootstrap = @(
     "RUNTIME_CONTRACT=single-host-v1"
-    "MINIMUM_LUMORA_VERSION=$minimumLumoraVersion"
+    "MINIMUM_NOQUITLINGO_VERSION=$minimumNoQuitLingoVersion"
     "RELEASE_VERSION=$Version"
     "RELEASE_PLATFORM=$Platform"
     "APP_IMAGE_REF=$appTag"

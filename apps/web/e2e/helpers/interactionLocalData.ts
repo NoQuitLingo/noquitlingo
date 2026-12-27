@@ -3,7 +3,7 @@ import type {
   components,
   LearningReceipt,
   VocabularyLogWriteResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { expect, type Page, type Route } from "@playwright/test";
 import {
   fulfillClientCapabilitiesRoute,
@@ -60,9 +60,9 @@ export const digestFixture = (value: unknown) =>
 export function retentionHeaders(key: string, revision = interactionRevision) {
   return {
     "cache-control": "private, max-age=0",
-    "x-lumora-local-retention": "v1",
-    "x-lumora-content-key": key,
-    "x-lumora-content-revision": revision,
+    "x-noquitlingo-local-retention": "v1",
+    "x-noquitlingo-content-key": key,
+    "x-noquitlingo-content-revision": revision,
     etag: `"${revision.replace(/^sha256:/, "")}"`,
   };
 }
@@ -546,7 +546,7 @@ export async function readCanonicalBookmark(
       ).getAuthSessionScope();
       if (!scope) throw new Error("Canonical bookmark has no admitted account");
       const [origin, account] = JSON.parse(scope);
-      const prefix = `lumoralingo:reading-bookmark:v1:${encodeURIComponent(account)}:${encodeURIComponent(origin)}:`;
+      const prefix = `noquitlingo:reading-bookmark:v1:${encodeURIComponent(account)}:${encodeURIComponent(origin)}:`;
       const keys: string[] = await storage.readReadingProgressKeys();
       const key = keys.find(
         (key) =>
@@ -632,10 +632,10 @@ export async function readCommittedBusinessRows(
 ) {
   return page.evaluate(async (collection) => {
     const databases = await indexedDB.databases();
-    if (!databases.some((entry) => entry.name === "lumoralingo-client-data"))
+    if (!databases.some((entry) => entry.name === "noquitlingo-client-data"))
       throw new Error("Business owner has not opened its durable database");
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open("lumoralingo-client-data");
+      const request = indexedDB.open("noquitlingo-client-data");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -692,7 +692,7 @@ export async function installBusinessWriteFailure(page: Page) {
       const stores = typeof names === "string" ? [names] : Array.from(names);
       if (
         state.enabled &&
-        this.name === "lumoralingo-client-data" &&
+        this.name === "noquitlingo-client-data" &&
         mode === "readwrite" &&
         stores.includes("operations")
       ) {
@@ -731,7 +731,7 @@ export async function installStudySummaryReadFailure(
       IDBObjectStore.prototype.put = function (value, ...args) {
         const request = put.call(this, value, ...args);
         if (
-          this.transaction.db.name === "lumoralingo-client-data" &&
+          this.transaction.db.name === "noquitlingo-client-data" &&
           this.name === "records" &&
           value?.collection === "review-items" &&
           value?.value?.data?.progress?.source_id === sourceId &&
@@ -757,7 +757,7 @@ export async function installStudySummaryReadFailure(
         const stores = typeof names === "string" ? [names] : Array.from(names);
         if (
           state.enabled &&
-          this.name === "lumoralingo-client-data" &&
+          this.name === "noquitlingo-client-data" &&
           mode === "readonly" &&
           stores.includes("records")
         ) {

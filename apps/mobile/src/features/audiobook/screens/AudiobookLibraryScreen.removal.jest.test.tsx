@@ -7,11 +7,11 @@ import {
   userEvent,
   waitFor,
 } from "@testing-library/react-native";
-import type { AudiobookLibraryItem } from "@lumoralingo/api";
+import type { AudiobookLibraryItem } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 let mockCache: ClientReadCache;
 let mockBooks: AudiobookLibraryItem[] = [];
@@ -40,15 +40,20 @@ const mockStartListening = jest.fn();
 const mockPause = jest.fn();
 const mockResume = jest.fn();
 const mockPush = jest.fn();
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+
+jest.mock("../../../components/ui/ConfirmationSheet", () =>
+  jest.requireActual("../../../components/ui/ConfirmationSheet.tsx"),
+);
+
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   libraryEntriesApi: { remove: (...args: unknown[]) => mockRemove(...args) },
   audiobookApi: {
     unsubscribeFeed: (...args: unknown[]) => mockUnsubscribe(...args),
   },
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   useAudiobookLibraryReadModel: () => ({
     data: {
       books: mockBooks,
@@ -65,8 +70,8 @@ jest.mock("@lumoralingo/shared", () => ({
     actions: { refresh: mockRefresh },
   }),
 }));
-jest.mock("@lumoralingo/store", () => ({
-  ...jest.requireActual("@lumoralingo/store"),
+jest.mock("@noquitlingo/store", () => ({
+  ...jest.requireActual("@noquitlingo/store"),
   useCurrentUser: () => ({ id: "account-a" }),
 }));
 jest.mock("@tanstack/react-query", () => ({

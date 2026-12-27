@@ -73,7 +73,7 @@ final class DictionaryPublisherView: UIView, WKURLSchemeHandler, WKNavigationDel
           let request: DictionaryJSON = ["operation": "document", "installationId": next["installationId"]!, "revision": next["revision"]!, "documentId": next["documentId"]!]
           let content = try self.store.read(request, work: work)
           let (root, preserve) = try self.store.presentation(next["installationId"] as! String, revision: next["revision"] as! String, work: work)
-          let origin = URL(string: "lumora-dictionary://\(dictionaryID())/")!
+          let origin = URL(string: "noquitlingo-dictionary://\(dictionaryID())/")!
           let url = (root.isEmpty ? origin : origin.appendingPathComponent(root, isDirectory: true)).appendingPathComponent("_entry.html")
           let html = try dictionaryHTML(content["text"] as? String ?? "", stylesheets: content["stylesheets"] as? [String] ?? [], css: dictionaryThemeCSS(next["theme"] as! DictionaryJSON, preserve: preserve))
           try work.check()
@@ -89,7 +89,7 @@ final class DictionaryPublisherView: UIView, WKURLSchemeHandler, WKNavigationDel
   private func createWebView(_ url: URL) {
     let configuration = WKWebViewConfiguration()
     configuration.websiteDataStore = .nonPersistent()
-    configuration.setURLSchemeHandler(self, forURLScheme: "lumora-dictionary")
+    configuration.setURLSchemeHandler(self, forURLScheme: "noquitlingo-dictionary")
     configuration.defaultWebpagePreferences.allowsContentJavaScript = true
     configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
     configuration.mediaTypesRequiringUserActionForPlayback = .all

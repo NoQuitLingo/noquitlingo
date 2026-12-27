@@ -21,15 +21,15 @@ import {
   type UpdateCommand,
   type UpdateController,
   type UpdatePreferences,
-} from "@lumoralingo/shared/updates";
-import { lumoralingo } from "../../package.json";
+} from "@noquitlingo/shared/updates";
+import { noquitlingo } from "../../package.json";
 import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
 import { translateDesktopMessage } from "./i18n";
 import { isUpdateVersion, prepareWindowsUpdate } from "./windowsReleaseCheck";
 
-declare const __LUMORALINGO_OFFICIAL_UPDATES__: boolean;
+declare const __NOQUITLINGO_OFFICIAL_UPDATES__: boolean;
 
-const CHECK_URL = "https://api.lumoralingo.net/api/updates/check";
+const CHECK_URL = "https://api.noquitlingo.net/api/updates/check";
 
 /** Deliberately separate from the account API, interceptor chain and user-selected origin. */
 async function checkWindowsUpdate(
@@ -130,9 +130,9 @@ export function createDesktopAutoUpdater(options: {
   ) => Promise<void>;
   logDesktop: (message: string) => void;
 }) {
-  const setting = process.env.LUMORALINGO_DESKTOP_AUTO_UPDATE;
+  const setting = process.env.NOQUITLINGO_DESKTOP_AUTO_UPDATE;
   const enabled =
-    __LUMORALINGO_OFFICIAL_UPDATES__ &&
+    __NOQUITLINGO_OFFICIAL_UPDATES__ &&
     app.isPackaged &&
     process.platform === "win32" &&
     process.arch === "x64" &&
@@ -177,7 +177,7 @@ export function createDesktopAutoUpdater(options: {
         arch: "x64",
         installed_version: app.getVersion(),
         installed_build: null,
-        minimum_server_version: lumoralingo.minimumServerVersion,
+        minimum_server_version: noquitlingo.minimumServerVersion,
       },
       check: checkWindowsUpdate,
       preferences: readPreferences(path),
@@ -231,7 +231,7 @@ export function createDesktopAutoUpdater(options: {
 
   return {
     rendererArguments: enabled
-      ? [`--lumoralingo-update-origin=${options.rendererOrigin}`]
+      ? [`--noquitlingo-update-origin=${options.rendererOrigin}`]
       : [],
     disconnect() {
       const retired = controller;

@@ -11,7 +11,7 @@ const { save, session } = vi.hoisted(() => ({
 vi.mock("../localData/features/podcastClips", () => ({
   savePodcastClipPractice: save,
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     getSessionScope: () => "test-account",
     captureLocalAdmissionGuard: () => {

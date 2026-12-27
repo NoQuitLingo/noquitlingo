@@ -20,7 +20,7 @@ Use [Application Performance Benchmarking](application-performance-benchmarking.
 - Use `chrome-devtools_performance_start_trace` with:
   - `reload: true`
   - `autoStop: true`
-  - `filePath`: a file under `$env:TEMP\lumoralingo`
+  - `filePath`: a file under `$env:TEMP\noquitlingo`
 - Record the saved trace path.
 
 ## 4. Read Trace Insights
@@ -90,7 +90,7 @@ Use Chrome MCP for discovery and attribution. When the same Desktop route needs 
 - Remote account scenarios remain diagnostic; only controlled fixtures should enforce CI budgets.
 
 ```powershell
-pnpm --filter @lumoralingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
+pnpm --filter @noquitlingo/desktop diagnose:route-performance -- scripts/<scenario>.mjs
 ```
 
 Retain the generated JSON report when comparing before and after behavior. It includes summary percentiles and a sanitized request timeline, including requests that began before the measured action.

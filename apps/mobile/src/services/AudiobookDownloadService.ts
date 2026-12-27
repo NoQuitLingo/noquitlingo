@@ -16,7 +16,7 @@ import {
   authService,
   type AudiobookBook,
   type AudiobookChapter,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   AUDIO_DOWNLOAD_SCHEMA_VERSION,
   audiobookDownloadChapterMetadata,
@@ -41,11 +41,11 @@ import {
   type ExplicitDownloadOwnerBinding,
   type LocalAudiobookProgressRecord,
   type LocalAudiobookStudyDocument,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   removeAudiobookBackgroundTask,
   upsertAudiobookBackgroundTask,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import { getApiBaseUrl } from "../lib/platform-init";

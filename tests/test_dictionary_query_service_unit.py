@@ -8,12 +8,12 @@ import pytest
 
 
 def test_shared_dictionary_package_exports_parsers_and_schemas():
-    from lumoralingo_dictionary.parsers.collins import collins_parser
-    from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
-    from lumoralingo_dictionary.schemas.collins import (
+    from noquitlingo_dictionary.parsers.collins import collins_parser
+    from noquitlingo_dictionary.parsers.ldoce import ldoce_parser
+    from noquitlingo_dictionary.schemas.collins import (
         CollinsWord as SharedCollinsWord,
     )
-    from lumoralingo_dictionary.schemas.ldoce import (
+    from noquitlingo_dictionary.schemas.ldoce import (
         LDOCEWord as SharedLDOCEWord,
     )
 
@@ -24,11 +24,11 @@ def test_shared_dictionary_package_exports_parsers_and_schemas():
 
 
 def test_app_dictionary_modules_use_canonical_import_path():
-    from lumoralingo_dictionary.parsers.collins import (
+    from noquitlingo_dictionary.parsers.collins import (
         collins_parser as app_collins_parser,
         collins_parser as shared_collins_parser,
     )
-    from lumoralingo_dictionary.schemas.collins import (
+    from noquitlingo_dictionary.schemas.collins import (
         CollinsWord as AppCollinsWord,
         CollinsWord as SharedCollinsWord,
     )
@@ -38,8 +38,8 @@ def test_app_dictionary_modules_use_canonical_import_path():
 
 
 def test_dictionary_response_models_do_not_expose_raw_html():
-    from lumoralingo_dictionary.schemas.collins import CollinsWord
-    from lumoralingo_dictionary.schemas.ldoce import LDOCEWord
+    from noquitlingo_dictionary.schemas.collins import CollinsWord
+    from noquitlingo_dictionary.schemas.ldoce import LDOCEWord
 
     collins_dump = CollinsWord(word="mucus", found=False).model_dump(exclude_none=True)
     ldoce_dump = LDOCEWord(word="mucus", found=False).model_dump(exclude_none=True)
@@ -54,10 +54,10 @@ def test_dictionary_query_service_imports_exist():
     from app.services.dictionary.remote_query_service import (
         RemoteDictionaryQueryService,
     )
-    from lumoralingo_dictionary.runtime.artifact_query import (
+    from noquitlingo_dictionary.runtime.artifact_query import (
         ArtifactDictionaryQueryService,
     )
-    from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
+    from noquitlingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
     assert dictionary_query_service is not None
     assert create_dictionary_query_service is not None
@@ -67,7 +67,7 @@ def test_dictionary_query_service_imports_exist():
 
 
 def test_process_dictionary_html_uses_injected_asset_url_policy():
-    from lumoralingo_dictionary.html import process_dictionary_html
+    from noquitlingo_dictionary.html import process_dictionary_html
 
     html = "<html><head></head><body><img src='foo.png'><link href='style.css'></body></html>"
     result = process_dictionary_html(
@@ -83,7 +83,7 @@ def test_process_dictionary_html_uses_injected_asset_url_policy():
 
 
 def test_shared_runtime_cache_respects_max_size():
-    from lumoralingo_dictionary.runtime.cache import BoundedResultCache
+    from noquitlingo_dictionary.runtime.cache import BoundedResultCache
 
     cache = BoundedResultCache(max_size=2)
     cache.set(("a",), 1)
@@ -97,14 +97,14 @@ def test_shared_runtime_cache_respects_max_size():
 
 
 def test_shared_local_runtime_uses_canonical_contract_types():
-    from lumoralingo_dictionary.contracts import (
+    from noquitlingo_dictionary.contracts import (
         DictionaryBackend,
         DictionaryQueryService,
     )
-    from lumoralingo_dictionary.runtime.artifact_query import (
+    from noquitlingo_dictionary.runtime.artifact_query import (
         ArtifactDictionaryQueryService,
     )
-    from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
+    from noquitlingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
     assert DictionaryBackend is not None
     assert DictionaryQueryService is not None
@@ -114,7 +114,7 @@ def test_shared_local_runtime_uses_canonical_contract_types():
 
 def test_app_dictionary_query_service_uses_shared_contract():
     from app.services.dictionary.query_service import create_dictionary_query_service
-    from lumoralingo_dictionary.contracts import DictionaryQueryService
+    from noquitlingo_dictionary.contracts import DictionaryQueryService
 
     service = create_dictionary_query_service()
 
@@ -345,15 +345,15 @@ def test_create_dictionary_query_service_uses_artifact_registry(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_shared_runtime_sqlite_backend_loads_source_metadata(monkeypatch):
-    from lumoralingo_dictionary.runtime.backends import SQLiteDictionaryBackend
+    from noquitlingo_dictionary.runtime.backends import SQLiteDictionaryBackend
 
     backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
 
     monkeypatch.setattr(
-        "lumoralingo_dictionary.runtime.backends.os.path.exists", lambda _p: True
+        "noquitlingo_dictionary.runtime.backends.os.path.exists", lambda _p: True
     )
     monkeypatch.setattr(
-        "lumoralingo_dictionary.runtime.backends.os.walk",
+        "noquitlingo_dictionary.runtime.backends.os.walk",
         lambda _p: [
             (r"resources/dictionaries/collins", [], ["CollinsCOBUILD.db"]),
             (r"resources/dictionaries/ldoce", [], ["LDOCE6.db"]),
@@ -373,7 +373,7 @@ async def test_sqlite_backend_loads_source_metadata_without_shared_connections(
     monkeypatch,
 ):
     from app.services.dictionary.sqlite_backend import SQLiteDictionaryBackend
-    from lumoralingo_dictionary.runtime import backends
+    from noquitlingo_dictionary.runtime import backends
 
     backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
 

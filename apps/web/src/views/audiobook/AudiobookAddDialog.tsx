@@ -8,7 +8,7 @@ import {
   Loader2,
   Rss,
 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import {
   previewAudiobookFeed,

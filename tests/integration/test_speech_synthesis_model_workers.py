@@ -41,7 +41,7 @@ def test_model_supply_chain_metadata_is_pinned_and_synchronized():
     compose = compose_path.read_text(encoding="utf-8")
     assert compose.count("${SPEECH_SYNTHESIS_MODELS_DIR") == 3
     assert compose.count("source: ${SPEECH_SYNTHESIS_MODELS_DIR") == 3
-    assert "LUMORA_SPEECH_RUNTIME_ROOT" not in compose
+    assert "SPEECH_RUNTIME_ROOT" not in compose
     assert compose.count("target: /models") == 3
     assert compose.count("read_only: true") == 3
     assert "dev-worker-key" not in compose
@@ -62,21 +62,21 @@ def test_model_supply_chain_metadata_is_pinned_and_synchronized():
             "cosyvoice3",
             "cosyvoice3/Dockerfile",
             "COSYVOICE_REVISION",
-            "lumoralingo/speech-synthesis-cosyvoice3",
+            "noquitlingo/speech-synthesis-cosyvoice3",
         ),
         (
             "indextts2_5.app",
             "indextts2_5",
             "indextts2_5/Dockerfile",
             "INDEXTTS_REVISION",
-            "lumoralingo/speech-synthesis-indextts2-5",
+            "noquitlingo/speech-synthesis-indextts2-5",
         ),
         (
             "qwen3_tts.app",
             "qwen3_tts_0_6b_base",
             "qwen3_tts/Dockerfile",
             "QWEN3_TTS_REVISION",
-            "lumoralingo/speech-synthesis-qwen3-tts-0-6b",
+            "noquitlingo/speech-synthesis-qwen3-tts-0-6b",
         ),
     )
 
@@ -141,7 +141,7 @@ def test_product_env_template_does_not_expose_worker_model_storage():
     worker_environment = (SERVICE_ROOT / ".env.example").read_text(encoding="utf-8")
 
     assert "SPEECH_SYNTHESIS_MODELS_DIR" not in product_environment
-    assert "LUMORA_SPEECH_RUNTIME_ROOT" not in product_environment
+    assert "SPEECH_RUNTIME_ROOT" not in product_environment
     assert "SPEECH_SYNTHESIS_MODELS_DIR=" in worker_environment
 
 

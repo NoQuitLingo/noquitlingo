@@ -8,7 +8,7 @@ import {
   screen,
 } from "@testing-library/react-native/pure";
 
-import type { CollocationStore } from "@lumoralingo/shared";
+import type { CollocationStore } from "@noquitlingo/shared";
 import type {
   NativeParagraphNode,
   NormalizedArticleNodes,

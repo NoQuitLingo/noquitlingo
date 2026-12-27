@@ -7,8 +7,8 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { LayoutText as Text } from "../../components/ui/ChromeText";
 import { StateTransition } from "../../components/ui/StateTransition";
 import { useDelayedPending } from "../../components/ui/useDelayedPending";
@@ -17,7 +17,10 @@ import { isBoundedViewport } from "../../lib/mobileWindowInsets";
 import { useModalSheetMotion } from "../../components/ui/useModalSheetMotion";
 import { Check, Plus, X } from "lucide-react-native";
 import { NativeNoticeHost } from "../../components/ui/NativeNoticeHost";
-import { dismissNativeNotice, showNativeNotice } from "../../components/ui/nativeNotice";
+import {
+  dismissNativeNotice,
+  showNativeNotice,
+} from "../../components/ui/nativeNotice";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastPlaylist } from "../../utils/podcastPlaylists";
@@ -79,19 +82,29 @@ function PodcastPlaylistModalContent({
   const { height, width } = frame;
   const split = Platform.OS === "ios" && width > height;
   const compact = Platform.OS === "ios" && height < (split ? 500 : 720);
-  const constrained = isBoundedViewport(frame) || compact || frame.fontScale > 1.3;
+  const constrained =
+    isBoundedViewport(frame) || compact || frame.fontScale > 1.3;
   // Normally the percentage is relative to the space above the keyboard.
   // On a short pane this can squeeze the choices to zero, so shrink a
   // window-sized sheet instead, without replacing the focused input.
   const large = playlists.length > 3;
   const chooserHeight =
     Platform.OS === "ios" && constrained
-      ? compact && split ? "100%" : height * (large ? 0.9 : 0.65)
-      : large ? "90%" : "65%";
-  const motion = useModalSheetMotion(visible, () => {
-    if (Platform.OS === "ios") Keyboard.dismiss();
-    onClose();
-  }, height, true);
+      ? compact && split
+        ? "100%"
+        : height * (large ? 0.9 : 0.65)
+      : large
+        ? "90%"
+        : "65%";
+  const motion = useModalSheetMotion(
+    visible,
+    () => {
+      if (Platform.OS === "ios") Keyboard.dismiss();
+      onClose();
+    },
+    height,
+    true,
+  );
   const hasEpisode =
     typeof episodeId === "number" &&
     Number.isSafeInteger(episodeId) &&
@@ -112,7 +125,8 @@ function PodcastPlaylistModalContent({
   const showPending = useDelayedPending(visible && isSaving);
   // Neither scroll pane is guaranteed to be at the top with the keyboard open.
   useEffect(() => {
-    if (!visible || isSaving || !feedbackMessage || feedbackTone === "success") return;
+    if (!visible || isSaving || !feedbackMessage || feedbackTone === "success")
+      return;
     const id = showNativeNotice({
       message: feedbackMessage,
       tone: feedbackTone === "error" ? "warning" : "info",
@@ -208,133 +222,153 @@ function PodcastPlaylistModalContent({
         </View>
       }
     >
-      {showPlaylistChoices ? ({ upperPadding, footerMaxHeight }) => (
-        <View
-          className="flex-1 mx-4 pb-4"
-          style={constrained && { paddingBottom: split ? 0 : compact ? 6 : 16 }}
-        >
-          <ScrollView
-            className="mb-4"
-            style={[
-              themedStyles.choices,
-              split ? [themedStyles.half, { marginBottom: 0 }] : compact && { marginBottom: 8 },
-            ]}
-            contentContainerStyle={[
-              themedStyles.listContent,
-              split ? { paddingEnd: 8 } : upperPadding,
-            ]}
-            keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={constrained}
+      {showPlaylistChoices ? (
+        ({ upperPadding, footerMaxHeight }) => (
+          <View
+            className="flex-1 mx-4 pb-4"
+            style={
+              constrained && { paddingBottom: split ? 0 : compact ? 6 : 16 }
+            }
           >
-            {playlists.map((playlist) => {
-              const alreadyAdded = playlist.items.some(
-                (item) => item.episodeId === episodeId,
-              );
-              const isPending = isSaving && pendingPlaylistId === playlist.id;
+            <ScrollView
+              className="mb-4"
+              style={[
+                themedStyles.choices,
+                split
+                  ? [themedStyles.half, { marginBottom: 0 }]
+                  : compact && { marginBottom: 8 },
+              ]}
+              contentContainerStyle={[
+                themedStyles.listContent,
+                split ? { paddingEnd: 8 } : upperPadding,
+              ]}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={constrained}
+            >
+              {playlists.map((playlist) => {
+                const alreadyAdded = playlist.items.some(
+                  (item) => item.episodeId === episodeId,
+                );
+                const isPending = isSaving && pendingPlaylistId === playlist.id;
 
-              return (
-                <StyledPressable
-                  key={playlist.id}
-                  testID={`playlist-option-${playlist.id}`}
-                  accessibilityLabel={playlist.name}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{
-                    checked: alreadyAdded,
-                    disabled: isSaving,
-                    busy: isPending,
-                  }}
-                  disabled={isSaving}
-                  onPress={() => {
-                    if (!isSaving) {
-                      setPendingPlaylistId(playlist.id);
-                      onSelectPlaylist(playlist.id, !alreadyAdded);
-                    }
-                  }}
-                  style={({ pressed }) => [
-                    STYLE_PODCAST_EPISODE_LIST_ROW,
-                    themedStyles.option,
-                    compact && themedStyles.compactOption,
-                    !compact && split && playlists.length >= 3 && themedStyles.denseOption,
-                    pressed && !isSaving ? themedStyles.optionPressed : null,
-                  ]}
-                >
-                  <View style={compact ? themedStyles.smallCover : themedStyles.coverStage}>
-                    <PodcastPlaylistCoverStack
-                      coverImageUrls={coverImageUrls[playlist.id]}
-                      compact
-                    />
-                  </View>
-                  <View style={themedStyles.optionCopy}>
-                    <Text style={themedStyles.optionName} numberOfLines={1} maxFontSizeMultiplier={compact ? 1.6 : 1.8}>
-                      {playlist.name}
-                    </Text>
-                    <Text
-                      style={themedStyles.optionCount}
-                      numberOfLines={1}
-                      maxFontSizeMultiplier={compact ? 1.5 : 1.7}
-                      adjustsFontSizeToFit
-                      minimumFontScale={0.8}
-                    >
-                      {t("podcast:counts.episode", {
-                        count: playlist.items.length,
-                        formattedCount: formatter.formatNumber(
-                          playlist.items.length,
-                        ),
-                      })}
-                    </Text>
-                  </View>
-                  <View style={themedStyles.optionStatus}>
-                    <StateTransition
-                      stateKey={
-                        isPending && showPending
-                          ? "saving"
-                          : alreadyAdded
-                            ? "added"
-                            : "not-added"
+                return (
+                  <StyledPressable
+                    key={playlist.id}
+                    testID={`playlist-option-${playlist.id}`}
+                    accessibilityLabel={playlist.name}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{
+                      checked: alreadyAdded,
+                      disabled: isSaving,
+                      busy: isPending,
+                    }}
+                    disabled={isSaving}
+                    onPress={() => {
+                      if (!isSaving) {
+                        setPendingPlaylistId(playlist.id);
+                        onSelectPlaylist(playlist.id, !alreadyAdded);
                       }
-                      animate={!(isPending && showPending)}
+                    }}
+                    style={({ pressed }) => [
+                      STYLE_PODCAST_EPISODE_LIST_ROW,
+                      themedStyles.option,
+                      compact && themedStyles.compactOption,
+                      !compact &&
+                        split &&
+                        playlists.length >= 3 &&
+                        themedStyles.denseOption,
+                      pressed && !isSaving ? themedStyles.optionPressed : null,
+                    ]}
+                  >
+                    <View
+                      style={
+                        compact
+                          ? themedStyles.smallCover
+                          : themedStyles.coverStage
+                      }
                     >
-                      {isPending && showPending ? (
-                        <ActivityIndicator
-                          size="small"
-                          color={colors.text.muted}
-                        />
-                      ) : alreadyAdded ? (
-                        <Check size={15} color={colors.status.success} />
-                      ) : (
-                        <Plus size={16} color={colors.text.primary} />
-                      )}
-                    </StateTransition>
-                  </View>
-                </StyledPressable>
-              );
-            })}
-          </ScrollView>
-          {/* Keep the same input mounted while folding with the keyboard open. */}
-          <ScrollView
-            style={split ? [themedStyles.half, themedStyles.splitForm] : [
-              themedStyles.createBody,
-              { maxHeight: footerMaxHeight },
-            ]}
-            contentContainerStyle={[
-              constrained && themedStyles.formContent,
-              split && { paddingStart: 8 },
-            ]}
-            contentContainerClassName="gap-2"
-            keyboardShouldPersistTaps="handled"
-          >
-            {!(compact && split) && (
-              <Text
-                className="self-start text-text-muted text-xs font-bold uppercase tracking-widest"
-                style={constrained && { fontSize: 11, lineHeight: 14 }}
-                maxFontSizeMultiplier={1.7}
-              >
-                {t("podcast:playlists.newPlaylist")}
-              </Text>
-            )}
-            {createForm}
-          </ScrollView>
-        </View>
+                      <PodcastPlaylistCoverStack
+                        coverImageUrls={coverImageUrls[playlist.id]}
+                        compact
+                      />
+                    </View>
+                    <View style={themedStyles.optionCopy}>
+                      <Text
+                        style={themedStyles.optionName}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={compact ? 1.6 : 1.8}
+                      >
+                        {playlist.name}
+                      </Text>
+                      <Text
+                        style={themedStyles.optionCount}
+                        numberOfLines={1}
+                        maxFontSizeMultiplier={compact ? 1.5 : 1.7}
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.8}
+                      >
+                        {t("podcast:counts.episode", {
+                          count: playlist.items.length,
+                          formattedCount: formatter.formatNumber(
+                            playlist.items.length,
+                          ),
+                        })}
+                      </Text>
+                    </View>
+                    <View style={themedStyles.optionStatus}>
+                      <StateTransition
+                        stateKey={
+                          isPending && showPending
+                            ? "saving"
+                            : alreadyAdded
+                              ? "added"
+                              : "not-added"
+                        }
+                        animate={!(isPending && showPending)}
+                      >
+                        {isPending && showPending ? (
+                          <ActivityIndicator
+                            size="small"
+                            color={colors.text.muted}
+                          />
+                        ) : alreadyAdded ? (
+                          <Check size={15} color={colors.status.success} />
+                        ) : (
+                          <Plus size={16} color={colors.text.primary} />
+                        )}
+                      </StateTransition>
+                    </View>
+                  </StyledPressable>
+                );
+              })}
+            </ScrollView>
+            {/* Keep the same input mounted while folding with the keyboard open. */}
+            <ScrollView
+              style={
+                split
+                  ? [themedStyles.half, themedStyles.splitForm]
+                  : [themedStyles.createBody, { maxHeight: footerMaxHeight }]
+              }
+              contentContainerStyle={[
+                constrained && themedStyles.formContent,
+                split && { paddingStart: 8 },
+              ]}
+              contentContainerClassName="gap-2"
+              keyboardShouldPersistTaps="handled"
+            >
+              {!(compact && split) && (
+                <Text
+                  className="self-start text-text-muted text-xs font-bold uppercase tracking-widest"
+                  style={constrained && { fontSize: 11, lineHeight: 14 }}
+                  maxFontSizeMultiplier={1.7}
+                >
+                  {t("podcast:playlists.newPlaylist")}
+                </Text>
+              )}
+              {createForm}
+            </ScrollView>
+          </View>
+        )
       ) : (
         <ScrollView
           style={themedStyles.createBody}

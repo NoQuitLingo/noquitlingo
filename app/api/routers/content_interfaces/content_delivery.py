@@ -43,7 +43,7 @@ from app.services.content.core.content_delivery import (
 from app.services.content.core.local_retention import LOCAL_RETENTION_HEADERS
 
 
-_ACCEPT_DELIVERY = "X-Lumora-Accept-Delivery"
+_ACCEPT_DELIVERY = "X-NoQuitLingo-Accept-Delivery"
 
 
 def _finalize_delivery_headers(headers: MutableHeaders, status_code: int) -> None:
@@ -51,7 +51,7 @@ def _finalize_delivery_headers(headers: MutableHeaders, status_code: int) -> Non
     # never inherit it, even if a lazy body changed status after construction.
     if (
         status_code not in {200, 206, 304}
-        or headers.get("X-Lumora-Local-Retention") != "v1"
+        or headers.get("X-NoQuitLingo-Local-Retention") != "v1"
     ):
         headers["Cache-Control"] = "private, no-store"
         for name in LOCAL_RETENTION_HEADERS:
@@ -130,7 +130,7 @@ def _validate_read_controls(request: Request) -> None:
         "If-Range": 8192,
         "Authorization": 8192,
         "Cookie": 16384,
-        "X-Lumora-Local-Profile-Id": 256,
+        "X-NoQuitLingo-Local-Profile-Id": 256,
     }
     query_limits = {
         "revision": 200,

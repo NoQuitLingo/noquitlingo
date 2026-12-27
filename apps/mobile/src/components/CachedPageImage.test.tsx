@@ -22,7 +22,7 @@ import {
   type CacheSqlDatabase,
   type MediaEntry,
   type MediaStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { CachedPageImage } from "./CachedPageImage";
 import { prefetchMobilePageImage } from "../lib/prefetchMobilePageImage";
 import { createMobileMediaFiles } from "../lib/mobileMediaFiles";
@@ -114,8 +114,8 @@ vi.mock("expo-file-system/legacy", async () => {
     },
   };
 });
-vi.mock("@lumoralingo/api", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/api")>()),
   authService: {
     getBaseUrl: () => "https://backend.test/prefix",
     captureRuntimeGuard: () => {
@@ -408,7 +408,7 @@ it("coalesces adjacent prefetch with the visible page and retires old-account do
 it.each(["binary", "offset"])(
   "publishes exact %s direct retained PDF PNG bytes and restores them after closing every storage owner offline",
   async (kind) => {
-    const directory = mkdtempSync(join(tmpdir(), "lumora-pdf-digest-"));
+    const directory = mkdtempSync(join(tmpdir(), "noquitlingo-pdf-digest-"));
     nativeCleanup.push(() =>
       rmSync(directory, { recursive: true, force: true }),
     );
@@ -457,9 +457,9 @@ it.each(["binary", "offset"])(
               "Content-Type": "image/png",
               "Content-Length": String(raster.byteLength),
               "Cache-Control": "private, max-age=0",
-              "X-Lumora-Local-Retention": "v1",
-              "X-Lumora-Content-Key": retention.key!,
-              "X-Lumora-Content-Revision": binaryRevision,
+              "X-NoQuitLingo-Local-Retention": "v1",
+              "X-NoQuitLingo-Content-Key": retention.key!,
+              "X-NoQuitLingo-Content-Revision": binaryRevision,
               ETag: retention.etag,
             },
           },

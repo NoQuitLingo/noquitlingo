@@ -13,7 +13,7 @@ import {
   type ContentProgressResponse,
   type LearningCommand,
   type ReadingProgressResolution,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createCacheKey, createCacheScope } from "../clientCache/identity";
 import { chapterContentKey } from "../clientCache/localRetention";
@@ -65,8 +65,8 @@ import {
 import { createReadingProgressWriter } from "../utils/readingProgressWriter";
 import { useSentenceStudy } from "./useSentenceStudy";
 
-vi.mock("@lumoralingo/api", async (original) => {
-  const actual = await original<typeof import("@lumoralingo/api")>();
+vi.mock("@noquitlingo/api", async (original) => {
+  const actual = await original<typeof import("@noquitlingo/api")>();
   return {
     ...actual,
     apiGet: vi.fn(),
@@ -213,9 +213,9 @@ const request = vi.fn(async (path: string) => {
     throw new Error("Unexpected private state request");
   return Response.json(core, {
     headers: {
-      "X-Lumora-Local-Retention": "v1",
-      "X-Lumora-Content-Key": chapterContentKey(id, true),
-      "X-Lumora-Content-Revision": revision,
+      "X-NoQuitLingo-Local-Retention": "v1",
+      "X-NoQuitLingo-Content-Key": chapterContentKey(id, true),
+      "X-NoQuitLingo-Content-Revision": revision,
       ETag: `"${revision}"`,
       "Cache-Control": "private, max-age=0",
     },

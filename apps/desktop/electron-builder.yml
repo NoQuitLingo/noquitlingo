@@ -1,23 +1,23 @@
-appId: com.lumoralingo.desktop
-productName: LumoraLingo
-artifactName: lumoralingo-desktop-${version}-${os}-${arch}.${ext}
+appId: com.noquitlingo.desktop
+productName: NoQuitLingo
+# Keep the installed package and updater cache distinct from the workspace name.
+extraMetadata:
+  name: noquitlingo
+artifactName: noquitlingo-desktop-${version}-${os}-${arch}.${ext}
 copyright: Copyright (c) LumoraLingo Team
+protocols:
+  - name: NoQuitLingo
+    schemes:
+      - noquitlingo
 electronVersion: 44.9.1
 npmRebuild: false
 buildDependenciesFromSource: false
 compression: normal
 directories:
   output: release
-files:
-  - out/**
-  - package.json
 extraResources:
   - from: resources/mdict
     to: mdict
-    filter:
-      - "**/*"
-  - from: resources/backend
-    to: backend
     filter:
       - "**/*"
   - from: assets/icons
@@ -30,22 +30,63 @@ extraResources:
       - "**/*"
 asar: true
 win:
+  # Vite bundles the workspace code. Keep only the external updater tree and
+  # third-party notices. Use a FileSet so the module matcher sees reinclusions.
+  files:
+    - from: .
+      filter:
+        - out/**
+        - package.json
+        - "!node_modules/**"
+        - "node_modules/{electron-updater,builder-util-runtime,debug,ms,sax}/**"
+        - "node_modules/{fs-extra,graceful-fs,jsonfile,universalify}/**"
+        - "node_modules/{js-yaml,argparse,lazy-val,semver,tiny-typed-emitter}/**"
+        - "node_modules/{lodash.escaperegexp,lodash.isequal}/**"
+        - "node_modules/**/{*LICENSE*,License*,license*,LICENCE*,COPYING*,*NOTICE*,notices.json,*-OFL.txt}"
+        - "!**/*.map"
+  # Windows ships only the connected client, even in a previously used build tree.
+  extraResources:
+    - from: ../web/dist
+      to: web
+      filter:
+        - "**/*"
+        - "!sw.js"
+        - "!workbox-*.js"
+    # FileSet roots exclude node_modules. Keep it below the platform directory.
+    - from: resources/podcast-transcriber
+      to: podcast-transcriber
+      filter:
+        - "win32-x64/**/*"
   icon: assets/icons/app-icon.ico
-  signAndEditExecutable: false
+  # Keep the app icon and version resources without signing the binaries.
+  signExecutable: false
   # Emit app-update.yml (cache identity) and latest.yml even for a beta.
   # The running client supplies the approved target version's feed separately.
   publish:
     provider: generic
-    url: https://github.com/lumoralingo/releases/releases/download/desktop-v${version}/
+    url: https://github.com/NoQuitLingo/noquitlingo/releases/download/desktop-v${version}/
     channel: latest
   target:
     - nsis
 mac:
+  files: &sidecarFiles
+    - out/**
+    - package.json
+  extraResources: &sidecars
+    - from: resources/backend
+      to: backend
+      filter:
+        - "noquitlingo-backend"
+        - "noquitlingo-dictionary-service"
+        - "start-{backend,dictionary}.sh"
+        - "README.md"
   icon: assets/icons/app-icon.png
   target:
     - dmg
 linux:
-  executableName: lumoralingo
+  files: *sidecarFiles
+  extraResources: *sidecars
+  executableName: noquitlingo
   icon: assets/icons/app-icon.png
   category: Education
   packageCategory: education

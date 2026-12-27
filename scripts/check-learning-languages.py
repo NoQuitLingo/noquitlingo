@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def main():
-    with TemporaryDirectory(prefix="lumora-language-check-") as folder:
+    with TemporaryDirectory(prefix="noquitlingo-language-check-") as folder:
         subprocess.run(
             [
                 sys.executable,

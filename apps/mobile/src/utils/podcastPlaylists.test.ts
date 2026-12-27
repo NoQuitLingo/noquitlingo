@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 let cache: ClientReadCache;
 vi.mock("../lib/mobileClientCache", () => ({
   getMobileClientCache: () => cache,
@@ -33,7 +33,7 @@ vi.mock("../lib/mmkvStorage", () => ({
 
 vi.mock("../lib/persistenceScope", () => persistenceScope);
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   podcastApi,
 }));
 

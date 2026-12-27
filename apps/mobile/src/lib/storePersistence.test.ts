@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 // Transform the shared package during collection; each case still resets its
 // module registry to exercise fresh stores before the real adapter is installed.
-import "@lumoralingo/store";
+import "@noquitlingo/store";
 
 const episode: PodcastEpisode = {
   id: 42,
@@ -36,7 +36,7 @@ function createStorage(
   };
 }
 
-type Stores = typeof import("@lumoralingo/store");
+type Stores = typeof import("@noquitlingo/store");
 
 async function waitForHydration(stores: Stores) {
   const { useDownloadStore, waitForSettingsStoreHydration } = stores;
@@ -69,7 +69,7 @@ describe("Zustand persisted-store upgrade compatibility", () => {
     async (asyncReads) => {
       const storage = createStorage(
         {
-          "lumoralingo-settings": JSON.stringify({
+          "noquitlingo-settings": JSON.stringify({
             version: 1,
             state: {
               theme: "dark",
@@ -106,7 +106,7 @@ describe("Zustand persisted-store upgrade compatibility", () => {
         },
         asyncReads,
       );
-      const stores = await import("@lumoralingo/store");
+      const stores = await import("@noquitlingo/store");
       const { useSettingsStore, useDownloadStore } = stores;
       const setSpeed = useSettingsStore.getState().setPodcastSpeed;
       const removeDownload = useDownloadStore.getState().removeDownload;
@@ -148,7 +148,7 @@ describe("Zustand persisted-store upgrade compatibility", () => {
 
   it("persists explicit changes and restores scoped downloads and resume data after restart", async () => {
     const storage = createStorage();
-    const stores = await import("@lumoralingo/store");
+    const stores = await import("@noquitlingo/store");
     stores.setStorageAdapter(storage);
     await waitForHydration(stores);
     expect(storage.setItem).not.toHaveBeenCalled();
@@ -203,11 +203,11 @@ describe("Zustand persisted-store upgrade compatibility", () => {
       expect(Object.keys(saved.state.activeDownloads)).toEqual(["scope-b:42"]);
     });
     expect([...storage.values.keys()].sort()).toEqual([
-      "lumoralingo-settings",
+      "noquitlingo-settings",
       "podcast-downloads",
     ]);
     expect(
-      JSON.parse(storage.values.get("lumoralingo-settings")!),
+      JSON.parse(storage.values.get("noquitlingo-settings")!),
     ).toMatchObject({
       version: 1,
       state: { podcastSpeed: 1.25 },
@@ -229,7 +229,7 @@ describe("Zustand persisted-store upgrade compatibility", () => {
 
     storage.setItem.mockClear();
     vi.resetModules();
-    const restarted = await import("@lumoralingo/store");
+    const restarted = await import("@noquitlingo/store");
     restarted.setStorageAdapter(storage);
     await waitForHydration(restarted);
     expect(restarted.useSettingsStore.getState().podcastSpeed).toBe(1.25);
@@ -246,7 +246,7 @@ describe("Zustand persisted-store upgrade compatibility", () => {
   });
 
   it("does not carry alignment or accept a late result for replaced or deleted audio", async () => {
-    const stores = await import("@lumoralingo/store");
+    const stores = await import("@noquitlingo/store");
     stores.setStorageAdapter(createStorage());
     await waitForHydration(stores);
     const { getState } = stores.useDownloadStore;
@@ -281,13 +281,13 @@ describe("Zustand persisted-store upgrade compatibility", () => {
 
   it("does not reintroduce the retired unscoped auth snapshot", async () => {
     const storage = createStorage({
-      "lumoralingo-auth-store": JSON.stringify({
+      "noquitlingo-auth-store": JSON.stringify({
         version: 0,
         state: { user: { id: "obsolete-account", role: "admin" } },
       }),
     });
-    const stores = await import("@lumoralingo/store");
-    const { authService } = await import("@lumoralingo/api");
+    const stores = await import("@noquitlingo/store");
+    const { authService } = await import("@noquitlingo/api");
     vi.spyOn(authService, "getCachedCurrentUser").mockResolvedValue(null);
     vi.spyOn(authService, "getCurrentUserWithAdmission").mockImplementation(
       async () => ({
@@ -302,14 +302,14 @@ describe("Zustand persisted-store upgrade compatibility", () => {
     expect(stores.useAuthStore.getState().user).toBeNull();
     await stores.useAuthStore.getState()._initialize();
     await vi.waitFor(() =>
-      expect(storage.values.has("lumoralingo-auth-store")).toBe(false),
+      expect(storage.values.has("noquitlingo-auth-store")).toBe(false),
     );
     expect(stores.useAuthStore.getState()).toMatchObject({
       user: null,
       isInitialized: true,
       displayUntil: null,
     });
-    expect(storage.getItem).not.toHaveBeenCalledWith("lumoralingo-auth-store");
+    expect(storage.getItem).not.toHaveBeenCalledWith("noquitlingo-auth-store");
     expect(storage.setItem).not.toHaveBeenCalled();
   });
 });

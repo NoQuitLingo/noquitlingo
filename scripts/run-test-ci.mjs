@@ -28,7 +28,7 @@ if (parsed.args.length > 0) {
 
 const env = {
   ...process.env,
-  LUMORA_TEST_VERBOSE: parsed.verbose ? "1" : "0",
+  NOQUITLINGO_TEST_VERBOSE: parsed.verbose ? "1" : "0",
 };
 const pnpm = resolvePnpmInvocation();
 
@@ -68,8 +68,8 @@ if (exitCode === 0) {
       "test:jest",
       "typecheck",
       "lint",
-      "--filter=@lumoralingo/web",
-      "--filter=@lumoralingo/mobile",
+      "--filter=@noquitlingo/web",
+      "--filter=@noquitlingo/mobile",
       "--concurrency=1",
     ],
     parsed.verbose,
@@ -82,7 +82,7 @@ if (exitCode === 0) {
 if (exitCode === 0 && full) {
   exitCode = await runProcess(
     pnpm.command,
-    [...pnpm.prefix, "--filter", "@lumoralingo/web", "test:e2e"],
+    [...pnpm.prefix, "--filter", "@noquitlingo/web", "test:e2e"],
     { env, shell: pnpm.shell },
   );
 }

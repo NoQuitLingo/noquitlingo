@@ -15,7 +15,7 @@ import {
   useCurrentUser,
   useIsAdmin,
   useIsLoggedIn,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 
 function AuthStatus() {
   const user = useCurrentUser();

@@ -1,8 +1,8 @@
 import type {
   ActiveDownload,
   PodcastPlaybackErrorCategory,
-} from "@lumoralingo/store";
-import { message as describeMessage, type MessageKey } from "@lumoralingo/i18n";
+} from "@noquitlingo/store";
+import { message as describeMessage, type MessageKey } from "@noquitlingo/i18n";
 export { getPlaybackStatus as getPodcastPlayerStatusLabel } from "../player/normalPlayback";
 
 export const PODCAST_PLAYBACK_SPEED_OPTIONS = [

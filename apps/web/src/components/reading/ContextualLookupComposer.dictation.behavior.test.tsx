@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import type { ContextualLookupConversationViewModel } from "@lumoralingo/shared";
+import type { ContextualLookupConversationViewModel } from "@noquitlingo/shared";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ToastProvider } from "../ui/Toast";

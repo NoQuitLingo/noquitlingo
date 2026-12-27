@@ -7,7 +7,7 @@ import {
   useParams,
 } from "react-router-dom";
 import { lazy, Suspense, useEffect, useMemo, type ReactNode } from "react";
-import { useSemanticBackgroundActivitySources } from "@lumoralingo/shared/current-activity";
+import { useSemanticBackgroundActivitySources } from "@noquitlingo/shared/current-activity";
 import { GlobalProvider } from "./context/GlobalContext";
 import { NanoPreparationHost } from "./services/NanoPreparationHost";
 import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";
@@ -27,10 +27,6 @@ import {
   getLoginReturnPath,
   isAddAccountLoginMode,
 } from "./views/auth/loginRouteMode";
-import {
-  EXTENSION_AUTH_PATH,
-  extensionContinuation,
-} from "./views/auth/extensionAuthorization";
 import DesktopFirstRun from "./components/desktop/DesktopFirstRun";
 import { DesktopUpdateProvider } from "./components/desktop/DesktopUpdateProvider";
 import { DesktopSessionRecoveryNotice } from "./components/desktop/DesktopSessionRecoveryNotice";
@@ -43,10 +39,6 @@ const LoginPage = lazy(() =>
 );
 const RegisterPage = lazy(() =>
   import("./views/auth").then((mod) => ({ default: mod.RegisterPage })),
-);
-
-const ExtensionAuthorizationPage = lazy(
-  () => import("./views/auth/ExtensionAuthorizationPage"),
 );
 
 // Main Pages
@@ -186,10 +178,6 @@ function PublicRoute({ children }: { children: ReactNode }) {
     );
   }
 
-  const continuation = extensionContinuation(location.search);
-  if (continuation && !continuation.transaction) {
-    return <Navigate to={continuation.path} replace />;
-  }
   if (location.state?.desktopRecoveryEpisode !== undefined && !recovery) {
     return (
       <Navigate
@@ -208,10 +196,7 @@ function PublicRoute({ children }: { children: ReactNode }) {
     !recovery
   ) {
     return (
-      <Navigate
-        to={continuation?.path ?? getLoginReturnPath(location.state?.returnTo)}
-        replace
-      />
+      <Navigate to={getLoginReturnPath(location.state?.returnTo)} replace />
     );
   }
 
@@ -265,11 +250,6 @@ function AppRoutes() {
               <RegisterPage />
             </PublicRoute>
           }
-        />
-
-        <Route
-          path={EXTENSION_AUTH_PATH}
-          element={<ExtensionAuthorizationPage />}
         />
 
         {/* Protected routes */}

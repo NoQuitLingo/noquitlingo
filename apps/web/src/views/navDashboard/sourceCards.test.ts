@@ -1,5 +1,5 @@
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
-import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
+import { createTestI18nRuntime } from "@noquitlingo/i18n/testing";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import {
@@ -155,7 +155,7 @@ describe("buildComicSourceCards", () => {
         stat: "Needs attention",
         isProblem: true,
         problemDetail:
-          "LumoraLingo found this comic, but it does not contain readable image pages.",
+          "NoQuitLingo found this comic, but it does not contain readable image pages.",
       },
     ]);
   });

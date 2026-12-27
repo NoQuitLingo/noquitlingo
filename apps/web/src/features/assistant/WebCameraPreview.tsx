@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   cameraThumbnailSize,
   type CameraCapture,
-} from "@lumoralingo/shared/assistant";
+} from "@noquitlingo/shared/assistant";
 import { nextCameraFrame } from "./nextCameraFrame";
 
 /** Mounted only by the separate Share camera gesture. This stream never includes audio. */

@@ -1,4 +1,4 @@
-import { DEFAULT_LEARNING_LANGUAGE } from "@lumoralingo/language-core";
+import { DEFAULT_LEARNING_LANGUAGE } from "@noquitlingo/language-core";
 import {
   getCurrentActivityContext,
   serializeCurrentActivityContext,

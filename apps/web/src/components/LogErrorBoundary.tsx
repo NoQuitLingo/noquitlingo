@@ -1,6 +1,6 @@
 import React from "react";
 import type { ErrorInfo, ReactNode } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { reportWebActionFailure } from "../utils/actionFailureReporting";
 import { AuthPageFrame, AuthPanel } from "./layout/AuthPageFrame";

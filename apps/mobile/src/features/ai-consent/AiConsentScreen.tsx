@@ -1,12 +1,12 @@
 import { ActivityIndicator, Text } from "react-native";
 import { useRouter } from "expo-router";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   formatAiConsentDisclosure,
   needsAiConsentReview,
   needsAlignmentReview,
   useCacheAdmission,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { ReadFailureRow } from "../../components/ui/ReadFailureRow";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { mobileRoutes } from "../../navigation/routes";

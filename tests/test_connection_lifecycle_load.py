@@ -59,7 +59,7 @@ async def test_safe_in_process_capacity_mode_uses_fake_provider():
     checkout_timeouts_before = runtime_metrics.snapshot().checkout_timeout_count
     report = await _run_load(
         Namespace(
-            access_token_env="LUMORA_LOAD_ACCESS_TOKEN",
+            access_token_env="NOQUITLINGO_LOAD_ACCESS_TOKEN",
             allow_external_provider_work=False,
             base_url="",
             core_path=["/api/auth/me"],
@@ -88,7 +88,7 @@ async def test_safe_in_process_capacity_mode_uses_fake_provider():
 async def test_capacity_harness_drains_in_flight_requests_before_cleanup():
     report = await _run_load(
         Namespace(
-            access_token_env="LUMORA_LOAD_ACCESS_TOKEN",
+            access_token_env="NOQUITLINGO_LOAD_ACCESS_TOKEN",
             allow_external_provider_work=False,
             base_url="",
             core_path=["/api/auth/me"],
@@ -106,7 +106,7 @@ async def test_capacity_harness_drains_in_flight_requests_before_cleanup():
 
 def _controlled_args():
     return Namespace(
-        access_token_env="LUMORA_LOAD_ACCESS_TOKEN",
+        access_token_env="NOQUITLINGO_LOAD_ACCESS_TOKEN",
         allow_external_provider_work=False,
         base_url="",
         core_path=["/api/auth/me"],

@@ -3,14 +3,14 @@ import {
   authService,
   getLocalPodcastClipAccess,
   type ReviewWorkspaceScope,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getNextClipReviewSpeed,
   reviewPodcastParams,
   usePodcastEpisodeReview,
   type ClipReviewRate,
-} from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, Check, Loader2 } from "lucide-react";
 import { getWebClientCache } from "../../lib/webClientCache";
@@ -22,7 +22,7 @@ import { BrowseMore, browseButton } from "../reviewWorkspace/ReviewBrowseParts";
 import { usePodcast } from "../../context/PodcastContext";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import { useActivitySource } from "../../utils/currentActivity";
-import { createFocusedSentenceActivityContribution } from "@lumoralingo/shared/current-activity";
+import { createFocusedSentenceActivityContribution } from "@noquitlingo/shared/current-activity";
 import { useReviewActivityTracker } from "../../hooks/useReviewActivityTracker";
 
 export function PodcastEpisodeReviewWorkspace({

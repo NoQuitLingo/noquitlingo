@@ -2,7 +2,7 @@ import {
   authService,
   podcastApi,
   runWithRequestDeadline,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { getValidatedDesktopExportedAudioPath } from "../../utils/desktopAudioLibrary";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { isEpisodeOffline } from "../../utils/offline";

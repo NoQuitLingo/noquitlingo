@@ -5,13 +5,13 @@ import {
   LoaderCircle,
   RotateCw,
 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   isNanoPreparing,
   nanoPreparationMessage,
   type NanoPreparationController,
-} from "@lumoralingo/shared/speech/nano/preparation";
-import { useNanoPreparation } from "@lumoralingo/shared/speech/nano/use-preparation";
+} from "@noquitlingo/shared/speech/nano/preparation";
+import { useNanoPreparation } from "@noquitlingo/shared/speech/nano/use-preparation";
 import { webNanoPreparation } from "../../services/NanoSpeechService";
 
 /** The whole asset bundle is one compact, neutral subrow. No saved-state button. */

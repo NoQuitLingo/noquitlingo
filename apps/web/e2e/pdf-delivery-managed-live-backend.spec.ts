@@ -14,7 +14,7 @@ import { createTwoPagePdfBytes } from "./helpers/pdfFixture";
 // Real authentication, picker/intake, native PDF import, SQL, HTTP, PDF.js and
 // stream teardown. Only the offline/cache-miss phases block requests; no
 // synthetic responses. Local/server, not live CF or native OS.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(!root, "Run tests/e2e/test_managed_pdf_browser.py");
 test.describe.configure({ retries: 0 });
 test.use({ trace: "off", video: "off", screenshot: "off" });
@@ -207,7 +207,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     const entry = {
       method: request.method(),
       range: Boolean(headers.range),
-      negotiated: headers["x-lumora-accept-delivery"] === "v3",
+      negotiated: headers["x-noquitlingo-accept-delivery"] === "v3",
     };
     if (requests.length >= 128) throw new Error("PDF request budget exceeded");
     requests.push(entry);
@@ -310,7 +310,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     const beforeMetadata = await streamCounts();
     const head = await fetchSafe(probes, hint, {
       method: "HEAD",
-      headers: { ...alice.headers, "X-Lumora-Accept-Delivery": "v3" },
+      headers: { ...alice.headers, "X-NoQuitLingo-Accept-Delivery": "v3" },
     });
     expect(head.status()).toBe(200);
     expect(head.headers()["content-length"]).toBe(String(bytes.length));
@@ -336,7 +336,7 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
           ...alice.headers,
           Range: range,
           "If-Range": etag,
-          "X-Lumora-Accept-Delivery": "v3",
+          "X-NoQuitLingo-Accept-Delivery": "v3",
         },
       });
       expect(response.status()).toBe(206);
@@ -348,9 +348,9 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
       );
       expect(response.headers()).toMatchObject({
         "cache-control": "private, max-age=0",
-        "x-lumora-local-retention": "v1",
-        "x-lumora-content-key": `pdf-document/${upload.source_item_id}/document`,
-        "x-lumora-content-revision": revision,
+        "x-noquitlingo-local-retention": "v1",
+        "x-noquitlingo-content-key": `pdf-document/${upload.source_item_id}/document`,
+        "x-noquitlingo-content-revision": revision,
       });
       expect(
         (await response.body()).equals(bytes.subarray(start, end + 1)),
@@ -515,12 +515,14 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
           ...alice.headers,
           Range: "bytes=0-31",
           "If-None-Match": etag,
-          "X-Lumora-Accept-Delivery": "v3",
+          "X-NoQuitLingo-Accept-Delivery": "v3",
         },
       });
       expect(response.status()).toBe(404);
       expect(response.headers()["cache-control"]).toBe("private, no-store");
-      expect(response.headers()["x-lumora-local-retention"]).toBeUndefined();
+      expect(
+        response.headers()["x-noquitlingo-local-retention"],
+      ).toBeUndefined();
     }
     await page.goto(route);
     await expect(

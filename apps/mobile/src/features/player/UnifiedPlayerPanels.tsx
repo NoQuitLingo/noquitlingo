@@ -8,7 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   LegendList,
   type LegendListRef,
@@ -57,6 +57,7 @@ const transcriptRowStyles = createThemedStyles(({ colors }) => ({
     borderLeftColor: "transparent",
     opacity: 0.72,
   },
+  focusInactive: { opacity: 0.8 },
   textWrap: {
     alignItems: "baseline",
     flexDirection: "row",
@@ -1158,6 +1159,7 @@ type UnifiedPlayerSegmentRowProps = {
   segment: SegmentItem;
   selected: boolean;
   playbackActive?: boolean;
+  wordFocusEnabled?: boolean;
   collocationPreviewActive?: boolean;
   isBookmarked?: boolean;
   isClipped?: boolean;
@@ -1173,6 +1175,7 @@ type UnifiedPlayerSegmentRowProps = {
     index: number,
     state: {
       playbackActive: boolean;
+      focusReading: boolean;
       collocationPreviewActive: boolean;
       transcriptTextHidden: boolean;
       transcriptRevealed: boolean;
@@ -1184,6 +1187,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   segment,
   selected,
   playbackActive,
+  wordFocusEnabled = false,
   collocationPreviewActive,
   isBookmarked,
   isClipped,
@@ -1200,9 +1204,14 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
   const themedTranscriptRowStyles = useThemedStyles(transcriptRowStyles);
   const transcriptMasked = transcriptVisibility === "mask";
   const transcriptVisible = !transcriptMasked || transcriptRevealed;
+  const focusReading =
+    wordFocusEnabled &&
+    transcriptVisible &&
+    Boolean(segment.timedSpans?.length);
   const renderedTranscriptText = renderText ? (
     renderText(segment, selected, segment.segmentIndex, {
       playbackActive: Boolean(playbackActive),
+      focusReading,
       collocationPreviewActive: Boolean(
         collocationPreviewActive || transcriptRevealed,
       ),
@@ -1242,6 +1251,7 @@ export const UnifiedPlayerSegmentRow = memo(function UnifiedPlayerSegmentRow({
         selected
           ? themedTranscriptRowStyles.active
           : themedTranscriptRowStyles.inactive,
+        !selected && focusReading && themedTranscriptRowStyles.focusInactive,
       ]}
       onPress={() => onPress(segment)}
     >
@@ -1429,6 +1439,7 @@ function areUnifiedPlayerSegmentRowPropsEqual(
     prev.segment === next.segment &&
     prev.selected === next.selected &&
     prev.playbackActive === next.playbackActive &&
+    prev.wordFocusEnabled === next.wordFocusEnabled &&
     prev.collocationPreviewActive === next.collocationPreviewActive &&
     prev.isBookmarked === next.isBookmarked &&
     prev.isClipped === next.isClipped &&

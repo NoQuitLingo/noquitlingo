@@ -1,4 +1,4 @@
-import { podcastReviewApi } from "@lumoralingo/api";
+import { podcastReviewApi } from "@noquitlingo/api";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
 
 import { setupUser } from "../../test/renderWithProviders";

@@ -1,4 +1,4 @@
-import type { SupportedUiLocale } from "@lumoralingo/i18n";
+import type { SupportedUiLocale } from "@noquitlingo/i18n";
 import { BrowserWindow, screen, type Display, type Rectangle } from "electron";
 import type {
   ContextInspectorPointerMode,

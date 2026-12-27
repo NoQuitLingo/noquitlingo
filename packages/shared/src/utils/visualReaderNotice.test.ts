@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import { getVisualReaderNotice } from "./visualReaderNotice";
 
 describe.each(["pdf", "comic"] as const)("%s reader notices", (sourceType) => {

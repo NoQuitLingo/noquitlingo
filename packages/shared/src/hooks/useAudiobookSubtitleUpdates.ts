@@ -8,7 +8,7 @@ import {
 import {
   runWithRequestDeadline,
   subscribeApiMutations,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import { CacheReadError, cacheReadErrorForStatus } from "../clientCache/errors";
 import { clientReadQueryMeta } from "./clientReadQueryLifecycle";

@@ -1,7 +1,7 @@
 import {
   normalizeVisualPages,
   type VisualPageBundleLike,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export const normalizeComicPages = <T extends VisualPageBundleLike>(
   bundle: T,
@@ -181,7 +181,7 @@ export const getComicScrollTargetTop = ({
 };
 
 export const getComicReaderModeStorageKey = (itemId: string) =>
-  `lumoralingo:comic-reader-mode:${itemId}`;
+  `noquitlingo:comic-reader-mode:${itemId}`;
 
 export const getComicPageIndexesToLoad = ({
   currentIndex,

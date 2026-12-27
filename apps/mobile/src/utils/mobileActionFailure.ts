@@ -5,7 +5,7 @@ import {
   type ActionFailureDiagnostics,
   type ActionFailureFallback,
   type ActionFailureFeedback,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { getMobileI18nRuntime } from "../i18n/mobileI18n";
 

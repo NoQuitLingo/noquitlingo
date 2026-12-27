@@ -9,14 +9,14 @@ import React, {
   useRef,
 } from "react";
 import { Virtuoso, type ListRange, type VirtuosoHandle } from "react-virtuoso";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ReadingFinaleFooter } from "./ReadingFinale";
 import {
   canonicalizeLexicalText,
   ReadingWordWiseContext,
   resolveReadingReviewTarget,
   type ReadingReviewTarget,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import type {
   Collocation,

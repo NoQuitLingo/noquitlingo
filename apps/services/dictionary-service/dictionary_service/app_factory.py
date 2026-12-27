@@ -1,7 +1,9 @@
 import logging
+import os
+import re
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 
 from .api.router import api_router
 from .config import settings
@@ -14,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 def create_app() -> FastAPI:
-    app = FastAPI(title="LumoraLingo Dictionary Service", lifespan=_lifespan)
+    app = FastAPI(title="NoQuitLingo Dictionary Service", lifespan=_lifespan)
     _configure_rate_limit(app)
     app.include_router(api_router)
 
@@ -23,12 +25,16 @@ def create_app() -> FastAPI:
         return {"status": "ok"}
 
     @app.get("/readyz")
-    async def readyz():
+    async def readyz(response: Response):
+        launch = os.getenv("NOQUITLINGO_DESKTOP_SIDECAR_ID", "")
+        if re.fullmatch(r"[0-9a-f]{32}", launch):
+            response.headers["Cache-Control"] = "no-store"
+            response.headers["X-NoQuitLingo-Sidecar"] = launch
         return await _dictionary_readiness_report()
 
     @app.get("/healthz")
-    async def healthz():
-        return await readyz()
+    async def healthz(response: Response):
+        return await readyz(response)
 
     return app
 

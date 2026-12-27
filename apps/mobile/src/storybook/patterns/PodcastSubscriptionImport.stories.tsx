@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { NativeDialogRenderer } from "../../components/ui/NativeDialogRenderer";
 import { NativeNoticeCard, SurfaceCard } from "../../components/ui";

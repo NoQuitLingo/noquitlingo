@@ -53,7 +53,7 @@ def main():
         "PYTHONIOENCODING": "utf-8",
         "PYTHONUTF8": "1",
         "PYTHON_DOTENV_DISABLED": "1",
-        "LUMORALINGO_ASR_PROCESS_ONLY": "1",
+        "NOQUITLINGO_ASR_PROCESS_ONLY": "1",
         "DATABASE_URL": "sqlite+aiosqlite:///:memory:",
         "DEBUG": "false",
         "JWT_SECRET_KEY": "usage-acceptance-parent-only-placeholder",

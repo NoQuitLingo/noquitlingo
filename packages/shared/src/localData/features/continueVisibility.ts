@@ -1,4 +1,4 @@
-import { ApiError, authService, setContinueVisibility } from "@lumoralingo/api";
+import { ApiError, authService, setContinueVisibility } from "@noquitlingo/api";
 import type {
   NavigationContinueItem,
   NavigationContinueResponse,
@@ -43,8 +43,17 @@ const owners = new WeakMap<
 export function continueBookId(sourceId: string) {
   return /^(epub:[^:]+?)(?:@u[1-9]\d*)?:(?:0|[1-9]\d*)$/.exec(sourceId)?.[1];
 }
-export function continueItemBookId(item: NavigationContinueItem) {
-  if (item.source_type !== "epub") return;
+
+// Non-EPUB card IDs are stable across playback modes and tracks. In
+// particular a podcast's source_id identifies the feed, not the episode.
+function visibilityTarget(sourceId: string) {
+  return /^(podcast|audiobook|comic|pdf):.+$/.test(sourceId)
+    ? sourceId
+    : continueBookId(sourceId);
+}
+
+export function continueVisibilityKey(item: NavigationContinueItem) {
+  if (item.source_type !== "epub") return item.id;
   const source =
     item.source_id ?? item.next_chapter_handoff?.completed_source_id;
   if (source) return continueBookId(source);
@@ -64,7 +73,12 @@ function bookVisibility(
   const local = row?.value as BookVisibility | undefined;
   if (
     local &&
-    (row?.pendingOperation || !remote || local.revision >= remote.revision)
+    (row?.pendingOperation ||
+      !remote ||
+      local.revision > remote.revision ||
+      // A matching snapshot already filters dismissed activities. It can
+      // legitimately include the same card again after fresh progress.
+      (local.revision === remote.revision && bookId.startsWith("epub:")))
   )
     return local;
   const hidden = remote?.hidden[bookId] ?? null;
@@ -83,11 +97,15 @@ export async function continueBookStates(
   books: Map<string, string | undefined>,
 ): Promise<Map<string, ContinueBookState>> {
   const itemId = (key: string) => key.slice("epub:".length);
-  const targets = [...books].flatMap(([key, filename]) => [
-    visibilityId(key),
-    bookPointerId(itemId(key)),
-    ...(filename ? [bookPointerId(filename)] : []),
-  ]);
+  const targets = [...books].flatMap(([key, filename]) =>
+    key.startsWith("epub:")
+      ? [
+          visibilityId(key),
+          bookPointerId(itemId(key)),
+          ...(filename ? [bookPointerId(filename)] : []),
+        ]
+      : [visibilityId(key)],
+  );
   const saved = await readRecords(context, "open-targets", targets);
   const rows = new Map(saved.map((row) => [row.id, row]));
   const pointer = (id: string) => {
@@ -99,6 +117,7 @@ export async function continueBookStates(
       return { id: String(row.itemDbId), itemId: row.canonicalItemId };
   };
   const candidates = [...books].map(([key, filename]) => {
+    if (!key.startsWith("epub:")) return { key, markers: [], shelf: undefined };
     const item = itemId(key);
     const shelf = pointer(item) ?? (filename ? pointer(filename) : undefined);
     const markers = [removedReadingItemId(item)];
@@ -131,8 +150,13 @@ export async function continueBookStates(
   );
 }
 
-async function editVisibility(sourceId: string, action: "hide" | "reopen") {
-  const bookId = continueBookId(sourceId);
+async function editVisibility(
+  sourceId: string,
+  action: "hide" | "reopen",
+  activityAt?: string | null,
+) {
+  const bookId =
+    action === "hide" ? visibilityTarget(sourceId) : continueBookId(sourceId);
   if (!bookId) return;
   const runtime = getLocalDataRuntime();
   const owner = runtime && owners.get(runtime);
@@ -172,7 +196,11 @@ async function editVisibility(sourceId: string, action: "hide" | "reopen") {
           entityId: id,
           command: "navigation.continue-visibility",
           basis: prior.hidden_by,
-          payload: { source_id: sourceId, action },
+          payload: {
+            source_id: sourceId,
+            action,
+            ...(activityAt && { activity_at: activityAt }),
+          },
         },
       });
       runtime.requestResourceRefresh(snapshot);
@@ -185,7 +213,15 @@ async function editVisibility(sourceId: string, action: "hide" | "reopen") {
   return work;
 }
 
+export function hideContinueItem(item: NavigationContinueItem): Promise<void> {
+  if (item.source_type === "epub")
+    return hideContinueBook(item.source_id ?? "");
+  return editVisibility(item.id, "hide", item.updated_at);
+}
+
 export function hideContinueBook(sourceId: string): Promise<void> {
+  // This legacy entry point takes a chapter source, never a feed or track.
+  if (!sourceId.startsWith("epub:")) return Promise.resolve();
   return editVisibility(sourceId, "hide");
 }
 export function reopenContinueBook(sourceId: string): Promise<void> {
@@ -200,9 +236,10 @@ export function registerContinueVisibility(
   runtime.registerCommand({
     id: "navigation.continue-visibility",
     async execute(operation, context) {
-      const { action, source_id } = operation.payload as {
+      const { action, source_id, activity_at } = operation.payload as {
         action: "hide" | "reopen";
         source_id: string;
+        activity_at?: string;
       };
       try {
         const result = await setContinueVisibility(
@@ -210,6 +247,7 @@ export function registerContinueVisibility(
             operation_id: operation.id,
             source_id,
             action,
+            ...(activity_at && { activity_at }),
             ...(action === "reopen" && { hide_id: operation.basis }),
           },
           { signal: context.signal },
@@ -218,7 +256,7 @@ export function registerContinueVisibility(
         const { revision, hidden_by, reopened_at } = result;
         if (
           result.operation_id !== operation.id ||
-          result.book_id !== continueBookId(source_id) ||
+          result.book_id !== visibilityTarget(source_id) ||
           !Number.isSafeInteger(revision) ||
           revision < 0 ||
           (action === "hide" && hidden_by !== operation.id) ||

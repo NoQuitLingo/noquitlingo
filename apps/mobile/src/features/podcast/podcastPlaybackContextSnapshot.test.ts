@@ -1,5 +1,5 @@
 import { act, cleanup, renderHook } from "@testing-library/react-native/pure";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {

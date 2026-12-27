@@ -2,7 +2,7 @@
  * Sentence Study Constants
  * Shared constants for the SentenceStudy module
  */
-import type { MessageKey } from "@lumoralingo/i18n";
+import type { MessageKey } from "@noquitlingo/i18n";
 
 // View state machine
 export const VIEW_STATES = {

@@ -8,13 +8,13 @@ import {
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { ApiError, authService } from "@lumoralingo/api";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { ApiError, authService } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
-import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-cache";
+import { bindClientPolicyAdmission } from "@noquitlingo/shared/client-policy";
 
 import ComicReaderView, {
   ComicReaderShell,

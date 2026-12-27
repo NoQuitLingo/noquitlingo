@@ -161,8 +161,8 @@ async def delivery(library_database, request, tmp_path, monkeypatch):
         CONTENT_DELIVERY_BACKEND="edge",
         CONTENT_DELIVERY_CLOUDFLARE_URL="https://delivery.example.test",
         CONTENT_DELIVERY_DEPLOYMENT_ID="synthetic-deployment-0001",
-        LUMORALINGO_LOCAL_DATABASE_PATH="",
-        LUMORALINGO_LOCAL_PROFILE_ID="",
+        NOQUITLINGO_LOCAL_DATABASE_PATH="",
+        NOQUITLINGO_LOCAL_PROFILE_ID="",
     )
     monkeypatch.setattr(auth, "settings", config)
     monkeypatch.setattr(auth_deps, "settings", config)
@@ -358,11 +358,11 @@ async def resolve(runtime, book, variant="cover-thumb", *, headers=None, **field
 
 
 def assert_private(response):
-    if response.headers.get("x-lumora-local-retention") == "v1":
+    if response.headers.get("x-noquitlingo-local-retention") == "v1":
         assert response.status_code in {200, 206, 304}
         assert response.headers["cache-control"] == "private, max-age=0"
-        assert response.headers["x-lumora-content-key"]
-        assert response.headers["x-lumora-content-revision"]
+        assert response.headers["x-noquitlingo-content-key"]
+        assert response.headers["x-noquitlingo-content-revision"]
         assert response.headers["etag"]
     else:
         assert response.headers["cache-control"] == "private, no-store"
@@ -923,7 +923,7 @@ async def test_retired_edge_fallback_requires_fresh_independent_user_admission(
     for unauthorized in (
         {},
         {"Authorization": "Bearer " + capability},
-        {"X-Lumora-Delivery-Service": "removed-callback-credential"},
+        {"X-NoQuitLingo-Delivery-Service": "removed-callback-credential"},
     ):
         response = await rt.client.get(result["server"]["url"], headers=unauthorized)
         assert response.status_code == 401
@@ -983,7 +983,7 @@ async def test_expired_invalid_or_jwt_capabilities_do_no_sql_or_provider_work(de
                     PREFIX + path,
                     headers={
                         **user_headers(rt.users[0]),
-                        "X-Lumora-Delivery-Service": "removed-callback-credential",
+                        "X-NoQuitLingo-Delivery-Service": "removed-callback-credential",
                     },
                     json={"capability": result["read"]["capability"]},
                 )
@@ -1068,13 +1068,13 @@ async def test_local_profile_uses_ordinary_local_auth_but_never_mints_an_edge_gr
     local_config = rt.config.model_copy(
         update={
             "DATABASE_URL": "sqlite+aiosqlite:///synthetic-local.db",
-            "LUMORALINGO_LOCAL_DATABASE_PATH": str(rt.root / "synthetic-local.db"),
-            "LUMORALINGO_LOCAL_PROFILE_ID": profile,
+            "NOQUITLINGO_LOCAL_DATABASE_PATH": str(rt.root / "synthetic-local.db"),
+            "NOQUITLINGO_LOCAL_PROFILE_ID": profile,
         }
     )
     monkeypatch.setattr(auth_deps, "settings", local_config)
     book = await publish_book(rt, members=["local:" + profile])
-    headers = {"X-Lumora-Local-Profile-Id": profile}
+    headers = {"X-NoQuitLingo-Local-Profile-Id": profile}
     result = resolved(await resolve(rt, book, headers=headers))
     assert result["read"] == result["server"]
     good = await rt.client.get(result["server"]["url"], headers=headers)
@@ -1082,7 +1082,7 @@ async def test_local_profile_uses_ordinary_local_auth_but_never_mints_an_edge_gr
     rt.provider.calls.clear()
     for wrong in (
         {},
-        {"X-Lumora-Local-Profile-Id": "foreign-profile"},
+        {"X-NoQuitLingo-Local-Profile-Id": "foreign-profile"},
         user_headers(rt.users[0]),
     ):
         denied = await rt.client.head(

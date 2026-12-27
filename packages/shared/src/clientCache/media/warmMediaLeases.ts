@@ -1,4 +1,4 @@
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import { CACHE_STORAGE_DEADLINE_MS } from "../storageDeadline";
 import type { MediaReadResult } from "./mediaReadCache";
 

@@ -1,4 +1,4 @@
-use lumoralingo_mdict_reader::{Dictionary, SourceControl};
+use noquitlingo_mdict_reader::{Dictionary, SourceControl};
 use mdictlib::MdxBuilder;
 use std::{
     fs::{self, File},
@@ -39,8 +39,8 @@ fn upstream_index_is_atomic_lazy_bounded_and_preserves_exact_duplicates_and_redi
     let control = Arc::default();
     let mut d = open(&path, control);
     let report = d.build_index(&index).unwrap();
-    assert!(report.bytes <= lumoralingo_mdict_reader::MAX_INDEX_BYTES);
-    assert!(report.scratch_upper_bytes <= lumoralingo_mdict_reader::MAX_INDEX_SCRATCH_BYTES);
+    assert!(report.bytes <= noquitlingo_mdict_reader::MAX_INDEX_BYTES);
+    assert!(report.scratch_upper_bytes <= noquitlingo_mdict_reader::MAX_INDEX_SCRATCH_BYTES);
     assert_eq!(d.io().record_reads, 0);
     assert_eq!(d.memory().unwrap().locator, 0, "no second in-memory index");
     d.use_index(&index).unwrap();

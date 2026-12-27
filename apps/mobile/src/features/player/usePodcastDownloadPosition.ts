@@ -1,6 +1,6 @@
 import { useMemo } from "react";
-import { authService } from "@lumoralingo/api";
-import { useDownloadStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { useDownloadStore } from "@noquitlingo/store";
 
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
 import type { InlineAudioObservation } from "./useInlineExpoAudioPlayer";

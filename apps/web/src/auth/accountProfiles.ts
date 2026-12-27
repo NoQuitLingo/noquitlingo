@@ -20,7 +20,7 @@ import {
   type AccountStatus,
   type AccountTokenState,
   type SyncAccountStorage,
-} from "@lumoralingo/shared/accounts";
+} from "@noquitlingo/shared/accounts";
 import { getRuntimeOrigin } from "../utils/runtimeOrigin";
 
 export {

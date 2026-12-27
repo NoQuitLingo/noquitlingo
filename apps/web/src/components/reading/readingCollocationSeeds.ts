@@ -1,7 +1,7 @@
 import type {
   CollocationBootstrapSnapshot,
   InitialCollocationEntry,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { ContentBlock } from "../content/types";
 
 /** Match the server's nonblank paragraph ordinals against the admitted core.

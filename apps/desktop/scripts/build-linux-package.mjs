@@ -5,15 +5,15 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { findNewestDebPath } from "./verify-linux-package.mjs";
 
-const MAINTAINER_ENV = "LUMORALINGO_DESKTOP_LINUX_MAINTAINER";
-const ELECTRON_CACHE_ENV = "LUMORALINGO_ELECTRON_DOWNLOAD_CACHE";
+const MAINTAINER_ENV = "NOQUITLINGO_DESKTOP_LINUX_MAINTAINER";
+const ELECTRON_CACHE_ENV = "NOQUITLINGO_ELECTRON_DOWNLOAD_CACHE";
 
 export function normalizeMaintainer(value) {
   const normalized = String(value || "").trim();
   if (!normalized) {
     throw new Error(
       `${MAINTAINER_ENV} is required, for example ` +
-        `'LumoraLingo Team <maintainer@example.com>'.`,
+        `'NoQuitLingo Team <maintainer@example.com>'.`,
     );
   }
   if (/\r|\n|\0/.test(normalized)) {
@@ -34,17 +34,15 @@ export function normalizeElectronDownloadCache(value) {
     return null;
   }
   if (!isAbsolute(normalized) || /\r|\n|\0/.test(normalized)) {
-    throw new Error(`${ELECTRON_CACHE_ENV} must be a single-line absolute path.`);
+    throw new Error(
+      `${ELECTRON_CACHE_ENV} must be a single-line absolute path.`,
+    );
   }
   return normalized;
 }
 
 export function buildElectronBuilderArgs(maintainer, electronDownloadCache) {
-  const args = [
-    "--linux",
-    "deb",
-    `--config.linux.maintainer=${maintainer}`,
-  ];
+  const args = ["--linux", "deb", `--config.linux.maintainer=${maintainer}`];
   if (electronDownloadCache) {
     args.push(`--config.electronDownload.cache=${electronDownloadCache}`);
   }

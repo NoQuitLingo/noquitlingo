@@ -1,4 +1,4 @@
-import { AB_LOOP_ICON, type ABLoopIconMark } from "@lumoralingo/shared";
+import { AB_LOOP_ICON, type ABLoopIconMark } from "@noquitlingo/shared";
 
 export function ABLoopIcon({
   mark,

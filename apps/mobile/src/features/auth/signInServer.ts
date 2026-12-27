@@ -2,10 +2,10 @@ import Constants from "expo-constants";
 import {
   validateBackendOriginInput,
   type BackendOriginInputResult,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
-// A legacy profile without an explicit server predates pilot build settings.
-export const LEGACY_MOBILE_API_ORIGIN = "https://app.lumoralingo.com";
+// A build override can select a server for new sign-ins, never retarget saved accounts.
+export const OFFICIAL_MOBILE_API_ORIGIN = "https://api.noquitlingo.net";
 
 export function detectExpoApiBaseUrl(): string {
   const configured =
@@ -22,7 +22,7 @@ export function detectExpoApiBaseUrl(): string {
     const host = Constants.expoConfig?.hostUri?.split(":")[0] || "localhost";
     return `http://${host}:8000`;
   }
-  return LEGACY_MOBILE_API_ORIGIN;
+  return OFFICIAL_MOBILE_API_ORIGIN;
 }
 
 export function resolveSignInServer(

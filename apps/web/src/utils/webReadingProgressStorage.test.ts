@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { getWebReadingProgressStorage } from "./webReadingProgressStorage";
 
 const key =
-  "lumoralingo:content-progress-pending:v1:a:https%3A%2F%2Freader.test:epub:epub%3Abook%3A1";
+  "noquitlingo:content-progress-pending:v1:a:https%3A%2F%2Freader.test:epub:epub%3Abook%3A1";
 const raw = (sequence: number, index = sequence) =>
   JSON.stringify({
     source_type: "epub",

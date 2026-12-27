@@ -9,7 +9,7 @@ import {
   type Match,
   type SourceRange,
   type TextOrigin,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import type { Collocation } from "../hooks/useCollocationLoader";
 import { normalizePhrase } from "./collocationHighlight";
 import { isReadingLookupEligible } from "./readingLookup";

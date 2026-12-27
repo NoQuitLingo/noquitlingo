@@ -1,7 +1,7 @@
 import React from "react";
 import type { PressableProps } from "react-native";
 import { Eye, EyeOff } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { CompactHeaderButton } from "../../components/ui/CompactHeaderButton";
 import { StyledPressable } from "../../components/ui/StyledPressable";

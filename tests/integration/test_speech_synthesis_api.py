@@ -187,10 +187,10 @@ async def test_explicit_provider_is_allowlisted_and_does_not_change_server_defau
         if error:
             assert response.json()["error"] == error
         else:
-            assert response.headers["x-lumora-synthesis-provider"] == "deepgram"
+            assert response.headers["x-noquitlingo-synthesis-provider"] == "deepgram"
             assert response.content == b"first-second"
             default = await client.post("/api/speech-synthesis", json={"text": "hello"})
-            assert default.headers["x-lumora-synthesis-provider"] == "edge"
+            assert default.headers["x-noquitlingo-synthesis-provider"] == "edge"
         invalid = await client.post(
             "/api/speech-synthesis",
             json={"text": "hello", "provider": "https://untrusted.example"},
@@ -225,8 +225,8 @@ async def test_post_speech_synthesis_streams_audio_without_content_length():
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/mpeg"
     assert response.headers["x-accel-buffering"] == "no"
-    assert response.headers["x-lumora-synthesis-provider"] == "edge"
-    assert len(response.headers["x-lumora-synthesis-request-id"]) == 12
+    assert response.headers["x-noquitlingo-synthesis-provider"] == "edge"
+    assert len(response.headers["x-noquitlingo-synthesis-request-id"]) == 12
     assert "content-length" not in response.headers
     assert response.content == b"first-second"
 
@@ -244,8 +244,8 @@ async def test_product_api_forwards_pcm_playback_metadata():
 
     assert response.status_code == 200
     assert response.headers["content-type"] == "audio/x-pcm"
-    assert response.headers["x-lumora-audio-sample-rate-hz"] == "24000"
-    assert response.headers["x-lumora-audio-channels"] == "1"
+    assert response.headers["x-noquitlingo-audio-sample-rate-hz"] == "24000"
+    assert response.headers["x-noquitlingo-audio-channels"] == "1"
 
 
 @pytest.mark.asyncio
@@ -637,7 +637,7 @@ async def test_kitten_server_choice_requires_allowlist_and_key(
         }
         assert response.status_code == expected_status
         if expected_status == 200:
-            assert response.headers["x-lumora-synthesis-provider"] == "kitten"
+            assert response.headers["x-noquitlingo-synthesis-provider"] == "kitten"
             assert response.headers["content-type"] == "audio/mpeg"
             assert response.content == b"kitten-audio"
             assert upstream_calls == [

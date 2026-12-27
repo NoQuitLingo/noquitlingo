@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 import {
   buildPodcastPlaybackPlan,

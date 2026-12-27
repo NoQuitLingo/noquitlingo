@@ -5,7 +5,7 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
-  document.getElementById("lumora-browser-fonts")?.remove();
+  document.getElementById("noquitlingo-browser-fonts")?.remove();
 });
 
 describe("browser-only optional assets", () => {
@@ -14,7 +14,7 @@ describe("browser-only optional assets", () => {
     initializeBrowserAssets();
     initializeBrowserAssets();
     const links = document.querySelectorAll<HTMLLinkElement>(
-      "#lumora-browser-fonts",
+      "#noquitlingo-browser-fonts",
     );
     expect(links).toHaveLength(1);
     expect(links[0].rel).toBe("stylesheet");

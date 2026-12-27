@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/shared",
+  "name": "@noquitlingo/shared",
   "version": "0.1.0",
   "license": "AGPL-3.0-only",
   "private": true,
@@ -172,9 +172,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@lumoralingo/language-core": "workspace:*",
-    "@lumoralingo/api": "workspace:*",
-    "@lumoralingo/i18n": "workspace:*",
+    "@noquitlingo/language-core": "workspace:*",
+    "@noquitlingo/api": "workspace:*",
+    "@noquitlingo/i18n": "workspace:*",
     "@noble/hashes": "^2.3.0",
     "@posthog/core": "1.64.0",
     "@tanstack/react-query": "^5.105.0",

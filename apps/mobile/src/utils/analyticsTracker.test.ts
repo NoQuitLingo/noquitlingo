@@ -9,7 +9,7 @@ const analyticsMocks = vi.hoisted(() => ({
   resolveScopedPersistenceKey: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   analyticsApi: {
     batchEvents: analyticsMocks.batchEvents,
   },

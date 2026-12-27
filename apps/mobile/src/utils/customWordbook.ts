@@ -3,4 +3,4 @@ export {
   extractCustomWordbookPhraseHighlights,
   toCustomWordbookSet,
   WordbookMatcher,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";

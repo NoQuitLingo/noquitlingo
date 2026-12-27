@@ -12,7 +12,7 @@ import type { ComicOcrJobEvent, ContentOcrJobResponse } from "./comicApi";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const mocks = vi.hoisted(() => {
   const listeners = new Set<(event: ComicOcrJobEvent) => void>();
@@ -41,8 +41,8 @@ vi.mock("./comicApi", () => ({
     };
   },
 }));
-vi.mock("@lumoralingo/shared", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/shared")>()),
   useComicLibraryReadModel: mocks.library,
   useLibraryCollectionsReadModel: mocks.collections,
 }));

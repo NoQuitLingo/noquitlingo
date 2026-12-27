@@ -8,8 +8,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { authService } from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
@@ -18,14 +18,14 @@ import {
   MediaReadCache,
   CLIENT_CACHE_LIMITS,
   type MediaResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   wrapPdfReaderMessage,
   unwrapPdfReaderMessage,
   subscribeContentProgressChanged,
   pageProgressKey,
   type PdfReaderSession,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import {
   createMobileLocalFixture,
@@ -136,7 +136,7 @@ function bootstrap(props = mocks.props): {
   accessToken: string | null;
 } {
   return JSON.parse(
-    /window\.__lumoraNativePdfBootstrap = (.*);/.exec(
+    /window\.__noQuitLingoNativePdfBootstrap = (.*);/.exec(
       props.injectedJavaScript,
     )![1],
   );

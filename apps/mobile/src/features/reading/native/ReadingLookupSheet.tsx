@@ -10,7 +10,7 @@ import {
 import { ReadingDrawer } from "./ReadingDrawer";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { X } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import type { ReadingLookupItem } from "../lookupItems";
 import { useMobileTheme } from "../../../theme/mobileThemeContext";
 

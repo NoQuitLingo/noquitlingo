@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ApiError } from "@lumoralingo/api";
+import { ApiError } from "@noquitlingo/api";
 import {
   getArticleReaderErrorCode,
   getArticleReaderErrorDescriptor,

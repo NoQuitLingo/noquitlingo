@@ -3,7 +3,7 @@
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.api.routers.core.updates import router
@@ -12,7 +12,7 @@ from app.core.db import get_db
 from app.models.core.update_schemas import UpdateCheckRequest, UpdateManifest
 from app.services.core.update_selection import PublishedRelease, select_update
 
-MIRROR = "lumoralingo/releases"
+MIRROR = "NoQuitLingo/noquitlingo"
 ANDROID = dict(platform="android", arch="universal", distribution="apk")
 INSTALLED = dict(
     **ANDROID, installed_version="1.2.0", installed_build=20, deployment="self_hosted"
@@ -20,7 +20,7 @@ INSTALLED = dict(
 
 
 def release(version, build, minimum=None):
-    name = f"lumoralingo-android-v{version}-{build}.apk"
+    name = f"noquitlingo-android-v{version}-{build}.apk"
     digest = dict(size=128, sha256="1" * 64, sha512="A" * 86 + "==")
     return PublishedRelease(
         UpdateManifest(
@@ -45,6 +45,29 @@ def decision(*releases, **options):
         default="stable",
         enabled=["stable", "preview"],
     )
+
+
+def test_windows_manifest_requires_the_exact_installer_and_its_blockmap():
+    name = "noquitlingo-desktop-1.3.0-beta.2-win-x64.exe"
+    digest = dict(size=128, sha256="1" * 64, sha512="A" * 86 + "==")
+    payload = dict(
+        platform="windows",
+        arch="x64",
+        distribution="nsis",
+        version="1.3.0-beta.2",
+        channel="preview",
+        commit="a" * 40,
+        highlights={},
+        installer=dict(name=name, **digest),
+        assets=[
+            dict(name=name + ".blockmap", **digest),
+            dict(name="latest.yml", **digest),
+        ],
+    )
+    assert UpdateManifest.model_validate(payload).tag == "desktop-v1.3.0-beta.2"
+    payload["assets"][0]["name"] = name.replace("beta.2", "beta.1") + ".blockmap"
+    with pytest.raises(ValidationError, match="Unexpected release files"):
+        UpdateManifest.model_validate(payload)
 
 
 def test_newest_compatible_release_and_notes_respect_channel_and_server():
@@ -80,6 +103,13 @@ def test_only_an_actionable_known_client_floor_requires_installation():
     )
     assert blocked.status == "client_too_old"
     assert blocked.recommended is None and not blocked.mandatory
+
+
+def test_android_manifest_rejects_an_apk_and_checksum_for_another_build():
+    payload = release("1.3.0", 30).manifest.model_dump()
+    payload["build"] = 31
+    with pytest.raises(ValidationError, match="Unexpected release files"):
+        UpdateManifest.model_validate(payload)
 
 
 def test_android_requires_both_newer_version_and_increasing_build():
@@ -120,6 +150,10 @@ async def test_publication_requires_separate_authority_and_never_reuses_a_withdr
         assert (await client.post("check", json=INSTALLED)).status_code == 404
         monkeypatch.setattr(settings, "UPDATE_CENTER_ENABLED", True)
         assert (await client.post("publish", json=payload)).status_code == 401
+        wrong_mirror = headers | {"X-Update-Mirror": "example/unrelated"}
+        assert (
+            await client.post("preflight", json=payload, headers=wrong_mirror)
+        ).status_code == 409
         assert (await client.post("preflight", json=payload, headers=headers)).json()[
             "status"
         ] == "ready"
@@ -136,7 +170,7 @@ async def test_publication_requires_separate_authority_and_never_reuses_a_withdr
         ).status_code == 409
         offer = (await client.post("check", json=INSTALLED)).json()["recommended"]
         assert offer["installer"]["fallback_url"] == (
-            "https://github.com/lumoralingo/releases/releases/download/android-v1.3.0/lumoralingo-android-v1.3.0-30.apk"
+            "https://github.com/NoQuitLingo/noquitlingo/releases/download/android-v1.3.0/noquitlingo-android-v1.3.0-30.apk"
         )
         withdrawn = await client.post(
             "withdraw", json={"tag": "android-v1.3.0"}, headers=headers

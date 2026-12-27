@@ -1,11 +1,11 @@
 import { act, renderHook } from "@testing-library/react-native";
 import { focusManager } from "@tanstack/react-query";
-import { reopenContinueBook } from "@lumoralingo/shared";
+import { reopenContinueBook } from "@noquitlingo/shared";
 import { useReopenContinueBook } from "./useReopenContinueBook";
 
 let mockFocused = true;
 jest.mock("expo-router", () => ({ useIsFocused: () => mockFocused }));
-jest.mock("@lumoralingo/shared", () => ({
+jest.mock("@noquitlingo/shared", () => ({
   reopenContinueBook: jest.fn(async () => undefined),
 }));
 

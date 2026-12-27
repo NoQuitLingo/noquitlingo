@@ -18,10 +18,10 @@ import {
 } from "./recording.mjs";
 import { scenarios } from "./scenarios/index.mjs";
 
-const defaultOutputRoot = join(tmpdir(), "lumoralingo-desktop-recordings");
-const backendVariable = "LL_DESKTOP_RECORDING_BACKEND_URL";
-const emailVariable = "LL_DESKTOP_RECORDING_EMAIL";
-const passwordVariable = "LL_DESKTOP_RECORDING_PASSWORD";
+const defaultOutputRoot = join(tmpdir(), "noquitlingo-desktop-recordings");
+const backendVariable = "NOQUITLINGO_DESKTOP_RECORDING_BACKEND_URL";
+const emailVariable = "NOQUITLINGO_DESKTOP_RECORDING_EMAIL";
+const passwordVariable = "NOQUITLINGO_DESKTOP_RECORDING_PASSWORD";
 
 function requiredEnvironment(name) {
   const value = process.env[name];
@@ -82,7 +82,7 @@ async function recordJourney(scenario, outputRoot) {
   mkdirSync(outputRoot, { recursive: true });
   const output = mkdtempSync(join(outputRoot, `${scenario.id}-`));
   const scratch = mkdtempSync(
-    join(tmpdir(), "lumoralingo-desktop-recording-state-"),
+    join(tmpdir(), "noquitlingo-desktop-recording-state-"),
   );
   const started = performance.now();
   const receipt = {
@@ -165,9 +165,9 @@ async function main() {
   });
   if (values.help) {
     console.log(`Usage
-  pnpm --filter @lumoralingo/desktop record:journey <scenario> [--output-dir PATH]
-  pnpm --filter @lumoralingo/desktop record:journey --list
-  pnpm --filter @lumoralingo/desktop record:login-podcasts [--output-dir PATH]
+  pnpm --filter @noquitlingo/desktop record:journey <scenario> [--output-dir PATH]
+  pnpm --filter @noquitlingo/desktop record:journey --list
+  pnpm --filter @noquitlingo/desktop record:login-podcasts [--output-dir PATH]
 
 Set ${backendVariable}. Password sign-in scenarios also need ${emailVariable} and ${passwordVariable}.
 The default output base is ${defaultOutputRoot}.`);

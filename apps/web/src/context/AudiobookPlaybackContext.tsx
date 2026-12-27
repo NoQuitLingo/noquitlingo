@@ -9,14 +9,14 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { getAudiobookChapterMediaAccess } from "../api/audiobook";
 import type {
   AudiobookBook,
   AudiobookChapter,
   AudiobookContentOrigin,
-} from "@lumoralingo/api";
-import { notifyContentProgressChanged } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { notifyContentProgressChanged } from "@noquitlingo/shared";
 
 import {
   getAudiobookDownload,

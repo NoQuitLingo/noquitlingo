@@ -4,7 +4,7 @@ import {
   createSqliteMediaIndex,
   MEDIA_CACHE_LIMITS,
   PAGE_IMAGE_CACHE_LIMITS,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { createMobileCacheDatabase } from "./mobileCacheDatabase";
 import { createMobileMediaFiles } from "./mobileMediaFiles";
 import { removeLegacyCoverCache } from "./legacyCoverCache";

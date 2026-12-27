@@ -113,7 +113,7 @@
       "allEmptyTitle": "Начните учиться",
       "allEmptyDescription": "В следующий раз здесь можно будет продолжить чтение или прослушивание.",
       "firstSessionTitle": "Начните первый пятиминутный сеанс",
-      "firstSessionDescription": "Выберите элемент, и LumoraLingo запомнит ваш прогресс здесь.",
+      "firstSessionDescription": "Выберите элемент, и NoQuitLingo запомнит ваш прогресс здесь.",
       "oneTapDescription": "Одно нажатие открывает учебное пространство."
     },
     "actions": {
@@ -172,9 +172,9 @@
       "sourceNotFoundMessage": "Возможно, этот источник удалён или недоступен в текущей подборке.",
       "sourceUnavailable": "Источник недоступен",
       "unreadableArchive": "Архив не читается",
-      "unreadableArchiveMessage": "LumoraLingo нашёл этот комикс, но в нём нет читаемых страниц-изображений.",
+      "unreadableArchiveMessage": "NoQuitLingo нашёл этот комикс, но в нём нет читаемых страниц-изображений.",
       "sourceUnavailableMessage": "Сейчас этот источник невозможно открыть.",
-      "archiveUnreadable": "LumoraLingo нашёл этот архив, но не может его прочитать.",
+      "archiveUnreadable": "NoQuitLingo нашёл этот архив, но не может его прочитать.",
       "readingSourceTitle": "Источник для чтения недоступен",
       "readingDetailsMessage": "Не удалось загрузить сведения об этой книге. Повторите попытку.",
       "readingSourcesMessage": "Не удалось загрузить источники для чтения. Повторите попытку.",
@@ -229,7 +229,7 @@
       "untitledComic": "Комикс без названия",
       "comicFormat": "Комикс {{format}}",
       "comicSummary": "История в изображениях с сохранением прогресса по страницам.",
-      "comicUnavailableMessage": "LumoraLingo нашёл этот файл, но его нельзя открыть как читаемую визуальную историю.",
+      "comicUnavailableMessage": "NoQuitLingo нашёл этот файл, но его нельзя открыть как читаемую визуальную историю.",
       "needsAttention": "Требуется внимание",
       "pageCount_one": "{{formattedCount}} страница",
       "pageCount_few": "{{formattedCount}} страницы",
@@ -324,7 +324,7 @@
     },
     "visualReading": {
       "emptyTitle": "Добавьте комиксы или EPUB со страницами-изображениями, чтобы начать визуальное чтение.",
-      "emptyMessage": "LumoraLingo сканирует локальные библиотеки и сохраняет прогресс по страницам для веб- и мобильной версий.",
+      "emptyMessage": "NoQuitLingo сканирует локальные библиотеки и сохраняет прогресс по страницам для веб- и мобильной версий.",
       "formats": "Поддерживаемые форматы: .cbz, .zip, .cbr, .rar, .epub со страницами-изображениями",
       "unavailableTitle": "Визуальное чтение недоступно",
       "unavailableMessage": "Не удалось загрузить источники визуального чтения. Повторите попытку.",

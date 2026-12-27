@@ -1,10 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Image, type ImageProps, type ImageSource } from "expo-image";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   createOriginalImageDescriptor,
   createPageImageDescriptor,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useMobileCachedImage } from "../hooks/useMobileCachedImage";
 
 type Props = Omit<ImageProps, "source"> & {

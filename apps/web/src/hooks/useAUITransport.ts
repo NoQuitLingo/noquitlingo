@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { getAccessToken } from "../api/auth";
 import { resolveApiUrl, resolveWsUrl } from "../utils/backendEndpoint";
 import { reportWebActionFailure } from "../utils/actionFailureReporting";

@@ -18,7 +18,10 @@ import {
   View,
   useWindowDimensions,
 } from "react-native";
-import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../../components/ui/modalLayout";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import Svg, {
   Defs,
@@ -42,9 +45,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { BookOpen, Headphones, Images } from "lucide-react-native";
-import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { SourceShelfItem, SourceType } from "@noquitlingo/api";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { SentenceStudyIcon } from "../../../components/ui/SentenceStudyIcon";
 import { StyledPressable as Pressable } from "../../../components/ui/StyledPressable";
 import { radiusTokens, rgbaToken, spacingTokens } from "../../../styles/tokens";

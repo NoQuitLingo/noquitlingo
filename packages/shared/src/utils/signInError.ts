@@ -1,7 +1,7 @@
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 export type SignInErrorFeedback = {
   kind: "credentials" | "connection";

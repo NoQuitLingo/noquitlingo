@@ -1,5 +1,9 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import { nativeProseColumn, ProseWidthContext, useProseTypeChange } from "./proseLayout";
+import { useI18n } from "@noquitlingo/i18n/react";
+import {
+  nativeProseColumn,
+  ProseWidthContext,
+  useProseTypeChange,
+} from "./proseLayout";
 import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
 import { hasAuthoredTitle, NativeArticleHeader } from "./NativeArticleHeader";
 import { getNativeSourceTextStyle } from "./sourceTextLayout";
@@ -14,11 +18,21 @@ import React, {
   startTransition,
   useState,
 } from "react";
-import { Platform, ScrollView, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import {
+  Platform,
+  ScrollView,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+} from "react-native";
 import { LayoutText as Text } from "../../../components/ui/ChromeText";
-import { canSampleParagraph, ReadingAnchor, ReflowBoundary } from "../../../../modules/reading-end-anchor";
+import {
+  canSampleParagraph,
+  ReadingAnchor,
+  ReflowBoundary,
+} from "../../../../modules/reading-end-anchor";
 import { GestureDetector } from "react-native-gesture-handler";
-import type { Collocation, CollocationStore } from "@lumoralingo/shared";
+import type { Collocation, CollocationStore } from "@noquitlingo/shared";
 import {
   markMobilePerformance,
   measureMobilePerformance,
@@ -367,7 +381,9 @@ const NativePinnedReadingRendererBase = forwardRef<
   const [mountedChunkRange, setMountedChunkRange] =
     useState<MountedChunkRange>(initialChunkRange);
   const mountedChunkRangeRef = useRef<MountedChunkRange>(initialChunkRange);
-  const [preservePrepends, setPreservePrepends] = useState(initialChunkRange.start > 0);
+  const [preservePrepends, setPreservePrepends] = useState(
+    initialChunkRange.start > 0,
+  );
   const pendingTop = useRef(false);
   const isFinalChunkMounted =
     plan.chunks.length === 0 || mountedChunkRange.end >= plan.chunks.length - 1;
@@ -416,7 +432,9 @@ const NativePinnedReadingRendererBase = forwardRef<
   const lastScrollEndAtRef = useRef<number | null>(null);
   const lastMomentumEndAtRef = useRef<number | null>(null);
   const pendingJumpRef = useRef<PendingJump | null>(null);
-  const jumpExpiry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const jumpExpiry = useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
   const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const scheduledAppendCancelRef = useRef<(() => void) | null>(null);
   const scheduledAppendTargetRef = useRef<number | null>(null);
@@ -1002,13 +1020,22 @@ const NativePinnedReadingRendererBase = forwardRef<
     // Local zero can be the beginning of a retained chunk, not the book.
     // Keep the requested sentence's point, not the midpoint of a viewport
     // that was clamped before it could center that sentence.
-    if (ReadingAnchor && !pendingJump.animated && pendingJump.align === "center" &&
-        (targetY > 2 || mountedChunkRangeRef.current.start > 0 || pendingJump.explicitTarget)) {
+    if (
+      ReadingAnchor &&
+      !pendingJump.animated &&
+      pendingJump.align === "center" &&
+      (targetY > 2 ||
+        mountedChunkRangeRef.current.start > 0 ||
+        pendingJump.explicitTarget)
+    ) {
       const index = sentenceToNodeIndex[pendingJump.sentenceIndex];
       const cell = itemLayoutsRef.current.get(index);
       if (cell && cell.height > 0) {
         const center = sentenceLayout.y + sentenceLayout.height / 2;
-        setAnchor({ index, fraction: Math.max(0, Math.min(1, (center - cell.y) / cell.height)) });
+        setAnchor({
+          index,
+          fraction: Math.max(0, Math.min(1, (center - cell.y) / cell.height)),
+        });
       }
     }
     pendingJump.onSettled?.();
@@ -1028,22 +1055,25 @@ const NativePinnedReadingRendererBase = forwardRef<
     tryPendingJumpRef.current = tryPendingJump;
   }, [tryPendingJump]);
 
-  const resetWindow = useCallback((range: MountedChunkRange) => {
-    cancelScheduledAppend();
-    appendedChunksRef.current.clear();
-    chunkLayoutsRef.current.clear();
-    itemLayoutsRef.current.clear();
-    itemLocalLayoutsRef.current.clear();
-    sentenceLayoutsRef.current.clear();
-    sentenceLocalLayoutsRef.current.clear();
-    itemIndexToSentenceIndicesRef.current.clear();
-    pendingPrependCompensationRef.current = null;
-    appendAwaitingCommitRef.current = false;
-    lastVisibleSentenceRef.current = null;
-    mountedChunkRangeRef.current = range;
-    setPreservePrepends(range.start > 0);
-    setMountedChunkRange(range);
-  }, [cancelScheduledAppend]);
+  const resetWindow = useCallback(
+    (range: MountedChunkRange) => {
+      cancelScheduledAppend();
+      appendedChunksRef.current.clear();
+      chunkLayoutsRef.current.clear();
+      itemLayoutsRef.current.clear();
+      itemLocalLayoutsRef.current.clear();
+      sentenceLayoutsRef.current.clear();
+      sentenceLocalLayoutsRef.current.clear();
+      itemIndexToSentenceIndicesRef.current.clear();
+      pendingPrependCompensationRef.current = null;
+      appendAwaitingCommitRef.current = false;
+      lastVisibleSentenceRef.current = null;
+      mountedChunkRangeRef.current = range;
+      setPreservePrepends(range.start > 0);
+      setMountedChunkRange(range);
+    },
+    [cancelScheduledAppend],
+  );
 
   const jumpToStart = useCallback(() => {
     pendingJumpRef.current = null;
@@ -1073,7 +1103,14 @@ const NativePinnedReadingRendererBase = forwardRef<
       lastVisibleSentenceRef.current = first;
       onVisibleSentenceChangeRef.current?.(first);
     }
-  }, [anchor, initialChunkCount, plan, publishChunkAppendEvents, releaseAnchor, resetWindow]);
+  }, [
+    anchor,
+    initialChunkCount,
+    plan,
+    publishChunkAppendEvents,
+    releaseAnchor,
+    resetWindow,
+  ]);
 
   useLayoutEffect(() => {
     if (!pendingTop.current || anchor || mountedChunkRange.start > 0) return;
@@ -1150,7 +1187,8 @@ const NativePinnedReadingRendererBase = forwardRef<
             const jump = pendingJumpRef.current;
             if (jump?.onSettled !== request) return;
             const remaining = jump.expiresAt - getNow();
-            if (remaining > 0) jumpExpiry.current = setTimeout(check, remaining);
+            if (remaining > 0)
+              jumpExpiry.current = setTimeout(check, remaining);
             else tryPendingJump();
           };
           check();
@@ -1344,7 +1382,12 @@ const NativePinnedReadingRendererBase = forwardRef<
 
   const renderNode = (node: NativeReadingNode, itemIndex: number) => {
     if (node.kind === "article-header") {
-      return <NativeArticleHeader item={node} authoredTitle={hasAuthoredTitle(nodes)} />;
+      return (
+        <NativeArticleHeader
+          item={node}
+          authoredTitle={hasAuthoredTitle(nodes)}
+        />
+      );
     }
 
     if (node.kind === "paragraph") {
@@ -1534,7 +1577,8 @@ const NativePinnedReadingRendererBase = forwardRef<
   };
 
   useProseTypeChange(() => {
-    if (!ReadingAnchor || !isMomentumRef.current || isDraggingRef.current) return;
+    if (!ReadingAnchor || !isMomentumRef.current || isDraggingRef.current)
+      return;
     isMomentumRef.current = false;
     rememberPosition();
     setScrollActivity(false);
@@ -1577,7 +1621,10 @@ const NativePinnedReadingRendererBase = forwardRef<
           setScrollActivity(true);
           // iOS reports the direction even when pulling past the first
           // loaded chunk. Don't prepend on a forward drag from the top.
-          if (Platform.OS !== "ios" && scrollOffsetRef.current <= prependThresholdMinPx) {
+          if (
+            Platform.OS !== "ios" &&
+            scrollOffsetRef.current <= prependThresholdMinPx
+          ) {
             prependPreviousChunks(
               appendBufferChunkCount,
               "pinned-prepend-drag",
@@ -1610,7 +1657,12 @@ const NativePinnedReadingRendererBase = forwardRef<
         onLayout={(event) => {
           viewportHeightRef.current = event.nativeEvent.layout.height;
           if (mountedChunkRangeRef.current.start > 0) {
-            onScrollPositionChange?.(scrollOffsetRef.current, viewportHeightRef.current, false, true);
+            onScrollPositionChange?.(
+              scrollOffsetRef.current,
+              viewportHeightRef.current,
+              false,
+              true,
+            );
           }
           continuation.setViewportHeight(event.nativeEvent.layout.height);
           reportVisibleRange();
@@ -1664,7 +1716,9 @@ const NativePinnedReadingRendererBase = forwardRef<
           }
 
           if (
-            (Platform.OS !== "ios" || isDraggingRef.current || isMomentumRef.current) &&
+            (Platform.OS !== "ios" ||
+              isDraggingRef.current ||
+              isMomentumRef.current) &&
             scrollDirectionRef.current === "up" &&
             nextOffsetY <=
               Math.max(
@@ -1731,7 +1785,10 @@ const NativePinnedReadingRendererBase = forwardRef<
                   }
                 >
                   {renderNode(node, itemIndex)}
-                  {ReadingAnchor && anchor && anchor !== "end" && anchor.index === itemIndex ? (
+                  {ReadingAnchor &&
+                  anchor &&
+                  anchor !== "end" &&
+                  anchor.index === itemIndex ? (
                     <ReadingAnchor
                       pointerEvents="none"
                       style={StyleSheet.absoluteFill}

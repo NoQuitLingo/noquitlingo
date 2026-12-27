@@ -1,5 +1,5 @@
-import { projectOriginalImageDeliveryUrls } from "@lumoralingo/shared/client-cache";
-export { isOriginalImageDeliveryCandidate as isOriginalImageDeliverySource } from "@lumoralingo/shared/client-cache";
+import { projectOriginalImageDeliveryUrls } from "@noquitlingo/shared/client-cache";
+export { isOriginalImageDeliveryCandidate as isOriginalImageDeliverySource } from "@noquitlingo/shared/client-cache";
 import { resolveApiUrl } from "./backendEndpoint";
 import { getNativePdfSession } from "../lib/nativePdfSession";
 import { getDesktopLocalAuthRuntime } from "./desktopLocalAuthRuntime";
@@ -10,13 +10,13 @@ interface ResolveBackendResourceOptions {
   accessTokenFallback?: AccessTokenFallbackMode;
 }
 
-interface BuildContentAssetOptions {
+interface BuildContentAssetOptions extends ResolveBackendResourceOptions {
   documentRevision?: string | null;
 }
 
 const ACCESS_TOKEN_STORAGE_KEY = "access_token";
 const DESKTOP_LOCAL_PROFILE_STORAGE_KEY =
-  "lumoralingo:desktop-local-profile-id";
+  "noquitlingo:desktop-local-profile-id";
 const LOCAL_PROFILE_QUERY_PARAM = "local_profile_id";
 
 type LocalProfileLike = {
@@ -237,7 +237,9 @@ export const buildContentAssetUrl = (
     ? `&document_revision=${encodeURIComponent(documentRevision)}`
     : "";
   const rawPath = `/api/content/asset?source_id=${encodeURIComponent(sourceId)}&path=${encodeURIComponent(assetPath)}${revisionParam}`;
-  return resolveBackendResourceUrl(rawPath, { accessTokenFallback: "auto" });
+  return resolveBackendResourceUrl(rawPath, {
+    accessTokenFallback: options.accessTokenFallback,
+  });
 };
 
 /** Select only a revision-bound, explicitly advertised original. Old, large,

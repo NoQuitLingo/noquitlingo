@@ -683,7 +683,7 @@ const productionFiles = [
   ...listFiles(path.join(repoRoot, "apps/desktop/src")),
 ];
 const legacyTokenPattern =
-  /@lumoralingo\/shared\/learning-context|(?:^|[./])learningContext(?:[/'"]|$)|emitLearningContextEvent|useFocusedLearningContextSource|ContextEventV1|DerivedBehaviorSignalV1|ActivityBehaviorV1|recentBehaviors|recent_behavior(?:_and_pattern)?/;
+  /@noquitlingo\/shared\/learning-context|(?:^|[./])learningContext(?:[/'"]|$)|emitLearningContextEvent|useFocusedLearningContextSource|ContextEventV1|DerivedBehaviorSignalV1|ActivityBehaviorV1|recentBehaviors|recent_behavior(?:_and_pattern)?/;
 for (const file of productionFiles) {
   if (legacyTokenPattern.test(file.text)) {
     hardGaps.push(`Production code 仍引用旧 Context contract：${file.path}。`);
@@ -701,7 +701,7 @@ const packageJson = JSON.parse(
 );
 if (packageJson.exports?.["./learning-context"]) {
   hardGaps.push(
-    "@lumoralingo/shared 仍暴露 ./learning-context compatibility path。",
+    "@noquitlingo/shared 仍暴露 ./learning-context compatibility path。",
   );
 }
 const sharedRootIndex = fs.readFileSync(
@@ -720,7 +720,7 @@ if (
 const representativeEvidence = [
   {
     path: "apps/web/e2e/current-activity.spec.ts",
-    tokens: ["__LL_CURRENT_ACTIVITY__", ".recent.find"],
+    tokens: ["__NOQUITLINGO_CURRENT_ACTIVITY__", ".recent.find"],
   },
   {
     path: "apps/mobile/src/currentActivity/MobilePodcastActivityBridge.test.tsx",
@@ -824,7 +824,7 @@ const reportLines = [
   "- `journey` Capability 必须由 Journey Catalog 按 ID 覆盖；`contract` Capability 必须有命名测试。",
   "- 每个 Domain Capability 必须有 Web 与 Mobile 的真实 runtime 使用点。",
   "- Product route activity 必须是可回答‘正在做什么’的动作，不能只重复领域名。",
-  "- Shared root 不暴露 Current Activity；调用方必须使用 `@lumoralingo/shared/current-activity`。",
+  "- Shared root 不暴露 Current Activity；调用方必须使用 `@noquitlingo/shared/current-activity`。",
   "- 旧 Learning Context 路径、Event/Signal Consumer、compatibility export 与手工 interaction catalog 会阻断 Gate。",
   "- `publishDomainActivityFact` 只能位于领域能力模块内。",
   "",
@@ -845,8 +845,8 @@ const reportLines = [
   "```bash",
   "pnpm context:coverage",
   "pnpm context:coverage:check",
-  "pnpm --filter @lumoralingo/shared test -- currentActivity",
-  "pnpm --filter @lumoralingo/desktop test:e2e:context-inspector",
+  "pnpm --filter @noquitlingo/shared test -- currentActivity",
+  "pnpm --filter @noquitlingo/desktop test:e2e:context-inspector",
   "```",
   "",
 ];

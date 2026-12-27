@@ -10,8 +10,8 @@ import {
   within,
 } from "@testing-library/react-native";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { authService, podcastApi, type PodcastFeed } from "@lumoralingo/api";
-import { podcastQueryKeys } from "@lumoralingo/shared";
+import { authService, podcastApi, type PodcastFeed } from "@noquitlingo/api";
+import { podcastQueryKeys } from "@noquitlingo/shared";
 
 import { PodcastSubscribeButton } from "./PodcastSubscribeButton";
 import PodcastPreviewScreen from "../../../app/podcast/preview";
@@ -74,8 +74,8 @@ jest.mock("../../components/ui/nativeNotice", () => ({
 jest.mock("../../utils/mobileActionFailure", () => ({
   reportMobileActionFailure: (...args: unknown[]) => mockReportFailure(...args),
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   usePodcastPreview: () => ({
     data: {
       feed,
@@ -122,7 +122,7 @@ jest.mock("expo-router", () => ({
 jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useDownloadStore: (selector: (state: unknown) => unknown) =>
     selector({ downloads: {}, activeDownloads: {} }),
   usePodcastStore: (selector: (state: unknown) => unknown) =>

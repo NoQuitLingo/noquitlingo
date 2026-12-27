@@ -15,19 +15,19 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import {
   navigationContinueResource,
   navigationSummaryResource,
   sentenceReviewPreviewResource,
   readingReviewPreviewResource,
   podcastReviewPreviewResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   reviewWorkspaceResource,
   snapshotLocalResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import NavDashboard from "../../views/NavDashboard";
 import ReviewHub from "../../views/ReviewHub";
 import { authFetch } from "../../api/auth";
@@ -74,8 +74,8 @@ async function readResponse(path: string, options: RequestInit) {
       })
     : businessJson(value);
 }
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: (...args: unknown[]) => apiMocks.apiGet(...args),
   apiPost: (...args: unknown[]) => apiMocks.apiPost(...args),
   authFetch: readResponse,

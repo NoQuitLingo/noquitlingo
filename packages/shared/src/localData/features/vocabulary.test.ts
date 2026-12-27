@@ -8,7 +8,7 @@ import {
   lexicalMasteryApi,
   publishApiMutation,
   userSettingsApi,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createLocalSqliteFixture } from "../testing/sqliteFixture";
 import { LocalDataRuntime } from "../runtime";
 import { createCacheScope } from "../../clientCache/identity";
@@ -23,8 +23,8 @@ import {
   wordbooksLocalResource,
 } from "./vocabulary";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   apiPut: vi.fn(),

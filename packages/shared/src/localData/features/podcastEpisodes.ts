@@ -1,4 +1,4 @@
-import { apiPost, type PodcastRecordInput } from "@lumoralingo/api";
+import { apiPost, type PodcastRecordInput } from "@noquitlingo/api";
 import type { CachedPodcastLibraryEpisode } from "../../clientCache/resources/podcastLibrary";
 import type { CachedPodcastFeed } from "../../clientCache/resources/podcastCatalog";
 import { CacheReadError } from "../../clientCache/errors";

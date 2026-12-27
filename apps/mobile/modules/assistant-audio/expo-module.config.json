@@ -2,6 +2,6 @@
   "platforms": ["apple"],
   "apple": {
     "modules": ["AssistantAudioModule"],
-    "podspecPath": "LumoraAssistantAudio.podspec"
+    "podspecPath": "NoQuitLingoAssistantAudio.podspec"
   }
 }

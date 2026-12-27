@@ -2,7 +2,7 @@ import React from "react";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { it, expect } from "vitest";
-import { NanoPreparationController } from "@lumoralingo/shared/speech/nano/preparation";
+import { NanoPreparationController } from "@noquitlingo/shared/speech/nano/preparation";
 import { NanoPreparationRow } from "./NanoPreparationRow";
 
 it.each([

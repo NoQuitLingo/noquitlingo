@@ -26,7 +26,7 @@ def _parsed_feed_payload(rss_url: str) -> dict:
         "feed": {
             "title": f"Parsed {rss_url}",
             "description": "Imported from OPML",
-            "author": "Lumora",
+            "author": "NoQuitLingo",
             "image_url": "https://example.com/feed.jpg",
             "website_url": "https://example.com",
             "category": "Education",
@@ -93,7 +93,9 @@ async def test_opml_import_export_persists_local_subscription_metadata(db_sessio
 
 
 @pytest.mark.asyncio
-async def test_opml_import_can_subscribe_existing_local_feed_without_network(db_session):
+async def test_opml_import_can_subscribe_existing_local_feed_without_network(
+    db_session,
+):
     service = PodcastService()
     rss_url = "https://example.com/existing.xml"
     db_session.add(

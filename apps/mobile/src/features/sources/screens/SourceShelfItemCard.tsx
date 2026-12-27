@@ -15,7 +15,10 @@ import {
   type StyleProp,
   type ViewStyle,
 } from "react-native";
-import { ChromeFontScale, ChromeText as Text } from "../../../components/ui/ChromeText";
+import {
+  ChromeFontScale,
+  ChromeText as Text,
+} from "../../../components/ui/ChromeText";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import Animated, {
   cancelAnimation,
@@ -25,9 +28,9 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { getContentDisplayTitle } from "@lumoralingo/shared";
+import type { SourceShelfItem, SourceType } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { getContentDisplayTitle } from "@noquitlingo/shared";
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import { LibraryCoverMenu } from "../../../components/library/LibraryCoverMenu";
 import {
@@ -101,7 +104,11 @@ export const SourceShelfItemCard = memo(function SourceShelfItemCard(
 
 type SourceShelfCoverArtworkProps = Pick<
   SourceShelfItemCardProps,
-  "activeSourceType" | "imageAuthToken" | "item" | "artworkHidden" | "retainArtwork"
+  | "activeSourceType"
+  | "imageAuthToken"
+  | "item"
+  | "artworkHidden"
+  | "retainArtwork"
 > & {
   reserveMenu: boolean;
   artworkRef: RefObject<CoverArtwork | null>;
@@ -195,7 +202,10 @@ function CoverPlaceholder({
   settled,
   artworkHidden,
   placeholderBaseStyle,
-}: Pick<SourceShelfCoverArtworkProps, "artworkHidden" | "placeholderBaseStyle"> & {
+}: Pick<
+  SourceShelfCoverArtworkProps,
+  "artworkHidden" | "placeholderBaseStyle"
+> & {
   settled: boolean;
 }) {
   const placeholderOpacity = useSharedValue(1);
@@ -357,13 +367,19 @@ function SourceShelfItemCardContent({
           </View>
           <View style={themedStyles.libraryItemMetadata}>
             <Text
-              style={[themedStyles.libraryItemTitle, { minHeight: 40 * titleScale }]}
+              style={[
+                themedStyles.libraryItemTitle,
+                { minHeight: 40 * titleScale },
+              ]}
               numberOfLines={2}
               maxFontSizeMultiplier={1.8}
             >
               {title}
             </Text>
-            <Text style={themedStyles.libraryItemTime} maxFontSizeMultiplier={1.45}>
+            <Text
+              style={themedStyles.libraryItemTime}
+              maxFontSizeMultiplier={1.45}
+            >
               {formatShelfItemTime(item, { formatter, t })}
             </Text>
             {indexState ? (

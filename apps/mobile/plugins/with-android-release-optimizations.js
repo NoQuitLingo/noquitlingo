@@ -49,7 +49,7 @@ module.exports = function withAndroidReleaseOptimizations(config) {
         "proguard-rules.pro",
       );
       const src = await fs.readFile(file, "utf8");
-      const tag = "lumoralingo-disabled-barcode-scanner";
+      const tag = "noquitlingo-disabled-barcode-scanner";
       const { contents } = scannerDisabled
         ? CodeGenerator.mergeContents({
             src,

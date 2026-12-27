@@ -5,7 +5,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 
 class ApkUpdatesModule : Module() {
   override fun definition() = ModuleDefinition {
-    Name("LumoraApkUpdates")
+    Name("NoQuitLingoApkUpdates")
     AsyncFunction("installation") { null as String? }
   }
 }

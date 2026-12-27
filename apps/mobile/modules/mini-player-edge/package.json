@@ -1,5 +1,5 @@
 {
-  "name": "@lumoralingo/mini-player-edge",
+  "name": "@noquitlingo/mini-player-edge",
   "version": "0.1.0",
   "private": true,
   "main": "index.ts"

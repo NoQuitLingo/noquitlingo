@@ -4,7 +4,7 @@ import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
   type TextOrigin,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 export interface ActiveWordbookSnapshot {
   learningLanguage?: LearningLanguage;

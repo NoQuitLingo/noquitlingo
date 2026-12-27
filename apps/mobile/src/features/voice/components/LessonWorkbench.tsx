@@ -6,8 +6,8 @@ import {
   type AssistantController,
   type AssistantLesson,
   type View as SessionView,
-} from "@lumoralingo/shared/assistant";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared/assistant";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { SettingsActionButton } from "../../settings/ExpoSettingsControls";
 import { LabLessonChooser, LabToolBench } from "./LabPractice";

@@ -1,8 +1,8 @@
 # Preserve the byte-identical upstream source snapshot, including its whitespace.
-# First-party wrappers and README.lumora.md retain normal whitespace checks.
+# First-party wrappers and README.noquitlingo.md retain normal whitespace checks.
 AUTHORS text eol=lf -whitespace
 COPYING text eol=lf
 include/speex/* text eol=lf -whitespace
 libspeex/* text eol=lf -whitespace
-README.lumora.md text eol=lf
+README.noquitlingo.md text eol=lf
 .gitattributes text eol=lf

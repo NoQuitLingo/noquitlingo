@@ -5,7 +5,7 @@ import {
   type CacheSqlDatabase,
   type CacheSqlValue,
   type CacheStorageOperation,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   createNativeSqliteTrace,
   type MobileSqliteObservation,
@@ -37,7 +37,7 @@ type Owner = {
 // OP does not pool connections for us. Both the connection and its executor
 // must survive Fast Refresh; module-local transaction tails are insufficient.
 const runtime = globalThis as typeof globalThis & {
-  __lumoraMobileSqliteOwnersV1?: Map<string, Owner>;
+  __noQuitLingoMobileSqliteOwnersV1?: Map<string, Owner>;
 };
 let diagnosticSequence = 0;
 function createOwner(): Owner {
@@ -54,7 +54,7 @@ function createOwner(): Owner {
 function ownerFor(location: Location): Owner {
   // Identical names with location ':memory:' still create independent databases.
   if ("memory" in location) return createOwner();
-  const owners = (runtime.__lumoraMobileSqliteOwnersV1 ??= new Map());
+  const owners = (runtime.__noQuitLingoMobileSqliteOwnersV1 ??= new Map());
   const key = `${location.directory}/${location.name}`;
   let owner = owners.get(key);
   if (!owner) {

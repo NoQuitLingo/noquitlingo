@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type {
   ReadingProgressResolution,
   ReadingProgressReplayRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { createCacheScope } from "../clientCache/identity";
 import { createReadingProgressBinding } from "./readingProgressBinding";
 import {

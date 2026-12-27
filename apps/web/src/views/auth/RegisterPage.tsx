@@ -11,11 +11,11 @@ import {
   AuthRuntimeChangedError,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
-} from "@lumoralingo/api";
-import { signupInviteErrorKey, useRetryCountdown } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import { signupInviteErrorKey, useRetryCountdown } from "@noquitlingo/shared";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { message, type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message, type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   AuthPageFrame,
   AuthPanel,
@@ -54,12 +54,6 @@ import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 import { SignupLegalNotice } from "./SignupLegalNotice";
 import { resolveWebActionFailure } from "../../utils/actionFailureReporting";
-import {
-  extensionContinuation,
-  extensionRegistrationStatus,
-  extensionSignInPath,
-  readExtensionTransaction,
-} from "./extensionAuthorization";
 
 interface AuthContextValue {
   login: (email: string, password: string) => Promise<void>;
@@ -107,23 +101,13 @@ type FieldName = (typeof fields)[number]["name"] | typeof invitationField.name;
 export default function RegisterPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const continuation = extensionContinuation(location.search);
-  const extensionHandle = continuation?.handle;
   const isAddAccount = isAddAccountLoginMode(location.search);
   const returnTo = getLoginReturnPath(location.state?.returnTo);
-  const loginPath = extensionHandle
-    ? extensionSignInPath(extensionHandle)
-    : isAddAccount
-      ? buildAddAccountLoginPath()
-      : "/login";
-  const loginState = extensionHandle ? undefined : { returnTo };
+  const loginPath = isAddAccount ? buildAddAccountLoginPath() : "/login";
+  const loginState = { returnTo };
   const localOnly =
     useOptionalDesktopRuntime()?.desktopRuntimeMode === "local-only";
-  const origin = localOnly
-    ? null
-    : continuation
-      ? (continuation.transaction?.webOrigin ?? null)
-      : resolveSignupBackendOrigin();
+  const origin = localOnly ? null : resolveSignupBackendOrigin();
   const { t } = useI18n();
   const { login } = useAuth() as AuthContextValue;
   const { addToast } = useToast();
@@ -152,9 +136,7 @@ export default function RegisterPage() {
   } | null>(null);
   const settings = availability?.origin === origin ? availability.status : null;
   const inviteSignup =
-    isDesktopRuntime() &&
-    !continuation &&
-    settings?.invite_signup_available === true;
+    isDesktopRuntime() && settings?.invite_signup_available === true;
   const registrationOpen =
     settings?.registration_allowed === true || inviteSignup;
   const retry = useRetryCountdown(
@@ -198,11 +180,7 @@ export default function RegisterPage() {
     const isCurrent = authService.captureRuntimeGuard();
     statusIsCurrent.current = () => !signal.aborted && isCurrent();
 
-    void (
-      extensionHandle
-        ? extensionRegistrationStatus()
-        : checkRegistrationStatus({ origin, signal })
-    )
+    void checkRegistrationStatus({ origin, signal })
       .then((status) => {
         if (!signal.aborted) setAvailability({ origin, status });
       })
@@ -225,14 +203,7 @@ export default function RegisterPage() {
       });
 
     return () => controller.abort();
-  }, [
-    extensionHandle,
-    location.key,
-    origin,
-    sessionScope,
-    statusReloadVersion,
-    t,
-  ]);
+  }, [location.key, origin, sessionScope, statusReloadVersion, t]);
 
   const handleChange = (field: FieldName, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -310,11 +281,6 @@ export default function RegisterPage() {
     let leavingSignup = false;
 
     try {
-      if (extensionHandle && !readExtensionTransaction(extensionHandle)) {
-        navigate(continuation!.path, { replace: true });
-        leavingSignup = true;
-        return;
-      }
       // A rejection must not switch or interrupt the existing saved account.
       await register(
         {
@@ -338,12 +304,12 @@ export default function RegisterPage() {
       activateAccountById(loginAttempt.accountId);
       await login(email, formData.password);
       if (signal.aborted) return;
-      if (isDesktopRuntime() && !continuation) {
+      if (isDesktopRuntime()) {
         // Cache admission is still closed if email verification is required.
         // Persist to the signed-in owner now; only protected Home reads it.
         startDesktopOnboarding(getAuthSessionScope());
       }
-      navigate(continuation?.path ?? returnTo, { replace: true });
+      navigate(returnTo, { replace: true });
       leavingSignup = true;
     } catch (err: unknown) {
       if (loginAttempt) {

@@ -75,8 +75,9 @@ export function useLocalResourceModel<T>(
   queryClient?: QueryClient,
   {
     synchronize = true,
+    viewOwner,
     continuityKey,
-  }: { synchronize?: boolean; continuityKey?: string } = {},
+  }: { synchronize?: boolean; viewOwner?: string; continuityKey?: string } = {},
 ) {
   const runtime = getLocalDataRuntime(cache);
   if (!runtime) throw new Error("Local data unavailable");
@@ -86,6 +87,7 @@ export function useLocalResourceModel<T>(
     enabled,
     queryClient,
     synchronize,
+    viewOwner,
     continuityKey,
   });
   // A failed refresh can coexist with usable saved data. Keep its error stable

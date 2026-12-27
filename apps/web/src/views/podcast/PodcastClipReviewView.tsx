@@ -1,6 +1,6 @@
 import { useEffect } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { parseReviewPodcastLocation } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { parseReviewPodcastLocation } from "@noquitlingo/shared";
 import { useOptionalToast } from "../../components/ui/Toast";
 import { Navigate, useSearchParams } from "react-router-dom";
 import { PodcastEpisodeReviewWorkspace } from "./PodcastEpisodeReviewWorkspace";

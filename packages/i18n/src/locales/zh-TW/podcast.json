@@ -361,7 +361,7 @@
     "issues": {
       "secureConnection": "無法驗證這個Podcast的安全連線。",
       "network": "無法連線這個Podcast，請稍後重新匯入。",
-      "access": "這個Podcast需要 LumoraLingo 目前沒有的存取權限。",
+      "access": "這個Podcast需要 NoQuitLingo 目前沒有的存取權限。",
       "notFound": "未找到這個Podcast。",
       "invalidFormat": "無法讀取這個訂閱格式。",
       "default": "無法匯入這個Podcast，請稍後重試。"
@@ -567,6 +567,13 @@
     "clipMoment": "將這一刻標記為 Clip（C）",
     "clip": "Clip",
     "flagged_other": "已標記 {{formattedCount}} 處"
+  },
+  "device": {
+    "manageHint": "按一下進入精聽，按右鍵或長按可管理逐字稿。",
+    "installFirst": "請在設定中安裝所選模型，或選擇「雲端」。",
+    "removeTranscript": "從這部裝置移除逐字稿",
+    "removed": "已移除私人逐字稿",
+    "cancel": "取消轉錄"
   },
   "transcription": {
     "inProgressTitle": "轉錄進行中",

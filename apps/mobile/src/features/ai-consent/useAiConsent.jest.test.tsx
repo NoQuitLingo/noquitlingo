@@ -17,8 +17,8 @@ import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
-import { aiConsentApi, ApiError, type AiConsentRead } from "@lumoralingo/api";
+} from "@noquitlingo/shared/client-cache";
+import { aiConsentApi, ApiError, type AiConsentRead } from "@noquitlingo/api";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import {
@@ -45,8 +45,8 @@ jest.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mockCache,
 }));
 
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   aiConsentApi: { read: jest.fn(), update: jest.fn() },
 }));
 jest.mock("../../components/ui/nativeNotice", () => ({

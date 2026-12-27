@@ -113,7 +113,7 @@
       "allEmptyTitle": "सीखना शुरू करें",
       "allEmptyDescription": "अगली बार आप यहीं से पढ़ना या सुनना जारी रख सकेंगे।",
       "firstSessionTitle": "अपना पहला 5 मिनट का सत्र शुरू करें",
-      "firstSessionDescription": "कोई आइटम चुनें और LumoraLingo यहाँ आपकी प्रगति याद रखेगा।",
+      "firstSessionDescription": "कोई आइटम चुनें और NoQuitLingo यहाँ आपकी प्रगति याद रखेगा।",
       "oneTapDescription": "एक टैप से सीखने का वर्कस्पेस खुलता है।"
     },
     "actions": {
@@ -164,9 +164,9 @@
       "sourceNotFoundMessage": "यह स्रोत हटाया गया हो सकता है या मौजूदा संग्रह में उपलब्ध नहीं है।",
       "sourceUnavailable": "स्रोत उपलब्ध नहीं है",
       "unreadableArchive": "आर्काइव पढ़ा नहीं जा सकता",
-      "unreadableArchiveMessage": "LumoraLingo को यह कॉमिक मिली, लेकिन इसमें पढ़ने योग्य चित्र-पेज नहीं हैं।",
+      "unreadableArchiveMessage": "NoQuitLingo को यह कॉमिक मिली, लेकिन इसमें पढ़ने योग्य चित्र-पेज नहीं हैं।",
       "sourceUnavailableMessage": "यह स्रोत अभी नहीं खोला जा सकता।",
-      "archiveUnreadable": "LumoraLingo को यह आर्काइव मिला, लेकिन इसे पढ़ा नहीं जा सकता।",
+      "archiveUnreadable": "NoQuitLingo को यह आर्काइव मिला, लेकिन इसे पढ़ा नहीं जा सकता।",
       "readingSourceTitle": "पढ़ने का स्रोत उपलब्ध नहीं है",
       "readingDetailsMessage": "इस पुस्तक की जानकारी लोड नहीं हो सकी। फिर कोशिश करें।",
       "readingSourcesMessage": "पढ़ने के आपके स्रोत लोड नहीं हो सके। फिर कोशिश करें।",
@@ -221,7 +221,7 @@
       "untitledComic": "बिना शीर्षक की कॉमिक",
       "comicFormat": "{{format}} कॉमिक",
       "comicSummary": "सहेजी गई पेज प्रगति वाली चित्र-आधारित कहानी।",
-      "comicUnavailableMessage": "LumoraLingo को यह फ़ाइल मिली, लेकिन इसे पढ़ने योग्य दृश्य कहानी के रूप में नहीं खोला जा सकता।",
+      "comicUnavailableMessage": "NoQuitLingo को यह फ़ाइल मिली, लेकिन इसे पढ़ने योग्य दृश्य कहानी के रूप में नहीं खोला जा सकता।",
       "needsAttention": "ध्यान चाहिए",
       "pageCount_one": "{{formattedCount}} पेज",
       "pageCount_other": "{{formattedCount}} पेज",
@@ -310,7 +310,7 @@
     },
     "visualReading": {
       "emptyTitle": "दृश्य पठन शुरू करने के लिए कॉमिक या चित्र-पेज वाले EPUB जोड़ें।",
-      "emptyMessage": "LumoraLingo आपकी स्थानीय लाइब्रेरी स्कैन करता है और वेब व मोबाइल पर पेज प्रगति सहेजता है।",
+      "emptyMessage": "NoQuitLingo आपकी स्थानीय लाइब्रेरी स्कैन करता है और वेब व मोबाइल पर पेज प्रगति सहेजता है।",
       "formats": "समर्थित फ़ॉर्मैट: .cbz, .zip, .cbr, .rar, चित्र-पेज .epub",
       "unavailableTitle": "दृश्य पठन उपलब्ध नहीं है",
       "unavailableMessage": "आपके दृश्य पठन स्रोत लोड नहीं हो सके। फिर कोशिश करें।",

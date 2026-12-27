@@ -6,8 +6,8 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { authService } from "@lumoralingo/api";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+import { authService } from "@noquitlingo/api";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 import { readMobilePodcastLibraryEpisodes } from "./libraryQueries";
 
 import { getMobileClientCache } from "../../lib/mobileClientCache";

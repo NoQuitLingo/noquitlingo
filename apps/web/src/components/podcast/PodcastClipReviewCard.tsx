@@ -1,6 +1,6 @@
 import { useRef, type RefObject } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { ClipReviewRate, ClipTimedSpans } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { ClipReviewRate, ClipTimedSpans } from "@noquitlingo/shared";
 import { Headphones, Pause, Play, RefreshCw, RotateCcw } from "lucide-react";
 import {
   ClipControlButton,

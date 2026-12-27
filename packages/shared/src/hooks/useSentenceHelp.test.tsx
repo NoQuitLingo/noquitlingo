@@ -5,7 +5,7 @@ import { useSentenceHelp, type SentenceHelpTarget } from "./useSentenceHelp";
 import type { ContextualLookupStreamHandlers } from "../contextualLookup/contracts";
 import { openSavedTextResult } from "../localData/features/savedResults";
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: { captureLocalAdmissionGuard: () => () => true },
 }));
 vi.mock("../localData/features/savedResults", () => ({

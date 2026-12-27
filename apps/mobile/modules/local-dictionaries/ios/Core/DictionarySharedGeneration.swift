@@ -11,7 +11,7 @@ struct DictionaryGenerationSnapshot: Codable {
   var catalog: DictionaryCatalog
 }
 func dictionaryLookupGroup() throws -> (String, URL) {
-  guard let group = Bundle.main.object(forInfoDictionaryKey: "LumoraStandaloneLookupAppGroup") as? String,
+  guard let group = Bundle.main.object(forInfoDictionaryKey: "NoQuitLingoStandaloneLookupAppGroup") as? String,
     let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { throw DictionaryFailure("unsupported") }
   return (group, container.appendingPathComponent("StandaloneLookup", isDirectory: true))
 }
@@ -134,7 +134,7 @@ final class SharedDictionaryReader: DictionaryReading, DictionaryReadBacking {
   private var retired = false
   var isAvailable: Bool {
     guard #available(iOS 18.4, *) else { return false }
-    return Bundle.main.object(forInfoDictionaryKey: "LumoraLinkedDictionariesEnabled") as? Bool != false
+    return Bundle.main.object(forInfoDictionaryKey: "NoQuitLingoLinkedDictionariesEnabled") as? Bool != false
   }
   init(lease: DictionaryGenerationLease) { self.lease = lease }
   var sources: [DictionarySource] {

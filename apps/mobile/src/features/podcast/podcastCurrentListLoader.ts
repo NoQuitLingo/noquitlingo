@@ -1,4 +1,4 @@
-import type { PodcastCurrentListResponse } from "@lumoralingo/api";
+import type { PodcastCurrentListResponse } from "@noquitlingo/api";
 
 type LoadPodcastCurrentList = (
   limit: number,

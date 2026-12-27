@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
   calendar: { timezone: "UTC", dateKey: "2026-10-07" },
   request: vi.fn(),
 }));
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   usePerformanceStatsWarmup: mocks.warmup,
   useReviewBrowseWarmup: mocks.reviewWarmup,
   useStatisticsCalendar: () => mocks.calendar,

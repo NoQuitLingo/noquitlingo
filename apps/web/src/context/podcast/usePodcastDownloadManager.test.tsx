@@ -9,7 +9,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
 
 const mocks = vi.hoisted(() => ({
   downloadEpisodeForRuntime: vi.fn(),
@@ -117,7 +117,7 @@ describe("usePodcastDownloadManager", () => {
 
   it("restores pending desktop downloads after a refresh", async () => {
     localStorage.setItem(
-      "lumoralingo.podcast.pendingDesktopDownloads.v2::scope",
+      "noquitlingo.podcast.pendingDesktopDownloads.v2::scope",
       JSON.stringify({
         42: {
           episodeId: 42,
@@ -147,7 +147,7 @@ describe("usePodcastDownloadManager", () => {
 
   it("clears pending desktop downloads once offline ids include the episode", async () => {
     localStorage.setItem(
-      "lumoralingo.podcast.pendingDesktopDownloads.v2::scope",
+      "noquitlingo.podcast.pendingDesktopDownloads.v2::scope",
       JSON.stringify({
         42: {
           episodeId: 42,
@@ -174,7 +174,7 @@ describe("usePodcastDownloadManager", () => {
     expect(result.current.downloadState[42]).toBeUndefined();
     expect(
       localStorage.getItem(
-        "lumoralingo.podcast.pendingDesktopDownloads.v2::scope",
+        "noquitlingo.podcast.pendingDesktopDownloads.v2::scope",
       ),
     ).toBe("{}");
   });
@@ -417,7 +417,7 @@ describe("usePodcastDownloadManager", () => {
 
   it("preserves legacy pending records without displaying them in the current account", async () => {
     localStorage.setItem(
-      "lumoralingo.podcast.pendingDesktopDownloads.v1",
+      "noquitlingo.podcast.pendingDesktopDownloads.v1",
       JSON.stringify({
         42: {
           episodeId: 42,
@@ -440,7 +440,7 @@ describe("usePodcastDownloadManager", () => {
     );
     expect(result.current.downloadState).toEqual({});
     expect(
-      localStorage.getItem("lumoralingo.podcast.pendingDesktopDownloads.v1"),
+      localStorage.getItem("noquitlingo.podcast.pendingDesktopDownloads.v1"),
     ).toContain("Legacy account title");
   });
 
@@ -548,7 +548,7 @@ describe("usePodcastDownloadManager", () => {
     expect(result.current.downloadState[42]).toBeUndefined();
     expect(
       localStorage.getItem(
-        "lumoralingo.podcast.pendingDesktopDownloads.v2::other",
+        "noquitlingo.podcast.pendingDesktopDownloads.v2::other",
       ),
     ).toBeNull();
     expect(addToast.mock.calls.filter((row) => row[1] === "success")).toEqual(

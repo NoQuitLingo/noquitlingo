@@ -4,14 +4,14 @@ import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
 } from "../../../test/localDataFixture";
 let cache: ClientReadCache;
 let business: MobileLocalFixture;
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import {
   act,
   cleanupAsync,
@@ -49,8 +49,8 @@ vi.mock("expo-router", () => ({
 vi.mock("../../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => cache,
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: vi.fn(async (path: string) =>
     Response.json(
       path.includes("continue")

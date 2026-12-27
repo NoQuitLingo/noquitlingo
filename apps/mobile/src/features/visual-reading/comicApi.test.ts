@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 
 const apiMocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
@@ -17,7 +17,7 @@ const apiMocks = vi.hoisted(() => ({
   },
 }));
 
-vi.mock("@lumoralingo/api", () => apiMocks);
+vi.mock("@noquitlingo/api", () => apiMocks);
 vi.mock("../../lib/mobilePageOcrCache", () => ({
   readMobilePageOcr: apiMocks.cachedOcrRead,
 }));

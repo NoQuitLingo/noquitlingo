@@ -39,17 +39,17 @@ if str(REPO_ROOT) not in sys.path:
 
 MOBILE_ROOT = REPO_ROOT / "apps" / "mobile"
 MUTATION_FLOW = MOBILE_ROOT / "maestro" / "authenticated-learning-mutation.yaml"
-APP_ID = "com.lumoralingo.practice"
+APP_ID = "com.noquitlingo.practice"
 FIXTURE_TITLE = "Mobile E2E Reading Fixture"
 FIXTURE_CATALOG_TITLE = "mobile-e2e-reading"
 FIXTURE_ITEM_FILENAME = "mobile-e2e-reading.epub"
 FIXTURE_EMAIL = "admin@test.com"
 FIXTURE_PASSWORD = "111admin@test.com"
-DATABASE_PREFIX = "lumoralingo_maestro_e2e_"
+DATABASE_PREFIX = "noquitlingo_maestro_e2e_"
 OWNED_DATABASE_PATTERN = re.compile(rf"^{re.escape(DATABASE_PREFIX)}[a-f0-9]{{12}}$")
 LOOPBACK_HOSTS = {"localhost", "127.0.0.1", "::1"}
 DEFAULT_POSTGRES_URL = (
-    "postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice"
+    "postgresql+asyncpg://postgres:postgres@localhost:5432/noquitlingo_practice"
 )
 
 _PROVIDER_SECRET_NAMES = {
@@ -139,9 +139,9 @@ def _without_asr_profiles(source: Mapping[str, str]) -> dict[str, str]:
         for key, value in source.items()
         if not key.upper().startswith("ASR_")
         and key.upper()
-        not in {"LUMORALINGO_ASR_PROCESS_ONLY", "TRANSCRIPTION_SERVICE_API_KEYS"}
+        not in {"NOQUITLINGO_ASR_PROCESS_ONLY", "TRANSCRIPTION_SERVICE_API_KEYS"}
     }
-    environment["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    environment["NOQUITLINGO_ASR_PROCESS_ONLY"] = "1"
     environment["TRANSCRIPTION_SERVICE_API_KEYS"] = "[]"
     return environment
 
@@ -385,7 +385,7 @@ async def _drop_database(admin_url: URL, database_name: str) -> None:
 def _resolve_postgres_url(explicit_url: str | None) -> str:
     if explicit_url and explicit_url.strip():
         return explicit_url.strip()
-    configured = os.getenv("LUMORA_MAESTRO_POSTGRES_URL", "").strip()
+    configured = os.getenv("NOQUITLINGO_MAESTRO_POSTGRES_URL", "").strip()
     if configured:
         return configured
     configured = os.getenv("DATABASE_URL", "").strip()
@@ -1069,7 +1069,7 @@ def run_suite(args: argparse.Namespace) -> int:
                 [
                     pnpm,
                     "--filter",
-                    "@lumoralingo/mobile",
+                    "@noquitlingo/mobile",
                     "exec",
                     "expo",
                     "start",

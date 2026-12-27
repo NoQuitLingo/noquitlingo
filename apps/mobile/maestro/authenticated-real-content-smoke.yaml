@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -8,14 +8,14 @@ appId: com.lumoralingo.practice
     visible: "Settings|Home|Review|Library"
     timeout: 30000
 
-- openLink: "lumoralingo://library"
+- openLink: "noquitlingo://library"
 - extendedWaitUntil:
     visible: "Mobile E2E Reading|Books|Library"
     timeout: 30000
 - assertVisible:
     id: "mobile-library-category-nav"
 
-- openLink: "lumoralingo://reading"
+- openLink: "noquitlingo://reading"
 - extendedWaitUntil:
     visible: "Mobile E2E Reading|Mobile E2E Reading Fixture"
     timeout: 30000
@@ -35,7 +35,7 @@ appId: com.lumoralingo.practice
     visible: "seeded|reader|third|catalog"
     timeout: 30000
 
-- openLink: "lumoralingo://comic"
+- openLink: "noquitlingo://comic"
 - extendedWaitUntil:
     visible: "Comics|Loading local comics|No comics yet|Visual Reading unavailable"
     timeout: 30000
@@ -64,7 +64,7 @@ appId: com.lumoralingo.practice
     visible: "Page 1|Show comic controls|Visual Reading|mobile-e2e-comic"
     timeout: 30000
 
-- openLink: "lumoralingo://audiobook"
+- openLink: "noquitlingo://audiobook"
 - extendedWaitUntil:
     visible: "Audiobooks|No audiobooks found|Failed to load audiobooks|Loading"
     timeout: 30000

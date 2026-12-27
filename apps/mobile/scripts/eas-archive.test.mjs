@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 let fixture;
 
 beforeAll(() => {
-  fixture = mkdtempSync(path.join(tmpdir(), "lumoralingo-easignore-"));
+  fixture = mkdtempSync(path.join(tmpdir(), "noquitlingo-easignore-"));
   execFileSync("git", [
     "init",
     "--bare",
@@ -55,10 +55,10 @@ describe("EAS source archive", () => {
       ".git",
       ".git/objects/pack/cache.pack",
       "packages/native/mdict-reader/target/debug/deps/cache.lib",
-      "packages/native/mdict-reader/target/aarch64-linux-android/release/liblumoralingo_mdict_reader.so",
-      "apps/mobile/modules/local-dictionaries/android/src/main/jniLibs/arm64-v8a/liblumoralingo_mdict_reader.so",
+      "packages/native/mdict-reader/target/aarch64-linux-android/release/libnoquitlingo_mdict_reader.so",
+      "apps/mobile/modules/local-dictionaries/android/build/generated/mdictJniLibs/arm64-v8a/libnoquitlingo_mdict_reader.so",
       "apps/mobile/modules/local-dictionaries/android/build/intermediates/cache.bin",
-      "apps/desktop/resources/backend/lumoralingo-backend.exe",
+      "apps/desktop/resources/backend/noquitlingo-backend.exe",
       "apps/desktop/resources/mdict/mdict-host",
       "apps/desktop/.tmp/pyinstaller/archive.bin",
       "apps/web/storybook-static/index.html",

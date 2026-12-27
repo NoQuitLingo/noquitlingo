@@ -325,20 +325,20 @@ async def test_conditional_core_never_plans_or_widens_even_on_a_cold_miss(
     )
     assert response.status_code == status, response.text
     assert response.headers["cache-control"] == "private, max-age=0"
-    assert response.headers["x-lumora-local-retention"] == "v1"
-    assert response.headers["x-lumora-content-key"] == (
+    assert response.headers["x-noquitlingo-local-retention"] == "v1"
+    assert response.headers["x-noquitlingo-content-key"] == (
         f"chapter-core/{quote(book.source_ids[1], safe='')}/core-sentences"
     )
     assert (
-        response.headers["x-lumora-content-revision"]
+        response.headers["x-noquitlingo-content-revision"]
         == book.expected[1]["core_revision"]
     )
     assert {value.strip().lower() for value in response.headers["vary"].split(",")} >= {
         "authorization",
-        "x-lumora-local-profile-id",
-        "x-lumora-delivery-capability",
+        "x-noquitlingo-local-profile-id",
+        "x-noquitlingo-delivery-capability",
         "accept-encoding",
-        "x-lumora-accept-delivery",
+        "x-noquitlingo-accept-delivery",
     }
     assert book.plans == []
     assert book.opens == exact_reads(book, 1)
@@ -354,9 +354,9 @@ async def test_conditional_core_never_plans_or_widens_even_on_a_cold_miss(
     for header in (
         "cache-control",
         "etag",
-        "x-lumora-local-retention",
-        "x-lumora-content-key",
-        "x-lumora-content-revision",
+        "x-noquitlingo-local-retention",
+        "x-noquitlingo-content-key",
+        "x-noquitlingo-content-revision",
         "vary",
     ):
         assert repeated.headers[header] == response.headers[header]

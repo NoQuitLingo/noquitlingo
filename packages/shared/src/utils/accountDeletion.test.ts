@@ -28,7 +28,7 @@ it("does not remove a saved profile rebound to a different backend", () => {
 });
 it("erases only exact scoped bookmark, preference and delegated keys", async () => {
   const prefix =
-    "lumoralingo:content-progress-pending:v1:a:https%3A%2F%2Fapi.test:";
+    "noquitlingo:content-progress-pending:v1:a:https%3A%2F%2Fapi.test:";
   const keys = [
     prefix + "epub:book",
     prefix + "epub:book:write:one",

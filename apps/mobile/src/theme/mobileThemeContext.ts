@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { ThemeId } from "@lumoralingo/shared/theme";
+import type { ThemeId } from "@noquitlingo/shared/theme";
 
 import { defaultMobileTheme, type MobileTheme } from "./mobileTheme";
 

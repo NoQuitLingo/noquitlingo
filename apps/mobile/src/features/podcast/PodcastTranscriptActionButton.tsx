@@ -2,7 +2,7 @@ import React from "react";
 import { ActivityIndicator, StyleSheet } from "react-native";
 import { PodcastTranscriptIcon } from "./PodcastControlIcons";
 import { PodcastActionButton } from "./PodcastListenLayout";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { usePodcastStyles } from "../../components/podcast/podcastStyles";
 import type { PodcastTranscriptAction } from "./transcriptionAction";

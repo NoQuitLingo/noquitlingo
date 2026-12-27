@@ -1,11 +1,11 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { createSqliteLocalDataStorage } from "@lumoralingo/shared/local-data/sqlite";
+import { createSqliteLocalDataStorage } from "@noquitlingo/shared/local-data/sqlite";
 import type {
   CacheSqlConnection,
   CacheSqlDatabase,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 /** Electron owns remote-account records independently of the Python sidecar. */
 export async function createDesktopLocalDataStore(path: string) {

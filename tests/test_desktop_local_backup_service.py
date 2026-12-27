@@ -203,7 +203,7 @@ async def test_desktop_local_backup_endpoint_uses_authenticated_user(
     )
     monkeypatch.setattr(
         desktop_local_router.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local.db",
     )
     db_session.add(
@@ -234,11 +234,11 @@ async def test_desktop_local_backup_endpoint_unavailable_outside_local_sqlite(
     monkeypatch.setattr(
         desktop_local_router.settings,
         "DATABASE_URL",
-        "postgresql+asyncpg://user:pass@example.test/lumoralingo",
+        "postgresql+asyncpg://user:pass@example.test/noquitlingo",
     )
     monkeypatch.setattr(
         desktop_local_router.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "",
     )
 
@@ -261,7 +261,7 @@ async def test_desktop_local_runtime_endpoint_reports_effective_content_root(
     )
     monkeypatch.setattr(
         desktop_local_router.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local.db",
     )
     monkeypatch.setattr(

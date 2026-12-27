@@ -6,7 +6,7 @@ import {
   waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import CachedImage from "./CachedImage";
 import {
   CacheReadError,
@@ -14,7 +14,7 @@ import {
   type MediaReadCache,
   type MediaReadResult,
   type MediaResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const fixture = vi.hoisted(() => ({
   scope: "alice" as string | null,
@@ -25,7 +25,7 @@ const fixture = vi.hoisted(() => ({
   warm: undefined as MediaReadCache["warm"] | undefined,
 }));
 vi.mock("../lib/webClientCache", async () => {
-  const { MediaReadCache } = await import("@lumoralingo/shared/client-cache");
+  const { MediaReadCache } = await import("@noquitlingo/shared/client-cache");
   fixture.warm = new MediaReadCache({} as never).warm;
   let admission = { scope: fixture.scope, epoch: 0 };
   const cache = {
@@ -626,7 +626,7 @@ const coverResolution = () =>
     }),
     {
       headers: {
-        "Content-Type": "application/vnd.lumora.delivery+json",
+        "Content-Type": "application/vnd.noquitlingo.delivery+json",
         "Cache-Control": "private, no-store",
       },
     },
@@ -664,7 +664,7 @@ it("negotiates managed covers in the ordinary authenticated GET when edge is off
   expect(authFetch.mock.calls[0]?.[0]).toBe(managedCoverUri);
   expect(
     new Headers(authFetch.mock.calls[0]?.[1]?.headers).get(
-      "X-Lumora-Accept-Delivery",
+      "X-NoQuitLingo-Accept-Delivery",
     ),
   ).toBe("v3");
   expect(direct).not.toHaveBeenCalled();
@@ -695,14 +695,14 @@ it("keeps backend auth on the backend and sends only the flight capability to de
   const [target, init] = edge.mock.calls[0]!;
   expect(target).toBe("https://delivery.test/v1/read");
   const headers = new Headers(init.headers);
-  expect(headers.get("X-Lumora-Delivery-Capability")).toBe(
+  expect(headers.get("X-NoQuitLingo-Delivery-Capability")).toBe(
     "synthetic-cover-capability",
   );
   for (const name of [
     "Authorization",
     "Cookie",
-    "X-Lumora-Local-Profile-Id",
-    "X-Lumora-Accept-Delivery",
+    "X-NoQuitLingo-Local-Profile-Id",
+    "X-NoQuitLingo-Accept-Delivery",
   ])
     expect(headers.has(name)).toBe(false);
   expect(init).toMatchObject({

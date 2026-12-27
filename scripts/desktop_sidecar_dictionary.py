@@ -26,8 +26,8 @@ def main() -> None:
     from dictionary_service.main import app as _dictionary_app
 
     _ = _dictionary_app
-    host = os.getenv("LUMORALINGO_DESKTOP_DICTIONARY_HOST", "127.0.0.1")
-    port = int(os.getenv("LUMORALINGO_DESKTOP_DICTIONARY_PORT", "8011"))
+    host = os.getenv("NOQUITLINGO_DESKTOP_DICTIONARY_HOST", "127.0.0.1")
+    port = int(os.getenv("NOQUITLINGO_DESKTOP_DICTIONARY_PORT", "8011"))
 
     log_config = copy.deepcopy(LOGGING_CONFIG)
     log_config["formatters"]["default"]["fmt"] = (

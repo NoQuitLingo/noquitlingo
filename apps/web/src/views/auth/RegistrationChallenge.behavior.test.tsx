@@ -5,7 +5,7 @@ import {
   authService,
   TURNSTILE_LAYOUT_MESSAGE,
   type RegistrationStatus,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 
 const settings: RegistrationStatus = {

@@ -1,14 +1,14 @@
 import type {
   ContentOcrResult,
   ContentProgressRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   normalizeVisualPages,
   splitVisualTextSegments,
   type VisualPageBundleLike,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
-export { buildVisualReadingActivityRequest } from "@lumoralingo/shared";
+export { buildVisualReadingActivityRequest } from "@noquitlingo/shared";
 
 export const normalizeComicPages = <T extends VisualPageBundleLike>(
   bundle: T,
@@ -123,10 +123,10 @@ export const getComicSourceId = (itemId: string) => `comic:${itemId}:0`;
 export const getPdfSourceId = (itemId: string) => `pdf:${itemId}:0`;
 
 export const getComicReaderModeStorageKey = (itemId: string) =>
-  `lumoralingo:comic-reader-mode:${itemId}`;
+  `noquitlingo:comic-reader-mode:${itemId}`;
 
 export const getPdfReaderModeStorageKey = (itemId: string) =>
-  `lumoralingo:pdf-reader-mode:${itemId}`;
+  `noquitlingo:pdf-reader-mode:${itemId}`;
 
 export const getBoundedComicPageIndex = (index: number, pageCount: number) => {
   if (!Number.isFinite(pageCount) || pageCount <= 0) return 0;

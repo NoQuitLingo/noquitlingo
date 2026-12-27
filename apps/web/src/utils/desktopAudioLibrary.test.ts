@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   getDesktopAppDataFilePath,
   readDesktopJsonFile,
@@ -140,7 +140,8 @@ describe("desktopAudioLibrary", () => {
   it("switches playback to a validated repaired asset and retains the source for cleanup", async () => {
     const episodeId = 42;
     const sourcePath = "D:/Downloads/podcasts/42_episode.mp3";
-    const repairedPath = "D:/Downloads/podcasts/42_episode.lumora-repaired.mp3";
+    const repairedPath =
+      "D:/Downloads/podcasts/42_episode.noquitlingo-repaired.mp3";
     await setDesktopExportedAudioPath(episodeId, sourcePath, {
       size: 1000,
       mtimeMs: 10,
@@ -195,7 +196,8 @@ describe("desktopAudioLibrary", () => {
     await expect(
       registerDesktopRepairedAudio(42, {
         sourcePath: "D:/Downloads/podcasts/other.mp3",
-        repairedPath: "D:/Downloads/podcasts/42_episode.lumora-repaired.mp3",
+        repairedPath:
+          "D:/Downloads/podcasts/42_episode.noquitlingo-repaired.mp3",
         sourceDurationSeconds: 120,
         repairedDurationSeconds: 119,
         reason: "duration_mismatch",
@@ -300,7 +302,7 @@ describe("desktopAudioLibrary", () => {
       }),
     );
 
-    const fileName = `20599_knowing when to quit.lumora-${await getDesktopAudioScopeDigest()}.mp3`;
+    const fileName = `20599_knowing when to quit.noquitlingo-${await getDesktopAudioScopeDigest()}.mp3`;
     const localPath = `C:/content/nce-content-download-test/downloads/podcasts/${fileName}`;
     listDesktopDirectoryMock.mockImplementation(
       async (directoryPath: string) => {
@@ -350,14 +352,14 @@ describe("desktopAudioLibrary", () => {
           desktopContentDownloadDir: "C:/content/nce-content-download-test",
         }),
       );
-      const suffix = `.lumora-${await getDesktopAudioScopeDigest()}`;
+      const suffix = `.noquitlingo-${await getDesktopAudioScopeDigest()}`;
       const directory =
         "C:/content/nce-content-download-test/downloads/podcasts";
       const fileName = `12908_Episode${suffix}.mp3`;
       const fileNames = [
         fileName,
         sibling === "repair"
-          ? `12908_Episode${suffix}.lumora-repaired.mp3`
+          ? `12908_Episode${suffix}.noquitlingo-repaired.mp3`
           : `12908_Unrelated episode${suffix}.mp3`,
       ];
       listDesktopDirectoryMock.mockResolvedValue(
@@ -440,7 +442,7 @@ describe("desktopAudioLibrary", () => {
 
   it("does not restore local files whose names do not match the current backend episode", async () => {
     isDesktopRuntimeMock.mockReturnValue(true);
-    const fileName = `20599_knowing when to quit.lumora-${await getDesktopAudioScopeDigest()}.mp3`;
+    const fileName = `20599_knowing when to quit.noquitlingo-${await getDesktopAudioScopeDigest()}.mp3`;
     getDesktopSystemPathMock.mockResolvedValue("C:/Users/demo/Downloads");
 
     localStorage.setItem(
@@ -615,8 +617,8 @@ describe("desktopAudioLibrary", () => {
         mtimeMs: 1,
       },
       {
-        name: `43_Episode.lumora-${"a".repeat(64)}.mp3`,
-        path: `D:/43_Episode.lumora-${"a".repeat(64)}.mp3`,
+        name: `43_Episode.noquitlingo-${"a".repeat(64)}.mp3`,
+        path: `D:/43_Episode.noquitlingo-${"a".repeat(64)}.mp3`,
         isDirectory: false,
         size: 10,
         mtimeMs: 1,
@@ -642,7 +644,7 @@ describe("desktopAudioLibrary", () => {
   it("does not accept title-prefix matches during scoped file discovery", async () => {
     isDesktopRuntimeMock.mockReturnValue(true);
     getDesktopSystemPathMock.mockResolvedValue("D:/Downloads");
-    const fileName = `42_Episode Extended.lumora-${await getDesktopAudioScopeDigest()}.mp3`;
+    const fileName = `42_Episode Extended.noquitlingo-${await getDesktopAudioScopeDigest()}.mp3`;
     listDesktopDirectoryMock.mockResolvedValue([
       {
         name: fileName,
@@ -663,7 +665,7 @@ describe("desktopAudioLibrary", () => {
     isDesktopRuntimeMock.mockReturnValue(true);
     getDesktopSystemPathMock.mockResolvedValue("D:/Downloads");
     const digest = await getDesktopAudioScopeDigest();
-    const fileName = `42_Episode.lumora-${digest}.mp3`;
+    const fileName = `42_Episode.noquitlingo-${digest}.mp3`;
     listDesktopDirectoryMock.mockResolvedValue([
       {
         name: fileName,
@@ -686,7 +688,7 @@ describe("desktopAudioLibrary", () => {
   it("discards a discovery metadata response after an A to B to A runtime change", async () => {
     isDesktopRuntimeMock.mockReturnValue(true);
     getDesktopSystemPathMock.mockResolvedValue("D:/Downloads");
-    const fileName = `42_Episode.lumora-${await getDesktopAudioScopeDigest()}.mp3`;
+    const fileName = `42_Episode.noquitlingo-${await getDesktopAudioScopeDigest()}.mp3`;
     listDesktopDirectoryMock.mockResolvedValue([
       {
         name: fileName,

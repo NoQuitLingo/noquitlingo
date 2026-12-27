@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { BookOpen, CheckCircle2 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import ContextCard from "./ContextCard";
 import SenseCard from "./SenseCard";
 

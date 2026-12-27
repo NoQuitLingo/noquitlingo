@@ -111,7 +111,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
   the Podcast tab. The former `/(tabs)/sources`, `/sources`, and route aliases
   are removed without redirects.
 - The Library pager defines **Books**, **Audiobooks**, and **Comics**, filtered by
-  `@lumoralingo/shared/feature-release`. Comics is Beta and hidden until the
+  `@noquitlingo/shared/feature-release`. Comics is Beta and hidden until the
   account-synced `betaFeaturesEnabled` setting is enabled (default false in all
   builds). `/(tabs)/library` mounts only available domain roots in its native
   horizontal pager, so tab presses and left/right swipes preserve each shelf, scroll
@@ -296,7 +296,7 @@ description: Use when developing mobile reading/sentence-study/podcast/player fl
 - Podcast artwork fallback failures are scoped to the primary artwork identity, not the entire candidate list. Secondary metadata updates during resume must not retry a failed large image and clear a working thumbnail. A primary-artwork change starts a new generation; late failures from the previous generation must not reset the new image.
 - The current podcast list must remain virtualized with bounded initial/batch mounts and memoized rows. The request's upcoming limit is not a bound on the complete source `items` array. Preserve source order, current-row accessibility, and dismissal before deferred audio startup; a selected episode must still restore its saved progress.
 - Mobile audio playback and recording should use `expo-audio`; do not reintroduce `expo-av`. The guardrail is `apps/mobile/src/utils/noExpoAvDependency.test.ts`.
-- Current non-Android native `Live CC` uses the existing `expo-audio` player, `AudioService.startLiveCaptionSampleStream`, and `mobileLiveCaptionController.ts` to stream playback samples to the backend realtime-caption WebSocket proxy; keep it gated to a playable audio URI plus native sampling support. Android must not use `expo-audio` sampling because it is Visualizer-backed waveform data rather than decoded PCM; Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap and mirrors playback pause/resume/seek/rate changes from the normal Podcast player.
+- Current non-Android native `Live CC` uses the existing `expo-audio` player, `AudioService.startLiveCaptionSampleStream`, and `mobileLiveCaptionController.ts` to stream playback samples to the backend realtime-caption WebSocket proxy; keep it gated to a playable audio URI plus native sampling support. Android must not use `expo-audio` sampling because it is Visualizer-backed waveform data rather than decoded PCM; Android Live CC uses the `apps/mobile/modules/noquitlingo-media3-audio` Media3 PCM tap and mirrors playback pause/resume/seek/rate changes from the normal Podcast player.
 - Live CC is not an Intensive Listening mode and should not be shown inside the transcript-backed player.
 
 ## Mobile Audiobook Playback and Offline Contract
@@ -461,7 +461,7 @@ per job**, and **bounded request fan-out**. Satisfying one does not imply the ot
 - Mobile full-screen/page backgrounds must have explicit RN `style` fallbacks (`surfaces.page` / `surfaces.pageBackground`, selected through `useMobileTheme()`) in addition to their NativeWind classes; do not rely on NativeWind alone for opaque roots, and do not place fixed-height backdrop wash bands behind scroll views because they create visible white/gray split lines during Home scrolling.
 - Mobile foundation alpha backgrounds (`bg-bg-base/xx`, `bg-bg-surface/xx`, `bg-bg-elevated/xx`) are banned in source; use `StyleSheet`/`nativeWindFallbacks` with explicit `rgba(...)` and keep `apps/mobile/src/styles/mobilePageBackground.test.ts` green.
 - Mobile podcast detail styling must reuse `apps/mobile/src/components/podcast/podcastStyles.ts` (web-aligned accent/border/tint constants) and `apps/mobile/src/components/podcast/transcriptStatus.ts`; avoid `border-*/xx` alpha token classes on podcast detail/search/header surfaces because NativeWind fallback can render black borders on real devices.
-- Mobile style guardrail command: `pnpm --filter @lumoralingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
+- Mobile style guardrail command: `pnpm --filter @noquitlingo/mobile run lint:styles` (`apps/mobile/scripts/style-audit.mjs`): strict-fails reintroducing `border-*/xx` classes in podcast detail/tab surfaces and reports app-wide hotspot files for incremental visual unification.
 
 ## Debug Route Parity
 

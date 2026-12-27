@@ -40,7 +40,7 @@ it("offers Cloud and self-hosted setup without a Local-Only entrance", async () 
   ).not.toBeInTheDocument();
   expect(screen.getByRole("textbox", { name: "Server address" })).toBeVisible();
   await user.click(
-    screen.getByRole("button", { name: /Use LumoraLingo Cloud/ }),
+    screen.getByRole("button", { name: /Use NoQuitLingo Cloud/ }),
   );
   expect(chooseCloud).toHaveBeenCalledOnce();
 });

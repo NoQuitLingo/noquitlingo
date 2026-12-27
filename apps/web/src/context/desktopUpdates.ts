@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect } from "react";
 import type { Dispatch, SetStateAction } from "react";
-import type { UpdateCommand, UpdateState } from "@lumoralingo/shared/updates";
+import type { UpdateCommand, UpdateState } from "@noquitlingo/shared/updates";
 
 export type UserUpdateCommand = Exclude<
   UpdateCommand,

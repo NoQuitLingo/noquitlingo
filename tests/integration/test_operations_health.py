@@ -40,9 +40,9 @@ def configuration(**overrides):
             "OPERATIONS_ENVIRONMENT": "staging",
             "OPERATIONS_SYNTHETIC_USER_ID": 99,
             "OPERATIONS_SYNTHETIC_EMAIL": SecretStr("synthetic@example.com"),
-            "LUMORALINGO_LOCAL_DATABASE_PATH": "",
-            "LUMORALINGO_LOCAL_PROFILE_ID": "",
-            "LUMORALINGO_EMBEDDED_BACKEND": False,
+            "NOQUITLINGO_LOCAL_DATABASE_PATH": "",
+            "NOQUITLINGO_LOCAL_PROFILE_ID": "",
+            "NOQUITLINGO_EMBEDDED_BACKEND": False,
             "RELEASE_VERSION": "test-release",
             **overrides,
         }
@@ -482,13 +482,13 @@ async def test_scoped_health_endpoint_is_closed_and_noncacheable(fleet):
         for headers in (
             {},
             {"Authorization": "Bearer ordinary-user-token"},
-            {"X-Lumora-Operations-Key": "wrong"},
+            {"X-NoQuitLingo-Operations-Key": "wrong"},
         ):
             response = await client.get("/api/operations/health", headers=headers)
             assert response.status_code == 401
             assert response.headers["cache-control"] == "private, no-store"
         headers = {
-            "X-Lumora-Operations-Key": config.OPERATIONS_READ_KEY.get_secret_value()
+            "X-NoQuitLingo-Operations-Key": config.OPERATIONS_READ_KEY.get_secret_value()
         }
         response = await client.get("/api/operations/health", headers=headers)
         assert response.status_code == 200
@@ -500,7 +500,7 @@ async def test_scoped_health_endpoint_is_closed_and_noncacheable(fleet):
             "by_release": [],
         }
         assert response.headers["cache-control"] == "private, no-store"
-        config.LUMORALINGO_LOCAL_PROFILE_ID = "local-profile"
+        config.NOQUITLINGO_LOCAL_PROFILE_ID = "local-profile"
         assert (
             await client.get("/api/operations/health", headers=headers)
         ).status_code == 404

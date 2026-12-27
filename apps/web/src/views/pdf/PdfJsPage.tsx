@@ -7,7 +7,7 @@ import {
   type MouseEvent,
   type TouchEvent,
 } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import type { PdfTextPage, PdfTextToken } from "../../api/pdf";
 import {
@@ -399,7 +399,7 @@ const renderStructuredTextLayer = (
   textPage: PdfTextPage,
   viewport: PdfViewportLike,
 ) => {
-  textLayer.classList.add("lumora-pdf-structured-text");
+  textLayer.classList.add("noquitlingo-pdf-structured-text");
   const sourceWidth = Math.max(
     1,
     Number(textPage.coordinate_space?.width ?? viewport.width),
@@ -1005,7 +1005,7 @@ export function PdfJsPage({
     if (!reuseText) {
       structuredLayer.current = null;
       pageTextRef.current = "";
-      textLayerRef.current?.classList.remove("lumora-pdf-structured-text");
+      textLayerRef.current?.classList.remove("noquitlingo-pdf-structured-text");
       textLayerRef.current?.replaceChildren();
     }
     // Never apply an old page's text while a new document/page/zoom is painting.
@@ -1461,7 +1461,7 @@ export function PdfJsPage({
       />
       <div
         ref={textLayerRef}
-        className="textLayer lumora-pdf-text-layer pointer-events-none absolute inset-0 overflow-hidden select-text"
+        className="textLayer noquitlingo-pdf-text-layer pointer-events-none absolute inset-0 overflow-hidden select-text"
         style={{
           width: textSpace?.width ?? (viewportSize.width || undefined),
           height: textSpace?.height ?? (viewportSize.height || undefined),

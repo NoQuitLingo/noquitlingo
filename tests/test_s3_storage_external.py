@@ -14,11 +14,11 @@ pytestmark = pytest.mark.external
 
 
 def test_s3_foundation_live_roundtrip(tmp_path, caplog):
-    if os.environ.get("LUMORA_TEST_S3") != "1":
-        pytest.skip("Set LUMORA_TEST_S3=1 to permit a synthetic live object")
+    if os.environ.get("NOQUITLINGO_TEST_S3") != "1":
+        pytest.skip("Set NOQUITLINGO_TEST_S3=1 to permit a synthetic live object")
     for logger in ("boto3", "botocore", "httpx", "httpcore", "urllib3"):
         caplog.set_level(logging.CRITICAL, logger=logger)
-    payload = b"LumoraLingo S3 foundation synthetic fixture\n"
+    payload = b"NoQuitLingo S3 foundation synthetic fixture\n"
     source = tmp_path / "source.txt"
     source.write_bytes(payload)
     receipt = None

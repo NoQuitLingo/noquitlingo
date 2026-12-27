@@ -81,7 +81,7 @@ async def run(args: argparse.Namespace, *, local_profile_only: bool = False) -> 
 
     url = make_url(settings.DATABASE_URL)
     if local_profile_only:
-        db_path = Path(settings.LUMORALINGO_LOCAL_DATABASE_PATH)
+        db_path = Path(settings.NOQUITLINGO_LOCAL_DATABASE_PATH)
         content_root = Path(settings.CONTENT_ROOT)
         if (
             url.drivername != "sqlite+aiosqlite"
@@ -89,7 +89,7 @@ async def run(args: argparse.Namespace, *, local_profile_only: bool = False) -> 
             or not url.database
             or Path(url.database) != db_path
             or not db_path.is_absolute()
-            or db_path.parts[-2:] != ("local", "lumoralingo.sqlite")
+            or db_path.parts[-2:] != ("local", "noquitlingo.sqlite")
             or not db_path.is_file()
             or db_path.resolve() != db_path
             or not content_root.is_absolute()
@@ -212,9 +212,7 @@ async def run(args: argparse.Namespace, *, local_profile_only: bool = False) -> 
     return exit_code
 
 
-def main(
-    argv: Sequence[str] | None = None, *, local_profile_only: bool = False
-) -> int:
+def main(argv: Sequence[str] | None = None, *, local_profile_only: bool = False) -> int:
     args = parse_args(argv)
     logging.disable(logging.CRITICAL)
     try:

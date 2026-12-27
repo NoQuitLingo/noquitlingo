@@ -122,9 +122,9 @@ uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/diction
 uv run python scripts/validate_dictionary_artifact.py --artifact-dir tmp/dictionary-build-audit --source all --word-profile smoke --resource-integrity-scope all --fail-on-coverage --fail-on-completeness --fail-on-resource-integrity --output-json tmp/dictionary-artifact-validation.json
 ```
 
-Compiler implementations must also use shared coverage helpers from `lumoralingo_dictionary.artifacts.validation` so HTML/JSON source counts can be compared against structured `entry` output.
+Compiler implementations must also use shared coverage helpers from `noquitlingo_dictionary.artifacts.validation` so HTML/JSON source counts can be compared against structured `entry` output.
 
-Compiler implementations should write materialized entries through `lumoralingo_dictionary.artifacts.dump_entry_payload_json` so deployment artifacts do not store empty default containers for every entry.
+Compiler implementations should write materialized entries through `noquitlingo_dictionary.artifacts.dump_entry_payload_json` so deployment artifacts do not store empty default containers for every entry.
 
 `--fail-on-coverage` fails when a stored coverage metric is below its threshold. `--fail-on-completeness` fails release-policy checks such as a public/free source missing `entry` capability, a hit without a materialized `entry`, a hit without coverage metadata, or an HTML-only coverage exclusion without an explicit reason.
 

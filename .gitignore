@@ -12,6 +12,7 @@ wheels/
 !.env.example
 !.env.*.example
 !apps/web/.env.https
+.noquitlingo/
 .lumoralingo/
 
 # Resources (large dictionary files)
@@ -105,6 +106,12 @@ apps/mobile/build-*.apk
 /apps/mobile/modules/local-dictionaries/android/src/main/jniLibs/
 
 # Generated native desktop sidecars (built per platform/architecture).
+/apps/desktop/resources/podcast-transcriber/
+/apps/desktop/resources/backend/noquitlingo-backend
+/apps/desktop/resources/backend/noquitlingo-dictionary-service
+/apps/desktop/resources/backend/noquitlingo-backend.exe
+/apps/desktop/resources/backend/noquitlingo-dictionary-service.exe
+# Older local builds may still be present.
 /apps/desktop/resources/backend/lumoralingo-backend
 /apps/desktop/resources/backend/lumoralingo-dictionary-service
 /apps/desktop/resources/backend/lumoralingo-backend.exe

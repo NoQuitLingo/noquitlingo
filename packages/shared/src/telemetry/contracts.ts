@@ -2,7 +2,7 @@
 export const ANALYTICS_POLICY_VERSION = 1;
 export const ANALYTICS_DEFINITION_VERSION = 1;
 export const analyticsQueueKey = (scope: string) =>
-  `lumora:analytics:queue:v1:${scope}`;
+  `noquitlingo:analytics:queue:v1:${scope}`;
 export const ANALYTICS_LIMITS = {
   events: 100,
   bytes: 64 * 1024,

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
-import type { AiConsentFeature } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { AiConsentFeature } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackArrowIcon } from "../../components/ui/DirectionalIcons";
 import { Button } from "../../components/ui";
 import { ReadingExample } from "./ReadingExample";

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   REGISTRATION_CHALLENGE_MESSAGE,
   TURNSTILE_LAYOUT_MESSAGE,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import TurnstileChallengePage from "./TurnstileChallengePage";
 
 afterEach(() => {

@@ -19,7 +19,7 @@ import { uploadReadingBook } from "./helpers/managedReading";
 // Python owns a fresh App/SQLite/local-store/Vite lifecycle. No route, response,
 // native preparation, publication, authentication, fetch or image-decoder mocks.
 // Default server delivery only: this is not S3/Cloudflare/native/Electron proof.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(
   !root,
   "Run the cover node in tests/e2e/test_managed_audiobook_browser.py",
@@ -35,7 +35,7 @@ test.use({
 test.setTimeout(150_000);
 
 const prefix = "/api/content/delivery/";
-const accept = "X-Lumora-Accept-Delivery";
+const accept = "X-NoQuitLingo-Accept-Delivery";
 const sourceId = "builtin:reading:local";
 const shelfPath = `/api/content/local-source-library?${new URLSearchParams({ source_id: sourceId })}`;
 const variants = ["cover-thumb", "cover-large"] as const;
@@ -89,7 +89,7 @@ const contentType = (value = "") => {
   return [
     "image/webp",
     "application/json",
-    "application/vnd.lumora.delivery+json",
+    "application/vnd.noquitlingo.delivery+json",
   ].includes(type)
     ? type
     : "other";

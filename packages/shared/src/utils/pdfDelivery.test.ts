@@ -32,7 +32,7 @@ const descriptor = () => ({
 const json = (
   value: unknown,
   status = 200,
-  mime = "application/vnd.lumora.delivery+json",
+  mime = "application/vnd.noquitlingo.delivery+json",
 ) =>
   new Response(JSON.stringify(value), {
     status,
@@ -295,7 +295,7 @@ describe("PDF delivery binding", () => {
               ),
               {
                 headers: {
-                  "Content-Type": "application/vnd.lumora.delivery+json",
+                  "Content-Type": "application/vnd.noquitlingo.delivery+json",
                   "Cache-Control": "private, no-store",
                 },
               },
@@ -466,12 +466,12 @@ describe("PDF document recovery", () => {
     expect(h.sessionRequest).toHaveBeenCalledTimes(3);
     expect(
       new Headers(h.sessionRequest.mock.calls[0][1].headers).has(
-        "X-Lumora-Accept-Delivery",
+        "X-NoQuitLingo-Accept-Delivery",
       ),
     ).toBe(false);
     expect(
       new Headers(h.sessionRequest.mock.calls[2][1].headers).get(
-        "X-Lumora-Accept-Delivery",
+        "X-NoQuitLingo-Accept-Delivery",
       ),
     ).toBe("v3");
   });
@@ -487,7 +487,7 @@ describe("PDF document recovery", () => {
           "If-None-Match": '"old"',
           Authorization: "Bearer never-edge",
           Cookie: "never-edge",
-          "X-Lumora-Local-Profile-Id": "never-edge",
+          "X-NoQuitLingo-Local-Profile-Id": "never-edge",
           Accept: "never-edge",
         },
       };
@@ -525,7 +525,7 @@ describe("PDF document recovery", () => {
         range: "bytes=2-5",
         "if-range": etag,
         "if-none-match": '"old"',
-        "x-lumora-delivery-capability": "ephemeral-grant",
+        "x-noquitlingo-delivery-capability": "ephemeral-grant",
       });
       for (const [, fallback] of h.sessionRequest.mock.calls.slice(1)) {
         expect(Object.fromEntries(new Headers(fallback.headers))).toEqual({
@@ -562,7 +562,7 @@ describe("PDF document recovery", () => {
       ).toEqual({
         range: "bytes=2-5",
         "if-range": etag,
-        "x-lumora-accept-delivery": "v3",
+        "x-noquitlingo-accept-delivery": "v3",
       });
       await expect(h.session.request(init)).rejects.toMatchObject({
         name: "PdfDeliveryError",
@@ -912,7 +912,7 @@ describe("PDF byte response and lifetime", () => {
     h.sessionRequest.mockResolvedValueOnce(
       new Response(new ReadableStream({ cancel: cancelled }), {
         headers: {
-          "Content-Type": "application/vnd.lumora.delivery+json",
+          "Content-Type": "application/vnd.noquitlingo.delivery+json",
           "Cache-Control": "private, no-store",
         },
       }),
@@ -972,7 +972,7 @@ it.each([8192, 32 * 1024])(
     expect(h.edgeRequest.mock.calls[0][0]).toBe(d.read.url);
     expect(
       new Headers(h.edgeRequest.mock.calls[0][1].headers).get(
-        "X-Lumora-Delivery-Capability",
+        "X-NoQuitLingo-Delivery-Capability",
       ),
     ).toBe(d.read.capability);
   },

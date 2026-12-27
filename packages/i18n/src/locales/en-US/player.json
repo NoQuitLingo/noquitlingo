@@ -144,6 +144,7 @@
     "replayCountA11y_one": "Replay {{count}} total play",
     "replayCountA11y_other": "Replay {{count}} total plays",
     "revealFinal": "Reveal context on final replay",
+    "highlightSpokenWords": "Highlight spoken words",
     "subtitleOffset": "Subtitle offset",
     "decreaseOffset": "Decrease subtitle offset",
     "resetOffset": "Reset subtitle offset",

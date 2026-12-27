@@ -15,13 +15,13 @@ import {
   ClientReadCache,
   createCacheScope,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { QueryClient } from "@tanstack/react-query";
-import { authService } from "@lumoralingo/api";
-import type { LocalAudiobookProgressRecord } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import type { LocalAudiobookProgressRecord } from "@noquitlingo/shared";
 import { getWebI18nRuntime } from "../../i18n/webI18n";
 import { authFetch } from "../../api/auth";
-import { registerLibraryPreparation } from "@lumoralingo/shared/local-data";
+import { registerLibraryPreparation } from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   type WebLocalFixture,

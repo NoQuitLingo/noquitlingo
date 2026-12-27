@@ -3,7 +3,7 @@ import {
   authService,
   type ReviewWorkspaceEntry,
   type ReviewWorkspaceScope,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { LocalDataError } from "../localData/contracts";
@@ -17,7 +17,7 @@ import {
   identifyLexicalItem,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { masteryKey } from "../localData/features/vocabulary";
 import { learningSubjectResource } from "../localData/features/learning";
 import { useCacheAdmission } from "./useCacheAdmission";

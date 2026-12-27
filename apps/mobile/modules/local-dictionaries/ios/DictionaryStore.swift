@@ -9,7 +9,7 @@ final class DictionaryStore: DictionaryReading, DictionaryReadBacking {
   static var available: Bool {
     // Public WKUIDelegate denial of publisher file-upload panels requires 18.4.
     guard #available(iOS 18.4, *) else { return false }
-    return (Bundle.main.object(forInfoDictionaryKey: "LumoraLinkedDictionariesEnabled") as? Bool) != false
+    return (Bundle.main.object(forInfoDictionaryKey: "NoQuitLingoLinkedDictionariesEnabled") as? Bool) != false
   }
   var onChange: (() -> Void)?
   var onRetire: (() -> Void)?
@@ -27,7 +27,7 @@ final class DictionaryStore: DictionaryReading, DictionaryReadBacking {
   private var restored = false
   private var restoreFailure = false
   private var operation: DictionaryJSON?
-  private let recoveryQueue = DispatchQueue(label: "lumoralingo.dictionary-recovery", qos: .utility)
+  private let recoveryQueue = DispatchQueue(label: "noquitlingo.dictionary-recovery", qos: .utility)
   private var recoveryWork: [String: DictionaryWork] = [:]
   private var recoveryAttempts: Set<String> = []
   private var buildingIndexes: Set<String> = []
@@ -122,8 +122,8 @@ final class DictionaryStore: DictionaryReading, DictionaryReadBacking {
   /// Opt-in native feasibility only. Export grants and three bounded header
   /// fingerprints, never originals, index mutation authority or query data.
   func publishExtensionAccessProbe() throws -> DictionaryJSON {
-    guard Bundle.main.object(forInfoDictionaryKey: "LumoraStandaloneLookupProbe") as? Bool == true,
-      let group = Bundle.main.object(forInfoDictionaryKey: "LumoraStandaloneLookupAppGroup") as? String,
+    guard Bundle.main.object(forInfoDictionaryKey: "NoQuitLingoStandaloneLookupProbe") as? Bool == true,
+      let group = Bundle.main.object(forInfoDictionaryKey: "NoQuitLingoStandaloneLookupAppGroup") as? String,
       let container = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) else { throw DictionaryFailure("unsupported") }
     try restore()
     let s = try locked {

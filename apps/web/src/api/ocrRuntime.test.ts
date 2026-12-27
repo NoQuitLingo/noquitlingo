@@ -26,7 +26,7 @@ vi.mock("./pageOcrCache", () => ({
     };
   },
 }));
-vi.mock("@lumoralingo/shared/current-activity", () => ({
+vi.mock("@noquitlingo/shared/current-activity", () => ({
   getSemanticBackgroundTasks: () => Array.from(state.tasks, (id) => ({ id })),
   visualActivity: {
     ocrStarted: ({ taskId }: { taskId: string }) => state.tasks.add(taskId),

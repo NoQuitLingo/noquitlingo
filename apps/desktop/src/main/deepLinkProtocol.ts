@@ -1,7 +1,7 @@
 import type { App, BrowserWindow } from "electron";
 
-export const DESKTOP_PROTOCOL = "lumoralingo";
-export const DESKTOP_PROVIDER_RETURN = "lumoralingo://auth/complete";
+export const DESKTOP_PROTOCOL = "noquitlingo";
+export const DESKTOP_PROVIDER_RETURN = `${DESKTOP_PROTOCOL}://auth/complete`;
 
 export function normalizeDeepLinkToAppUrl(
   rawDeepLink: string,
@@ -47,6 +47,31 @@ export function findDeepLinkFromArgs(
     }
   }
   return null;
+}
+
+// Keep the last destination across startup and managed service restarts.
+// A provider return can only reveal an existing polling window, never be replayed.
+export function createDeepLinkDispatcher(
+  canNavigate: () => boolean,
+  navigate: (link: string) => void,
+) {
+  let pending: string | undefined;
+  return {
+    dispatch(link: string) {
+      if (!canNavigate()) {
+        if (link !== DESKTOP_PROVIDER_RETURN) pending = link;
+        return;
+      }
+      if (link !== DESKTOP_PROVIDER_RETURN) pending = undefined;
+      navigate(link);
+    },
+    flush() {
+      if (!pending || !canNavigate()) return;
+      const link = pending;
+      pending = undefined;
+      navigate(link);
+    },
+  };
 }
 
 export async function handleDeepLink(options: {
@@ -113,7 +138,7 @@ export function registerProtocolClient(
   protocol = DESKTOP_PROTOCOL,
 ): void {
   // Isolated packaged automation must not replace the user's installed handler.
-  if (process.env.LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION === "false") return;
+  if (process.env.NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION === "false") return;
   if (!app.isPackaged && process.platform === "win32") {
     app.setAsDefaultProtocolClient(protocol, process.execPath, [
       process.argv[1],

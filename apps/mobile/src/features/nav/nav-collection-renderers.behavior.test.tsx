@@ -52,8 +52,8 @@ vi.mock("@tanstack/react-query", async (original) => ({
   useQueryClient: () => ({ refetchQueries: mocks.refetchQueries }),
 }));
 
-vi.mock("@lumoralingo/shared", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared")>()),
   useNavigationReadModel: () => ({
     data: {
       continued: {
@@ -252,8 +252,8 @@ const sourceSummary = {
   },
 };
 
-import { useSettingsStore } from "@lumoralingo/store";
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+import { useSettingsStore } from "@noquitlingo/store";
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   useBetaOptInAvailable: () => true,
 }));
 

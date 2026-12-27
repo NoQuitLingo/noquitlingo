@@ -18,7 +18,7 @@ import {
   loadDesktopNavigationCatalog,
   mergeDesktopAudiobooksIntoSourceSummary,
 } from "./navDashboard";
-import type { NavigationSummary } from "@lumoralingo/shared/client-cache";
+import type { NavigationSummary } from "@noquitlingo/shared/client-cache";
 
 const remoteSummary: NavigationSummary = {
   schema_version: "1.0",

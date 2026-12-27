@@ -1,4 +1,4 @@
-import type { SourceOpenResponse, SourceShelfItem } from "@lumoralingo/api";
+import type { SourceOpenResponse, SourceShelfItem } from "@noquitlingo/api";
 import { projectSourceOpenTarget } from "../../utils/sourceOpenTarget";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord } from "../records";

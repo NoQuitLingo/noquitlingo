@@ -1,4 +1,4 @@
-import { readingActivity } from "@lumoralingo/shared/current-activity";
+import { readingActivity } from "@noquitlingo/shared/current-activity";
 
 export function recordMobileReadingLookupActivity(
   input: Parameters<typeof readingActivity.lookupOpened>[0],

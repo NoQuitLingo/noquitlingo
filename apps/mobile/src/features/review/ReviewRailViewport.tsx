@@ -11,7 +11,7 @@ import { View } from "react-native";
 import Animated from "react-native-reanimated";
 import type { useReviewIndexRail } from "./ReviewSourceIndex";
 import type { ReviewRailPreviewState } from "./reviewRailPreview";
-import type { ReviewWorkspaceBook } from "@lumoralingo/api";
+import type { ReviewWorkspaceBook } from "@noquitlingo/api";
 import {
   reviewBookViewportRows,
   reviewSourceRowId,

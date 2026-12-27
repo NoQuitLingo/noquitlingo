@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useEffect, useRef } from "react";
 import { Animated, StyleSheet, View, type ViewStyle } from "react-native";
 
@@ -297,14 +297,17 @@ export function NavHomeLoadingSkeleton({
       </View>
 
       <View className="flex-row overflow-hidden">
-        {Array.from({ length: Math.ceil(contentWidth / (continueCardWidth + 12)) }, (_, item) => (
-          <ContinueCardSkeleton
-            key={item}
-            width={continueCardWidth}
-            pulse={pulse}
-            shimmer={shimmer}
-          />
-        ))}
+        {Array.from(
+          { length: Math.ceil(contentWidth / (continueCardWidth + 12)) },
+          (_, item) => (
+            <ContinueCardSkeleton
+              key={item}
+              width={continueCardWidth}
+              pulse={pulse}
+              shimmer={shimmer}
+            />
+          ),
+        )}
       </View>
 
       <View className="mt-7 gap-2.5">

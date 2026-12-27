@@ -2,11 +2,11 @@ import {
   getSemanticBackgroundTasks,
   removeSemanticBackgroundTask,
   visualActivity,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { getActivityPlatform } from "../currentActivity/platform";
 import { apiGet, apiPost, apiPut } from "./auth";
-import { isExactDocumentRevision } from "@lumoralingo/shared/client-cache";
+import { isExactDocumentRevision } from "@noquitlingo/shared/client-cache";
 import {
   readWebPageOcr,
   captureWebOcrRuntime,

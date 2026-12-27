@@ -1,11 +1,11 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type {
   ArticleReaderDiagnostics,
   CollocationBootstrapSnapshot,
   CollocationLoaderDiagnostics,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { rgbaToken } from "../../../styles/tokens";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";

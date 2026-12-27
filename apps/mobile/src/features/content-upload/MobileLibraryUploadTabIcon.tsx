@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import { StyleSheet, View, type ColorValue } from "react-native";
 import { AlertCircle } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { MobileTabBarButton } from "../../navigation/MobileTabBarButton";
 import { MobileNavigationIcon } from "../../navigation/MobileNavigationIcon";

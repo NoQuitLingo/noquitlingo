@@ -156,7 +156,7 @@ items or end gap, no blank viewport, and no snap back after a new drag.
    If the failure returns, rebase the smallest necessary change and rerun the check.
 3. Keep patch files and workspace mappings together. Regenerate the lockfile with
    `pnpm install` at the repository root. Confirm a clean `pnpm install --frozen-lockfile`
-   applies the intended patches and `pnpm --filter @lumoralingo/mobile typecheck`
+   applies the intended patches and `pnpm --filter @noquitlingo/mobile typecheck`
    accepts any changed interfaces. Neither command proves the UI behavior.
 
 ## Minimum regression coverage

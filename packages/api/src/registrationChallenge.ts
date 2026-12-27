@@ -1,10 +1,10 @@
 import type { RegistrationStatus } from "./auth";
 
 export const REGISTRATION_CHALLENGE_MESSAGE =
-  "lumoralingo.registration-challenge";
+  "noquitlingo.registration-challenge";
 export const REGISTRATION_CHALLENGE_ACTION = "registration";
 export const TURNSTILE_LAYOUT_MESSAGE =
-  "lumoralingo.registration-challenge-layout";
+  "noquitlingo.registration-challenge-layout";
 
 // Use the documented widget sizes; compact also fits older hosted documents.
 export const TURNSTILE_NORMAL_WIDTH = 300;

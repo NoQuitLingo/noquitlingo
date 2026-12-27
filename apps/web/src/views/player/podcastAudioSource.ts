@@ -1,6 +1,6 @@
 import { getCachedAudioUrl } from "../../utils/offline";
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
-import { ensurePodcastAudioRelayAllowed } from "@lumoralingo/shared/client-policy";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
+import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 import {
   createDesktopLocalMediaUrl,
@@ -20,7 +20,7 @@ import {
   assertSecurePodcastAudioUrl,
   InsecurePodcastAudioError,
   isInsecurePodcastAudioError,
-} from "@lumoralingo/shared/podcast-media";
+} from "@noquitlingo/shared/podcast-media";
 
 export type PodcastAudioUrlSource =
   "desktop-file" | "desktop-remote" | "cache" | "backend-proxy" | "remote";

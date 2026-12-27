@@ -6,7 +6,7 @@ import {
   screen,
 } from "@testing-library/react-native/pure";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 
 const mocks = vi.hoisted(() => ({
   mounts: { audiobooks: 0, books: 0, comics: 0 },
@@ -36,7 +36,7 @@ vi.mock("react-native-reanimated", async () => ({
   useAnimatedScrollHandler: () => () => undefined,
 }));
 
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   useBetaOptInAvailable: () => true,
   useClientPolicyReady: () => true,
 }));

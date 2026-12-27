@@ -12,7 +12,7 @@ import hmac
 import json
 import re
 import secrets
-from datetime import timedelta
+from datetime import datetime, timedelta
 from email.utils import parseaddr
 from uuid import uuid4
 
@@ -39,12 +39,25 @@ CODE_TTL = timedelta(minutes=10)
 SEND_WINDOW = timedelta(hours=1)
 MAX_SENDS = 10
 MAX_ATTEMPTS = 3
+CONFIRM_RETRY_SECONDS = (0, 60, 60)
 _EMAIL = TypeAdapter(EmailStr)
 
 
-def verification_error(reason: str, status: int, *, retry_after: int = 0, **params):
+def _record_confirmation_failure(user: User, now: datetime) -> int:
+    user.email_verification_failures = min(
+        user.email_verification_failures + 1, len(CONFIRM_RETRY_SECONDS)
+    )
+    wait = CONFIRM_RETRY_SECONDS[user.email_verification_failures - 1]
+    user.email_verification_retry_at = now + timedelta(seconds=wait) if wait else None
+    return wait
+
+
+def verification_error(
+    reason: str, status: int, *, retry_after: int | None = None, **params
+):
     headers = {"Cache-Control": "private, no-store"}
-    if retry_after:
+    # An explicit zero permits immediate correction, even after a client-side failure.
+    if retry_after is not None:
         headers["Retry-After"] = str(retry_after)
         params["retry_after_seconds"] = retry_after
     return ApplicationError(
@@ -100,15 +113,15 @@ async def deliver_verification_code(email: str, code: str, nonce: str) -> None:
                     "https://api.resend.com/emails",
                     headers={
                         "Authorization": f"Bearer {settings.RESEND_API_KEY.get_secret_value()}",
-                        "User-Agent": "LumoraLingo",
+                        "User-Agent": "NoQuitLingo",
                         "Idempotency-Key": f"email-verification/{nonce}",
                     },
                     json={
                         "from": settings.AUTH_EMAIL_FROM.strip(),
                         "to": [email],
-                        "subject": "Your LumoraLingo verification code",
+                        "subject": "Your NoQuitLingo verification code",
                         "text": (
-                            f"Your LumoraLingo verification code is {code}.\n\n"
+                            f"Your NoQuitLingo verification code is {code}.\n\n"
                             "It expires in 10 minutes. Enter it in the app to verify "
                             "your account email and start learning.\n\n"
                             "If you did not request this code, you can ignore this email."
@@ -346,11 +359,7 @@ class EmailVerification:
             if not active or not re.fullmatch(r"[0-9]{6}", code):
                 # An unusable code consumes no guess, but a failed verification
                 # request still receives the same durable progressive retry wait.
-                user.email_verification_failures = min(
-                    3, user.email_verification_failures + 1
-                )
-                wait = retry_seconds(user.email_verification_failures)
-                user.email_verification_retry_at = now + timedelta(seconds=wait)
+                wait = _record_confirmation_failure(user, now)
                 await db.commit()
                 raise verification_error(
                     "invalid",
@@ -366,11 +375,7 @@ class EmailVerification:
             expected = _digest(user, user.email_verification_nonce, code)
             if not hmac.compare_digest(expected, user.email_verification_digest):
                 user.email_verification_attempts += 1
-                user.email_verification_failures = min(
-                    3, user.email_verification_failures + 1
-                )
-                wait = retry_seconds(user.email_verification_failures)
-                user.email_verification_retry_at = now + timedelta(seconds=wait)
+                wait = _record_confirmation_failure(user, now)
                 attempts_left = max(0, MAX_ATTEMPTS - user.email_verification_attempts)
                 invalid = True
             else:

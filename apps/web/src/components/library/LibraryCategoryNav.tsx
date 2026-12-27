@@ -1,7 +1,7 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BookOpen, Headphones, Images } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import { featureReleaseStatus } from "@lumoralingo/shared/feature-release";
+import { featureReleaseStatus } from "@noquitlingo/shared/feature-release";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 
 export type LibraryCategoryId = "books" | "audiobooks" | "comics";

@@ -6,7 +6,7 @@ from typing import Any
 from app.models.core.language_schemas import language_instruction
 from app.models.learning.contextual_lookup_schemas import ContextualLookupTurnRequest
 
-CONTEXTUAL_LOOKUP_SYSTEM_PROMPT = """You are LumoraLingo's contextual language tutor.
+CONTEXTUAL_LOOKUP_SYSTEM_PROMPT = """You are NoQuitLingo's contextual language tutor.
 Answer only questions about the target-language word or phrase in the supplied frozen learning scene: its contextual meaning, tone, grammar, collocation, pragmatic effect, or possible substitutions.
 
 Grounding and safety rules:

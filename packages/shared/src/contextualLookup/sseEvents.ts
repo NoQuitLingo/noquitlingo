@@ -1,4 +1,4 @@
-import { isUsageErrorCode, safeUsageParams } from "@lumoralingo/api";
+import { isUsageErrorCode, safeUsageParams } from "@noquitlingo/api";
 import type {
   ContextualLookupErrorCode,
   ContextualLookupSseEvent,

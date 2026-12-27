@@ -1,5 +1,5 @@
 import { queryOptions } from "@tanstack/react-query";
-import { authService, type AudiobookContentOrigin } from "@lumoralingo/api";
+import { authService, type AudiobookContentOrigin } from "@noquitlingo/api";
 import { audiobookDownloadService } from "../../services/AudiobookDownloadService";
 import { audiobookProgressService } from "../../services/AudiobookProgressService";
 

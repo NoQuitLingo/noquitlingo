@@ -50,24 +50,31 @@ describe("podcastTranscriptionJobs", () => {
     });
   });
 
-  it("does not treat orphaned desktop local queued jobs as active after a renderer restart", () => {
-    expect(
-      mapActiveTranscriptionJobsToTranscriptStatus({
-        jobs: {
-          42: {
-            id: "job-42",
-            episode_id: 42,
-            status: "queued",
-            trigger: "desktop_local",
-            created_at: "2026-07-06T00:00:00Z",
-            updated_at: "2026-07-06T00:00:00Z",
+  it.each([
+    [false, "failed"],
+    [true, "pending"],
+  ] as const)(
+    "only the desktop executor can infer an orphaned job (connected-only: %s)",
+    (connectedOnly, expected) => {
+      vi.stubGlobal("window", { noQuitLingoDesktop: { connectedOnly } });
+      expect(
+        mapActiveTranscriptionJobsToTranscriptStatus({
+          jobs: {
+            42: {
+              id: "job-42",
+              episode_id: 42,
+              status: "queued",
+              trigger: "desktop_local",
+              created_at: "2026-07-06T00:00:00Z",
+              updated_at: "2026-07-06T00:00:00Z",
+            },
           },
-        },
-      }),
-    ).toEqual({
-      42: "failed",
-    });
-  });
+        }),
+      ).toEqual({
+        42: expected,
+      });
+    },
+  );
 
   it("keeps current-session desktop local queued jobs active", () => {
     rememberDesktopLocalTranscriptionJob("job-42", {
@@ -135,7 +142,7 @@ describe("podcastTranscriptionJobs", () => {
 
   it("keeps persisted desktop local jobs active after a renderer reload", () => {
     localStorage.setItem(
-      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
       JSON.stringify({
         "job-42": {
           podcastJobId: "job-42",
@@ -167,7 +174,7 @@ describe("podcastTranscriptionJobs", () => {
 
   it("does not treat persisted desktop local jobs without local ASR ids as recoverable", () => {
     localStorage.setItem(
-      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
       JSON.stringify({
         "job-42": {
           podcastJobId: "job-42",
@@ -197,7 +204,7 @@ describe("podcastTranscriptionJobs", () => {
 
   it("keeps queued desktop local jobs with an episode id pending until downloaded audio can resume them", () => {
     localStorage.setItem(
-      "lumoralingo.podcast.desktopLocalTranscriptionJobs.v1",
+      "noquitlingo.podcast.desktopLocalTranscriptionJobs.v1",
       JSON.stringify({
         "job-42": {
           podcastJobId: "job-42",

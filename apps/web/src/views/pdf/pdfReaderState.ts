@@ -2,7 +2,7 @@ import {
   normalizeVisualPages,
   type NormalizedVisualPage,
   type VisualPageBundleLike,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 
 export type PdfPage = NormalizedVisualPage;
 

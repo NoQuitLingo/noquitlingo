@@ -13,12 +13,12 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import {
   createCacheScope,
   type NavigationRequest,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   LocalDataRuntime,
   clipAudioIdentity,
   createPodcastClipAudioOwner,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { createLocalSqliteFixture } from "../../../../packages/shared/src/localData/testing/sqliteFixture";
 import { createMobilePodcastClipAudioStorage } from "./mobilePodcastClipAudio";
 
@@ -123,7 +123,7 @@ vi.mock("expo-file-system/legacy", async () => {
 const cleanup: Array<() => void> = [];
 let directory: string;
 beforeEach(() => {
-  directory = mkdtempSync(join(tmpdir(), "lumora-clip-digest-"));
+  directory = mkdtempSync(join(tmpdir(), "noquitlingo-clip-digest-"));
   cleanup.push(() => rmSync(directory, { recursive: true, force: true }));
   fixture.documentDirectory = `${pathToFileURL(directory).href}/`;
   fixture.digest.mockReset().mockImplementation((algorithm, bytes) => {
@@ -316,9 +316,9 @@ const audioResponse = () =>
       "Content-Type": "audio/mp4",
       "Content-Length": String(audio.length),
       "Cache-Control": "private, max-age=0",
-      "X-Lumora-Local-Retention": "v1",
-      "X-Lumora-Content-Key": retention.key,
-      "X-Lumora-Content-Revision": retention.revision,
+      "X-NoQuitLingo-Local-Retention": "v1",
+      "X-NoQuitLingo-Content-Key": retention.key,
+      "X-NoQuitLingo-Content-Revision": retention.revision,
       ETag: retention.etag,
     },
   });

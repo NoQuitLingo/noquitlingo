@@ -1,8 +1,8 @@
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const root = process.env.LUMORALINGO_MANAGED_SOCIAL_PROVIDER
-  ? process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE
+const root = process.env.NOQUITLINGO_MANAGED_SOCIAL_PROVIDER
+  ? process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE
   : undefined;
 test.skip(!root, "Run through the owned Google/Apple pytest browser node");
 test.use({ trace: "off", video: "off", screenshot: "off" });

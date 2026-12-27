@@ -5,7 +5,7 @@ import {
   authService,
   podcastApi,
   type PodcastRecentTranscriptionResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { usePodcastRecentTranscription } from "./usePodcastRecentTranscription";
 
 const capabilities = vi.hoisted(() => vi.fn());

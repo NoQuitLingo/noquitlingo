@@ -161,7 +161,7 @@ Web uses `authFetch`, `AbortController`, and a cross-network-chunk SSE parser. M
 
 Do not move streaming requests into React Query, an offline queue, or persistent storage.
 
-For account lookups, the browser extension opts into staged output from the existing phrase-consent-gated `/api/sentence-study/explain-word` and `/api/dictionary/explain-selection` endpoints by sending `Accept: text/event-stream; profile=lumora-context-stages-v1`. Both stream the usual chunk/done events from one generation with `## EN`, `## SE`, and `## LOCAL` sections. The staged contextual style has its own cache identity; selection-only requests still send no surrounding context and have no retention. Plain SSE clients keep the previous output, and selection-only JSON clients keep the original schema.
+For account lookups, the browser extension opts into staged output from the existing phrase-consent-gated `/api/sentence-study/explain-word` and `/api/dictionary/explain-selection` endpoints by sending `Accept: text/event-stream; profile=noquitlingo-context-stages-v1`. Both stream the usual chunk/done events from one generation with `## EN`, `## SE`, and `## LOCAL` sections. The staged contextual style has its own cache identity; selection-only requests still send no surrounding context and have no retention. Plain SSE clients keep the previous output, and selection-only JSON clients keep the original schema.
 
 ## Backend and Dictionary Evidence
 

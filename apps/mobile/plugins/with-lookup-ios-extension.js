@@ -8,7 +8,7 @@ const {
   withXcodeProject,
 } = require("@expo/config-plugins");
 const writeResources = require("./lookup-ios-resources");
-const TARGET = "LumoraLookup";
+const TARGET = "NoQuitLingoLookup";
 const unquote = (value) => String(value ?? "").replace(/^"|"$/g, "");
 const UI_SOURCES = [
   "LookupViewController.swift",
@@ -62,8 +62,8 @@ module.exports = (config) => {
 
   const probe = config.extra?.standaloneLookupFeasibility === true;
   config = withInfoPlist(config, (mod) => {
-    mod.modResults.LumoraStandaloneLookupProbe = probe;
-    mod.modResults.LumoraStandaloneLookupAppGroup = group;
+    mod.modResults.NoQuitLingoStandaloneLookupProbe = probe;
+    mod.modResults.NoQuitLingoStandaloneLookupAppGroup = group;
     return mod;
   });
   config = withEntitlementsPlist(config, (mod) => {
@@ -129,9 +129,9 @@ module.exports = (config) => {
             "vi",
             "th",
           ],
-          LumoraStandaloneLookupAppGroup: group,
-          LumoraContainingBundleIdentifier: owner,
-          LumoraLinkedDictionariesEnabled:
+          NoQuitLingoStandaloneLookupAppGroup: group,
+          NoQuitLingoContainingBundleIdentifier: owner,
+          NoQuitLingoLinkedDictionariesEnabled:
             config.extra?.linkedDictionariesEnabled !== false,
           NSAppTransportSecurity: { NSAllowsLocalNetworking: true },
           NSExtension: {
@@ -255,7 +255,7 @@ module.exports = (config) => {
         ],
         OTHER_LDFLAGS: [
           '"$(inherited)"',
-          '"-llumoralingo_mdict_reader"',
+          '"-lnoquitlingo_mdict_reader"',
           '"-lc++"',
           '"-lz"',
           '"-lresolv"',

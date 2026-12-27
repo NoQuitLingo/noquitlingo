@@ -1,8 +1,8 @@
 import { ScrollView, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import type { ContentUploadKind } from "@lumoralingo/api";
-import type { ContentUploadDestinationChoice } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { ContentUploadKind } from "@noquitlingo/api";
+import type { ContentUploadDestinationChoice } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { createThemedStyles } from "../../theme/mobileTheme";

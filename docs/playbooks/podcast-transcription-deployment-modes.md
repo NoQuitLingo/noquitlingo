@@ -9,7 +9,7 @@ description: Configure podcast transcription for all-local installs, production-
 
 ## Mental Model
 
-Podcast transcription has two roles:
+Server-managed podcast transcription has two roles:
 
 - **Main backend**: owns users, podcast permissions, mobile upload, staged artifact URLs, queue state, and transcript persistence.
 - **Executor**: runs ASR on the main backend, a separate authenticated worker, or Alibaba Cloud. The backend normalizes the result to `TranscriptionResult`.
@@ -46,12 +46,30 @@ Mobile never contacts a worker directly or holds provider keys. The authenticate
   `POST /api/podcast/episode/{episode_id}/mobile-transcription-job`.
 - `disabled` leaves existing transcripts readable but does not offer new
   Mobile jobs.
-- `PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local` (default)
-  keeps Connected Desktop on its own machine. `server` explicitly selects the
-  publisher job. Neither setting affects Desktop Local-Only.
+- Connected-only Windows can start a publisher job when `state=available` and
+  either `mobile_input=publisher_url` or `desktop_executor=server`. The Mobile
+  route works even with the default `desktop_local` setting. Both offers use
+  the same episode ID request. The Windows package never uploads audio for
+  transcription.
+- Connected Desktop builds with a local backend use
+  `PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR`: `desktop_local` (default)
+  runs locally; `server` uses the publisher URL route. Neither setting affects
+  Desktop Local-Only.
 
 `USAGE_ENFORCEMENT` controls how the chosen job is admitted and metered, not
 which input Mobile sends or whether Desktop uses its own ASR.
+
+## On-device transcription on Windows x64
+
+The [connected Windows app](../../apps/desktop/README.md#windows) offers a separate **On this device** choice for podcasts. This is not the Python `desktop_local` executor or a server profile. Cloud stays the default, and device, model and hardware choices are not synced. The device path requires an admitted account, respects explicit policy locks and does not need an available server executor.
+
+- Settings offers five transcription models. The forced aligner is a dependency, not a separate choice. Existing Nano and Full preferences retain their meanings. Only an explicit download fetches files. [The catalog](../../apps/desktop/src/main/podcastTranscription/models.ts) pins every required file by URL, revision, byte length and SHA-256. See [model notices](../../apps/desktop/src/main/podcastTranscription/MODEL-NOTICES.txt). Downloading a model or a missing episode needs connectivity; transcribing an already downloaded episode does not.
+- Cohere Transcribe 2.0 Nano and Full supply native **word** times. Faster Whisper large-v3 uses Systran's CTranslate2 checkpoint on CPU (beam 5, 128 mel bins). Silero v6.2 filters speech, not words. The native adapter projects cross-attention DTW jumps back through the retained audio regions.
+- Fun-ASR-Nano-2512 uses the full decoder's text and the same Nano model's exported CTC encoder/head, with its original BPE tokenizer. The 60 ms emissions are not estimates of full word duration. Only Qwen3-ASR 1.7B downloads the Qwen3-ForcedAligner-0.6B-hf BF16 checkpoint. Both timing paths use CPU. Qwen chooses the highest-scoring ordered path through the model’s 80 ms classes. An endpoint needs at least 0.1% probability; a missing valid path fails rather than interpolating.
+- Only use an engine when its entire file set verifies. Download, cancellation and removal apply to the model and its dependencies. Keep any file another installed model still needs. Changing models never replaces a saved transcript until the user requests retranscription.
+- A single disposable Electron utility process decodes the local file with Media Foundation (16 kHz mono; at most two hours of decoded audio) and runs the selected native adapters. Unsupported codecs and invalid timing fail without switching models or contacting a transcription service. Auto uses engine selection, not a speed benchmark, and may retry once on CPU after an accelerator failure. A missing or failed pinned GPU needs an explicit new choice.
+- No device audio or transcript is submitted to the server. Normal account, library and playback-position traffic is separate. Private playback disables shared study evidence, Clip uploads and contextual lookups. Live CC and Mobile are unchanged.
+- Electron saves a complete, versioned result in Local Data (`generated-results`) for the backend, account, episode and audio SHA-256. A matching result takes precedence over shared transcripts regardless of provider choice. Different audio, including changed ads, cannot reuse its timestamps. Cancelling an attempt or removing a model does not erase a saved result. Downloads reuses the Intensive Listening control on the row and swipe rail. Click its spinner to cancel a device job. Right-click the completed book or press and hold it for transcript actions. Removal needs confirmation and leaves the audio intact. A saved private result can still be removed after switching back to Cloud.
 
 ## Key Environment Variables
 
@@ -213,7 +231,7 @@ measured `idle_seconds`.
 
 ## Mode A: All-Local Single Backend
 
-Use this when a real user runs LumoraLingo on their own computer, exposes it to their phone through a tunnel, and the same backend process also runs ASR.
+Use this when a real user runs NoQuitLingo on their own computer, exposes it to their phone through a tunnel, and the same backend process also runs ASR.
 
 ```text
 Mobile App -> user's tunnel URL -> user's local backend -> local ASR
@@ -335,7 +353,7 @@ Choose URLs by reachability:
 Use this when the main backend delegates directly to a supported provider adapter such as Aliyun/DashScope.
 
 ```text
-Mobile -> main backend (episode ID; no file)
+Mobile or connected-only Windows -> main backend (episode ID; no file)
 main backend -> official provider (stored publisher URL)
 official provider -> publisher's public audio
 ```
@@ -351,7 +369,6 @@ ASR_FILES_FEATURES=podcast_transcription
 # ASR_FILES_FILE_HOST=dashscope-intl.aliyuncs.com
 
 PODCAST_MOBILE_TRANSCRIPTION_INPUT=publisher_url
-PODCAST_CONNECTED_DESKTOP_TRANSCRIPTION_EXECUTOR=desktop_local
 ```
 
 The default `fun-asr` model submits and polls on the workspace host. Set
@@ -374,10 +391,11 @@ admission still determines whether an attempt can start.
 
 ### Fun-ASR for public publisher episodes
 
-With `publisher_url`, Mobile posts an authenticated job for the episode ID.
-The server checks episode access and resolves the stored enclosure. With
-`USAGE_ENFORCEMENT=self_hosted` the operator's configured Aliyun account funds
-the job. With `on` the hosted publisher quota and billing contract applies.
+With `publisher_url`, Mobile and connected-only Windows post an authenticated
+job for the episode ID. The server checks episode access and resolves the stored
+enclosure. With `USAGE_ENFORCEMENT=self_hosted` the operator's configured Aliyun
+account funds the job. With `on` the hosted publisher quota and billing contract
+apply.
 Publisher jobs never accept a supplied URL or switch to a file upload.
 
 The job validates the stored enclosure as public HTTPS. Operator-funded jobs
@@ -508,7 +526,7 @@ Structured error codes are `ffmpeg_required_for_playback_repair` and `ffmpeg_req
 - Windows: `winget install --id Gyan.FFmpeg -e`; Ubuntu/Debian: `sudo apt install ffmpeg`; macOS: `brew install ffmpeg`.
 - Restart the worker/Desktop so its environment sees the updated `PATH`, or set `TRANSCRIPTION_FFMPEG_PATH` explicitly, then retry transcription.
 - Healthy compressed audio remains supported without a system FFmpeg. The PyAV preflight streams decoded frames without retaining the full media in memory.
-- A successful Desktop repair returns `playback_audio_repair`, switches the scoped local playback record to `<source-stem>.lumora-repaired.mp3`, retains the original for rollback, migrates saved progress by the duration ratio, and clears any stale manual subtitle offset.
+- A successful Desktop repair returns `playback_audio_repair`, switches the scoped local playback record to `<source-stem>.noquitlingo-repaired.mp3`, retains the original for rollback, migrates saved progress by the duration ratio, and clears any stale manual subtitle offset.
 
 ### Worker fails with TLS or certificate errors while fetching artifacts
 

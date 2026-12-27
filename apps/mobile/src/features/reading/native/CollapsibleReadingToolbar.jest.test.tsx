@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { useReaderChrome } from "@lumoralingo/shared/reader-chrome";
+import { useReaderChrome } from "@noquitlingo/shared/reader-chrome";
 import { CollapsibleReadingToolbar } from "./CollapsibleReadingToolbar";
 import { NativeReadingRenderer } from "./NativeReadingRenderer";
 import type { NativeParagraphNode } from "./types";

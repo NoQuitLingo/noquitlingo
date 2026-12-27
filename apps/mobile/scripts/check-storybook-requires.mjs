@@ -51,7 +51,7 @@ async function main() {
 
   if (!areGeneratedRequiresEquivalent(original, generated)) {
     console.error(
-      "[storybook-requires] .rnstorybook/storybook.requires.ts is stale. Run `pnpm --filter @lumoralingo/mobile storybook-generate` and commit the generated file.",
+      "[storybook-requires] .rnstorybook/storybook.requires.ts is stale. Run `pnpm --filter @noquitlingo/mobile storybook-generate` and commit the generated file.",
     );
     process.exitCode = 1;
     return;

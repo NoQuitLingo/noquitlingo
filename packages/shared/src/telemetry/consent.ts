@@ -65,8 +65,9 @@ export interface AnalyticsConsentOptions {
   }>;
 }
 
-const INSTALLATION_KEY = "lumora:analytics:installation:v1";
-const consentKey = (scope: string) => `lumora:analytics:consent:v1:${scope}`;
+const INSTALLATION_KEY = "noquitlingo:analytics:installation:v1";
+const consentKey = (scope: string) =>
+  `noquitlingo:analytics:consent:v1:${scope}`;
 const digest = (installation: string, value: unknown) =>
   bytesToHex(
     hmac(sha256, utf8ToBytes(installation), utf8ToBytes(JSON.stringify(value))),

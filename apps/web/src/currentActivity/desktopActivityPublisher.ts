@@ -3,7 +3,7 @@ import {
   subscribeCurrentActivity,
   type ActivityProducerFrameV1,
   type CurrentActivityTransportSnapshotV1,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import type { DesktopApi } from "../utils/desktopBridge";
 
 export type DesktopActivityPublisherApi = Required<
@@ -169,8 +169,8 @@ export function createDesktopActivityPublisher({
 
 export function initializeDesktopActivityPublisher(): (() => void) | undefined {
   if (typeof window === "undefined") return undefined;
-  const desktopApi = window.lumoraDesktop as
-    | (typeof window.lumoraDesktop & Partial<DesktopActivityPublisherApi>)
+  const desktopApi = window.noQuitLingoDesktop as
+    | (typeof window.noQuitLingoDesktop & Partial<DesktopActivityPublisherApi>)
     | undefined;
   if (
     !desktopApi?.getActivityCaptureEnabled ||

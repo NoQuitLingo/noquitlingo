@@ -1,4 +1,4 @@
-import type { AudiobookBook } from "@lumoralingo/api";
+import type { AudiobookBook } from "@noquitlingo/api";
 import type { AudioDownloadRecord } from "./audioDownloadManifest";
 
 export type DownloadableAudiobookChapter = {

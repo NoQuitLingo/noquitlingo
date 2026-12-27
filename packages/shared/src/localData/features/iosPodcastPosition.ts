@@ -3,7 +3,7 @@ import {
   authService,
   podcastApi,
   type PodcastEpisode,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord, readRecords } from "../records";

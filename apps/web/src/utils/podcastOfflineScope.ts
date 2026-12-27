@@ -1,4 +1,4 @@
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
 
 /** Use the runtime owner, not JWT claims or an origin-only/32-bit identity. */
 export function buildScopedStorageKey(baseKey: string): string {

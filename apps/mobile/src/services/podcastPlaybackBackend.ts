@@ -3,17 +3,17 @@ import {
   type AudioPlayer,
   type AudioStatus,
 } from "expo-audio";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 import {
   parseActualPlayingSnapshot,
   type ActualPlayingSnapshot,
-} from "@lumoralingo/shared/telemetry";
+} from "@noquitlingo/shared/telemetry";
 import { readExpoActualPlaying } from "../telemetry/nativePlayingTime";
 import type {
   AudioBackendCapabilities,
   AudioBackendId,
   AudioLiveCaptionSource,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { Platform } from "react-native";
 
 import {

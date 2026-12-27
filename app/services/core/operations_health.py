@@ -77,9 +77,9 @@ def enabled(config) -> bool:
         and str(getattr(config, "DATABASE_URL", "")).startswith(
             ("postgresql://", "postgresql+asyncpg://")
         )
-        and not config.LUMORALINGO_LOCAL_DATABASE_PATH.strip()
-        and not config.LUMORALINGO_LOCAL_PROFILE_ID.strip()
-        and not config.LUMORALINGO_EMBEDDED_BACKEND
+        and not config.NOQUITLINGO_LOCAL_DATABASE_PATH.strip()
+        and not config.NOQUITLINGO_LOCAL_PROFILE_ID.strip()
+        and not config.NOQUITLINGO_EMBEDDED_BACKEND
         and not getattr(sys, "frozen", False)
     )
 

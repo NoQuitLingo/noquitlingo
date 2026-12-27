@@ -1,4 +1,4 @@
-import type { MediaPort } from "@lumoralingo/shared/assistant";
+import type { MediaPort } from "@noquitlingo/shared/assistant";
 import { Pcm16StreamPlayer } from "../../api/interactive-tts-audio";
 
 /** Preparing speaker output does not acquire the mic; capture can be muted independently. */

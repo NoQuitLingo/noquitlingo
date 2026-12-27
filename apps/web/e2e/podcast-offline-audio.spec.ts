@@ -169,7 +169,7 @@ for (const useProxy of [false, true]) {
     expect(result.other).toBe("");
     expect(result.retainedBody).toBe("0123456789");
     expect(result.keys).toHaveLength(1);
-    expect(result.keys[0]).toContain("/__lumora_offline__/podcast/");
+    expect(result.keys[0]).toContain("/__noquitlingo_offline__/podcast/");
     expect(result.keys[0]).not.toMatch(
       /signature|private|fixture-provider-audio/,
     );

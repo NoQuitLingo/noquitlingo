@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   REGISTRATION_CHALLENGE_ACTION,
   REGISTRATION_CHALLENGE_MESSAGE,
   TURNSTILE_LAYOUT_MESSAGE,
   TURNSTILE_NORMAL_WIDTH,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import "./turnstileChallengePage.css";
 
 type TurnstileApi = {

@@ -1,4 +1,4 @@
-import { createCurrentActivityTestProbe } from "@lumoralingo/shared/current-activity";
+import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import { afterEach, describe, expect, it } from "vitest";
 
 import {

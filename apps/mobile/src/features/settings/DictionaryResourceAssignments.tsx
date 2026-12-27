@@ -8,12 +8,12 @@ import {
   View,
 } from "react-native";
 import { Check, ChevronRight } from "lucide-react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useDictionaryResourceAssignments } from "@lumoralingo/shared/local-dictionaries/view-model";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useDictionaryResourceAssignments } from "@noquitlingo/shared/local-dictionaries/view-model";
 import type {
   DictionaryResourceAssignment,
   LocalDictionaryPort,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import { useMobileTheme } from "../../theme/mobileThemeContext";
 
 export function DictionaryResourceAssignments({

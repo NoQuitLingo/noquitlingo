@@ -14,7 +14,7 @@ export {
 
 export const DEFAULT_UNCLEAR_REWIND_SECONDS = 2;
 export const DEFAULT_SEGMENT_REPLAY_SPAN_SECONDS = 4;
-export { PODCAST_SESSION_HEARTBEAT_MS } from "@lumoralingo/shared";
+export { PODCAST_SESSION_HEARTBEAT_MS } from "@noquitlingo/shared";
 
 export const clamp = (value: number, min: number, max: number) =>
   Math.min(max, Math.max(min, value));

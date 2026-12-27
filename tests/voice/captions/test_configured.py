@@ -40,7 +40,7 @@ def test_voxtral_is_direct_even_when_other_services_use_a_proxy():
     assert (profile.provider_id, profile.settings.model) == ("voxtral", "voxtral-test")
     assert profile.settings.proxy is None
     assert caption_recipient(profile) == (
-        "LumoraLingo",
+        "NoQuitLingo",
         ("ws://localhost:8001/v1/realtime", "voxtral-test"),
     )
     assert "test-voxtral-key" not in repr(profile)

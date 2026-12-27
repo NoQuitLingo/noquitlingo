@@ -34,7 +34,7 @@
   },
   "tray": {
     "summary": "작업: 실행 중 {{running}}개, 실패 {{failed}}개",
-    "tooltip": "LumoraLingo(실행 중 {{running}}개, 실패 {{failed}}개)",
+    "tooltip": "NoQuitLingo(실행 중 {{running}}개, 실패 {{failed}}개)",
     "showApp": "앱 표시",
     "openTaskCenter": "작업 센터 열기",
     "retryLoad": "불러오기 다시 시도",
@@ -49,18 +49,18 @@
   "updater": {
     "unavailableTitle": "업데이트를 사용할 수 없음",
     "unavailableMessage": "이 설치에서는 업데이트를 자동으로 확인할 수 없습니다.",
-    "unavailableDetail": "LumoraLingo를 설치한 곳에서 최신 버전을 설치하세요.",
+    "unavailableDetail": "NoQuitLingo를 설치한 곳에서 최신 버전을 설치하세요.",
     "checkFailedTitle": "업데이트를 확인하지 못함",
-    "checkFailedMessage": "LumoraLingo에서 업데이트를 확인하지 못했습니다.",
+    "checkFailedMessage": "NoQuitLingo에서 업데이트를 확인하지 못했습니다.",
     "checkFailedDetail": "연결을 확인한 뒤 다시 시도하세요.",
     "updateFoundTitle": "업데이트를 찾았습니다",
-    "releaseAvailableMessage": "LumoraLingo의 새 버전({{version}})이 출시되었습니다.",
-    "updateFoundMessage": "LumoraLingo {{version}}을(를) 백그라운드에서 다운로드하고 있습니다.",
+    "releaseAvailableMessage": "NoQuitLingo의 새 버전({{version}})이 출시되었습니다.",
+    "updateFoundMessage": "NoQuitLingo {{version}}을(를) 백그라운드에서 다운로드하고 있습니다.",
     "updateFoundDetail": "다운로드가 끝날 때까지 앱을 계속 사용할 수 있습니다.",
-    "upToDateTitle": "LumoraLingo가 최신 상태입니다",
+    "upToDateTitle": "NoQuitLingo가 최신 상태입니다",
     "upToDateMessage": "사용 가능한 최신 버전을 사용하고 있습니다.",
     "readyTitle": "업데이트 준비됨",
-    "readyMessage": "LumoraLingo {{version}}을(를) 설치할 준비가 되었습니다.",
+    "readyMessage": "NoQuitLingo {{version}}을(를) 설치할 준비가 되었습니다.",
     "readyDetail": "‘나중에’를 선택하면 앱을 종료할 때 업데이트가 자동으로 설치됩니다.",
     "actions": {
       "close": "닫기",
@@ -72,23 +72,23 @@
     }
   },
   "startup": {
-    "title": "LumoraLingo를 시작하지 못했습니다",
-    "serviceMissing": "필수 로컬 서비스가 없습니다. LumoraLingo를 다시 설치한 뒤 다시 시도하세요. 학습 데이터는 이 기기에 남아 있습니다.",
-    "serviceTimeout": "로컬 서비스를 시작하는 데 시간이 너무 오래 걸렸습니다. 다시 시도하세요. 문제가 계속되면 LumoraLingo를 다시 시작하세요.",
-    "connectionFailed": "LumoraLingo에서 연결하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요. 로컬 학습 데이터는 이 기기에 남아 있습니다.",
+    "title": "NoQuitLingo를 시작하지 못했습니다",
+    "serviceMissing": "필수 로컬 서비스가 없습니다. NoQuitLingo를 다시 설치한 뒤 다시 시도하세요. 학습 데이터는 이 기기에 남아 있습니다.",
+    "serviceTimeout": "로컬 서비스를 시작하는 데 시간이 너무 오래 걸렸습니다. 다시 시도하세요. 문제가 계속되면 NoQuitLingo를 다시 시작하세요.",
+    "connectionFailed": "NoQuitLingo에서 연결하지 못했습니다. 연결을 확인한 뒤 다시 시도하세요. 로컬 학습 데이터는 이 기기에 남아 있습니다.",
     "restart": {
-      "title": "LumoraLingo를 다시 시작해야 합니다",
-      "message": "LumoraLingo에 문제가 발생했습니다.",
+      "title": "NoQuitLingo를 다시 시작해야 합니다",
+      "message": "NoQuitLingo에 문제가 발생했습니다.",
       "detail": "계속하려면 다시 실행하세요. 현재 화면에서 저장되지 않은 변경 사항은 다시 입력해야 할 수 있습니다.",
       "relaunch": "다시 실행",
       "closeApp": "앱 닫기"
     }
   },
   "recovery": {
-    "documentTitle": "LumoraLingo 시작 복구",
+    "documentTitle": "NoQuitLingo 시작 복구",
     "eyebrow": "시작 복구",
-    "defaultTitle": "LumoraLingo를 시작하지 못했습니다",
-    "defaultMessage": "LumoraLingo가 시작을 완료하지 못했습니다. 계속하려면 다시 시도하세요.",
+    "defaultTitle": "NoQuitLingo를 시작하지 못했습니다",
+    "defaultMessage": "NoQuitLingo가 시작을 완료하지 못했습니다. 계속하려면 다시 시도하세요.",
     "dataSafeStrong": "로컬 학습 데이터는 이 기기에 남아 있습니다.",
     "guidance": "먼저 다시 시도하세요. 문제가 계속되면 로컬 로그를 열거나 지원용 진단 묶음을 내보낼 수 있습니다.",
     "actionsLabel": "시작 복구 작업",
@@ -98,10 +98,10 @@
     "exporting": "내보내는 중…",
     "openLogs": "로컬 로그 열기",
     "close": "창 닫기",
-    "privacy": "내보내기는 기기에 파일을 만듭니다. LumoraLingo가 자동으로 업로드하지 않습니다.",
+    "privacy": "내보내기는 기기에 파일을 만듭니다. NoQuitLingo가 자동으로 업로드하지 않습니다.",
     "status": {
-      "retrying": "LumoraLingo를 다시 시작하고 있습니다. 잠시 걸릴 수 있습니다.",
-      "retryFailed": "LumoraLingo가 다시 시도하지 못했습니다. 앱을 닫았다가 다시 열고 한 번 더 시도하세요.",
+      "retrying": "NoQuitLingo를 다시 시작하고 있습니다. 잠시 걸릴 수 있습니다.",
+      "retryFailed": "NoQuitLingo가 다시 시도하지 못했습니다. 앱을 닫았다가 다시 열고 한 번 더 시도하세요.",
       "diagnosticsUnavailable": "이 설치에서는 진단을 사용할 수 없습니다. 대신 로컬 로그를 여세요.",
       "diagnosticsSaved": "선택한 폴더에 진단을 저장했습니다. 아무것도 업로드되지 않았습니다.",
       "diagnosticsCancelled": "진단 묶음을 저장하지 않았습니다. 다시 시도하거나 로컬 로그를 여세요.",
@@ -113,11 +113,11 @@
   },
   "firstRun": {
     "eyebrow": "데스크톱 설정",
-    "title": "LumoraLingo가 학습 데이터를 보관할 위치를 선택하세요",
+    "title": "NoQuitLingo가 학습 데이터를 보관할 위치를 선택하세요",
     "description": "호스팅 서비스를 사용하거나 자체 서버에 연결할 수 있습니다. AI, 이미지 읽기, 받아쓰기 및 음성 기능은 설정에서 관련 서비스를 구성한 뒤 사용할 수 있습니다.",
     "recommended": "권장",
     "cloud": {
-      "title": "LumoraLingo Cloud 사용",
+      "title": "NoQuitLingo Cloud 사용",
       "description": "로그인 후 지원되는 학습 데이터를 동기화합니다. 별도 업로드를 확인하지 않는 한 가져온 책과 다운로드한 미디어는 로컬에 남습니다.",
       "hint": "로그인하여 기기 간 동기화"
     },
@@ -128,12 +128,12 @@
     },
     "server": {
       "title": "내 서버에 연결",
-      "description": "지원되는 콘텐츠를 오프라인에서도 사용할 수 있게 유지하면서 자체 호스팅 LumoraLingo 서버를 사용합니다.",
+      "description": "지원되는 콘텐츠를 오프라인에서도 사용할 수 있게 유지하면서 자체 호스팅 NoQuitLingo 서버를 사용합니다.",
       "address": "서버 주소",
       "connect": "내 서버에 연결"
     },
     "errors": {
-      "cloudBuild": "이 데스크톱 빌드에서는 LumoraLingo Cloud를 사용할 수 없습니다.",
+      "cloudBuild": "이 데스크톱 빌드에서는 NoQuitLingo Cloud를 사용할 수 없습니다.",
       "cloudTitle": "Cloud 설정을 사용할 수 없음",
       "cloudMessage": "Cloud 설정을 시작하지 못했습니다. 다시 시도하세요.",
       "localTitle": "기기 전용 설정을 사용할 수 없음",
@@ -145,7 +145,7 @@
   },
   "offline": {
     "defaultTitle": "이 기능을 사용하려면 서버에 연결하세요",
-    "defaultDescription": "이 기능은 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 LumoraLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
+    "defaultDescription": "이 기능은 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 NoQuitLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
     "setupTitle": "서비스 설정 필요",
     "setupDescription": "이 기능을 사용하려면 데스크톱 설정에서 필요한 AI, 음성, 이미지 읽기 또는 받아쓰기 서비스를 설정하세요.",
     "pendingTitle": "기기 전용 모드에서 사용할 수 없음",
@@ -175,12 +175,12 @@
       "voiceSetup": "음성 연습을 사용하려면 데스크톱 설정에서 AI, 음성 또는 실시간 자막 서비스를 구성해야 합니다.",
       "voicePending": "음성 서비스를 구성한 뒤에도 음성 연습은 아직 기기 전용 저장 공간에서 사용할 수 없습니다.",
       "sourceLibrary": "가져온 읽기 콘텐츠와 팟캐스트 구독은 이 기기에서 사용할 수 있습니다. 온라인 카탈로그와 검색에는 서버 연결이 필요합니다.",
-      "pdf": "PDF 및 시각 읽기는 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 LumoraLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
-      "audiobook": "오디오북은 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 LumoraLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
-      "comic": "만화는 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 LumoraLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
+      "pdf": "PDF 및 시각 읽기는 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 NoQuitLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
+      "audiobook": "오디오북은 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 NoQuitLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
+      "comic": "만화는 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 NoQuitLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
       "podcastTranscript": "저장된 에피소드, 듣기 진행률, 기존 받아쓰기는 이 기기에 남습니다. 새 받아쓰기를 만들려면 받아쓰기 서비스가 필요합니다.",
       "podcastTranscriptConfigured": "구성된 받아쓰기 서비스로 팟캐스트 듣기, 진행률 및 받아쓰기 생성을 사용할 수 있습니다.",
-      "contentSource": "이 콘텐츠 소스는 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 LumoraLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
+      "contentSource": "이 콘텐츠 소스는 아직 기기 전용 저장 공간에서 사용할 수 없습니다. 계속하려면 NoQuitLingo Cloud 또는 자체 호스팅 서버에 연결하세요.",
       "analytics": "통계는 이 기기에 저장된 학습 활동, 복습, 팟캐스트 및 콘텐츠 진행률로 계산됩니다.",
       "debug": "이 디버그 도구는 기기 전용 저장 공간에서 사용할 수 없습니다.",
       "sentenceStudy": "문장 학습 콘텐츠, 진행률 및 복습은 이 기기에 저장됩니다. AI 설명과 연어 도움말에는 설정에 구성된 AI 서비스가 필요합니다."
@@ -200,9 +200,9 @@
     "zipFiles": "ZIP 파일"
   },
   "inspector": {
-    "documentTitle": "Lumora 현재 활동 검사기",
+    "documentTitle": "NoQuitLingo 현재 활동 검사기",
     "panelLabel": "학습 활동 및 진단",
-    "eyebrow": "LUMORA · 로컬 전용",
+    "eyebrow": "NoQuitLingo · 로컬 전용",
     "title": "학습 활동",
     "close": "현재 활동 검사기 닫기",
     "ongoing": "진행 중",
@@ -228,7 +228,7 @@
     "noIssues": "문제 없음",
     "waiting": "현재 활동 검사기가 연결을 기다리고 있습니다",
     "toggle": "학습 활동 검사기 전환",
-    "lumenLabel": "Lumen Aurora 추상 조명",
+    "lumenLabel": "NoQuitLingo 활동 아이콘",
     "resource": "리소스",
     "payload": "페이로드"
   }

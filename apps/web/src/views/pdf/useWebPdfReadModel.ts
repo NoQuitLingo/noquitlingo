@@ -1,5 +1,5 @@
-import { usePdfReadModel } from "@lumoralingo/shared/pdf-reader";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { usePdfReadModel } from "@noquitlingo/shared/pdf-reader";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { authFetch } from "../../api/auth";
 import { getWebPageProgressStore } from "../../lib/webPageProgress";
 import {

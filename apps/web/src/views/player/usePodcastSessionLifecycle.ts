@@ -6,14 +6,14 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { authService, podcastApi as sharedPodcastApi } from "@lumoralingo/api";
+import { authService, podcastApi as sharedPodcastApi } from "@noquitlingo/api";
 import {
   PODCAST_SESSION_HEARTBEAT_MS,
   isPodcastPlaybackNearCompletion,
   notifyContentProgressChanged,
   type AudioPlayerActions,
   type AudioPlayerState,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { ContentBundle } from "../../components/content/types";
 import * as podcastApi from "../../api/podcast";
 import {

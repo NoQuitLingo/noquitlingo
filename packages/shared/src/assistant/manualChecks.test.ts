@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { allTools, type Snapshot, type Target } from "./domain";
 import type { LessonView } from "./lesson";
-import { createI18nRuntime } from "@lumoralingo/i18n";
+import { createI18nRuntime } from "@noquitlingo/i18n";
 import { describeLabCheck as buildCheck } from "./manualChecks";
 
 const runtime = await createI18nRuntime({ locale: "en-US" });

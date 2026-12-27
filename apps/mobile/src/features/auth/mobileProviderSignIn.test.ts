@@ -1,4 +1,4 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { redirectSystemPath } from "../../../app/+native-intent";
 import {
@@ -19,7 +19,7 @@ vi.mock("expo", () => ({
 vi.mock("expo-constants", () => ({
   default: {
     executionEnvironment: "standalone",
-    expoConfig: { scheme: "lumoralingo" },
+    expoConfig: { scheme: "noquitlingo" },
   },
   ExecutionEnvironment: { StoreClient: "storeClient" },
 }));
@@ -37,7 +37,7 @@ vi.mock("expo-apple-authentication", () => ({
   signInAsync: native.appleSignIn,
 }));
 
-const callback = "lumoralingo://auth/provider-return";
+const callback = "noquitlingo://auth/provider-return";
 const receipt = "a".repeat(43);
 const handoff = `${callback}?receipt=${receipt}`;
 
@@ -50,7 +50,8 @@ it.each([
   `${handoff}#unexpected`,
   `${handoff}&receipt=${receipt}#`,
   `${handoff.slice(0, -1)}#`,
-  `lumoralingo://auth/other?receipt=${receipt}#`,
+  `noquitlingo://auth/other?receipt=${receipt}#`,
+  `noquitlingo-linkeddev://auth/provider-return?receipt=${receipt}`,
 ])("rejects an invalid provider handoff (case %#)", (url) => {
   expect(readMobileProviderReceipt(url, callback)).toBeNull();
 });
@@ -59,8 +60,9 @@ it("keeps provider links out of warm routes and strips receipts on cold launch",
   for (const path of [
     handoff,
     `${callback}#invalid`,
-    `lumoralingo-linkeddev:///auth/provider-return?receipt=${receipt}`,
-    "lumoralingo://auth/complete",
+    `noquitlingo-linkeddev:///auth/provider-return?receipt=${receipt}`,
+    `noquitlingo-linkedoffline://auth/provider-return?receipt=${receipt}`,
+    "noquitlingo://auth/complete",
   ]) {
     expect(redirectSystemPath({ path, initial: false })).toBeNull();
     expect(redirectSystemPath({ path, initial: true })).toBe("/auth/login");

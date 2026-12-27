@@ -1,4 +1,4 @@
-import { projectOriginalImageDeliveryUrls } from "@lumoralingo/shared/client-cache";
+import { projectOriginalImageDeliveryUrls } from "@noquitlingo/shared/client-cache";
 
 const isAbsoluteUrl = (value: string): boolean =>
   /^[a-z][a-z\d+.-]*:\/\//i.test(value);

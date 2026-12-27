@@ -8,7 +8,9 @@ import {
  * Keep this module free of the analytics SDK, runtime identity and storage.
  * The actual-adapter test checks its shape and fixed flags against the wire event.
  */
-export function getUsageAnalyticsDataExample(platform: AnalyticsPlatform = "ios") {
+export function getUsageAnalyticsDataExample(
+  platform: AnalyticsPlatform = "ios",
+) {
   return {
     distinct_id: `ph1_${"a".repeat(64)}`,
     event: "reading_opened",
@@ -24,7 +26,7 @@ export function getUsageAnalyticsDataExample(platform: AnalyticsPlatform = "ios"
       definition_version: ANALYTICS_DEFINITION_VERSION,
       $geoip_disable: true,
       $process_person_profile: false,
-      $lib: "lumoralingo-posthog-core",
+      $lib: "noquitlingo-posthog-core",
       $lib_version: "1.64.0",
     },
   };

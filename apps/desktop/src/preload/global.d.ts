@@ -1,12 +1,12 @@
 import type {
-  LumoraContextInspectorApi,
-  LumoraDesktopApi,
+  NoQuitLingoContextInspectorApi,
+  NoQuitLingoDesktopApi,
 } from "../shared/ipc";
 
 declare global {
   interface Window {
-    lumoraDesktop?: LumoraDesktopApi;
-    lumoraContextInspector?: LumoraContextInspectorApi;
+    noQuitLingoDesktop?: NoQuitLingoDesktopApi;
+    noQuitLingoContextInspector?: NoQuitLingoContextInspectorApi;
   }
 }
 

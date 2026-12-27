@@ -2,9 +2,9 @@ import { contextBridge, ipcRenderer } from "electron";
 import type {
   CacheInvalidation,
   MediaInvalidation,
-} from "@lumoralingo/shared/client-cache";
-import type { ActivityProducerFrameV1 } from "@lumoralingo/shared/current-activity";
-import type { LocalChange } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import type { ActivityProducerFrameV1 } from "@noquitlingo/shared/current-activity";
+import type { LocalChange } from "@noquitlingo/shared/local-data";
 import type {
   DesktopRendererLogPayload,
   DesktopDirectoryEntry,
@@ -37,15 +37,15 @@ import type {
   DesktopProfileStoreStatus,
   DesktopSettingsPatch,
   DesktopSettingsSnapshot,
-  LumoraDesktopApi,
+  NoQuitLingoDesktopApi,
 } from "../shared/ipc";
 import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
 import { MAIN_IPC_CHANNELS as IPC_CHANNELS } from "../shared/mainIpcChannels";
 
-const updates: LumoraDesktopApi["updates"] =
+const updates: NoQuitLingoDesktopApi["updates"] =
   process.isMainFrame &&
   location.protocol === "http:" &&
-  process.argv.includes(`--lumoralingo-update-origin=${location.origin}`)
+  process.argv.includes(`--noquitlingo-update-origin=${location.origin}`)
     ? {
         getState: () => ipcRenderer.invoke(UPDATE_IPC_CHANNELS.getState),
         dispatch: (command) =>
@@ -53,7 +53,7 @@ const updates: LumoraDesktopApi["updates"] =
         subscribe: (listener) => {
           const handler = (
             _event: Electron.IpcRendererEvent,
-            state: import("@lumoralingo/shared/updates").UpdateState,
+            state: import("@noquitlingo/shared/updates").UpdateState,
           ) => listener(state);
           ipcRenderer.on(UPDATE_IPC_CHANNELS.changed, handler);
           return () => {
@@ -63,18 +63,62 @@ const updates: LumoraDesktopApi["updates"] =
       }
     : undefined;
 
-contextBridge.exposeInMainWorld("lumoraDesktop", {
+function podcastDevice(action: string, ...args: unknown[]) {
+  return ipcRenderer.invoke(IPC_CHANNELS.podcastDevice, action, ...args);
+}
+
+const podcastTranscription: NoQuitLingoDesktopApi["podcastTranscription"] =
+  process.isMainFrame &&
+  process.arch === "x64" &&
+  process.platform === "win32" &&
+  process.argv.includes("--noquitlingo-connected-only")
+    ? {
+        setOwner: (scope) => podcastDevice("setOwner", scope),
+        models: () => podcastDevice("models"),
+        devices: () => podcastDevice("devices"),
+        install: (model) => podcastDevice("install", model),
+        cancelInstall: (model) => podcastDevice("cancelInstall", model),
+        removeModel: (model) => podcastDevice("removeModel", model),
+        start: (job) => podcastDevice("start", job),
+        cancel: (requestId) => podcastDevice("cancel", requestId),
+        ready: (scope, ids) => podcastDevice("ready", scope, ids),
+        read: (scope, id) => podcastDevice("read", scope, id),
+        removeTranscript: (scope, id) =>
+          podcastDevice("removeTranscript", scope, id),
+        subscribe: (listener) => {
+          const receive = (
+            _event: Electron.IpcRendererEvent,
+            progress: Parameters<typeof listener>[0],
+          ) => listener(progress);
+          ipcRenderer.on(IPC_CHANNELS.podcastDeviceProgress, receive);
+          return () => {
+            ipcRenderer.removeListener(
+              IPC_CHANNELS.podcastDeviceProgress,
+              receive,
+            );
+          };
+        },
+      }
+    : undefined;
+
+contextBridge.exposeInMainWorld("noQuitLingoDesktop", {
+  ...(podcastTranscription ? { podcastTranscription } : {}),
   ...(updates ? { updates } : {}),
+  connectedOnly: process.argv.includes("--noquitlingo-connected-only"),
+  bindBackend: process.isMainFrame
+    ? (slot, origin) =>
+        ipcRenderer.invoke(IPC_CHANNELS.bindBackend, slot, origin)
+    : undefined,
   localDictionaries: {
     runtime: {
       available:
-        process.argv?.includes("--lumoralingo-dictionary-runtime=1") === true,
+        process.argv?.includes("--noquitlingo-dictionary-runtime=1") === true,
       request: (request) =>
         ipcRenderer.invoke(IPC_CHANNELS.dictionaryRuntimeRequest, request),
       subscribe: (listener) => {
         const handler = (
           _event: Electron.IpcRendererEvent,
-          value: import("@lumoralingo/shared/local-dictionaries").DictionaryRuntimeEvent,
+          value: import("@noquitlingo/shared/local-dictionaries").DictionaryRuntimeEvent,
         ) => listener(value);
         ipcRenderer.on(IPC_CHANNELS.dictionaryRuntimeEvent, handler);
         return () =>
@@ -85,7 +129,7 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       },
     },
     available:
-      process.argv?.includes("--lumoralingo-linked-dictionaries=1") === true,
+      process.argv?.includes("--noquitlingo-linked-dictionaries=1") === true,
     request: (request) =>
       ipcRenderer.invoke(IPC_CHANNELS.localDictionariesRequest, request),
     subscribe: (listener) => {
@@ -637,4 +681,4 @@ contextBridge.exposeInMainWorld("lumoraDesktop", {
       );
     };
   },
-} satisfies LumoraDesktopApi);
+} satisfies NoQuitLingoDesktopApi);

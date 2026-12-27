@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   lexicalMasteryApi: { set: vi.fn() },
   vocabularyApi: { getContexts: vi.fn(), getUsages: vi.fn() },
 }));
@@ -12,7 +12,7 @@ vi.mock("./auth", () => ({
   apiPut: vi.fn(),
 }));
 
-import { lexicalMasteryApi, vocabularyApi } from "@lumoralingo/api";
+import { lexicalMasteryApi, vocabularyApi } from "@noquitlingo/api";
 import { apiDelete, apiGet } from "./auth";
 import {
   deleteVocabularyLookup,

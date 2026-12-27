@@ -6,14 +6,17 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
-import { reviewWorkspaceResource } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import {
+  createClientReadQueryClient,
+  useReviewBrowseWarmup,
+} from "@noquitlingo/shared";
+import { reviewWorkspaceResource } from "@noquitlingo/shared/local-data";
 import {
   authService,
   publishApiMutation,
   type ReviewWorkspaceUnit,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   act,
   cleanupAsync,
@@ -44,8 +47,8 @@ const mocks = vi.hoisted(() => ({
   uploadListeners: new Set<() => void>(),
   retryUploads: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: (...args: unknown[]) => mocks.request(...args),
 }));
 vi.mock("../../../lib/mobileClientCache", () => ({
@@ -301,21 +304,37 @@ describe("native Review workspace", () => {
     }
   });
 
-  it("shows the disabled alphabet for a new user and ignores an empty scrub", async () => {
+  it("keeps the new-user empty state and disabled alphabet with a mounted warmup and no-store responses", async () => {
+    function Warmup() {
+      useReviewBrowseWarmup({ cache, browseView: "books" });
+      return null;
+    }
     mocks.request.mockImplementation(async (path: string) =>
-      Response.json({
-        ...reviewWorkspaceFixture(path),
-        items: [],
-        total_count: 0,
-        entry_count: 0,
-        eligible_task_count: 0,
-        initials: {},
-      }),
+      Response.json(
+        {
+          ...reviewWorkspaceFixture(path),
+          items: [],
+          total_count: 0,
+          entry_count: 0,
+          eligible_task_count: 0,
+          initials: {},
+        },
+        { headers: { "Cache-Control": "private, no-store" } },
+      ),
     );
-    mount();
+    renderWithProviders(
+      <QueryClientProvider client={queries.client}>
+        <Warmup />
+        <ReviewHubScreen />
+      </QueryClientProvider>,
+    );
     const message =
       "Look up a word while reading to add it to your review list.";
     await screen.findByText(message);
+    await act(async () => {
+      await queries.client.invalidateQueries({ queryKey: ["local-data"] });
+    });
+    expect(screen.getByText(message)).toBeTruthy();
 
     const chooser = screen.getByRole("button", {
       name: "Choose a source",

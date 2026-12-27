@@ -22,7 +22,7 @@ def probe_sqlite_runtime() -> dict:
         "wal_reset_fixed": is_wal_reset_fixed(sqlite3.sqlite_version),
         "release_eligible": False,
     }
-    with TemporaryDirectory(prefix="lumora-sqlite-probe-") as directory:
+    with TemporaryDirectory(prefix="noquitlingo-sqlite-probe-") as directory:
         path = Path(directory) / "runtime.sqlite"
         url = f"sqlite:///{path.as_posix()}"
         engine = create_engine(url, **build_engine_pool_options(url))

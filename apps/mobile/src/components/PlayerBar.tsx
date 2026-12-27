@@ -1,5 +1,5 @@
 import { useRef, useSyncExternalStore, type ComponentType } from "react";
-import { usePodcastStore } from "@lumoralingo/store";
+import { usePodcastStore } from "@noquitlingo/store";
 import { audiobookPlaybackService } from "../services/AudiobookPlaybackService";
 
 function hasActiveAudiobook() {

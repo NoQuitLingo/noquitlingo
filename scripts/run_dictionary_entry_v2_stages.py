@@ -21,10 +21,10 @@ from build_dictionary_entry_v2 import build_source_artifacts
 from prepare_dictionary_entry_v2_samples import write_scope
 from benchmark_dictionary_source_parity import run_benchmark as source_parity
 from verify_dictionary_entry_v2 import verify_source, lookups, compare_export
-from lumoralingo_dictionary.artifacts.runtime_export import export_runtime_artifact
-from lumoralingo_dictionary.compilers.wordnet import WordNetSource
-from lumoralingo_dictionary.compilers.opengloss import OpenGlossSource
-from lumoralingo_dictionary.schemas.artifact import DictionaryArtifactManifest
+from noquitlingo_dictionary.artifacts.runtime_export import export_runtime_artifact
+from noquitlingo_dictionary.compilers.wordnet import WordNetSource
+from noquitlingo_dictionary.compilers.opengloss import OpenGlossSource
+from noquitlingo_dictionary.schemas.artifact import DictionaryArtifactManifest
 
 
 class MemorySampler:

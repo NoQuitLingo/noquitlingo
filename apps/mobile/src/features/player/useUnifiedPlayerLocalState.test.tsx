@@ -33,7 +33,7 @@ vi.mock("react-native", () => ({
 
 vi.mock("../../lib/persistenceScope", () => persistenceScope);
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   studyBasketApi,
 }));
 

@@ -1,7 +1,7 @@
 import type {
   CacheSqlDatabase,
   CachePersistenceObservation,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { openMobileSqlite } from "./mobileSqliteDriver";
 
 function supportsSafeWal(version: unknown): boolean {

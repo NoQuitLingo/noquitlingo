@@ -1,6 +1,6 @@
 # Design Tokens Single Source Playbook
 
-This is the current LumoraLingo design-token contract. It replaces generic best-practice notes and older planning drafts for day-to-day development.
+This is the current NoQuitLingo design-token contract. It replaces generic best-practice notes and older planning drafts for day-to-day development.
 
 ## Source Of Truth
 
@@ -66,7 +66,7 @@ engineering.rn.*                # RN helper style sources
 
 Do not add new product-facing color namespaces that conflict with this target without updating the V2 plan first.
 
-Target-specific differences are allowed only when they are real product decisions. Use `$extensions.com.lumoralingo.targets` inside canonical token files (the older `lumoralingo` spelling remains supported). A target may supply a value directly, or `{ "value": "{primitive.alias}", "themes": { "dark": "{primitive.alias}" } }`. Target and theme selection propagate through aliases, including component aliases. The same layer restrictions apply to overrides. Do not hide product decisions inside generator code.
+Target-specific differences are allowed only when they are real product decisions. Use `$extensions.com.noquitlingo.targets` inside canonical token files (the older `noquitlingo` spelling remains supported). A target may supply a value directly, or `{ "value": "{primitive.alias}", "themes": { "dark": "{primitive.alias}" } }`. Target and theme selection propagate through aliases, including component aliases. The same layer restrictions apply to overrides. Do not hide product decisions inside generator code.
 
 ### Shared Neutral Palette
 
@@ -82,14 +82,14 @@ Generated CSS resolves the Web target; RN/NativeWind outputs resolve the RN targ
 
 `light` is the default concrete token theme and `dark` is the first alternate theme. The product appearance preference supports `system`, `light`, and `dark`, and defaults to `system`. `system` is user intent, not a named token theme: never add it to `THEME_IDS` or generated theme maps. Sync only the preference; each client resolves `system` against its local platform color scheme. Keeping preference, named theme, and platform color scheme separate allows future themes such as sepia to still identify as a light color scheme.
 
-Keep the canonical light value in `$value`. A semantic token may declare alternate values through `$extensions.com.lumoralingo.themes`:
+Keep the canonical light value in `$value`. A semantic token may declare alternate values through `$extensions.com.noquitlingo.themes`:
 
 ```json
 {
   "$value": "{color.neutral.100}",
   "$type": "color",
   "$extensions": {
-    "com.lumoralingo": {
+    "com.noquitlingo": {
       "themes": {
         "dark": "{color.neutral.950}"
       }
@@ -152,13 +152,13 @@ RN dimension-like outputs must be numbers where React Native expects numbers. RN
 Web imports generated CSS before local CSS in `apps/web/src/main.tsx`:
 
 ```ts
-import "@lumoralingo/ui-tokens/generated/css";
+import "@noquitlingo/ui-tokens/generated/css";
 import "./index.css";
 ```
 
 `variables.css` imports `variables.rgb.css`, so Web should not import a second RGB-only CSS entrypoint.
 
-`apps/web/tailwind.config.js` consumes `@lumoralingo/ui-tokens/generated/tailwind/preset` and should not define app-local design-token color, font, shadow, spacing, or radius scales.
+`apps/web/tailwind.config.js` consumes `@noquitlingo/ui-tokens/generated/tailwind/preset` and should not define app-local design-token color, font, shadow, spacing, or radius scales.
 
 `apps/web/vite.config.js` derives PWA manifest colors from generated TS tokens. Do not hardcode manifest colors.
 
@@ -270,17 +270,17 @@ If freshness still fails, inspect the generator or token source. Do not manually
 1. Replace hardcoded production colors with generated token values.
 2. Replace high-risk alpha utilities with module-level RN styles or generated `nativeWindFallbacks`.
 3. Preserve independent literal test expectations when they guard exact visual behavior.
-4. Run `pnpm --filter @lumoralingo/mobile run lint:styles` and require zero production hardcoded-color failures.
+4. Run `pnpm --filter @noquitlingo/mobile run lint:styles` and require zero production hardcoded-color failures.
 
 ## Commands
 
 ```powershell
-pnpm --filter @lumoralingo/ui-tokens run test:tokens
-pnpm --filter @lumoralingo/ui-tokens tokens:validate
-pnpm --filter @lumoralingo/ui-tokens tokens:build
-pnpm --filter @lumoralingo/ui-tokens tokens:check-generated
-pnpm --filter @lumoralingo/web lint:colors
-pnpm --filter @lumoralingo/mobile run lint:styles
+pnpm --filter @noquitlingo/ui-tokens run test:tokens
+pnpm --filter @noquitlingo/ui-tokens tokens:validate
+pnpm --filter @noquitlingo/ui-tokens tokens:build
+pnpm --filter @noquitlingo/ui-tokens tokens:check-generated
+pnpm --filter @noquitlingo/web lint:colors
+pnpm --filter @noquitlingo/mobile run lint:styles
 pnpm lint:design-system
 pnpm test:ci
 ```

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     authFetch: vi.fn(),
     getAccessToken: vi.fn(() => Promise.resolve("access-token")),
@@ -13,7 +13,7 @@ vi.mock("@lumoralingo/api", () => ({
   },
 }));
 
-import { authService, podcastApi } from "@lumoralingo/api";
+import { authService, podcastApi } from "@noquitlingo/api";
 import { buildPodcastBackendProxyPlaybackUriMap } from "./podcastProxyUrl";
 
 describe("buildPodcastBackendProxyPlaybackUriMap", () => {

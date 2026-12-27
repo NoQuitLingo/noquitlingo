@@ -41,10 +41,10 @@ describe("bounded native journey observations", () => {
       wallMs: 1790100000000,
       elapsedMs: 2,
     };
-    const line = `[LumoraStartup] ${JSON.stringify({ ...row, secret: "never retain" })}`;
+    const line = `[NoQuitLingoStartup] ${JSON.stringify({ ...row, secret: "never retain" })}`;
     expect(
       parseStartupLog(
-        `${line}\n[LumoraStartup] {"phase":"private"}\nordinary private log`,
+        `${line}\n[NoQuitLingoStartup] {"phase":"private"}\nordinary private log`,
       ),
     ).toEqual([row]);
     expect(parseStartupLog(Array(100).fill(line).join("\n"))).toHaveLength(64);

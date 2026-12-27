@@ -379,7 +379,7 @@
     "issues": {
       "secureConnection": "Impossible de vérifier la connexion sécurisée de ce podcast.",
       "network": "Impossible de joindre ce podcast. Essayez de l’importer à nouveau plus tard.",
-      "access": "Ce podcast nécessite un accès dont LumoraLingo ne dispose pas.",
+      "access": "Ce podcast nécessite un accès dont NoQuitLingo ne dispose pas.",
       "notFound": "Impossible de trouver ce podcast.",
       "invalidFormat": "Impossible de lire ce format d’abonnement.",
       "default": "Impossible d’importer ce podcast. Réessayez plus tard."
@@ -587,6 +587,13 @@
     "flagged_one": "{{formattedCount}} signalé",
     "flagged_many": "{{formattedCount}} signalés",
     "flagged_other": "{{formattedCount}} signalés"
+  },
+  "device": {
+    "manageHint": "Cliquez pour accéder à l’écoute intensive. Faites un clic droit ou un appui long pour voir les options de transcription.",
+    "installFirst": "Installez le modèle sélectionné dans les paramètres ou choisissez « Dans le cloud ».",
+    "removeTranscript": "Retirer la transcription de cet appareil",
+    "removed": "Transcription privée retirée",
+    "cancel": "Annuler la transcription"
   },
   "transcription": {
     "inProgressTitle": "Transcription en cours",

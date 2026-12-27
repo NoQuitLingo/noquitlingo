@@ -1,11 +1,11 @@
 import { Host, Slider } from "@expo/ui";
 import { semantics } from "@expo/ui/jetpack-compose/modifiers";
 import { accessibilityLabel, tint } from "@expo/ui/swift-ui/modifiers";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   isPodcastClipShakeStrength,
   type PodcastClipShakeStrength,
-} from "@lumoralingo/shared/preferences/syncedPreferences";
+} from "@noquitlingo/shared/preferences/syncedPreferences";
 import { X } from "lucide-react-native";
 import { useEffect, useRef, useState } from "react";
 import {

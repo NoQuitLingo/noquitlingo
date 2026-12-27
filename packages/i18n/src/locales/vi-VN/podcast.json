@@ -361,7 +361,7 @@
     "issues": {
       "secureConnection": "Không thể xác minh kết nối bảo mật của podcast này.",
       "network": "Không thể kết nối đến podcast này. Hãy thử nhập lại sau.",
-      "access": "Podcast này yêu cầu quyền truy cập mà LumoraLingo không có.",
+      "access": "Podcast này yêu cầu quyền truy cập mà NoQuitLingo không có.",
       "notFound": "Không tìm thấy podcast này.",
       "invalidFormat": "Không thể đọc định dạng đăng ký này.",
       "default": "Không thể nhập podcast này. Hãy thử lại sau."
@@ -567,6 +567,13 @@
     "clipMoment": "Tạo Clip tại đây (C)",
     "clip": "Clip",
     "flagged_other": "Đã gắn cờ {{formattedCount}} mục"
+  },
+  "device": {
+    "manageHint": "Nhấn để vào Luyện nghe chuyên sâu. Nhấp chuột phải hoặc nhấn giữ để xem các tùy chọn bản chép lời.",
+    "installFirst": "Cài đặt mô hình đã chọn trong phần Cài đặt hoặc chọn “Đám mây”.",
+    "removeTranscript": "Xóa bản chép lời khỏi thiết bị này",
+    "removed": "Đã xóa bản chép lời riêng tư",
+    "cancel": "Hủy phiên âm"
   },
   "transcription": {
     "inProgressTitle": "Đang phiên âm",

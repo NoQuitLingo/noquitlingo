@@ -9,9 +9,9 @@ import * as provider from "electron-updater/out/providers/Provider.js";
 import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
 
 const primary =
-  "https://downloads.lumoralingo.com/windows/x64/preview/2.0.0-beta.2/";
+  "https://downloads.noquitlingo.com/windows/x64/preview/2.0.0-beta.2/";
 const mirror =
-  "https://github.com/lumoralingo/releases/releases/download/desktop-v2.0.0-beta.2/";
+  "https://github.com/NoQuitLingo/noquitlingo/releases/download/desktop-v2.0.0-beta.2/";
 function artifact(name, bytes) {
   return {
     name,
@@ -23,7 +23,7 @@ function artifact(name, bytes) {
   };
 }
 const installer = artifact(
-  "lumoralingo-desktop-2.0.0-beta.2-win-x64.exe",
+  "noquitlingo-desktop-2.0.0-beta.2-win-x64.exe",
   "installer",
 );
 const metadata = `version: 2.0.0-beta.2

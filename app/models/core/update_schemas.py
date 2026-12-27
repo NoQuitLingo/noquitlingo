@@ -91,10 +91,10 @@ class UpdateManifest(UpdateTarget):
         if len(names) != len(self.assets) or self.installer.name in names:
             raise ValueError("Duplicate release files")
         if self.platform == "windows":
-            installer = f"lumoralingo-desktop-{self.version}-win-x64.exe"
+            installer = f"noquitlingo-desktop-{self.version}-win-x64.exe"
             required = {installer + ".blockmap", "latest.yml"}
         else:
-            installer = f"lumoralingo-android-v{self.version}-{self.build}.apk"
+            installer = f"noquitlingo-android-v{self.version}-{self.build}.apk"
             required = {installer + ".sha256"}
         if self.installer.name != installer or names != required:
             raise ValueError("Unexpected release files")

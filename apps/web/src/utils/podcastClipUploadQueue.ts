@@ -5,16 +5,16 @@ import {
   podcastReviewApi,
   type PodcastRecentClipRequest,
   type PodcastReviewClipResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import { createStore, del, entries, get, set } from "idb-keyval";
 import type {
   PreparedRecentPodcastClip,
   RecentPodcastClipSaveResult,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { buildScopedStorageKey } from "./podcastOfflineScope";
 import { reportWebActionFailure } from "./actionFailureReporting";
@@ -26,7 +26,7 @@ import {
 } from "./podcastClipAudio";
 
 const pendingStore = createStore(
-  "lumoralingo-podcast-clip-v1",
+  "noquitlingo-podcast-clip-v1",
   "pending-clip-uploads",
 );
 const OUTBOX_KEY_BASE = "podcast-clip-upload";

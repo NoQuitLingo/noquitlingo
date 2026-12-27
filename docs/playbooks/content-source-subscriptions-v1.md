@@ -13,8 +13,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Source summary API: `GET /api/content/source-summary` returns nav-facing local-first source previews.
 - Local source library API: `GET /api/content/local-source-library` returns local-first collection and item detail payloads.
 - Local source library search uses `search_query`; matching is normalized, case-insensitive, multi-term AND across item metadata and folder paths, and runs before pagination. Use the `item_id` filter when resolving a persisted/deep-linked source card without walking every page. With `source_id=builtin:reading:local`, it also accepts stored EPUB book/filename aliases through the existing access-controlled identity resolver and returns the canonical shelf item; clients must retain that canonical identity rather than equating the requested alias with the returned `item_id`.
-- Shelf item APIs: `GET /api/shelf/items/{item_db_id}/modes`, `POST /api/shelf/items/{item_db_id}/prepare-mode`, `POST /api/shelf/items/{item_db_id}/open`.
-- Download APIs: `POST /api/shelf/items/{item_db_id}/download`, `GET /api/downloads`, `GET /api/downloads/{download_id}`, `POST /api/downloads/{download_id}/verify`, `DELETE /api/downloads/{download_id}`.
+- Shelf open API: `POST /api/shelf/items/{item_db_id}/open`. The client supplies the mode; the server checks access before returning the route.
 - Managed learning-content import APIs: Reading one-shot `POST /api/content/uploads`; audiobook session create/list/get/chunk/complete/cancel under `/api/content/uploads/sessions`; private claim history/get. Account-only removal uses `DELETE /api/content/library-entries/{kind}/{item_id}` (`reading|comic|audiobook`); there is no global upload-delete product route. See `docs/playbooks/content-upload.md`.
 - RSS audiobook preview/subscription/refresh and the composed authenticated
   Audio library live under `/api/content/audiobook`. This is an
@@ -50,13 +49,10 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Podcast source id format: `podcast:rss:<base64url(rss_url)>`.
 - Remote Economist/New Yorker/Atlantic/Wired known sources and their Discover JSON maintenance workflow have been removed. Source library surfaces are local-first.
 
-## Download Record and Verify Contracts
+## Download Ownership
 
-- `download_records` is status source of truth.
-- Native downloads use shared artifact record (`download_records.user_id="__lumoralingo_shared_download__"`) + shared local path per `(item_db_id, mode)`; each user still has personal status/history rows.
-- `GET /api/downloads*` performs fast file presence/size checks and auto-flips missing files to `missing`.
-- `POST /api/downloads/{download_id}/verify?strict=true` adds checksum verification (`sha256`) on top of fast checks.
-- Derivable `podcast_intensive` preparation writes mode-scoped `download_records` statuses (`queued/downloading/completed/failed`).
+- Clients own offline download manifests. An entry in a device manifest is neither a server-side Library Entry nor proof of access.
+- The shelf API does not allocate a shared user or a generic download record. See [Local data and offline preparation](local-data.md) for the client storage contract.
 
 ## Persistent Content Index Contracts
 
@@ -106,8 +102,7 @@ description: Use when changing source-summary, local source library, shelf-item 
 - Public content storage config is `CONTENT_ROOT` (default `<USER_HOME>/content`).
 - Backend derives library, download, cache, and staging paths from `app/services/content/core/resource_paths.py`.
 - Canonical uploaded Reading books live under `CONTENT_ROOT/library/books/managed-uploads/<sha-prefix>/<sha>/`; uploaded audiobooks live under `CONTENT_ROOT/library/audiobooks/managed-uploads/<asset-prefix>/<asset-id>/`; owned session/partial/work/removal data lives under `CONTENT_ROOT/staging/content-uploads/`. Client filenames never participate in publication paths.
-- Native reading downloads persist under `CONTENT_ROOT/downloads/reading/{item_id}`.
-- Native podcast shared artifacts persist under `CONTENT_ROOT/downloads/podcasts/__lumoralingo_shared_download__/...`.
+- The backend caches podcast artwork under `CONTENT_ROOT/downloads/podcasts/` by URL digest (`podcast_common.proxy_image`). This is not a shared offline audio library.
 - EPUB provider catalogs downloaded reading plus converted local-book cache.
 - Converted local EPUB cache lives under `CONTENT_ROOT/cache/converted-epub` and uses the `local-cache/` EPUB provider prefix.
 - Desktop setting `desktopContentDownloadDir` is persisted in desktop snapshot and injected as backend `CONTENT_ROOT`; backend owns all child path layout.
@@ -208,8 +203,7 @@ but must not reopen an old detail selection automatically.
   - PDF Continue items keep their `/pdf/{item_id}` route and page progress, but use `source_collection_id="reading"`.
 - Web and Mobile Books pages paginate `builtin:reading:local` through `/api/content/local-source-library` with bounded `items_limit`/`items_offset`. The Web and Mobile audiobook/comic hubs retain their own domain catalog read models, but may request the metadata-only local-source directory (`items_limit=0&include_collections=true`) to project account-scoped collection chips over those catalogs. They must not replace the domain catalog with source-library items. RSS audiobooks stay in the unified All/search view and outside `builtin:audiobook:local` collection membership. Callers that do not render AI collection metadata should pass `include_collections=false` so inventory reconciliation and collection construction are skipped.
 - Storage split:
-  - remote Reading downloads stay under `CONTENT_ROOT/downloads/reading`
-  - podcast offline audio/cache stays under `CONTENT_ROOT/downloads/podcasts`
+  - Client offline media and the server artwork cache are separate.
   - legacy operator Reading, Comic and Audiobook directories remain under `CONTENT_ROOT/library/books`, `CONTENT_ROOT/library/comics` and `CONTENT_ROOT/library/audiobooks`; these paths are not automatically discovered by startup, Refresh or the rebuild CLI
   - existing files need explicit managed import/migration and Library Entries before DB-targeted rebuilds can select them; a path or reserved `managed-uploads` subtree is not an admission or discovery mechanism
 - Local reading format contract:
@@ -224,13 +218,8 @@ but must not reopen an old detail selection automatically.
   - Converted EPUBs use the `local-cache/` EPUB provider prefix and must not be written into user/Calibre source folders.
   - Successful local-book materialization prepares cover variants and updates `SourceItem` cover metadata in the same scan; a second source refresh must not be required. Cover preparation failure may leave a fallback card but must not make an otherwise readable EPUB materialization fail.
 
-## Local-First Source Library Migration
+## Local-First Source Library
 
 - Home previews remain lightweight and domain hubs remain authoritative; do not turn `/api/content/local-source-library` into a cross-media Library aggregate.
-- Completed remote Reading downloads can be imported into `CONTENT_ROOT/library/books` with:
-  ```powershell
-  uv run python scripts/migrate_remote_downloads_to_local_library.py --dry-run
-  uv run python scripts/migrate_remote_downloads_to_local_library.py --apply
-  ```
+- Import existing Reading files through the [managed upload flow](content-upload.md).
 - Copying remote downloads into an operator folder alone no longer makes them rebuild candidates. Complete explicit managed import/migration and account inclusion first; `rebuild_content_index.py --scope reading` only rebuilds existing stale managed publications and never discovers those copied files.
-- The migration script is operational data migration, not Alembic. It must remain idempotent and must not delete original files from `CONTENT_ROOT/downloads/reading`.

@@ -1,8 +1,8 @@
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { ApiError, type components } from "@lumoralingo/api";
+} from "@noquitlingo/i18n";
+import { ApiError, type components } from "@noquitlingo/api";
 import { normalizeStudyHighlights } from "./collocationHighlight";
 import { getActionFailureFeedback } from "./actionFailureFeedback";
 import type { SourceTextLayout } from "./sourceTextLayout";

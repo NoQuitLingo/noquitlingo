@@ -1,4 +1,4 @@
-import type { TextDirection } from "@lumoralingo/i18n";
+import type { TextDirection } from "@noquitlingo/i18n";
 
 export interface HorizontalScrollMetrics {
   clientWidth: number;

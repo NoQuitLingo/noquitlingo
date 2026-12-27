@@ -4,8 +4,8 @@ import {
   speechSynthesisApi,
   type SpeechSynthesisPlaybackFormat,
   type SpeechSynthesisRequest,
-} from "@lumoralingo/api";
-import { refreshCapabilitiesOnRejection } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/api";
+import { refreshCapabilitiesOnRejection } from "@noquitlingo/shared/client-policy";
 
 export interface TtsPlaybackHandle {
   audio: HTMLAudioElement;

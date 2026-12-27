@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { stripDeprecatedSettings } from "@lumoralingo/store";
+import { stripDeprecatedSettings } from "@noquitlingo/store";
 
 import {
   extractSyncableSettings,
   normalizeSyncedPreferencePatch,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 describe("Podcast subtitle offset persistence guard", () => {
   it("strips the old offset while migrating persisted Settings", () => {

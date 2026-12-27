@@ -1,5 +1,5 @@
 import React from "react";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 import {
   I18nManager,
   ScrollView,
@@ -16,7 +16,7 @@ import {
 } from "./LibraryCategoryNav";
 
 const mocks = vi.hoisted(() => ({ replace: vi.fn() }));
-vi.mock("@lumoralingo/shared/client-policy", () => ({
+vi.mock("@noquitlingo/shared/client-policy", () => ({
   useBetaOptInAvailable: () => true,
 }));
 

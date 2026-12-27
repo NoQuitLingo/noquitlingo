@@ -1,5 +1,5 @@
 import { useMMKVString } from "react-native-mmkv";
-import { allTools, type Name } from "@lumoralingo/shared/assistant";
+import { allTools, type Name } from "@noquitlingo/shared/assistant";
 import { mobileMMKV } from "../../lib/mmkvStorage";
 
 // Device-local, scoped to the signed-in account and server. This is not the Lab's selection.

@@ -60,10 +60,10 @@ import {
   type SectionPosition,
 } from "../../modules/reading-end-anchor";
 import { useModalSheetMotion } from "./ui/useModalSheetMotion";
-import { vocabularyApi } from "@lumoralingo/api";
-import { useSettingsStore } from "@lumoralingo/store";
-import { message } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { vocabularyApi } from "@noquitlingo/api";
+import { useSettingsStore } from "@noquitlingo/store";
+import { message } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   modalStatusCorner,
   modalSupportedOrientations,
@@ -78,12 +78,12 @@ import {
   type LookupOrigin,
   type LookupReviewAction,
   type useSentenceHelp,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import DictionaryResults from "./DictionaryResults";
 import { ReviewHelpDisclosure } from "./ReviewHelpDisclosure";
 import { router } from "expo-router";
 import { DeviceDictionaryBody } from "./DeviceDictionaryBody";
-import type { InspectorSourceData } from "@lumoralingo/shared";
+import type { InspectorSourceData } from "@noquitlingo/shared";
 import {
   CompactLookupKeyboardContext,
   DictionaryConversationComposer,
@@ -123,7 +123,7 @@ import {
   isNanoPreparing,
   nanoPreparationMessage,
   type NanoPreparationStatus,
-} from "@lumoralingo/shared/speech/nano/preparation";
+} from "@noquitlingo/shared/speech/nano/preparation";
 
 type ActiveTab = string;
 
@@ -218,7 +218,7 @@ export const getLoopedDictionaryTabs = (
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 interface DictionaryModalProps {
   visible: boolean;

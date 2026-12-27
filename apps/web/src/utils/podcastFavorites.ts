@@ -1,4 +1,4 @@
-import { podcastActivity } from "@lumoralingo/shared/current-activity";
+import { podcastActivity } from "@noquitlingo/shared/current-activity";
 
 import * as podcastApi from "../api/podcast";
 
@@ -21,8 +21,7 @@ type FavoriteIdsResponse = {
 
 export async function getPodcastFavoriteEpisodeIds(): Promise<number[]> {
   const result = (await podcastApi.getFavoriteEpisodeIds()) as
-    | FavoriteIdsResponse
-    | number[];
+    FavoriteIdsResponse | number[];
   if (Array.isArray(result)) {
     return result;
   }

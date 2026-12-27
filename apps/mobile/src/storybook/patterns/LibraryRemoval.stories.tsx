@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { LibraryEntryRemovalSelection } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { LibraryEntryRemovalSelection } from "@noquitlingo/shared";
 import { LibraryEntryRemovalSheet } from "../../components/library/LibraryEntryRemovalSheet";
 import { StyledPressable } from "../../components/ui/StyledPressable";
 import { useMobileTheme } from "../../theme/mobileThemeContext";

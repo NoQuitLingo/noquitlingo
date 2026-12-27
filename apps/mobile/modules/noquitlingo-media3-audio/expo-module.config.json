@@ -1,0 +1,12 @@
+{
+  "platforms": ["android", "apple"],
+  "apple": {
+    "modules": ["NoQuitLingoPodcastClipExportModule"],
+    "podspecPath": "NoQuitLingoPodcastClipExport.podspec"
+  },
+  "android": {
+    "modules": [
+      "expo.modules.noquitlingomedia3audio.NoQuitLingoMedia3AudioModule"
+    ]
+  }
+}

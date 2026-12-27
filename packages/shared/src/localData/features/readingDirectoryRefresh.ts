@@ -1,4 +1,4 @@
-import type { ApiMutation } from "@lumoralingo/api";
+import type { ApiMutation } from "@noquitlingo/api";
 import {
   LOCAL_DATA_LIMITS,
   type LocalCursor,

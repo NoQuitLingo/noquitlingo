@@ -4,7 +4,7 @@
  */
 
 import { StateStorage } from "zustand/middleware";
-import { TokenStorage, localStorageAdapter } from "@lumoralingo/api";
+import { TokenStorage, localStorageAdapter } from "@noquitlingo/api";
 
 const canUseBrowserLocalStorage = typeof localStorage !== "undefined";
 

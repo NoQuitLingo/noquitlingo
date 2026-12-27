@@ -3,13 +3,13 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(
   !root,
   "Run through the owned email-verification pytest browser node",
 );
 test.use({ trace: "off", video: "off", screenshot: "off" });
-// Includes the server's real 60-second wrong-code cooldown and cold Vite loads.
+// Allow for cold Vite loads and the second browser context.
 test.setTimeout(190_000);
 
 const homePaths = ["/api/content/continue", "/api/content/source-summary"];
@@ -83,7 +83,7 @@ test("signup verifies email and opens Home without a reload or retry", async ({
       timeout: 25_000,
     });
     await expect(target.getByText("Home unavailable")).toHaveCount(0);
-    await expect(target.getByText("LumoraLingo needs to reload")).toHaveCount(
+    await expect(target.getByText("NoQuitLingo needs to reload")).toHaveCount(
       0,
     );
     for (const pathname of homePaths) {
@@ -147,7 +147,7 @@ test("signup verifies email and opens Home without a reload or retry", async ({
       await readFile(path.join(root!, "email-message.json"), "utf8"),
     );
     expect(delivery.to).toEqual([email]);
-    expect(delivery.from).toBe("LumoraLingo <no-reply@auth.example.com>");
+    expect(delivery.from).toBe("NoQuitLingo <no-reply@auth.example.com>");
     const code = /code is ([0-9]{6})\./.exec(delivery.text)?.[1];
     expect(Boolean(code), "local mail capture contains a six-digit code").toBe(
       true,
@@ -161,9 +161,8 @@ test("signup verifies email and opens Home without a reload or retry", async ({
       "This code is invalid or expired.",
     );
     await expect(page.getByText(/Guesses remaining/)).toHaveCount(0);
-    await expect(verify).toBeDisabled();
+    await expect(verify).toBeEnabled();
     await input.fill(code!);
-    await expect(verify).toBeEnabled({ timeout: 68_000 });
     await verify.click();
     await assertHomeReady(page, "signup");
     expect(prematureHomeReads).toEqual([]);

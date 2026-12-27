@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 
 const originalStorage = useSettingsStore.persist.getOptions().storage;
 afterEach(() => {

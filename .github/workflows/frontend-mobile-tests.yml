@@ -30,15 +30,15 @@ jobs:
       - name: Run shared, API, locale and token contracts
         # Package commands do not inherit Turbo's local ^test dependency graph.
         run: |
-          pnpm --filter @lumoralingo/language-core test
-          pnpm --filter @lumoralingo/api test
-          pnpm --filter @lumoralingo/shared test
-          pnpm --filter @lumoralingo/i18n test
-          pnpm --filter @lumoralingo/ui-tokens test
+          pnpm --filter @noquitlingo/language-core test
+          pnpm --filter @noquitlingo/api test
+          pnpm --filter @noquitlingo/shared test
+          pnpm --filter @noquitlingo/i18n test
+          pnpm --filter @noquitlingo/ui-tokens test
       - name: Check catalogs, generated artifacts and test tooling
         run: |
           pnpm lint:i18n
-          pnpm --filter @lumoralingo/ui-tokens lint
+          pnpm --filter @noquitlingo/ui-tokens lint
           node --test scripts/__tests__/glob-compat.test.mjs scripts/__tests__/test-output.test.mjs scripts/format-staged.test.mjs scripts/install-git-hooks.test.mjs scripts/git-hooks/*.test.mjs
       - uses: actions/setup-python@v6
         with:
@@ -47,9 +47,9 @@ jobs:
         run: python scripts/generate-language-core.py --check
       - name: Typecheck shared packages
         run: |
-          pnpm --filter @lumoralingo/api typecheck
-          pnpm --filter @lumoralingo/shared typecheck
-          pnpm --filter @lumoralingo/i18n typecheck
+          pnpm --filter @noquitlingo/api typecheck
+          pnpm --filter @noquitlingo/shared typecheck
+          pnpm --filter @noquitlingo/i18n typecheck
 
   frontend-fast:
     runs-on: ubuntu-latest
@@ -70,19 +70,19 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run web tests
-        run: pnpm --filter @lumoralingo/web test
+        run: pnpm --filter @noquitlingo/web test
 
       - name: Run web behavior tests
-        run: pnpm --filter @lumoralingo/web test:ui
+        run: pnpm --filter @noquitlingo/web test:ui
 
       - name: Run Storybook guardrails
         run: pnpm test:storybook
 
       - name: Typecheck web
-        run: pnpm --filter @lumoralingo/web typecheck
+        run: pnpm --filter @noquitlingo/web typecheck
 
       - name: Lint web
-        run: pnpm --filter @lumoralingo/web lint
+        run: pnpm --filter @noquitlingo/web lint
 
   mobile-fast:
     runs-on: ubuntu-latest
@@ -103,16 +103,16 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Run mobile tests
-        run: pnpm --filter @lumoralingo/mobile test
+        run: pnpm --filter @noquitlingo/mobile test
 
       - name: Run formal native Jest tests
-        run: pnpm --filter @lumoralingo/mobile run test:jest
+        run: pnpm --filter @noquitlingo/mobile run test:jest
 
       - name: Typecheck mobile
-        run: pnpm --filter @lumoralingo/mobile typecheck
+        run: pnpm --filter @noquitlingo/mobile typecheck
 
       - name: Lint mobile
-        run: pnpm --filter @lumoralingo/mobile lint
+        run: pnpm --filter @noquitlingo/mobile lint
 
   web-playwright-e2e:
     runs-on: ubuntu-latest
@@ -134,7 +134,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Install Playwright browsers
-        run: pnpm --filter @lumoralingo/web exec playwright install --with-deps chromium
+        run: pnpm --filter @noquitlingo/web exec playwright install --with-deps chromium
 
       - name: Run web Playwright journeys
-        run: pnpm --filter @lumoralingo/web test:e2e
+        run: pnpm --filter @noquitlingo/web test:e2e

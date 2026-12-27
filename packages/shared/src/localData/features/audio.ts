@@ -4,7 +4,7 @@ import {
   type AudiobookBook,
   type AudiobookChapter,
   type AudiobookTrackTranscript,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../../clientCache/clientReadCache";
 import { CacheReadError } from "../../clientCache/errors";
 import { fetchConditionalCacheJson } from "../../clientCache/conditionalJson";

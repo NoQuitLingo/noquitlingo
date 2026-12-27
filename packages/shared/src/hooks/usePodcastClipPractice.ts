@@ -1,6 +1,6 @@
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { useMemo } from "react";
-import type { LearningLanguage } from "@lumoralingo/language-core";
+import type { LearningLanguage } from "@noquitlingo/language-core";
 import {
   savePodcastClipPractice,
   type PodcastClipPracticeEvidence,

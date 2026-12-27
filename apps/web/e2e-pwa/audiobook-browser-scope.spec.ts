@@ -6,8 +6,8 @@ test("browser worker no longer serves audiobook files while general PWA and Podc
   page,
   context,
 }) => {
-  const legacyPath = `/__lumora_offline_audio/${"a".repeat(24)}/book/track/${"b".repeat(64)}`;
-  await page.goto("/lumoralingo-icon-bubble.svg");
+  const legacyPath = `/__noquitlingo_offline_audio/${"a".repeat(24)}/book/track/${"b".repeat(64)}`;
+  await page.goto("/noquitlingo-icon-bubble.svg");
   await page.evaluate(async (path) => {
     const previous = await caches.open(`audiobook-audio-v1-${"a".repeat(24)}`);
     await previous.put(

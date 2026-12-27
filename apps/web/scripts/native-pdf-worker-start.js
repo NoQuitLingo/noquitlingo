@@ -2,7 +2,7 @@
 // Only the APK's WebViewClient activates this script. Start the static, verified
 // module alongside the reader. No credentials or document enter this worker
 // until session admission and the ordinary cancellable document load.
-window.lumoraPdfWorker = new Promise((resolve) => {
+window.noQuitLingoPdfWorker = new Promise((resolve) => {
   // Same-origin bootstrap, as in PDFWorker's module wrapper. Import directly
   // from the verified byte stream rather than copying it through a JS Blob.
   const url = URL.createObjectURL(

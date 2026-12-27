@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="37 33.5 132 132" role="img" aria-labelledby="title desc">
+  <title id="title">NoQuitLingo — Letterpress L, dark</title>
+  <desc id="desc">An ivory folded L on a charcoal letterpress block with a fine red offset and two red sides.</desc>
+  <defs>
+    <path id="fold" d="M0 0H52V67.7C52 79.9 47.2 90.8 38.2 99.2C31.8 105.1 23.9 112.2 12.2 123C4.7 113.1 0 100.7 0 87V0Z M20 127C26.7 117.1 34.6 107.5 44.7 99.4C51 94.3 58.5 91 66.8 91H115V146H57.5C43.5 146 30.2 140.2 20.4 131.1C18.5 129.3 18.5 128.6 20 127Z"/>
+  </defs>
+  <g transform="matrix(1.33366865 .38323811782 -.38323811782 1.33366865 13.31588431895 -60.80786961455)">
+    <g transform="matrix(.04827586207 -.57931034483 .24926108374 1.15172413793 108.79113300493 66.22068965517)">
+      <path fill="#e74b3f" d="m124 37 21 14 24 84-23-14Z"/>
+      <path fill="none" stroke="#622e26" stroke-width="1.7" stroke-linecap="round" d="M131 49l20 68m-15-57 17 54m-12-44 14 44"/>
+    </g>
+    <g transform="matrix(.74142776841 -.15739179314 -.88948847667 .45857223159 145.3796514896 88.49196177628)">
+      <path fill="#c54235" d="m60 146 86-25 23 14-86 27Z"/>
+      <path fill="none" stroke="#622e26" stroke-width="1.7" stroke-linecap="round" d="M74 148l62-18m-51 21 24-7m3-1 25-8"/>
+    </g>
+    <path fill="#25251f" d="m37 62 87-25 23 84-87 26Z"/>
+    <g transform="matrix(.49 -.142 .135 .48 53 67)">
+      <use href="#fold" fill="#e74b3f" transform="translate(3.45 3.45)"/>
+      <use href="#fold" fill="#f6efdf"/>
+      <path d="M8.1 7l-.3 30.2m0 5.8v9.3M89.2 137.2l17.4-.5" fill="none" stroke="#948772" stroke-width="8"/>
+    </g>
+    <path fill="none" stroke="#d5cebc" stroke-width="1.4" d="m44 66 15-4m-14 9 5 17m67-43 5-1"/>
+  </g>
+</svg>

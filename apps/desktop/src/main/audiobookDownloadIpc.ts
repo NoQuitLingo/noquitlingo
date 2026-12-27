@@ -30,7 +30,7 @@ import {
   type StoreDesktopAudiobookDownloadRequest,
 } from "../shared/ipc";
 
-export const AUDIOBOOK_DOWNLOAD_PROTOCOL_SCHEME = "lumoralingo-audiobook";
+export const AUDIOBOOK_DOWNLOAD_PROTOCOL_SCHEME = "noquitlingo-audiobook";
 const AUDIOBOOK_DOWNLOAD_HOST = "download";
 const INDEX_SCHEMA_VERSION = 1;
 const MAX_AUDIO_BYTES = 2 * 1024 * 1024 * 1024;

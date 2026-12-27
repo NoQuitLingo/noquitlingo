@@ -1,7 +1,7 @@
 import { isRecord, type AnalyticsStorage } from "./contracts";
 
 export const INVITATION_ACTIVE_MS = 3 * 60 * 60 * 1000;
-const KEY = "lumora:analytics:invitation:v1";
+const KEY = "noquitlingo:analytics:invitation:v1";
 // Never write false/delete: stale activity checkpoints must not undo a decision.
 const OFFERED_KEY = `${KEY}:offered`;
 interface InvitationState {

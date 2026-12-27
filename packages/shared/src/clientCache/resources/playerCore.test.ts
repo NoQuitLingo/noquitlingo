@@ -67,6 +67,32 @@ describe("player content representation", () => {
       }),
     ).toBe(false);
   });
+  it("keeps only valid episode-clock word ranges without losing untimed sentences", () => {
+    const span = { text_start: 2, text_end: 8, start_ms: 12600, end_ms: 13200 };
+    const block = {
+      type: "audio_segment",
+      text: "🌧 Listen",
+      start_time: 12.5,
+      end_time: 14,
+      timed_spans: [{ ...span, raw: "provider data" }],
+    };
+    const core = projectPlayerCore(
+      {
+        ...bundle,
+        blocks: [
+          block,
+          { ...block, start_time: 20, end_time: 22 },
+          { ...block, text: "short", start_time: 12, end_time: 15 },
+        ],
+      },
+      options,
+    );
+    expect(core.blocks[0].timed_spans).toEqual([span]);
+    expect(core.blocks[1]).toMatchObject({ text: "🌧 Listen", start_time: 20 });
+    expect(core.blocks[1]).not.toHaveProperty("timed_spans");
+    expect(core.blocks[2]).not.toHaveProperty("timed_spans");
+    expect(playerCoreResource(vi.fn(), options).validate(core)).toBe(true);
+  });
   it("rejects another episode and malformed transcript time ranges", () => {
     expect(
       projectPlayerCore(

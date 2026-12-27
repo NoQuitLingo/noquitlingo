@@ -1,6 +1,6 @@
 """Opt-in local Docker regression: real App lifespans, PostgreSQL and Nginx.
 
-Run with LUMORA_BLUEGREEN_TEST_APP_IMAGE pointing at a locally built App image.
+Run with NOQUITLINGO_BLUEGREEN_TEST_APP_IMAGE pointing at a locally built App image.
 The test layers current Python sources on it and never contacts a deployed host.
 """
 
@@ -135,9 +135,9 @@ async def test_gateway_cutover_keeps_streams_sockets_native_work_and_reuses_slot
     tmp_path,
     monkeypatch,
 ):
-    base = os.environ.get("LUMORA_BLUEGREEN_TEST_APP_IMAGE")
+    base = os.environ.get("NOQUITLINGO_BLUEGREEN_TEST_APP_IMAGE")
     if not base:
-        pytest.skip("Set LUMORA_BLUEGREEN_TEST_APP_IMAGE to a local App image")
+        pytest.skip("Set NOQUITLINGO_BLUEGREEN_TEST_APP_IMAGE to a local App image")
     endpoint = docker("context", "inspect", "--format", "{{.Endpoints.docker.Host}}")
     for address in (endpoint, os.environ.get("DOCKER_HOST", endpoint)):
         assert address.startswith(("unix://", "npipe://")), (
@@ -145,7 +145,7 @@ async def test_gateway_cutover_keeps_streams_sockets_native_work_and_reuses_slot
         )
     docker("image", "inspect", base)
     module = load_controller()
-    project = "lumora-bg-test-" + uuid4().hex[:10]
+    project = "noquitlingo-bg-test-" + uuid4().hex[:10]
     app_image, gateway_image = project + "-app:local", project + "-gateway:local"
     root = tmp_path / "host"
     shared, build = root / "shared", tmp_path / "build"
@@ -203,9 +203,9 @@ COPY gateway/acme-challenge.conf /etc/nginx/includes/acme-challenge.conf
 COPY gateway/server-locations.conf /etc/nginx/includes/server-locations.conf
 COPY gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
 COPY gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template
-COPY --chmod=755 gateway/entrypoint.sh /usr/local/bin/lumoralingo-gateway
+COPY --chmod=755 gateway/entrypoint.sh /usr/local/bin/noquitlingo-gateway
 RUN mkdir -p /usr/share/nginx/html && printf '<html>test</html>' > /usr/share/nginx/html/index.html
-ENTRYPOINT ["/usr/local/bin/lumoralingo-gateway"]
+ENTRYPOINT ["/usr/local/bin/noquitlingo-gateway"]
 """)
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))

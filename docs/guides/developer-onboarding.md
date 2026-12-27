@@ -15,7 +15,7 @@ Apply the migrations, then start the API and web app:
 
 ```bash
 uv run alembic upgrade head
-pnpm turbo dev --filter=@lumoralingo/backend --filter=@lumoralingo/web
+pnpm turbo dev --filter=@noquitlingo/backend --filter=@noquitlingo/web
 ```
 
 Open the URL printed by Vite (normally `http://localhost:5173`). On Windows, `./scripts/dev.ps1` starts just the backend; use `./scripts/dev.ps1 -Https` for HTTPS.
@@ -41,9 +41,9 @@ To enable the optional pre-commit checks, run `pnpm hooks:install` once per clon
 
 ```powershell
 pnpm turbo dev
-pnpm turbo dev --filter=@lumoralingo/web
-pnpm turbo dev --filter=@lumoralingo/backend
-pnpm --filter @lumoralingo/mobile dev
+pnpm turbo dev --filter=@noquitlingo/web
+pnpm turbo dev --filter=@noquitlingo/backend
+pnpm --filter @noquitlingo/mobile dev
 pnpm dev:desktop
 pnpm test:ci
 uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile

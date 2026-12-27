@@ -8,11 +8,11 @@ from pathlib import Path
 import mimetypes
 from app.services.dictionary.resource_service import dictionary_resource_service
 from app.services.core.observability import fingerprint_text, log_event
-from lumoralingo_dictionary.artifacts import (
+from noquitlingo_dictionary.artifacts import (
     DictionarySourceCapabilityError,
     DictionarySourceNotFoundError,
 )
-from lumoralingo_dictionary.schemas.artifact import (
+from noquitlingo_dictionary.schemas.artifact import (
     DictionaryHtmlLookupResponse,
     DictionaryLookupResponse,
     DictionaryMultiLookupResponse,

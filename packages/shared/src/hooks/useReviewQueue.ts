@@ -2,13 +2,13 @@ import type {
   CompleteReviewResponse,
   ReviewQueueItem,
   SentenceReviewAction,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 /** Historical observation contracts only. The executable numeric queue and its
  * grading hook are retired. Analytics/Current Activity still interpret retained
  * events; active target review uses useReadingTargetReview instead. */
 export type ReviewItem = ReviewQueueItem;
-export type { ReviewStats, SentenceReviewAction } from "@lumoralingo/api";
+export type { ReviewStats, SentenceReviewAction } from "@noquitlingo/api";
 export type ReviewMode = "due" | "random";
 export type ReviewAnswerTrigger = "explicit" | "lookup" | "help";
 export type ReviewAdvanceReason =

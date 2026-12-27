@@ -7,20 +7,21 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { Dispatch, ReactNode, RefObject, SetStateAction } from "react";
 import { Keyboard } from "react-native";
-import { message } from "@lumoralingo/i18n";
-import { useSettingsStore } from "@lumoralingo/store";
+import { message } from "@noquitlingo/i18n";
+import { useSettingsStore } from "@noquitlingo/store";
 
 import { promptNativeSecret } from "../../components/ui/nativeDialog";
 import { resolveSignInServer } from "./signInServer";
 
 type SignupInvitation = { origin: string; addAccount: boolean; code: string };
 
-type InvitationState = [
-  SignupInvitation | null,
-  Dispatch<SetStateAction<SignupInvitation | null>>,
-];
+type InvitationState = {
+  draft: SignupInvitation | null;
+  setDraft: Dispatch<SetStateAction<SignupInvitation | null>>;
+  promptedServers: RefObject<Set<string>>;
+};
 
 // An unvalidated code shared by the auth screens, never route params or storage.
 const SignupInvitationDraft = createContext<InvitationState | null>(null);
@@ -30,8 +31,9 @@ export function SignupInvitationDraftProvider({
 }: {
   children: ReactNode;
 }) {
-  const state = useState<SignupInvitation | null>(null);
-  const [, setDraft] = state;
+  const [draft, setDraft] = useState<SignupInvitation | null>(null);
+  // Cancelling a direct registration link must not prompt again on sign-in.
+  const promptedServers = useRef(new Set<string>());
   const origin = useSettingsStore((settings) => {
     const server = resolveSignInServer(
       settings.backendOverrideEnabled,
@@ -44,14 +46,16 @@ export function SignupInvitationDraftProvider({
   }, [origin, setDraft]);
 
   return (
-    <SignupInvitationDraft.Provider value={state}>
+    <SignupInvitationDraft.Provider
+      value={{ draft, setDraft, promptedServers }}
+    >
       {children}
     </SignupInvitationDraft.Provider>
   );
 }
 
 export function useSignupInvitationDraft(origin: string, addAccount: boolean) {
-  const [draft, setDraft] = useContext(SignupInvitationDraft) ?? [];
+  const { draft, setDraft } = useContext(SignupInvitationDraft) ?? {};
   const code =
     draft?.origin === origin && draft.addAccount === addAccount
       ? draft.code
@@ -73,6 +77,7 @@ export function useSignupInvitationDraft(origin: string, addAccount: boolean) {
 
 export function useSignupInvitationPrompt(origin: string) {
   const navigation = useNavigation();
+  const promptedServers = useContext(SignupInvitationDraft)?.promptedServers;
   const pending = useRef<AbortController | null>(null);
   useFocusEffect(
     useCallback(() => {
@@ -85,8 +90,12 @@ export function useSignupInvitationPrompt(origin: string) {
   );
 
   return useCallback(
-    async ({ cancelToSignIn = false } = {}) => {
+    async ({
+      oncePerServer,
+      onCancel,
+    }: { oncePerServer?: boolean; onCancel?: () => void } = {}) => {
       if (!origin || !navigation.isFocused() || pending.current) return null;
+      if (oncePerServer && promptedServers?.current.has(origin)) return null;
       const controller = new AbortController();
       pending.current = controller;
       Keyboard.dismiss();
@@ -95,19 +104,19 @@ export function useSignupInvitationPrompt(origin: string) {
           title: message("auth:register.title"),
           inputLabel: message("auth:register.invitationLabel"),
           confirmLabel: message("common:actions.continue"),
-          cancelLabel: cancelToSignIn
-            ? message("auth:register.actions.signIn")
-            : undefined,
+          cancelLabel: message("auth:register.actions.signIn"),
           maxLength: 64,
           signal: controller.signal,
         });
-        return !controller.signal.aborted && navigation.isFocused()
-          ? draft?.trim() || null
-          : null;
+        if (controller.signal.aborted || !navigation.isFocused()) return null;
+        promptedServers?.current.add(origin);
+        const code = draft?.trim();
+        if (!code) onCancel?.();
+        return code || null;
       } finally {
         if (pending.current === controller) pending.current = null;
       }
     },
-    [navigation, origin],
+    [navigation, origin, promptedServers],
   );
 }

@@ -33,7 +33,7 @@ def _rehearsal_url() -> URL:
 
     url = make_url(raw)
     if url.get_backend_name() != "postgresql":
-        pytest.fail("LUMORA_TEST_POSTGRES_URL must use PostgreSQL")
+        pytest.fail("NOQUITLINGO_TEST_POSTGRES_URL must use PostgreSQL")
 
     database = (url.database or "").lower()
     if "test" not in database and "rehearsal" not in database:
@@ -54,8 +54,8 @@ async def _create_isolated_engines(
 ) -> tuple[AsyncEngine, AsyncEngine, str, str]:
     url = _rehearsal_url()
     suffix = uuid.uuid4().hex[:12]
-    schema = f"lumora_lifecycle_{suffix}"
-    application_name = f"lumora-lifecycle-{suffix}"
+    schema = f"noquitlingo_lifecycle_{suffix}"
+    application_name = f"noquitlingo-lifecycle-{suffix}"
     admin_engine = create_async_engine(url)
     async with admin_engine.begin() as connection:
         await connection.execute(text(f'CREATE SCHEMA "{schema}"'))

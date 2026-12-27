@@ -30,8 +30,8 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared";
 import { useReviewWorkspaceData } from "./useReviewWorkspaceData";
 import {
   createWebLocalFixture,

@@ -301,7 +301,7 @@ async function installDesktopSettings(page, settings) {
   if (!settings) return;
   const saved = await page.evaluate(async (value) => {
     localStorage.setItem("user_settings", JSON.stringify(value));
-    return window.lumoraDesktop?.saveSettingsSnapshot?.(value) ?? false;
+    return window.noQuitLingoDesktop?.saveSettingsSnapshot?.(value) ?? false;
   }, settings);
   assert.equal(saved, true, "Desktop performance settings were not saved");
 }
@@ -323,7 +323,7 @@ async function writeAppDataJson(page, relativePath, value) {
   const normalized = validateRelativeAppDataPath(relativePath);
   const written = await page.evaluate(
     async ({ content, relativePath: targetRelativePath }) => {
-      const desktop = window.lumoraDesktop;
+      const desktop = window.noQuitLingoDesktop;
       const appData = await desktop?.getSystemPath?.("appData");
       if (!desktop?.writeTextFile || !appData) return false;
       const separator = appData.includes("\\") ? "\\" : "/";
@@ -402,7 +402,7 @@ export async function runDesktopRoutePerformanceProbe(scenario) {
 
   const session = await login(scenario.authentication);
   const userDataDir = mkdtempSync(
-    join(tmpdir(), `lumoralingo-route-perf-${scenario.name}-`),
+    join(tmpdir(), `noquitlingo-route-perf-${scenario.name}-`),
   );
   const appDataDir = join(userDataDir, "app-data");
   let electronApp;
@@ -422,16 +422,16 @@ export async function runDesktopRoutePerformanceProbe(scenario) {
       ],
       env: {
         ...process.env,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
         ...scenario.launchEnv,
-        LUMORALINGO_DESKTOP_WEB_URL: scenario.appUrl,
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: appDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: scenario.appUrl,
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: appDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 
@@ -442,8 +442,8 @@ export async function runDesktopRoutePerformanceProbe(scenario) {
     timeline = createRequestTimeline(page);
 
     const runtime = await page.evaluate(async () => ({
-      info: await window.lumoraDesktop?.getRuntimeInfo?.(),
-      appData: await window.lumoraDesktop?.getSystemPath?.("appData"),
+      info: await window.noQuitLingoDesktop?.getRuntimeInfo?.(),
+      appData: await window.noQuitLingoDesktop?.getSystemPath?.("appData"),
     }));
     assert(runtime.info, "Desktop runtime info is unavailable");
     assert(runtime.appData, "Desktop app-data path is unavailable");

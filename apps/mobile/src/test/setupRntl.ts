@@ -1,5 +1,5 @@
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { installDefaultReactI18nRuntime } from "@lumoralingo/i18n/react";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { installDefaultReactI18nRuntime } from "@noquitlingo/i18n/react";
 import Module from "node:module";
 import React from "react";
 import { afterEach, beforeEach } from "vitest";
@@ -31,8 +31,8 @@ type ExpoImageMockProps = { children?: React.ReactNode } & Record<
   unknown
 >;
 
-const patchKey = Symbol.for("lumoralingo.mobile.rntlModuleLoaderPatch");
-const consolePatchKey = Symbol.for("lumoralingo.mobile.rntlConsolePatch");
+const patchKey = Symbol.for("noquitlingo.mobile.rntlModuleLoaderPatch");
+const consolePatchKey = Symbol.for("noquitlingo.mobile.rntlConsolePatch");
 const globalWithPatch = globalThis as typeof globalThis & {
   __DEV__?: boolean;
   [patchKey]?: true;

@@ -7,13 +7,13 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { apiPost } from "@lumoralingo/api";
+import { apiPost } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
-import { ingestPodcastRecords } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/client-cache";
+import { ingestPodcastRecords } from "@noquitlingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -27,8 +27,8 @@ jest.mock("../../lib/mobileClientCache", () => ({
 jest.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (url: string) => url,
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authService: { captureRuntimeGuard: () => () => true },
   apiPost: jest.fn(),
 }));

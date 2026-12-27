@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   changed: vi.fn(),
   feedback: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", async () => ({
+vi.mock("@noquitlingo/api", async () => ({
   contentProgressApi: { putProgress: mocks.put, postActivity: mocks.activity },
   ...(await import("../../../api/src/requestDeadline")),
 }));

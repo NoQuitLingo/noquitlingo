@@ -1,13 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { focusManager, onlineManager } from "@tanstack/react-query";
-import { authService } from "@lumoralingo/api";
-import { useMediaReadModel } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useMediaReadModel } from "@noquitlingo/shared";
 import {
   createMediaDescriptor,
   isManagedCoverDeliveryUrl,
   isManagedOriginalImageDeliveryUrl,
   isOriginalImageDeliveryCandidate,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   getMobileMediaCache,
   getMobilePageImageCache,

@@ -1,11 +1,12 @@
 {
   "ios": {
-    "CFBundleDisplayName": "LumoraLingo",
+    "CFBundleDisplayName": "NoQuitLingo",
+    "NSCameraUsageDescription": "NoQuitLingo menggunakan kamera untuk memindai kode QR ekstensi atau membagikan gambar saat Anda menyalakan kamera Asisten Langsung.",
     "NSMicrophoneUsageDescription": "Kami menggunakan mikrofon untuk input suara dan latihan berbicara.",
-    "NSSpeechRecognitionUsageDescription": "LumoraLingo menggunakan pengenalan ucapan untuk mengubah suara Anda menjadi teks di kamus. Apple dapat memproses audio secara daring.",
-    "NSPhotoLibraryUsageDescription": "Izinkan LumoraLingo memilih foto profil."
+    "NSSpeechRecognitionUsageDescription": "NoQuitLingo menggunakan pengenalan ucapan untuk mengubah suara Anda menjadi teks di kamus. Apple dapat memproses audio secara daring.",
+    "NSPhotoLibraryUsageDescription": "Izinkan NoQuitLingo memilih foto profil."
   },
   "android": {
-    "app_name": "LumoraLingo"
+    "app_name": "NoQuitLingo"
   }
 }

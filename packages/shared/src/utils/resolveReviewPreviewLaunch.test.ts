@@ -9,7 +9,7 @@ import {
   getLocalPodcastClipAccess,
   type PodcastClipPreparation,
   type ReadingReviewItem,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../clientCache/clientReadCache";
 import { createCacheScope } from "../clientCache/identity";
 import { chapterContentKey } from "../clientCache/localRetention";
@@ -34,8 +34,8 @@ import { resolveReviewPreviewLaunch } from "./resolveReviewPreviewLaunch";
 
 // Transport fixtures only: bindings, normalized projections, SQL transactions,
 // evidence journal, material retention and session selection are real owners.
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));
@@ -205,9 +205,12 @@ async function prepareText(
       },
       {
         headers: {
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": chapterContentKey(item.unit_source_id, true),
-          "X-Lumora-Content-Revision": revision,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": chapterContentKey(
+            item.unit_source_id,
+            true,
+          ),
+          "X-NoQuitLingo-Content-Revision": revision,
           ETag: `"${revision}"`,
           "Cache-Control": "private, max-age=0",
         },
@@ -312,9 +315,9 @@ async function podcastFixture(
           "Content-Type": "audio/mp4",
           "Content-Length": String(bytes.length),
           "Cache-Control": "private, max-age=0",
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": `podcast-review-audio/${path.split("/").at(-1)}/v1`,
-          "X-Lumora-Content-Revision": hash,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": `podcast-review-audio/${path.split("/").at(-1)}/v1`,
+          "X-NoQuitLingo-Content-Revision": hash,
           ETag: `"${hash}"`,
         },
       }),

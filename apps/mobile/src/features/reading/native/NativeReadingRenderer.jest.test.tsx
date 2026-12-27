@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import {
   createReadingWordWise,
   ReadingWordWiseContext,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { NativeReadingRenderer } from "./NativeReadingRenderer";
 import type { NativeParagraphNode } from "./types";
 

@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 export function PageProgressChoice({
   conflict,

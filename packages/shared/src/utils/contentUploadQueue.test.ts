@@ -3,7 +3,7 @@ import type {
   ContentUpload,
   ContentUploadSession,
   ContentUploadWaitOptions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import {
   ContentUploadQueue,

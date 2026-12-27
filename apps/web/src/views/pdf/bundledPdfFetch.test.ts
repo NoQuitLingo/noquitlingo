@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PdfReaderSession } from "@lumoralingo/shared/pdf-reader";
+import type { PdfReaderSession } from "@noquitlingo/shared/pdf-reader";
 import { bundledPdfFetch } from "./bundledPdfFetch";
 
 const session: PdfReaderSession = {

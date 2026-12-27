@@ -14,3 +14,20 @@ diff --git a/out/node-module-collector/index.js b/out/node-module-collector/inde
          case packageManager_1.PM.YARN:
              return new yarnNodeModulesCollector_1.YarnNodeModulesCollector(rootDir, tempDirManager);
          case packageManager_1.PM.YARN_BERRY:
+diff --git a/out/targets/nsis/NsisTarget.js b/out/targets/nsis/NsisTarget.js
+--- a/out/targets/nsis/NsisTarget.js
++++ b/out/targets/nsis/NsisTarget.js
+@@ -89,7 +89,12 @@ class NsisTarget extends core_1.Target {
+             excluded: preCompressedFileExtensions == null ? null : preCompressedFileExtensions.map(it => `*${it}`),
+         };
+         const timer = (0, timer_1.time)(`nsis package, ${builder_util_1.Arch[arch]}`);
+-        await (0, archive_1.archive)(format, archiveFile, appOutDir, isBuildDifferentialAware ? (0, differentialUpdateInfoBuilder_1.configureDifferentialAwareArchiveOptions)(archiveOptions) : archiveOptions);
++        // Standard NSIS updates download the full installer. Keep its external
++        // blockmap and feed metadata without optimizing the payload for deltas.
++        const payloadOptions = !isBuildDifferentialAware ? archiveOptions
++            : this.name === "nsis" ? { ...archiveOptions, solid: true, dictSize: 64 }
++            : (0, differentialUpdateInfoBuilder_1.configureDifferentialAwareArchiveOptions)(archiveOptions);
++        await (0, archive_1.archive)(format, archiveFile, appOutDir, payloadOptions);
+         timer.end();
+         if (isBuildDifferentialAware && this.isWebInstaller) {
+             const data = await (0, differentialUpdateInfoBuilder_1.appendBlockmap)(archiveFile);

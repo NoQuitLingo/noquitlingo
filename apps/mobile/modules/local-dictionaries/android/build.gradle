@@ -11,9 +11,9 @@ android {
   defaultConfig {
     versionCode 1
     versionName '0.1.0'
-    buildConfigField 'boolean', 'LINKED_DICTIONARIES_ENABLED', (findProperty('lumoraLinkedDictionaries') ?: 'true').toString()
+    buildConfigField 'boolean', 'LINKED_DICTIONARIES_ENABLED', (findProperty('noQuitLingoLinkedDictionaries') ?: 'true').toString()
   }
-  sourceSets.main.jniLibs.srcDirs = ['src/main/jniLibs']
+  sourceSets.main.jniLibs.srcDirs = ['build/generated/mdictJniLibs']
 }
 def nativeBuild = tasks.register('buildMdictNative', Exec) {
   def architectures = (findProperty('reactNativeArchitectures') ?: 'armeabi-v7a,arm64-v8a,x86,x86_64').toString()
@@ -26,7 +26,7 @@ def nativeBuild = tasks.register('buildMdictNative', Exec) {
   inputs.file(file('../../../../../packages/native/mdict-reader/build.rs'))
   inputs.dir(file('../../../../../packages/native/mdict-reader/native'))
   inputs.file(file('../scripts/build_native.py'))
-  outputs.dir(file('src/main/jniLibs'))
+  outputs.dir(file('build/generated/mdictJniLibs'))
 }
 def nativeNotices = tasks.register('copyMdictNotices', Copy) {
   from file('../../../../../packages/native/mdict-reader/THIRD_PARTY_NOTICES.md')

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { DictionarySourceSummary } from "@lumoralingo/api";
+import type { DictionarySourceSummary } from "@noquitlingo/api";
 import {
   areDictionarySourceSelectionsEqual,
   getDefaultDictionarySourceIds,
   normalizeDictionarySourceSelection,
   setDictionarySourceSelectionEnabled,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { reorderDictionarySourceSelection } from "../dictionarySourceSelection";
 

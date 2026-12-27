@@ -1,7 +1,7 @@
 import {
   DEFAULT_LEARNING_LANGUAGE,
   getReadingVocabularyHighlightOptions,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 /**
  * Reading Mode Constants

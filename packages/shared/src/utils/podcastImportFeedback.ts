@@ -2,7 +2,7 @@ import type {
   I18nRuntime,
   LocaleFormatter,
   MessageKey,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 export interface PodcastImportCounts {
   imported: number;

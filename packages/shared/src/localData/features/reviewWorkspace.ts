@@ -9,7 +9,7 @@ import {
   type ReviewWorkspaceTask,
   type ReviewWorkspaceView,
   type ReviewWorkspaceContribution,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { fetchConditionalCacheJson } from "../../clientCache/conditionalJson";
 import { CacheReadError } from "../../clientCache/errors";
 import {
@@ -31,7 +31,7 @@ import {
   canonicalizeText,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 // Keep the server's target kind, even if an older item's display text
 // would be classified differently by the current processor.

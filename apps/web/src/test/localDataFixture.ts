@@ -3,14 +3,14 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import type { ClientReadCache } from "@lumoralingo/shared/client-cache";
-import { bindLocalDataRuntime } from "@lumoralingo/shared/local-data";
+import type { ClientReadCache } from "@noquitlingo/shared/client-cache";
+import { bindLocalDataRuntime } from "@noquitlingo/shared/local-data";
 import { createLocalSqliteFixture } from "../../../../packages/shared/src/localData/testing/sqliteFixture";
 
 /** A business-data restart closes SQLite and binds a NEW cache admission to the
  * same file. Neither QueryClient reuse nor an HTTP cache read proves durability. */
 export async function createWebLocalFixture(cache: ClientReadCache) {
-  const directory = mkdtempSync(join(tmpdir(), "lumora-web-business-"));
+  const directory = mkdtempSync(join(tmpdir(), "noquitlingo-web-business-"));
   const filename = join(directory, "business.sqlite");
   let database = await createLocalSqliteFixture(filename);
   let boundCache = cache;

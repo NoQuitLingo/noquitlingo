@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { publishApiMutation, setContinueVisibility } from "@lumoralingo/api";
+import { publishApiMutation, setContinueVisibility } from "@noquitlingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createCacheScope } from "../../clientCache/identity";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
@@ -23,11 +23,15 @@ import {
 } from "./navigation";
 import { rememberActiveReading } from "./reading";
 import { readingDirectoryMembership } from "./readingDirectoryRefresh";
-import { hideContinueBook, reopenContinueBook } from "./continueVisibility";
+import {
+  hideContinueBook,
+  hideContinueItem,
+  reopenContinueBook,
+} from "./continueVisibility";
 import { registerLibraryPreparation, synchronizeLibraryPage } from "./library";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   setContinueVisibility: vi.fn(),
 }));
 
@@ -342,6 +346,43 @@ async function replay() {
   runtime.setAvailable(false);
 }
 
+it("dismisses only the episode offline, then accepts fresh activity at the same visibility revision", async () => {
+  const episode = { ...podcast, source_id: "podcast:7" };
+  remote = { items: [episode, book], visibility: { revision: 0, hidden: {} } };
+  await synchronize();
+  await hideContinueItem(episode);
+  await startOwner();
+  expect(await readItems()).toEqual([book]);
+
+  vi.mocked(setContinueVisibility).mockImplementationOnce(
+    async ({ operation_id }) => ({
+      operation_id,
+      book_id: "podcast:1",
+      revision: 1,
+      hidden_by: operation_id,
+      reopened_at: null,
+    }),
+  );
+  await replay();
+  expect(setContinueVisibility).toHaveBeenCalledWith(
+    expect.objectContaining({
+      action: "hide",
+      source_id: "podcast:1",
+      activity_at: podcast.updated_at,
+    }),
+    expect.anything(),
+  );
+  await synchronize();
+  expect(await readItems()).toEqual([book]);
+
+  const resumed = { ...episode, updated_at: "2026-10-10T05:17:31Z" };
+  remote = { items: [resumed, book], visibility: { revision: 1, hidden: {} } };
+  await synchronize();
+  expect(await readItems()).toEqual([resumed, book]);
+  await hideContinueItem(resumed);
+  expect(await readItems()).toEqual([book]);
+});
+
 describe("Continue EPUB visibility", () => {
   it("hides all modes, suggestions and local chapters across restart without touching progress or other accounts", async () => {
     const next: NavigationContinueItem = {
@@ -360,6 +401,7 @@ describe("Continue EPUB visibility", () => {
     const saved = new Map(bookmarkRows);
     await reopenContinueBook(core.id);
     await hideContinueBook("plain_text:book:0");
+    await hideContinueBook("podcast:7");
     expect(await database.storage.operations(scope, 10)).toHaveLength(0);
     await hideContinueBook("epub:book@u8:0");
     expect(await readItems()).toEqual([podcast]);

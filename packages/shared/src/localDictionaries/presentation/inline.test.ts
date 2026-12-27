@@ -4,7 +4,7 @@ import { decodeDictionaryInlineAsset } from "./inline";
 import { validatePreparedDictionaryDocument } from "./policy";
 import { dictionaryPresentationCsp } from "./page";
 const assetBase =
-  "lumora-dictionary://assets/dictionary/viewer/capability/asset/";
+  "noquitlingo-dictionary://assets/dictionary/viewer/capability/asset/";
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aD1sAAAAASUVORK5CYII=",
   "base64",

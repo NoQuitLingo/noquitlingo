@@ -1,11 +1,11 @@
 import { useId } from "react";
 import { Shield } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   formatAiConsentDisclosure,
   needsAiConsentReview,
   needsAlignmentReview,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useAiPermissionEditor } from "../../hooks/useAiPermissionEditor";
 import { SettingsRow, SettingsSection, Toggle } from "./SettingsControls";
 

@@ -1,4 +1,4 @@
-"""Versioned wire models for LumoraLingo speech-synthesis workers."""
+"""Versioned wire models for NoQuitLingo speech-synthesis workers."""
 
 from typing import Literal
 

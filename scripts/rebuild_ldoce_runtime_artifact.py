@@ -5,7 +5,7 @@ import json
 import os
 from pathlib import Path
 
-from lumoralingo_dictionary.compilers.ldoce_incremental import (
+from noquitlingo_dictionary.compilers.ldoce_incremental import (
     rebuild_ldoce_runtime_artifact,
 )
 

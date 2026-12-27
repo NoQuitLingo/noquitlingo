@@ -2,8 +2,8 @@
 import { renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ read: vi.fn() }));
-vi.mock("@lumoralingo/shared", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/shared")>()),
   useLocalHighlights: mocks.read,
 }));
 import { useHighlightState } from "./useHighlightState";

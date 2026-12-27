@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   wrapPdfReaderMessage,
   type PdfReaderSession,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 
 const cache = vi.hoisted(() => ({ setScope: vi.fn() }));
 vi.mock("./webClientCache", () => ({ getWebClientCache: () => cache }));
@@ -28,7 +28,7 @@ beforeEach(() => {
   cache.setScope.mockClear();
   window.history.replaceState({}, "", "/mobile-pdf/book");
   window.ReactNativeWebView = { postMessage: vi.fn() };
-  window.__lumoraNativePdfBootstrap = {
+  window.__noQuitLingoNativePdfBootstrap = {
     session: session(),
     accessToken: "native-token",
   };
@@ -40,14 +40,17 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   delete window.ReactNativeWebView;
-  delete window.__lumoraNativePdfBootstrap;
+  delete window.__noQuitLingoNativePdfBootstrap;
 });
 
 describe("native PDF runtime", () => {
   it("opens retained local access without a bearer, browser fallback, network or an expiry timer", async () => {
     vi.useFakeTimers();
     const owner = retainedSession();
-    window.__lumoraNativePdfBootstrap = { session: owner, accessToken: null };
+    window.__noQuitLingoNativePdfBootstrap = {
+      session: owner,
+      accessToken: null,
+    };
     localStorage.setItem("access_token", "browser-token");
     localStorage.setItem(
       "auth_account_registry_v1",
@@ -58,7 +61,7 @@ describe("native PDF runtime", () => {
     vi.stubGlobal("fetch", fetch);
     const runtime = await import("./nativePdfRuntime");
     const state = await import("./nativePdfSession");
-    const { authService } = await import("@lumoralingo/api");
+    const { authService } = await import("@noquitlingo/api");
     expect(runtime.initializeNativePdfRuntime()).toBe("native");
     expect(await authService.getAccessToken()).toBeNull();
     expect(await authService.getRefreshToken()).toBeNull();
@@ -83,13 +86,13 @@ describe("native PDF runtime", () => {
     async (reason) => {
       vi.useFakeTimers();
       const owner = retainedSession();
-      window.__lumoraNativePdfBootstrap = {
+      window.__noQuitLingoNativePdfBootstrap = {
         session: owner,
         accessToken: "native-token",
       };
       const runtime = await import("./nativePdfRuntime");
       const state = await import("./nativePdfSession");
-      const { authService } = await import("@lumoralingo/api");
+      const { authService } = await import("@noquitlingo/api");
       runtime.initializeNativePdfRuntime();
       if (reason === "RETIRE") await authService.clearTokens("expired");
       else runtime.applyNativePdfAuthToken(null);
@@ -134,10 +137,13 @@ describe("native PDF runtime", () => {
   it("does not report missing credentials as renewed authority; explicit acquisition stays bounded and host-owned", async () => {
     vi.useFakeTimers();
     const owner = retainedSession();
-    window.__lumoraNativePdfBootstrap = { session: owner, accessToken: null };
+    window.__noQuitLingoNativePdfBootstrap = {
+      session: owner,
+      accessToken: null,
+    };
     const runtime = await import("./nativePdfRuntime");
     const state = await import("./nativePdfSession");
-    const { authService } = await import("@lumoralingo/api");
+    const { authService } = await import("@noquitlingo/api");
     runtime.initializeNativePdfRuntime();
     const post = vi.mocked(window.ReactNativeWebView!.postMessage);
     await expect(
@@ -194,7 +200,7 @@ describe("native PDF runtime", () => {
   it("retires leased admission when its bearer is removed", async () => {
     const runtime = await import("./nativePdfRuntime");
     const state = await import("./nativePdfSession");
-    const { authService } = await import("@lumoralingo/api");
+    const { authService } = await import("@noquitlingo/api");
     runtime.initializeNativePdfRuntime();
     runtime.applyNativePdfAuthToken(null);
     expect(state.isNativePdfSessionActive()).toBe(false);
@@ -204,7 +210,7 @@ describe("native PDF runtime", () => {
   it("forwards only successful, current-scope PDF mutations without request bodies or credentials", async () => {
     const runtime = await import("./nativePdfRuntime");
     const { authService, publishApiMutation } =
-      await import("@lumoralingo/api");
+      await import("@noquitlingo/api");
     runtime.initializeNativePdfRuntime();
     const post = vi.mocked(window.ReactNativeWebView!.postMessage);
     const fetch = vi
@@ -259,7 +265,7 @@ describe("native PDF runtime", () => {
     localStorage.setItem("refresh_token", "unrelated-browser-refresh");
     localStorage.setItem("token_expiry", "123");
     localStorage.setItem(
-      "lumoralingo:desktop-local-profile-id",
+      "noquitlingo:desktop-local-profile-id",
       "unrelated-profile",
     );
     const before = { ...localStorage };
@@ -268,12 +274,12 @@ describe("native PDF runtime", () => {
       .mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal("fetch", fetch);
     const runtime = await import("./nativePdfRuntime");
-    const { authService } = await import("@lumoralingo/api");
+    const { authService } = await import("@noquitlingo/api");
     expect(runtime.initializeNativePdfRuntime()).toBe("native");
     expect(cache.setScope).toHaveBeenCalledWith(session().scope);
     expect(authService.getSessionScope()).toBe(session().scope);
     expect(fetch).not.toHaveBeenCalled();
-    expect(window.__lumoraNativePdfBootstrap).toBeUndefined();
+    expect(window.__noQuitLingoNativePdfBootstrap).toBeUndefined();
     expect(await authService.getAccessToken()).toBe("native-token");
     expect(await authService.getRefreshToken()).toBeNull();
     runtime.applyNativePdfAuthToken("rotated-native-token");
@@ -293,12 +299,12 @@ describe("native PDF runtime", () => {
 
   it("coalesces HTTP and PDF.js renewal, correlates replies, and retries each original request once", async () => {
     const owner = session();
-    window.__lumoraNativePdfBootstrap = {
+    window.__noQuitLingoNativePdfBootstrap = {
       session: owner,
       accessToken: "native-token",
     };
     const runtime = await import("./nativePdfRuntime");
-    const { authService } = await import("@lumoralingo/api");
+    const { authService } = await import("@noquitlingo/api");
     runtime.initializeNativePdfRuntime();
     const seen: Array<{
       url: unknown;
@@ -402,12 +408,12 @@ describe("native PDF runtime", () => {
 
   it("returns a final denial after one retry without recursive renewal", async () => {
     const owner = session();
-    window.__lumoraNativePdfBootstrap = {
+    window.__noQuitLingoNativePdfBootstrap = {
       session: owner,
       accessToken: "native-token",
     };
     const runtime = await import("./nativePdfRuntime");
-    const { authService } = await import("@lumoralingo/api");
+    const { authService } = await import("@noquitlingo/api");
     runtime.initializeNativePdfRuntime();
     const fetch = vi.fn(async () => new Response(null, { status: 401 }));
     vi.stubGlobal("fetch", fetch);
@@ -432,12 +438,12 @@ describe("native PDF runtime", () => {
   it("bounds a lost credential reply, ignores its late response, and rejects renewal on retirement", async () => {
     vi.useFakeTimers();
     const owner = session();
-    window.__lumoraNativePdfBootstrap = {
+    window.__noQuitLingoNativePdfBootstrap = {
       session: owner,
       accessToken: "native-token",
     };
     const runtime = await import("./nativePdfRuntime");
-    const { authService } = await import("@lumoralingo/api");
+    const { authService } = await import("@noquitlingo/api");
     runtime.initializeNativePdfRuntime();
     const post = vi.mocked(window.ReactNativeWebView!.postMessage);
     const first = expect(
@@ -473,13 +479,13 @@ describe("native PDF runtime", () => {
 
   it("retires synchronously, rejects late responses and tokens, and never resolves URLs through a different browser account", async () => {
     const owner = session();
-    window.__lumoraNativePdfBootstrap = {
+    window.__noQuitLingoNativePdfBootstrap = {
       session: owner,
       accessToken: "native-token",
     };
     const runtime = await import("./nativePdfRuntime");
     const state = await import("./nativePdfSession");
-    const { authService } = await import("@lumoralingo/api");
+    const { authService } = await import("@noquitlingo/api");
     runtime.initializeNativePdfRuntime();
     let resolve!: (response: Response) => void;
     const fetch = vi.fn(
@@ -535,7 +541,7 @@ describe("native PDF runtime", () => {
     "fails closed for a native host with %s bootstrap data",
     async (problem) => {
       const original = session();
-      window.__lumoraNativePdfBootstrap =
+      window.__noQuitLingoNativePdfBootstrap =
         problem === "missing"
           ? undefined
           : {

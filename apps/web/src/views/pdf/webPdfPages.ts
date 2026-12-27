@@ -1,9 +1,9 @@
-import { createPageImageDescriptor } from "@lumoralingo/shared/client-cache";
+import { createPageImageDescriptor } from "@noquitlingo/shared/client-cache";
 import {
   schedulePdfPageCache,
   type PdfPreviewPage,
-} from "@lumoralingo/shared/pdf-reader";
-import { getLocalDataRuntime } from "@lumoralingo/shared/pdf-annotations";
+} from "@noquitlingo/shared/pdf-reader";
+import { getLocalDataRuntime } from "@noquitlingo/shared/pdf-annotations";
 import { getWebClientCache, getWebMediaCache } from "../../lib/webClientCache";
 import { createWebImageResource } from "../../lib/webImageResource";
 import { resolveBackendOrigin } from "../../utils/backendEndpoint";

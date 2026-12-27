@@ -7,7 +7,7 @@ index f465e68db548adeff856a5dd3d01162dbd2bf3d9..2d29caa5b7e8fecedd7d0a29e8291184
    implementation 'androidx.core:core-ktx:1.15.0'
 
 -  def androidxMedia3Version = "1.9.0"
-+  // Compile the PCM sink against the same API packaged by lumora-media3-audio.
++  // Compile the PCM sink against the same API packaged by noquitlingo-media3-audio.
 +  def androidxMedia3Version = "1.11.1"
    implementation "androidx.media3:media3-session:$androidxMedia3Version"
    implementation "androidx.media3:media3-ui:$androidxMedia3Version"
@@ -245,10 +245,10 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..948cba57839c6e5346e43a860f53863c
  
    private fun retrieveStreamType(uri: Uri): Int = Util.inferContentType(uri)
 diff --git a/android/src/main/java/expo/modules/audio/AudioPlayer.kt b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
-index c76a9fd2a53743a691782e0f67d0d71401df58f6..d53537a0ad42683adf788c201642589b9a9dc88d 100644
+index c76a9fd2a53743a691782e0f67d0d71401df58f6..5817984ee93e7f51ba4c7038ad5c08807098bceb 100644
 --- a/android/src/main/java/expo/modules/audio/AudioPlayer.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioPlayer.kt
-@@ -32,9 +32,11 @@ class AudioPlayer(
+@@ -32,9 +32,17 @@ class AudioPlayer(
    appContext: AppContext,
    source: MediaSource?,
    updateInterval: Double,
@@ -257,11 +257,17 @@ index c76a9fd2a53743a691782e0f67d0d71401df58f6..d53537a0ad42683adf788c201642589b
 +  val recentAudio: RecentPcmRing? = null
  ) : BaseAudioPlayer(
    player = ExoPlayer.Builder(context)
-+    .apply { if (recentAudio != null) setRenderersFactory(RecentAudioRenderersFactory(context, recentAudio)) }
++    .apply {
++      if (recentAudio != null) {
++        setRenderersFactory(RecentAudioRenderersFactory(context, recentAudio))
++        // Dynamic scheduling can leave the playhead unchanged across entire short words.
++        experimentalSetDynamicSchedulingEnabled(false)
++      }
++    }
      .setLooper(context.mainLooper)
      .setAudioAttributes(AudioAttributes.DEFAULT, false)
      .setSeekForwardIncrementMs(SEEK_JUMP_INTERVAL_MS)
-@@ -91,6 +93,7 @@ class AudioPlayer(
+@@ -91,6 +99,7 @@ class AudioPlayer(
    }
 
    fun setMediaSource(source: MediaSource) {
@@ -269,7 +275,7 @@ index c76a9fd2a53743a691782e0f67d0d71401df58f6..d53537a0ad42683adf788c201642589b
      previousPlaybackState = Player.STATE_IDLE
      ref.setMediaSource(source)
      ref.prepare()
-@@ -215,7 +218,8 @@ class AudioPlayer(
+@@ -215,7 +224,8 @@ class AudioPlayer(
        "isBuffering" to isBuffering,
        "isLive" to isLive,
        "currentOffsetFromLive" to currentOffsetFromLive,
@@ -279,7 +285,7 @@ index c76a9fd2a53743a691782e0f67d0d71401df58f6..d53537a0ad42683adf788c201642589b
      )
    }
 
-@@ -277,6 +281,7 @@ class AudioPlayer(
+@@ -277,6 +287,7 @@ class AudioPlayer(
    }
 
    override fun releasePlayer() {
@@ -831,9 +837,9 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..2724011bd6c23ffcf8b6ed1d98992e44
   * Options for configuring audio player behavior.
   */
  export type AudioPlayerOptions = {
-+  /** Lumora: opt-in native, pre-speed rolling history. Requires a rebuilt client. */
++  /** NoQuitLingo: opt-in native, pre-speed rolling history. Requires a rebuilt client. */
 +  enableRecentAudio?: boolean;
-+  /** Lumora: enable history only on binaries that also support Live CC on its tap. */
++  /** NoQuitLingo: enable history only on binaries that also support Live CC on its tap. */
 +  enableRecentAudioWithSampling?: boolean;
      /**
       * How often (in milliseconds) to emit playback status updates. Defaults to 500ms.
@@ -842,7 +848,7 @@ index 25604783649fe9b64f6655172f08471a5efcbf45..2724011bd6c23ffcf8b6ed1d98992e44
   * Used by `useAudioPlayerStatus()` to provide real-time status updates.
   */
  export type AudioStatus = {
-+    /** Lumora: fresh native real-time scalars, unavailable in older binaries. */
++    /** NoQuitLingo: fresh native real-time scalars, unavailable in older binaries. */
 +    actualPlayingSnapshot?: {
 +        epoch: string;
 +        sampledAtMs: number;
@@ -2092,7 +2098,7 @@ index 0000000000000000000000000000000000000000..9d3c4acbd47b4857fdb074366afbcc00
 +    // AVFoundation generally handles https itself. Use an opaque non-HTTP URL
 +    // so resource requests go through our delegate without exposing tokens.
 +    var local = URLComponents()
-+    local.scheme = "lumora-podcast-audio"
++    local.scheme = "noquitlingo-podcast-audio"
 +    local.host = "stream"
 +    local.path = "/\(UUID().uuidString)"
 +    guard let localUrl = local.url else { return nil }
@@ -2365,7 +2371,7 @@ index 0000000000000000000000000000000000000000..9d3c4acbd47b4857fdb074366afbcc00
 +    lastBlock = nil
 +    let pending = requests
 +    requests.removeAll()
-+    let error = NSError(domain: "LumoraPodcastPlaybackCache", code: 1)
++    let error = NSError(domain: "NoQuitLingoPodcastPlaybackCache", code: 1)
 +    for request in pending where !request.isCancelled && !request.isFinished {
 +      request.finishLoading(with: error)
 +    }
@@ -2389,7 +2395,7 @@ index 0000000000000000000000000000000000000000..9d3c4acbd47b4857fdb074366afbcc00
 +    if proxy {
 +      // Only a same-URL first-party media-token response can opt in to
 +      // application-owned storage. Generic HTTP caches still see no-store.
-+      guard finalUrl == url, let value = response.value(forHTTPHeaderField: "X-Lumora-Podcast-Device-Cache-Tag"),
++      guard finalUrl == url, let value = response.value(forHTTPHeaderField: "X-NoQuitLingo-Podcast-Device-Cache-Tag"),
 +        value.utf8.count == 64, value.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { return nil }
 +      tag = value
 +    } else {
@@ -2480,9 +2486,9 @@ index 0000000000000000000000000000000000000000..ac2f340ee068986580eaf78ebc30ff47
 +
 +  static let shared = PodcastPlaybackCache(
 +    root: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-+      .appendingPathComponent("LumoraPodcastPlayback-v1", isDirectory: true)
++      .appendingPathComponent("NoQuitLingoPodcastPlayback-v1", isDirectory: true)
 +  )
-+  let queue = DispatchQueue(label: "lumora.podcast.playback-cache", qos: .userInitiated)
++  let queue = DispatchQueue(label: "noquitlingo.podcast.playback-cache", qos: .userInitiated)
 +  private(set) var storageGeneration = UUID()
 +  private let root: URL
 +  private let maxSize: Int
@@ -2985,9 +2991,9 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..50a7fbd08860ab8a85ff5f2a0e272719
   * Options for configuring audio player behavior.
   */
  export type AudioPlayerOptions = {
-+  /** Lumora: opt-in native, pre-speed rolling history. Requires a rebuilt client. */
++  /** NoQuitLingo: opt-in native, pre-speed rolling history. Requires a rebuilt client. */
 +  enableRecentAudio?: boolean;
-+  /** Lumora: enable history only on binaries that also support Live CC on its tap. */
++  /** NoQuitLingo: enable history only on binaries that also support Live CC on its tap. */
 +  enableRecentAudioWithSampling?: boolean;
    /**
     * How often (in milliseconds) to emit playback status updates. Defaults to 500ms.
@@ -2996,7 +3002,7 @@ index 906753fa4fcab4323c391bc71c77e7c9f39b7379..50a7fbd08860ab8a85ff5f2a0e272719
   * Used by `useAudioPlayerStatus()` to provide real-time status updates.
   */
  export type AudioStatus = {
-+  /** Lumora: fresh native real-time scalars, unavailable in older binaries. */
++  /** NoQuitLingo: fresh native real-time scalars, unavailable in older binaries. */
 +  actualPlayingSnapshot?: {
 +    epoch: string;
 +    sampledAtMs: number;

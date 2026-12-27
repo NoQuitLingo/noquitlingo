@@ -21,8 +21,8 @@ import {
   apiPost,
   type PodcastEpisode,
   type PodcastFeed,
-} from "@lumoralingo/api";
-import { usePodcastStore } from "@lumoralingo/store";
+} from "@noquitlingo/api";
+import { usePodcastStore } from "@noquitlingo/store";
 import { getDocumentAsync } from "expo-document-picker";
 import {
   dismissActiveNativeDialog,
@@ -45,13 +45,13 @@ import {
   podcastLibraryEpisodesLocalResource,
   readPodcastLibraryEpisodes,
   snapshotLocalResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
   podcastRecentResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useMobilePodcastRecentlyPlayed } from "./recentlyPlayedQueries";
 import { HomeSetupPodcasts } from "../nav/components/HomeSetupPodcasts";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";
@@ -124,16 +124,20 @@ jest.mock(
 jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
   useRouter: () => mockRouter,
+  useIsFocused: () => true,
   useFocusEffect: (effect: () => unknown) => {
     mockFocusEffects.add(effect);
   },
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   authFetch: jest.fn(),
   apiGet: jest.fn(),
   apiPost: jest.fn(),
-  authService: { captureRuntimeGuard: () => () => true },
+  authService: {
+    captureRuntimeGuard: () => () => true,
+    subscribeRuntimeRetirement: () => () => undefined,
+  },
   ApiError: class ApiError extends Error {},
   podcastApi: {
     preview: jest.fn(),
@@ -148,7 +152,7 @@ jest.mock("@lumoralingo/api", () => ({
     getEpisodesBatch: jest.fn(async () => []),
   },
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useDownloadStore: Object.assign(
     (selector: (state: typeof mockDownloads) => unknown) =>
       selector(mockDownloads),
@@ -628,6 +632,14 @@ it("preserves the hydrated Downloads cover while playback repairs saved metadata
     usePodcastStore.setState({ currentEpisode: null, isPlaying: false }),
   );
   expect(cover()).toBe(feedCover);
+
+  fireEvent.press(screen.getByLabelText("Delete download for Saved episode"));
+  expect(getActiveNativeDialog()).toMatchObject({
+    coverUri: feedCover,
+    coverFallbackUris: [episodeCover],
+  });
+  await act(async () => dismissActiveNativeDialog(false));
+  expect(downloadService.deleteDownload).not.toHaveBeenCalled();
 });
 
 it("limits playback updates to matching rows across retained Downloads and Favorites", async () => {
@@ -1204,6 +1216,61 @@ it("shows Favorites download preparation, scoped progress across tabs, retry and
     screen.getByRole("button", { name: "Delete download for Saved favorite" }),
   ).toBeEnabled();
   expect(screen.queryByText("Download failed")).toBeNull();
+});
+
+it("confirms the Favorites title and artwork, then restores the action on deletion failure", async () => {
+  mockParams.tab = "favorites";
+  const episode = {
+    id: 42,
+    title: "My favorite",
+    image_url: "https://media.test/episode.jpg",
+  };
+  const feed = {
+    id: 7,
+    title: "Show",
+    image_url: "https://media.test/feed.jpg",
+  };
+  jest
+    .mocked(podcastApi.getFavorites)
+    .mockResolvedValue([
+      { episode, feed, favorited_at: "2026-09-01T00:00:00Z" },
+    ] as never);
+  mockDownloads.downloads = {
+    "account-a:42": {
+      episode: { ...episode, title: "Older saved title" },
+      localPath: "file:///saved.mp3",
+      downloadedAt: 1,
+      size: 1024,
+      scopeId: "account-a",
+    },
+  };
+  let fail!: (error: Error) => void;
+  jest.mocked(downloadService.deleteDownload).mockImplementationOnce(
+    () =>
+      new Promise<void>((_, reject) => {
+        fail = reject;
+      }),
+  );
+  renderHome();
+  const label = "Delete download for My favorite";
+  fireEvent.press(await screen.findByLabelText(label));
+  expect(getActiveNativeDialog()).toMatchObject({
+    role: "destructive",
+    message: { values: { title: episode.title } },
+    coverUri: episode.image_url,
+    coverFallbackUris: [feed.image_url],
+  });
+  expect(downloadService.deleteDownload).not.toHaveBeenCalled();
+  await act(async () => dismissActiveNativeDialog(true));
+  expect(downloadService.deleteDownload).toHaveBeenCalledWith(42);
+  expect(screen.getByLabelText(label)).toBeDisabled();
+  await act(async () => fail(new Error("file:///private/saved.mp3")));
+  expect(getActiveNativeNotice()).toMatchObject({
+    message: { id: "podcast:player.download.notRemovedMessage" },
+    tone: "warning",
+  });
+  expect(screen.getByLabelText(label)).toBeEnabled();
+  expect(screen.getByText(episode.title)).toBeVisible();
 });
 
 it("restores the idle Favorites action after download metadata fails", async () => {

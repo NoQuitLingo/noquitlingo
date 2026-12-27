@@ -7,13 +7,13 @@ import {
   createSqliteCacheStorage,
   createSqliteMediaIndex,
   type CacheDomain,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { openMobileSqlite } from "./mobileSqliteDriver";
 import type { MobileSqliteObservation } from "./mobileSqliteProfile";
 import {
   createSqliteLocalDataStorage,
   type LocalRecord,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 
 const fixture = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("@op-engineering/op-sqlite", () => ({ open: fixture.open }));
@@ -47,7 +47,7 @@ function deferred() {
   return { promise, resolve };
 }
 beforeEach(() => {
-  vi.stubGlobal("__lumoraMobileSqliteOwnersV1", new Map());
+  vi.stubGlobal("__noQuitLingoMobileSqliteOwnersV1", new Map());
   fixture.open.mockReset().mockImplementation(() => {
     const native = nativeDatabase();
     nativeDatabases.push(native);

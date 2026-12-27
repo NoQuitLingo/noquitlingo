@@ -8,15 +8,17 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { getPodcastTranscriptionJobsBatch } from "../../api/podcast";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DownloadItemState } from "../../context/podcast/usePodcastDownloadManager";
 
 const capabilities = vi.hoisted(() => vi.fn());
-vi.mock("@lumoralingo/shared/client-policy", async (importOriginal) => ({
+vi.mock("@noquitlingo/shared/client-policy", async (importOriginal) => ({
   ...(await importOriginal<
-    typeof import("@lumoralingo/shared/client-policy")
+    typeof import("@noquitlingo/shared/client-policy")
   >()),
   useClientCapabilities: capabilities,
 }));
@@ -115,7 +117,9 @@ vi.mock("../../context/PodcastContext", () => ({
 }));
 
 vi.mock("../../utils/desktopBridge", () => ({
-  isDesktopRuntime: () => false,
+  isDesktopRuntime: () => Boolean(window.noQuitLingoDesktop),
+  getDesktopPodcastTranscription: () =>
+    window.noQuitLingoDesktop?.podcastTranscription,
 }));
 
 vi.mock("../../utils/podcastFavorites", () => ({
@@ -125,6 +129,7 @@ vi.mock("../../utils/podcastFavorites", () => ({
 
 vi.mock("../../api/podcast", () => ({
   getPodcastTranscriptionJobsBatch: vi.fn(async () => ({ jobs: {} })),
+  saveTranscriptionResult: vi.fn(),
 }));
 
 import PodcastFavoritesView from "./PodcastFavoritesView";
@@ -174,11 +179,51 @@ describe("PodcastFavoritesView", () => {
       },
     });
     mocks.downloadState = {};
+    mocks.offlineEpisodes = new Set();
     mocks.getPodcastFavorites.mockResolvedValue(favoriteItems);
   });
 
   afterEach(() => {
+    authService.setSessionScope(null);
+    vi.unstubAllGlobals();
     vi.restoreAllMocks();
+  });
+
+  it("checks saved copies before Cloud jobs and withdraws readiness when the copy is removed", async () => {
+    authService.setSessionScope("favorite-owner");
+    vi.spyOn(authService, "getVerifiedLocalSubject").mockResolvedValue(
+      "listener",
+    );
+    const matches = Promise.withResolvers<number[]>();
+    const ready = vi.fn(() => matches.promise);
+    vi.stubGlobal("noQuitLingoDesktop", {
+      connectedOnly: true,
+      podcastTranscription: { ready },
+    });
+    mocks.offlineEpisodes = new Set([42, 44]);
+    const view = () => (
+      <MemoryRouter>
+        <PodcastFavoritesView />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view());
+    const row = within(await screen.findByTestId("favorite-surface-42"));
+    await waitFor(() =>
+      expect(ready).toHaveBeenCalledWith("favorite-owner", [42, 44]),
+    );
+    expect(getPodcastTranscriptionJobsBatch).not.toHaveBeenCalled();
+    await act(async () => matches.resolve([42]));
+    expect(
+      row.getByRole("button", { name: /enter intensive listening/i }),
+    ).toBeEnabled();
+    expect(getPodcastTranscriptionJobsBatch).toHaveBeenCalledExactlyOnceWith([
+      43, 44,
+    ]);
+    mocks.offlineEpisodes = new Set();
+    rerender(view());
+    expect(
+      await row.findByRole("button", { name: "Generate transcript" }),
+    ).toBeEnabled();
   });
 
   it("shows safe retryable copy when favorites cannot load", async () => {

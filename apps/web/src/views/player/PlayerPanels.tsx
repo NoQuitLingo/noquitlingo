@@ -8,8 +8,8 @@ import {
   useState,
 } from "react";
 import type { ReactNode } from "react";
-import { authService } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { authService } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   CheckCircle2,
   ChevronDown,
@@ -1310,7 +1310,7 @@ export const StudyBasketPanel = memo(function StudyBasketPanel({
 
       <aside
         data-study-basket-panel="desktop"
-        className={`hidden lg:flex fixed end-0 top-[calc(var(--lumoralingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-72 max-w-[90vw] rounded-s-2xl border border-e-0 border-border bg-surface-card flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
+        className={`hidden lg:flex fixed end-0 top-[calc(var(--noquitlingo-titlebar-height,0px)+0.75rem)] bottom-4 z-50 w-72 max-w-[90vw] rounded-s-2xl border border-e-0 border-border bg-surface-card flex-col overflow-hidden shadow-xl transition-[transform,opacity] duration-200 ${
           showStudySidebarDesktop
             ? "translate-x-0 opacity-100"
             : "opacity-0 pointer-events-none ltr:translate-x-full rtl:-translate-x-full"
@@ -1543,12 +1543,14 @@ export function QuickJumpOverlay({
 }
 
 interface HotkeyHelpModalProps {
+  studyActionsEnabled?: boolean;
   showHotkeyHelp: boolean;
   setShowHotkeyHelp: (next: boolean) => void;
   keymapMode: "vim" | "standard";
 }
 
 export function HotkeyHelpModal({
+  studyActionsEnabled = true,
   showHotkeyHelp,
   setShowHotkeyHelp,
   keymapMode,
@@ -1617,14 +1619,18 @@ export function HotkeyHelpModal({
             <div className="font-mono">
               {keymapMode === "vim" ? "k / j" : "ArrowUp / ArrowDown"}
             </div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.prevNextBasket")}
-            </div>
-            <div className="font-mono">
-              {keymapMode === "vim"
-                ? "Shift+K / Shift+J"
-                : "Shift+ArrowUp / Shift+ArrowDown"}
-            </div>
+            {studyActionsEnabled && (
+              <>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.prevNextBasket")}
+                </div>
+                <div className="font-mono">
+                  {keymapMode === "vim"
+                    ? "Shift+K / Shift+J"
+                    : "Shift+ArrowUp / Shift+ArrowDown"}
+                </div>
+              </>
+            )}
             <div className="text-text-muted">{t("player:hotkeys.seek")}</div>
             <div className="font-mono">{t("player:hotkeys.arrows")}</div>
             <div className="text-text-muted">
@@ -1639,30 +1645,38 @@ export function HotkeyHelpModal({
               {t("player:hotkeys.playbackSpeed")}
             </div>
             <div className="font-mono">- / +</div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.quickJump")}
-            </div>
-            <div className="font-mono">
-              {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
-            </div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.bookmark")}
-            </div>
-            <div className="font-mono">B</div>
-            <div className="text-text-muted">{t("player:hotkeys.clip")}</div>
-            <div className="font-mono">C</div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.lookupSelected")}
-            </div>
-            <div className="font-mono">{t("player:hotkeys.enterShiftK")}</div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.jumpCycle")}
-            </div>
-            <div className="font-mono">; / ,</div>
-            <div className="text-text-muted">
-              {t("player:hotkeys.markUnclear")}
-            </div>
-            <div className="font-mono">M</div>
+            {studyActionsEnabled && (
+              <>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.quickJump")}
+                </div>
+                <div className="font-mono">
+                  {keymapMode === "vim" ? "s" : "Ctrl+Enter"}
+                </div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.bookmark")}
+                </div>
+                <div className="font-mono">B</div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.clip")}
+                </div>
+                <div className="font-mono">C</div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.lookupSelected")}
+                </div>
+                <div className="font-mono">
+                  {t("player:hotkeys.enterShiftK")}
+                </div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.jumpCycle")}
+                </div>
+                <div className="font-mono">; / ,</div>
+                <div className="text-text-muted">
+                  {t("player:hotkeys.markUnclear")}
+                </div>
+                <div className="font-mono">M</div>
+              </>
+            )}
             <div className="text-text-muted">
               {t("player:hotkeys.closePanel")}
             </div>

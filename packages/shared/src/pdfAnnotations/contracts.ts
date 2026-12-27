@@ -1,7 +1,7 @@
 import type {
   PdfAnnotationInput,
   PdfAnnotationResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { utf8ByteLength } from "../clientCache/identity";
 import { LOCAL_DATA_LIMITS } from "../localData/contracts";
 

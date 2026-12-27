@@ -113,7 +113,7 @@
       "allEmptyTitle": "学習を始める",
       "allEmptyDescription": "次回はここから読書やリスニングを再開できます。",
       "firstSessionTitle": "最初の5分間セッションを始める",
-      "firstSessionDescription": "項目を選ぶと、LumoraLingo が進捗をここに記録します。",
+      "firstSessionDescription": "項目を選ぶと、NoQuitLingo が進捗をここに記録します。",
       "oneTapDescription": "1回タップすると学習ワークスペースが開きます。"
     },
     "actions": {
@@ -160,9 +160,9 @@
       "sourceNotFoundMessage": "このソースは削除されたか、現在のコレクションでは利用できない可能性があります。",
       "sourceUnavailable": "ソースを利用できません",
       "unreadableArchive": "読み取れないアーカイブ",
-      "unreadableArchiveMessage": "LumoraLingo はこのコミックを検出しましたが、読み取れる画像ページがありません。",
+      "unreadableArchiveMessage": "NoQuitLingo はこのコミックを検出しましたが、読み取れる画像ページがありません。",
       "sourceUnavailableMessage": "現在このソースを開けません。",
-      "archiveUnreadable": "LumoraLingo はこのアーカイブを検出しましたが、読み取れません。",
+      "archiveUnreadable": "NoQuitLingo はこのアーカイブを検出しましたが、読み取れません。",
       "readingSourceTitle": "リーディングソースを利用できません",
       "readingDetailsMessage": "この本の詳細を読み込めませんでした。もう一度お試しください。",
       "readingSourcesMessage": "リーディングソースを読み込めませんでした。もう一度お試しください。",
@@ -217,7 +217,7 @@
       "untitledComic": "タイトルなしのコミック",
       "comicFormat": "{{format}} コミック",
       "comicSummary": "ページの進捗を保存できる画像ベースのストーリーです。",
-      "comicUnavailableMessage": "LumoraLingo はこのファイルを検出しましたが、読み取れるビジュアルストーリーとして開けません。",
+      "comicUnavailableMessage": "NoQuitLingo はこのファイルを検出しましたが、読み取れるビジュアルストーリーとして開けません。",
       "needsAttention": "確認が必要",
       "pageCount_other": "{{formattedCount}} ページ",
       "trackCount_other": "{{formattedCount}} トラック",
@@ -303,7 +303,7 @@
     },
     "visualReading": {
       "emptyTitle": "コミックまたは画像ページ EPUB を追加してビジュアルリーディングを始めましょう。",
-      "emptyMessage": "LumoraLingo はローカルライブラリをスキャンし、Web とモバイル間でページ進捗を保存します。",
+      "emptyMessage": "NoQuitLingo はローカルライブラリをスキャンし、Web とモバイル間でページ進捗を保存します。",
       "formats": "対応形式: .cbz、.zip、.cbr、.rar、画像ページ .epub",
       "unavailableTitle": "ビジュアルリーディングを利用できません",
       "unavailableMessage": "ビジュアルリーディングソースを読み込めませんでした。もう一度お試しください。",

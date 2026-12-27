@@ -4,9 +4,9 @@ import {
   isMediaFileId,
   MEDIA_CACHE_LIMITS,
   sniffCachedImage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
-export const CACHED_COVER_PROTOCOL_SCHEME = "lumoralingo-cover";
+export const CACHED_COVER_PROTOCOL_SCHEME = "noquitlingo-cover";
 export const cachedCoverUrl = (id: string) => {
   if (!isMediaFileId(id)) throw new Error("Media cache unavailable");
   return `${CACHED_COVER_PROTOCOL_SCHEME}://image/${id}`;

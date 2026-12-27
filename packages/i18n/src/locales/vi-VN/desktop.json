@@ -34,7 +34,7 @@
   },
   "tray": {
     "summary": "Tác vụ: {{running}} đang chạy, {{failed}} thất bại",
-    "tooltip": "LumoraLingo ({{running}} đang chạy, {{failed}} thất bại)",
+    "tooltip": "NoQuitLingo ({{running}} đang chạy, {{failed}} thất bại)",
     "showApp": "Hiện ứng dụng",
     "openTaskCenter": "Mở trung tâm tác vụ",
     "retryLoad": "Thử tải lại",
@@ -49,18 +49,18 @@
   "updater": {
     "unavailableTitle": "Không thể cập nhật",
     "unavailableMessage": "Bản cài đặt này không thể tự động kiểm tra bản cập nhật.",
-    "unavailableDetail": "Hãy cài phiên bản mới nhất từ cùng nơi bạn đã cài LumoraLingo.",
+    "unavailableDetail": "Hãy cài phiên bản mới nhất từ cùng nơi bạn đã cài NoQuitLingo.",
     "checkFailedTitle": "Không thể kiểm tra bản cập nhật",
-    "checkFailedMessage": "LumoraLingo không thể kiểm tra bản cập nhật.",
+    "checkFailedMessage": "NoQuitLingo không thể kiểm tra bản cập nhật.",
     "checkFailedDetail": "Hãy kiểm tra kết nối rồi thử lại.",
     "updateFoundTitle": "Đã tìm thấy bản cập nhật",
-    "releaseAvailableMessage": "Đã có LumoraLingo phiên bản {{version}}.",
-    "updateFoundMessage": "LumoraLingo {{version}} đang được tải xuống trong nền.",
+    "releaseAvailableMessage": "Đã có NoQuitLingo phiên bản {{version}}.",
+    "updateFoundMessage": "NoQuitLingo {{version}} đang được tải xuống trong nền.",
     "updateFoundDetail": "Bạn có thể tiếp tục dùng ứng dụng trong khi quá trình tải hoàn tất.",
-    "upToDateTitle": "LumoraLingo đã được cập nhật",
+    "upToDateTitle": "NoQuitLingo đã được cập nhật",
     "upToDateMessage": "Bạn đang dùng phiên bản mới nhất hiện có.",
     "readyTitle": "Bản cập nhật đã sẵn sàng",
-    "readyMessage": "LumoraLingo {{version}} đã sẵn sàng để cài đặt.",
+    "readyMessage": "NoQuitLingo {{version}} đã sẵn sàng để cài đặt.",
     "readyDetail": "Nếu chọn “Để sau”, bản cập nhật sẽ tự động cài đặt khi bạn thoát ứng dụng.",
     "actions": {
       "close": "Đóng",
@@ -72,23 +72,23 @@
     }
   },
   "startup": {
-    "title": "LumoraLingo không thể khởi động",
-    "serviceMissing": "Thiếu một dịch vụ cục bộ bắt buộc. Hãy cài lại LumoraLingo rồi thử lại. Dữ liệu học tập của bạn vẫn còn trên thiết bị này.",
-    "serviceTimeout": "Một dịch vụ cục bộ mất quá nhiều thời gian để khởi động. Hãy thử lại. Nếu vẫn tiếp diễn, hãy khởi động lại LumoraLingo.",
-    "connectionFailed": "LumoraLingo không thể kết nối. Hãy kiểm tra kết nối rồi thử lại. Dữ liệu học tập cục bộ của bạn vẫn còn trên thiết bị này.",
+    "title": "NoQuitLingo không thể khởi động",
+    "serviceMissing": "Thiếu một dịch vụ cục bộ bắt buộc. Hãy cài lại NoQuitLingo rồi thử lại. Dữ liệu học tập của bạn vẫn còn trên thiết bị này.",
+    "serviceTimeout": "Một dịch vụ cục bộ mất quá nhiều thời gian để khởi động. Hãy thử lại. Nếu vẫn tiếp diễn, hãy khởi động lại NoQuitLingo.",
+    "connectionFailed": "NoQuitLingo không thể kết nối. Hãy kiểm tra kết nối rồi thử lại. Dữ liệu học tập cục bộ của bạn vẫn còn trên thiết bị này.",
     "restart": {
-      "title": "LumoraLingo cần khởi động lại",
-      "message": "LumoraLingo đã gặp sự cố.",
+      "title": "NoQuitLingo cần khởi động lại",
+      "message": "NoQuitLingo đã gặp sự cố.",
       "detail": "Mở lại ứng dụng để tiếp tục. Bạn có thể cần nhập lại các thay đổi chưa được lưu trên màn hình hiện tại.",
       "relaunch": "Mở lại",
       "closeApp": "Đóng ứng dụng"
     }
   },
   "recovery": {
-    "documentTitle": "Khôi phục khởi động LumoraLingo",
+    "documentTitle": "Khôi phục khởi động NoQuitLingo",
     "eyebrow": "Khôi phục khởi động",
-    "defaultTitle": "LumoraLingo không thể khởi động",
-    "defaultMessage": "LumoraLingo không thể hoàn tất quá trình khởi động. Hãy thử lại để tiếp tục.",
+    "defaultTitle": "NoQuitLingo không thể khởi động",
+    "defaultMessage": "NoQuitLingo không thể hoàn tất quá trình khởi động. Hãy thử lại để tiếp tục.",
     "dataSafeStrong": "Dữ liệu học tập cục bộ của bạn vẫn còn trên thiết bị này.",
     "guidance": "Trước tiên hãy thử lại. Nếu sự cố tiếp diễn, bạn có thể mở nhật ký cục bộ hoặc xuất gói chẩn đoán để được hỗ trợ.",
     "actionsLabel": "Các thao tác khôi phục khởi động",
@@ -98,10 +98,10 @@
     "exporting": "Đang xuất…",
     "openLogs": "Mở nhật ký cục bộ",
     "close": "Đóng cửa sổ",
-    "privacy": "Thao tác xuất sẽ tạo một tệp trên thiết bị của bạn. LumoraLingo không tự động tải tệp này lên.",
+    "privacy": "Thao tác xuất sẽ tạo một tệp trên thiết bị của bạn. NoQuitLingo không tự động tải tệp này lên.",
     "status": {
-      "retrying": "Đang thử khởi động lại LumoraLingo. Quá trình này có thể mất một lúc.",
-      "retryFailed": "LumoraLingo không thể thử lại. Hãy đóng ứng dụng, mở lại rồi thử thêm một lần.",
+      "retrying": "Đang thử khởi động lại NoQuitLingo. Quá trình này có thể mất một lúc.",
+      "retryFailed": "NoQuitLingo không thể thử lại. Hãy đóng ứng dụng, mở lại rồi thử thêm một lần.",
       "diagnosticsUnavailable": "Dữ liệu chẩn đoán không khả dụng trong bản cài đặt này. Hãy mở nhật ký cục bộ thay thế.",
       "diagnosticsSaved": "Dữ liệu chẩn đoán đã được lưu vào thư mục bạn chọn. Không có gì được tải lên.",
       "diagnosticsCancelled": "Không có gói chẩn đoán nào được lưu. Hãy thử lại hoặc mở nhật ký cục bộ.",
@@ -113,11 +113,11 @@
   },
   "firstRun": {
     "eyebrow": "Thiết lập máy tính",
-    "title": "Chọn nơi LumoraLingo lưu dữ liệu học tập của bạn",
+    "title": "Chọn nơi NoQuitLingo lưu dữ liệu học tập của bạn",
     "description": "Bạn có thể dùng dịch vụ được lưu trữ hoặc kết nối máy chủ riêng. Các tính năng AI, đọc hình ảnh, phiên âm và giọng nói sẽ khả dụng sau khi bạn thiết lập dịch vụ tương ứng trong Cài đặt.",
     "recommended": "Đề xuất",
     "cloud": {
-      "title": "Dùng LumoraLingo Cloud",
+      "title": "Dùng NoQuitLingo Cloud",
       "description": "Đồng bộ dữ liệu học tập được hỗ trợ sau khi đăng nhập. Sách đã nhập và nội dung đa phương tiện đã tải vẫn ở cục bộ trừ khi bạn xác nhận tải lên riêng.",
       "hint": "Đăng nhập để đồng bộ giữa các thiết bị"
     },
@@ -128,12 +128,12 @@
     },
     "server": {
       "title": "Kết nối với máy chủ của tôi",
-      "description": "Dùng máy chủ LumoraLingo tự lưu trữ trong khi vẫn giữ nội dung được hỗ trợ khả dụng ngoại tuyến.",
+      "description": "Dùng máy chủ NoQuitLingo tự lưu trữ trong khi vẫn giữ nội dung được hỗ trợ khả dụng ngoại tuyến.",
       "address": "Địa chỉ máy chủ",
       "connect": "Kết nối với máy chủ của tôi"
     },
     "errors": {
-      "cloudBuild": "LumoraLingo Cloud không khả dụng trong bản dựng máy tính này.",
+      "cloudBuild": "NoQuitLingo Cloud không khả dụng trong bản dựng máy tính này.",
       "cloudTitle": "Không thể thiết lập Cloud",
       "cloudMessage": "Chúng tôi không thể bắt đầu thiết lập Cloud. Hãy thử lại.",
       "localTitle": "Không thể thiết lập chế độ chỉ trên thiết bị",
@@ -145,7 +145,7 @@
   },
   "offline": {
     "defaultTitle": "Kết nối máy chủ để dùng tính năng này",
-    "defaultDescription": "Tính năng này chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+    "defaultDescription": "Tính năng này chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối NoQuitLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
     "setupTitle": "Cần thiết lập dịch vụ",
     "setupDescription": "Thiết lập dịch vụ AI, giọng nói, đọc hình ảnh hoặc phiên âm bắt buộc trong Cài đặt Máy tính để dùng tính năng này.",
     "pendingTitle": "Chưa khả dụng ở chế độ chỉ trên thiết bị",
@@ -175,12 +175,12 @@
       "voiceSetup": "Luyện nói cần dịch vụ AI, giọng nói hoặc phụ đề trực tiếp được thiết lập trong Cài đặt Máy tính.",
       "voicePending": "Luyện nói chưa khả dụng với bộ nhớ chỉ trên thiết bị, ngay cả sau khi thiết lập dịch vụ giọng nói.",
       "sourceLibrary": "Nội dung đọc đã nhập và đăng ký podcast khả dụng trên thiết bị này. Danh mục và khám phá trực tuyến cần kết nối máy chủ.",
-      "pdf": "PDF và đọc hình ảnh chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
-      "audiobook": "Sách nói chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
-      "comic": "Truyện tranh chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+      "pdf": "PDF và đọc hình ảnh chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối NoQuitLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+      "audiobook": "Sách nói chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối NoQuitLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+      "comic": "Truyện tranh chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối NoQuitLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
       "podcastTranscript": "Các tập đã lưu, tiến độ nghe và bản chép lời hiện có vẫn ở trên thiết bị này. Việc tạo bản chép lời mới cần dịch vụ phiên âm.",
       "podcastTranscriptConfigured": "Nghe podcast, tiến độ và tạo bản chép lời khả dụng với dịch vụ phiên âm bạn đã cấu hình.",
-      "contentSource": "Nguồn nội dung này chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối LumoraLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
+      "contentSource": "Nguồn nội dung này chưa khả dụng với bộ nhớ chỉ trên thiết bị. Hãy kết nối NoQuitLingo Cloud hoặc máy chủ tự lưu trữ để tiếp tục.",
       "analytics": "Số liệu được tính từ hoạt động học tập, ôn tập, podcast và tiến độ nội dung được lưu trên thiết bị này.",
       "debug": "Công cụ gỡ lỗi này không khả dụng với bộ nhớ chỉ trên thiết bị.",
       "sentenceStudy": "Nội dung, tiến độ và ôn tập Học Câu được lưu trên thiết bị này. Giải thích AI và trợ giúp cụm từ kết hợp cần dịch vụ AI được cấu hình trong Cài đặt."
@@ -203,9 +203,9 @@
     "zipFiles": "Tệp ZIP"
   },
   "inspector": {
-    "documentTitle": "Trình kiểm tra Hoạt động Hiện tại Lumora",
+    "documentTitle": "Trình kiểm tra Hoạt động Hiện tại NoQuitLingo",
     "panelLabel": "Hoạt động học tập và chẩn đoán",
-    "eyebrow": "LUMORA · CHỈ CỤC BỘ",
+    "eyebrow": "NoQuitLingo · CHỈ CỤC BỘ",
     "title": "Hoạt động học tập",
     "close": "Đóng Trình kiểm tra Hoạt động Hiện tại",
     "ongoing": "Đang diễn ra",
@@ -231,7 +231,7 @@
     "noIssues": "Không có sự cố",
     "waiting": "Trình kiểm tra Hoạt động Hiện tại đang chờ kết nối",
     "toggle": "Bật hoặc tắt trình kiểm tra hoạt động học tập",
-    "lumenLabel": "Ánh sáng trừu tượng Lumen Aurora",
+    "lumenLabel": "Biểu tượng hoạt động của NoQuitLingo",
     "resource": "tài nguyên",
     "payload": "tải trọng"
   }

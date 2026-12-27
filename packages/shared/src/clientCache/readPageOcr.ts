@@ -1,4 +1,4 @@
-import { ApiError, type ContentOcrResponse } from "@lumoralingo/api";
+import { ApiError, type ContentOcrResponse } from "@noquitlingo/api";
 import type { ClientReadCache } from "./clientReadCache";
 import { CacheReadError } from "./errors";
 import { CLIENT_CACHE_LIMITS } from "./policies";

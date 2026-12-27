@@ -1,7 +1,7 @@
 import React from "react";
 import { fireEvent, render } from "@testing-library/react-native";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 
 const mockFetchExplanation = jest.fn();
 
@@ -13,7 +13,7 @@ jest.mock("../features/ai-consent/useAiPermissions", () => ({
   }),
 }));
 
-jest.mock("@lumoralingo/shared", () => ({
+jest.mock("@noquitlingo/shared", () => ({
   useSentenceExplainer: () => ({
     currentStage: 1,
     setCurrentStage: jest.fn(),

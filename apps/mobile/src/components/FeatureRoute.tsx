@@ -3,7 +3,7 @@ import { Redirect } from "expo-router";
 import {
   featureReleaseStatus,
   type FeatureId,
-} from "@lumoralingo/shared/feature-release";
+} from "@noquitlingo/shared/feature-release";
 import {
   useBetaFeatureReleaseReady,
   useFeatureEnabled,

@@ -4,7 +4,7 @@ jest.mock("../lib/platform-init", () => {
   );
 });
 
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { isProtectedAssetUrl, resolveAssetUrl } from "./navHelpers";
 
 describe("asset helpers without app bootstrap", () => {

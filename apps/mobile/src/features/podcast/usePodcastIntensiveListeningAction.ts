@@ -6,22 +6,22 @@ import {
   podcastApi,
   type ClientCapabilities,
   type PodcastEpisode,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ensureClientCapabilities,
   refreshCapabilitiesOnRejection,
   useClientCapabilities,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 
 import {
   podcastTaskActivity,
   type ActivityResourceRef,
-} from "@lumoralingo/shared/current-activity";
-import { useDownloadStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared/current-activity";
+import { useDownloadStore } from "@noquitlingo/store";
 
 import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";

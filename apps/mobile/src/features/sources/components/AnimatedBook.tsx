@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { StyleSheet } from "react-native";
 import type { SharedValue } from "react-native-reanimated";
-import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { SourceShelfItem, SourceType } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { CachedCoverImage } from "../../../components/CachedCoverImage";
 import {
   GeneratedCover,

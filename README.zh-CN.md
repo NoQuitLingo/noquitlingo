@@ -1,43 +1,28 @@
-# LumoraLingo
+# NoQuitLingo
 
 [English](README.md) · 简体中文
 
-用自己喜欢的书、播客和有声书学英语。在 LumoraLingo 里，你可以边读边查词，结合上下文读懂难句，再通过间隔复习巩固学过的内容。
+用自己喜欢的书、播客和有声书学英语。在 NoQuitLingo 里，你可以边读边查词，结合上下文读懂难句，再通过间隔复习巩固学过的内容。
 
 ## 产品演示
 
-https://github.com/user-attachments/assets/4e538cae-6569-4207-9d15-12c7363db6d4
+https://github.com/user-attachments/assets/c568cdc0-def6-45c3-8be7-404d5d4f50ee
 
-从 **0:40** 开始，看看如何用 [LumoraLingo Chrome 扩展](https://lumoralingo.com/extension)在网页和 YouTube 字幕中查词。[查看扩展安装说明](https://github.com/lumoralingo/lumoralingo-browser-extension#installation)。
+从 **0:40** 开始，看看如何用 [NoQuitLingo Chrome 扩展](https://noquitlingo.com/extension)在网页和 YouTube 字幕中查词。[查看扩展安装说明](https://github.com/NoQuitLingo/noquitlingo-browser-extension#installation)。
 
 ## 安装
 
 ### 搭建自己的服务器
 
-在 Linux 服务器上安装 Docker Engine 和 Docker Compose（2.30 或更高版本）。详见[服务器要求与 HTTPS 配置](deploy/self-host/README.md)。
+独立安装脚本暂未公开提供。从源码安装需要一份来源可信的本仓库 Git 工作副本，以及一台已安装 Docker Engine 和 Docker Compose 2.30 或更高版本的[全新 Linux 服务器](deploy/self-host/README.md)。
 
-**1. 下载安装脚本。** 在服务器上进入有写入权限的目录，从 GitHub 下载[安装脚本](https://github.com/lumoralingo/lumoralingo/blob/self-host-downloads/install.sh)：
+**1. [在本地构建安装包](deploy/self-host/README.md#build-a-local-release)。** 使用 PowerShell、`uv` 和 Docker Buildx，按服务器的处理器架构构建镜像并生成发布文件。
 
-```bash
-curl --fail --output lumora-install.sh \
-  https://raw.githubusercontent.com/lumoralingo/lumoralingo/refs/heads/self-host-downloads/install.sh
-```
+**2. [安装运行时](deploy/self-host/README.md#install-runtime)。** 将完整的 `deploy/self-host/` 目录和构建好的安装包复制到服务器。检查运行时文件后，再安装 `noquitlingo` 命令。
 
-**2. 安装 `lumora` 命令。** 下载完成后，可以先查看 `lumora-install.sh` 的内容，然后在同一目录下运行：
+**3. [安装本地构建的版本](deploy/self-host/README.md#manual-offline-and-unattended-installs)。** 准备好配置文件后，运行 `noquitlingo install`，指定发布清单、镜像归档和配置文件的路径。本地安装会跳过 HTTPS 向导，请在其他设备连接前[手动配置 HTTPS](deploy/self-host/README.md#https)。
 
-```bash
-sudo bash lumora-install.sh
-```
-
-**3. 启动 LumoraLingo。** 在同一台服务器上运行以下命令，按提示配置 HTTPS：
-
-```bash
-sudo lumora install
-```
-
-如果提示输入 HTTPS 端口，请填写一个空闲端口，或直接按回车键让 `lumora` 自动选择。在防火墙中放行该端口。复制 `Server address:` 后显示的完整 HTTPS 地址，包括端口号（如有）。
-
-**4. 创建管理员账号。** 输入邮箱地址，再输入两次新密码。默认不需要验证邮箱，创建后即可登录。若要跳过这一步，在提示输入邮箱时直接按回车键，稍后再运行 `sudo lumora setup-admin`。
+**4. 创建管理员账号。** 输入邮箱地址，再输入两次新密码。默认不需要验证邮箱，创建后即可登录。若要跳过这一步，在提示输入邮箱时直接按回车键，稍后再运行 `sudo noquitlingo setup-admin`。
 
 ### 连接服务器
 
@@ -49,9 +34,7 @@ sudo lumora install
 
 ### 更新服务器
 
-在服务器上运行 `sudo lumora update`。该命令会检查是否有已签名的稳定版本，如有新版本则自动安装。
-
-服务器指南还介绍了如何[备份与回滚](deploy/self-host/README.md#rollback-backup-and-restore)，以及如何[手动或离线安装](deploy/self-host/README.md#manual-offline-and-unattended-installs)。
+构建更高版本时，将 `-InitialBaseline` 换成 `-PreviousManifest`，并指定当前已安装版本的 `release-manifest.json` 路径。参阅服务器指南，了解如何[用本地安装包更新](deploy/self-host/README.md#update-from-a-local-release)或[备份与回滚](deploy/self-host/README.md#rollback-backup-and-restore)。
 
 ## 主要功能
 
@@ -73,6 +56,6 @@ sudo lumora install
 
 ## 许可证
 
-除非另有说明，LumoraLingo 的原创源代码仅采用 GNU Affero 通用公共许可证第 3 版（`AGPL-3.0-only`）授权。详见 [`LICENSE`](LICENSE)。
+除非另有说明，NoQuitLingo 的原创源代码仅采用 GNU Affero 通用公共许可证第 3 版（`AGPL-3.0-only`）授权。详见 [`LICENSE`](LICENSE)。
 
 如需单独的商业授权，可向著作权人咨询。第三方依赖、模型、数据、字体及其他随附资源仍受各自许可证约束，不因本仓库采用 AGPL 而改用该许可证。

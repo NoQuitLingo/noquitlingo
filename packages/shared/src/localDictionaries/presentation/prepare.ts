@@ -67,7 +67,7 @@ export async function prepareDictionaryDocument(
     new TextEncoder().encode(options.text).length >
       LOCAL_DICTIONARY_LIMITS.documentBytes ||
     !(
-      options.assetBase.startsWith("lumora-dictionary://assets/") ||
+      options.assetBase.startsWith("noquitlingo-dictionary://assets/") ||
       options.assetBase.startsWith(
         "https://appassets.androidplatform.net/dictionary/",
       )

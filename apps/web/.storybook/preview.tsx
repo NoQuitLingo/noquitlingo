@@ -1,21 +1,21 @@
 import type { Preview } from "@storybook/react-vite";
 import { MINIMAL_VIEWPORTS } from "storybook/viewport";
-import { resolveThemeId } from "@lumoralingo/shared/theme";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { resolveThemeId } from "@noquitlingo/shared/theme";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 
-import "@lumoralingo/ui-tokens/generated/css";
+import "@noquitlingo/ui-tokens/generated/css";
 import "../src/index.css";
 import { WebThemeScope } from "../src/theme";
 import { initializeWebI18n } from "../src/i18n/webI18n";
 
-const lumoraViewports = {
-  lumoraMobileWeb: {
-    name: "Lumora Mobile Web",
+const noQuitLingoViewports = {
+  noQuitLingoMobileWeb: {
+    name: "NoQuitLingo Mobile Web",
     styles: { width: "390px", height: "844px" },
     type: "mobile",
   },
-  lumoraDesktop: {
-    name: "Lumora Desktop",
+  noQuitLingoDesktop: {
+    name: "NoQuitLingo Desktop",
     styles: { width: "1440px", height: "1024px" },
     type: "desktop",
   },
@@ -35,7 +35,7 @@ const preview: Preview = {
   loaders: [async () => ({ i18nRuntime: await storyI18nRuntime })],
   globalTypes: {
     theme: {
-      description: "Active LumoraLingo theme",
+      description: "Active NoQuitLingo theme",
       toolbar: {
         icon: "paintbrush",
         items: [
@@ -57,13 +57,13 @@ const preview: Preview = {
     viewport: {
       options: {
         ...MINIMAL_VIEWPORTS,
-        ...lumoraViewports,
+        ...noQuitLingoViewports,
       },
     },
   },
   initialGlobals: {
     theme: "light",
-    viewport: { value: "lumoraDesktop", isRotated: false },
+    viewport: { value: "noQuitLingoDesktop", isRotated: false },
   },
   decorators: [
     (Story, context) => {

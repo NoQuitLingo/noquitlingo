@@ -4,7 +4,7 @@ import {
   type UiLocalePreference,
 } from "./locale";
 
-export const UI_LOCALE_BOOTSTRAP_STORAGE_KEY = "lumoralingo.uiLocalePreference";
+export const UI_LOCALE_BOOTSTRAP_STORAGE_KEY = "noquitlingo.uiLocalePreference";
 
 export interface UiLocalePreferenceStorage {
   getItem(key: string): string | null;

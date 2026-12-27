@@ -2,7 +2,7 @@ import {
   authService,
   type PodcastSessionIdentity,
   type ListeningSnapshotIngestV2Response,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export type PodcastListeningMode = "normal" | "intensive";
 

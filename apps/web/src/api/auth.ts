@@ -10,21 +10,20 @@ import {
   ApiError,
   AuthRuntimeChangedError,
   RequestTimeoutError,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   createAccountAwareTokenStorage,
   createBackendResolver,
   normalizeBackendOrigin,
   resolveVerifiedAccountOwner,
-} from "@lumoralingo/shared/accounts";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/accounts";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
 import {
   getOfficialCloudApiOrigin,
   getRuntimeOrigin,
 } from "../utils/runtimeOrigin";
 import {
-  migrateLegacySingleAccount,
   readAccountRegistry,
   removeAccountProfile,
   setActiveAccount,
@@ -43,9 +42,16 @@ import {
 } from "../utils/desktopLocalAuthRuntime";
 import { retireActiveWebAudioOwner } from "../services/WebAudioOwnership";
 import { signalAudiobookOwnerRevocation } from "../services/audiobookOwnerFence";
+import { createDesktopBackendTransport } from "./desktopBackend";
+
+const desktopTransport =
+  typeof window !== "undefined" && window.noQuitLingoDesktop?.bindBackend
+    ? createDesktopBackendTransport(window.noQuitLingoDesktop.bindBackend)
+    : null;
+if (desktopTransport) authService.setBackendFetch(desktopTransport.fetch);
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";
-const LOCAL_PROFILE_ID_HEADER = "X-Lumora-Local-Profile-Id";
+const LOCAL_PROFILE_ID_HEADER = "X-NoQuitLingo-Local-Profile-Id";
 type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 const authScopeListeners = new Set<() => void>();
 // Local profiles never read, refresh, overwrite, or clear saved remote credentials.
@@ -135,6 +141,10 @@ function bindAuthSessionScope(storage?: StorageLike): void {
           )
         : null;
   const previousScope = authService.getSessionScope();
+  desktopTransport?.select(
+    localRuntime === undefined ? authService.getBaseUrl() : null,
+    scope !== previousScope,
+  );
   if (scope === previousScope) return;
   signalAudiobookOwnerRevocation(previousScope);
   retireActiveWebAudioOwner();
@@ -359,8 +369,10 @@ export function initializeAuthBaseUrlFromStorage(
   }
 
   bindAccountTokenStorage(resolvedStorage);
-  if (getDesktopLocalAuthRuntime() === undefined) {
-    migrateLegacySingleAccount(resolvedStorage);
+  if (
+    getDesktopLocalAuthRuntime() === undefined &&
+    readAccountRegistry(resolvedStorage).activeAccountId
+  ) {
     syncLegacyTokenFromActiveAccount(resolvedStorage);
   }
 

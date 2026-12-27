@@ -1,8 +1,8 @@
-import { authService, type FetchImplementation } from "@lumoralingo/api";
+import { authService, type FetchImplementation } from "@noquitlingo/api";
 import {
   readPageOcr,
   type PageOcrReadOptions,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { getMobileClientCache } from "./mobileClientCache";
 
 export type PageOcrRequestOptions = RequestInit & PageOcrReadOptions;

@@ -1,1 +1,1 @@
-"""Python shared packages for LumoraLingo."""
+"""Python shared packages for NoQuitLingo."""

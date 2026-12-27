@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { processColor } from "react-native";
-import { UI_LOCALE_NAME_MESSAGE_KEYS } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useSettingsStore } from "@lumoralingo/store";
-import { STANDALONE_LOOKUP_MAX_CHARACTERS } from "@lumoralingo/shared";
+import { UI_LOCALE_NAME_MESSAGE_KEYS } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useSettingsStore } from "@noquitlingo/store";
+import { STANDALONE_LOOKUP_MAX_CHARACTERS } from "@noquitlingo/shared";
 import { getMobileTheme, type MobileTheme } from "../../theme/mobileTheme";
 import {
   startNativeLookupProjection,

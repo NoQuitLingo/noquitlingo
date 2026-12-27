@@ -4,6 +4,7 @@ import {
   type ChildProcessWithoutNullStreams,
   type SpawnOptions,
 } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -11,6 +12,35 @@ import { join } from "node:path";
 import { isolatedChildEnv } from "./isolatedChildEnv.mjs";
 
 const temporaryCleanup = new WeakMap<ChildProcess, Promise<void>>();
+const launches = new WeakMap<ChildProcess, { id: string; ready: boolean }>();
+
+// A successful response on the packaged origin may belong to another install.
+// Never send the expected launch label to the listener as part of the probe.
+export function confirmSidecarReadiness(
+  child: ChildProcess,
+  response: Response,
+) {
+  if (!response.ok || child.exitCode !== null || child.signalCode !== null)
+    return false;
+  const launch = launches.get(child);
+  if (
+    !launch ||
+    response.redirected ||
+    response.headers.get("X-NoQuitLingo-Sidecar") !== launch.id
+  )
+    return false;
+  launch.ready = true;
+  return true;
+}
+
+export function isSidecarReady(child: ChildProcess | null) {
+  return Boolean(
+    child &&
+    child.exitCode === null &&
+    child.signalCode === null &&
+    launches.get(child)?.ready,
+  );
+}
 
 /** One-file workers can lose their bootloader's cleanup when their tree is
  * terminated on Windows. Own a fresh temporary directory for this process only;
@@ -18,10 +48,14 @@ const temporaryCleanup = new WeakMap<ChildProcess, Promise<void>>();
 export function spawnOwnedSidecar(
   command: string,
   args: string[],
-  options: Omit<SpawnOptions, "stdio">,
+  {
+    verifyLaunch,
+    ...options
+  }: Omit<SpawnOptions, "stdio"> & { verifyLaunch?: boolean },
 ): ChildProcessWithoutNullStreams {
+  const id = verifyLaunch ? randomBytes(16).toString("hex") : undefined;
   const directory = mkdtempSync(
-    join(realpathSync(tmpdir()), "lumora-sidecar-"),
+    join(realpathSync(tmpdir()), "noquitlingo-sidecar-"),
   );
   let child: ChildProcessWithoutNullStreams;
   try {
@@ -30,6 +64,7 @@ export function spawnOwnedSidecar(
       stdio: "pipe",
       env: {
         ...(options.env ?? isolatedChildEnv(process.env)),
+        ...(id ? { NOQUITLINGO_DESKTOP_SIDECAR_ID: id } : {}),
         TEMP: directory,
         TMP: directory,
         TMPDIR: directory,
@@ -39,6 +74,7 @@ export function spawnOwnedSidecar(
     rmSync(directory, { recursive: true, force: true });
     throw error;
   }
+  if (id) launches.set(child, { id, ready: false });
   temporaryCleanup.set(
     child,
     new Promise<void>((resolve) => {

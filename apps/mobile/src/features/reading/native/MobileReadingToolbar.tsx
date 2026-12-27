@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { memo } from "react";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { ChromeText as Text } from "../../../components/ui/ChromeText";

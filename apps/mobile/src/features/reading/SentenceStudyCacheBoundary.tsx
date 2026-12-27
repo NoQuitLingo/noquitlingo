@@ -1,11 +1,11 @@
 import React, { useCallback, useSyncExternalStore } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { message } from "@lumoralingo/i18n";
-import { useSentenceStudyReadModel } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { message } from "@noquitlingo/i18n";
+import { useSentenceStudyReadModel } from "@noquitlingo/shared";
 import type {
   SentenceStudyReadyContent,
   ReadingProgressBinding,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import {
   mobileChapterDelivery,

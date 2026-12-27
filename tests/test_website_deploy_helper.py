@@ -63,6 +63,17 @@ def test_standalone_entrypoint_imports_shared_deployer(tmp_path):
     assert "--target" in result.stdout
 
 
+def test_website_checkout_defaults_to_product_sibling(tmp_path, monkeypatch):
+    monkeypatch.delenv("WEBSITE_REPO", raising=False)
+    monkeypatch.setattr(website, "APP_ROOT", tmp_path / "noquitlingo")
+    site = tmp_path / "noquitlingo-website"
+    (site / "src").mkdir(parents=True)
+    (site / "src/languages.json").write_text("[]", encoding="utf-8")
+    (site / "build.py").touch()
+
+    assert website._website_checkout() == site.resolve()
+
+
 def test_no_args_previews_even_with_a_default_target(config, transport, monkeypatch):
     monkeypatch.setattr(website, "preview", lambda: 7)
     assert website.main([], default_config=config) == 7
@@ -240,7 +251,7 @@ def test_publish_builds_and_uploads_before_activation(
                 steps.append("install")
                 assert f"releases/{SHA}" in command and payload is not None
             else:
-                assert "rm -rf -- /tmp/lumoralingo-website." in command
+                assert "rm -rf -- /tmp/noquitlingo-website." in command
                 steps.append("cleanup")
         return subprocess.CompletedProcess(argv, 0)
 

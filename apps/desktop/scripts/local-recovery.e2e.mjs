@@ -24,14 +24,14 @@ import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
 // and the short recovery worker must come from its frozen resources, not .venv.
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const executable =
-  process.env.LUMORA_RECOVERY_TEST_EXECUTABLE ||
-  join(desktopRoot, "release/win-unpacked/LumoraLingo.exe");
+  process.env.NOQUITLINGO_RECOVERY_TEST_EXECUTABLE ||
+  join(desktopRoot, "release/win-unpacked/NoQuitLingo.exe");
 assert.ok(
   existsSync(executable),
   "Build an unpacked desktop with both sidecars first",
 );
-const directory = mkdtempSync(join(tmpdir(), "lumora-packaged-recovery-"));
-const archive = join(directory, "complete.lumora-recovery");
+const directory = mkdtempSync(join(tmpdir(), "noquitlingo-packaged-recovery-"));
+const archive = join(directory, "complete.noquitlingo-recovery");
 const marker = join(directory, "native-events.json");
 const sourceData = join(directory, "source");
 const targetData = join(directory, "target");
@@ -178,21 +178,21 @@ async function start(userData) {
       TEMP: sidecarTemporary,
       TMP: sidecarTemporary,
       TMPDIR: sidecarTemporary,
-      LUMORALINGO_DESKTOP_APP_DATA_DIR: userData,
-      LUMORALINGO_DESKTOP_USER_DATA_DIR: userData,
-      LUMORALINGO_DESKTOP_WEB_URL: `${origin}/settings`,
-      LUMORALINGO_DESKTOP_BACKEND_HOST: "127.0.0.1",
-      LUMORALINGO_DESKTOP_BACKEND_PORT: String(port),
-      LUMORALINGO_DESKTOP_BACKEND_HEALTH_URL: `${origin}/readyz`,
-      LUMORALINGO_DESKTOP_BACKEND_MODE: "sidecar",
-      LUMORALINGO_DESKTOP_DICTIONARY_MODE: "sidecar",
-      LUMORALINGO_DESKTOP_DICTIONARY_HOST: "127.0.0.1",
-      LUMORALINGO_DESKTOP_DICTIONARY_PORT: String(dictionaryPort),
-      LUMORALINGO_DESKTOP_DICTIONARY_HEALTH_URL: `${dictionaryOrigin}/readyz`,
-      LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-      LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-      LUMORALINGO_DESKTOP_TRAY: "false",
-      LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "false",
+      NOQUITLINGO_DESKTOP_APP_DATA_DIR: userData,
+      NOQUITLINGO_DESKTOP_USER_DATA_DIR: userData,
+      NOQUITLINGO_DESKTOP_WEB_URL: `${origin}/settings`,
+      NOQUITLINGO_DESKTOP_BACKEND_HOST: "127.0.0.1",
+      NOQUITLINGO_DESKTOP_BACKEND_PORT: String(port),
+      NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL: `${origin}/readyz`,
+      NOQUITLINGO_DESKTOP_BACKEND_MODE: "sidecar",
+      NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "sidecar",
+      NOQUITLINGO_DESKTOP_DICTIONARY_HOST: "127.0.0.1",
+      NOQUITLINGO_DESKTOP_DICTIONARY_PORT: String(dictionaryPort),
+      NOQUITLINGO_DESKTOP_DICTIONARY_HEALTH_URL: `${dictionaryOrigin}/readyz`,
+      NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+      NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+      NOQUITLINGO_DESKTOP_TRAY: "false",
+      NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "false",
       CACHE_BACKEND: "memory",
       PODCAST_AUTO_REFRESH_ENABLED: "false",
       CONTENT_OCR_PROVIDER: "disabled",
@@ -248,16 +248,18 @@ async function start(userData) {
   await page.waitForFunction(
     (expectedOrigin) =>
       location.origin === expectedOrigin &&
-      Boolean(window.lumoraDesktop?.getLocalProfile),
+      Boolean(window.noQuitLingoDesktop?.getLocalProfile),
     origin,
     { timeout: 90_000 },
   );
-  const info = await page.evaluate(() => window.lumoraDesktop.getRuntimeInfo());
+  const info = await page.evaluate(() =>
+    window.noQuitLingoDesktop.getRuntimeInfo(),
+  );
   assert.equal(await application.evaluate(({ app }) => app.isPackaged), true);
   assert.equal(info.backendMode, "sidecar");
   assert.equal(info.dictionaryMode, "sidecar");
   const profile = await page.evaluate(() =>
-    window.lumoraDesktop.getLocalProfile(),
+    window.noQuitLingoDesktop.getLocalProfile(),
   );
   assert.ok(profile?.localProfileId);
   return profile;
@@ -268,7 +270,7 @@ async function api(profile, path, body, method = "POST", expectedStatus = 200) {
     method: body === undefined ? "GET" : method,
     headers: {
       "Content-Type": "application/json",
-      "X-Lumora-Local-Profile-Id": profile.localProfileId,
+      "X-NoQuitLingo-Local-Profile-Id": profile.localProfileId,
     },
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
@@ -310,7 +312,7 @@ async function uploadManagedBook(profile) {
   );
   const response = await fetch(`${origin}/api/content/uploads`, {
     method: "POST",
-    headers: { "X-Lumora-Local-Profile-Id": profile.localProfileId },
+    headers: { "X-NoQuitLingo-Local-Profile-Id": profile.localProfileId },
     body: form,
     signal: AbortSignal.timeout(30_000),
   });
@@ -389,7 +391,7 @@ try {
   ];
   await page.evaluate(
     async ({ scopes, corruptCache }) => {
-      const { clientCache, mediaCache } = window.lumoraDesktop;
+      const { clientCache, mediaCache } = window.noQuitLingoDesktop;
       const now = Date.now();
       const bytes = Uint8Array.from(
         atob(
@@ -446,12 +448,12 @@ try {
   });
   const before = await api(target, "/api/desktop-local/mutations");
   const cancelled = await page.evaluate(() =>
-    window.lumoraDesktop.restoreLocalRecoveryArchive(),
+    window.noQuitLingoDesktop.restoreLocalRecoveryArchive(),
   );
   assert.deepEqual(cancelled, { status: "cancelled" });
   assert.deepEqual(await api(target, "/api/desktop-local/mutations"), before);
   assert.equal(
-    (await page.evaluate(() => window.lumoraDesktop.getLocalProfile()))
+    (await page.evaluate(() => window.noQuitLingoDesktop.getLocalProfile()))
       .localProfileId,
     target.localProfileId,
   );
@@ -466,7 +468,7 @@ try {
   // The window is intentionally destroyed before installation; do not await an
   // IPC response from that destroyed renderer as a completion signal.
   await page.evaluate(() => {
-    void window.lumoraDesktop.restoreLocalRecoveryArchive();
+    void window.noQuitLingoDesktop.restoreLocalRecoveryArchive();
   });
   await closed;
   application = undefined;
@@ -486,15 +488,19 @@ try {
         scopes.map(async (scope) => ({
           read: Boolean(
             (
-              await window.lumoraDesktop.clientCache.read(
+              await window.noQuitLingoDesktop.clientCache.read(
                 scope,
                 "recovery-gate",
               )
             ).entry,
           ),
           media: Boolean(
-            (await window.lumoraDesktop.mediaCache.read(scope, "b".repeat(64)))
-              .entry,
+            (
+              await window.noQuitLingoDesktop.mediaCache.read(
+                scope,
+                "b".repeat(64),
+              )
+            ).entry,
           ),
         })),
       ),
@@ -542,7 +548,7 @@ try {
     outbox.items,
   );
   const denied = await fetch(`${origin}/api/content/notes/${note.id}`, {
-    headers: { "X-Lumora-Local-Profile-Id": target.localProfileId },
+    headers: { "X-NoQuitLingo-Local-Profile-Id": target.localProfileId },
     signal: AbortSignal.timeout(5_000),
   });
   assert.equal(denied.status, 401);
@@ -605,7 +611,7 @@ try {
   await stop();
   if (succeeded) {
     assert.ok(resolve(directory).startsWith(resolve(tmpdir()) + sep));
-    assert.ok(directory.includes("lumora-packaged-recovery-"));
+    assert.ok(directory.includes("noquitlingo-packaged-recovery-"));
     rmSync(directory, { recursive: true, force: true });
   }
 }

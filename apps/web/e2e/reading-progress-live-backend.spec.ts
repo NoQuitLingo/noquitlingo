@@ -10,12 +10,13 @@ import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { SIGNUP_TERMS_VERSION } from "../../../packages/api/src/legalDocuments";
+import { installAuthenticatedSession } from "./helpers/apiMock";
 
 // Opt-in live-process coverage. No API response is fulfilled by this test.
 // The static harness hosts the production shared owner used by Native Reading;
 // it does NOT pretend that Web's unfinished local-first reader is integrated.
 test.skip(
-  process.env.LUMORALINGO_READING_LIVE_BACKEND !== "1",
+  process.env.NOQUITLINGO_READING_LIVE_BACKEND !== "1",
   "Requires the local running FastAPI backend and an indexed EPUB.",
 );
 test.use({ trace: "off", video: "off" }); // Never record login payloads or bearer headers.
@@ -55,6 +56,7 @@ type Source = {
 let headers: Record<string, string>,
   tokens: { access_token: string; refresh_token: string; expires_in: number };
 let userId: string;
+let userEmail: string;
 let webEpub: Source;
 let materials: Record<Source["type"], Source>;
 async function json(api: APIRequestContext, path: string, data?: unknown) {
@@ -94,9 +96,9 @@ test.beforeAll(async ({ request }) => {
     "Live Reading fixtures are local-development only",
   ).toContain(backend.hostname);
   let credentials: { email: string; password: string; username: string };
-  if (process.env.LUMORALINGO_READING_LIVE_SESSION) {
+  if (process.env.NOQUITLINGO_READING_LIVE_SESSION) {
     credentials = JSON.parse(
-      readFileSync(process.env.LUMORALINGO_READING_LIVE_SESSION, "utf8"),
+      readFileSync(process.env.NOQUITLINGO_READING_LIVE_SESSION, "utf8"),
     ).credentials;
   } else {
     credentials = {
@@ -118,6 +120,7 @@ test.beforeAll(async ({ request }) => {
   tokens = await login.json();
   headers = { Authorization: `Bearer ${tokens.access_token}` };
   userId = String((await json(request, "/api/auth/me")).id);
+  userEmail = credentials.email;
   expect((await json(request, "/api/verify/health")).db_connected).toBe(true);
   const imported = await json(request, "/api/content/plain-text/import", {
     title: `Reading live E2E ${Date.now()}`,
@@ -586,17 +589,17 @@ for (const type of ["epub", "plain_text"] as const) {
   test(`actual Web ${type} reader restores and reloads a real backend position (online UI)`, async ({
     page,
     request,
+    baseURL,
   }) => {
     const source = type === "epub" ? webEpub : materials.plain_text;
     await serverMove(request, source, 40);
-    await page.addInitScript((auth) => {
-      localStorage.setItem("access_token", auth.access_token);
-      localStorage.setItem("refresh_token", auth.refresh_token);
-      localStorage.setItem(
-        "token_expiry",
-        String(Date.now() + (auth.expires_in || 900) * 1000),
-      );
-    }, tokens);
+    await installAuthenticatedSession(page, {
+      origin: new URL(baseURL!).origin,
+      email: userEmail,
+      accessToken: tokens.access_token,
+      expiresIn: tokens.expires_in || 900,
+      refreshToken: tokens.refresh_token,
+    });
     await page.goto(`/reading?source_id=${encodeURIComponent(source.id)}`);
     const sentence = page.locator('[data-sentence-idx="40"]');
     const anchor =

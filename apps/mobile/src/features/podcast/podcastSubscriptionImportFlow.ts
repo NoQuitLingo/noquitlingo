@@ -1,4 +1,4 @@
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 
 export interface PodcastSubscriptionImportAsset {
   uri: string;

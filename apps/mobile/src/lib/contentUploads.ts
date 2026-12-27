@@ -23,8 +23,8 @@ import {
   type ContentUploadSession,
   type ContentUploadWaitOptions,
   type FetchImplementation,
-} from "@lumoralingo/api";
-import type { ContentUploadQueueExecutionOptions } from "@lumoralingo/shared";
+} from "@noquitlingo/api";
+import type { ContentUploadQueueExecutionOptions } from "@noquitlingo/shared";
 
 import { nativeMultipartFetch } from "./nativeMultipartFetch";
 
@@ -48,7 +48,7 @@ export type {
   ContentUploadRequestOptions,
   ContentUploadStatus,
   ContentUploadWaitOptions,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export type MobileContentUploadAsset = Pick<
   DocumentPickerAsset,

@@ -14,7 +14,7 @@ import { chromium } from "playwright";
 import { DesktopDictionaryCatalog } from "../out/main/localDictionaryCatalog.js";
 const require = createRequire(import.meta.url);
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const area = await mkdtemp(join(tmpdir(), "lumora-runtime-integration-"));
+const area = await mkdtemp(join(tmpdir(), "noquitlingo-runtime-integration-"));
 const originals = join(area, "originals"),
   profile = join(area, "profile");
 const suffix = process.platform === "win32" ? ".exe" : "";
@@ -40,7 +40,7 @@ udp.on("message", (bytes) => {
 const server = http.createServer((_request, response) => {
   response.setHeader("Content-Type", "text/html");
   response.end(
-    '<!doctype html><meta charset="utf-8"><title>Dictionary integration</title><body style="margin:0;background:#eee"><main id="root"><header style="height:80px;box-sizing:border-box;padding:20px">Trusted popup controls <button id="close">Close</button></header><div id="dictionary" style="margin:0 20px;width:600px;height:480px"></div></main><script>window.pulses=0;setInterval(()=>pulses++,100);window.runtimeEvents=[];window.lumoraDesktop.localDictionaries.runtime.subscribe(e=>runtimeEvents.push(e));document.querySelector("#close").onclick=()=>lumoraDesktop.localDictionaries.runtime.request({operation:"close",viewId:window.viewId});</script>',
+    '<!doctype html><meta charset="utf-8"><title>Dictionary integration</title><body style="margin:0;background:#eee"><main id="root"><header style="height:80px;box-sizing:border-box;padding:20px">Trusted popup controls <button id="close">Close</button></header><div id="dictionary" style="margin:0 20px;width:600px;height:480px"></div></main><script>window.pulses=0;setInterval(()=>pulses++,100);window.runtimeEvents=[];window.noQuitLingoDesktop.localDictionaries.runtime.subscribe(e=>runtimeEvents.push(e));document.querySelector("#close").onclick=()=>noQuitLingoDesktop.localDictionaries.runtime.request({operation:"close",viewId:window.viewId});</script>',
   );
 });
 const listen = (server) =>
@@ -124,16 +124,17 @@ try {
   await new Promise((resolve) => portReservation.close(resolve));
   const env = {
     ...process.env,
-    LUMORALINGO_DESKTOP_WEB_URL: `http://127.0.0.1:${server.address().port}`,
-    LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-    LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-    LUMORALINGO_DESKTOP_TRAY: "false",
-    LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-    LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "false",
-    LUMORALINGO_DESKTOP_APP_DATA_DIR: profile,
-    LUMORALINGO_DESKTOP_USER_DATA_DIR: profile,
-    LUMORALINGO_LINKED_DICTIONARIES_EXPERIMENTAL: "1",
-    LUMORALINGO_DICTIONARY_RUNTIME_EXPERIMENTAL: "1",
+    NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+    NOQUITLINGO_DESKTOP_WEB_URL: `http://127.0.0.1:${server.address().port}`,
+    NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+    NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+    NOQUITLINGO_DESKTOP_TRAY: "false",
+    NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+    NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR: "false",
+    NOQUITLINGO_DESKTOP_APP_DATA_DIR: profile,
+    NOQUITLINGO_DESKTOP_USER_DATA_DIR: profile,
+    NOQUITLINGO_LINKED_DICTIONARIES_EXPERIMENTAL: "1",
+    NOQUITLINGO_DICTIONARY_RUNTIME_EXPERIMENTAL: "1",
   };
   delete env.ELECTRON_RUN_AS_NODE;
   child = spawn(
@@ -172,11 +173,11 @@ try {
   const main = context.pages()[0] ?? (await context.waitForEvent("page"));
   await main.waitForFunction(
     () =>
-      window.lumoraDesktop?.localDictionaries?.runtime?.available &&
+      window.noQuitLingoDesktop?.localDictionaries?.runtime?.available &&
       window.runtimeEvents,
   );
   const source = await main.evaluate(async (installationId) => {
-    const result = await lumoraDesktop.localDictionaries.request({
+    const result = await noQuitLingoDesktop.localDictionaries.request({
       operation: "lookup",
       installationId,
       query: "apple",
@@ -196,7 +197,7 @@ try {
         const rect = document
           .querySelector("#dictionary")
           .getBoundingClientRect();
-        return lumoraDesktop.localDictionaries.runtime.request({
+        return noQuitLingoDesktop.localDictionaries.runtime.request({
           operation: "open",
           viewId,
           installationId: source.source.installationId,
@@ -281,7 +282,7 @@ try {
       .getContext("2d")
       .getImageData(0, 0, 1, 1).data[3],
     node: typeof require,
-    preload: typeof lumoraDesktop,
+    preload: typeof noQuitLingoDesktop,
     mode: document.compatMode,
   }));
   assert.equal(compatibility.icons[0][1], 16);

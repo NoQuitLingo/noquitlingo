@@ -19,7 +19,7 @@ import type {
   PodcastReviewEvidenceResponse,
   PodcastReviewInventoryResponse,
   PodcastReviewSessionResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 import { readCommittedBusinessRows } from "./helpers/interactionLocalData";
 
@@ -27,7 +27,7 @@ import { readCommittedBusinessRows } from "./helpers/interactionLocalData";
 // account/provider configuration. No API/media routes or media methods are mocked.
 // Seeding an owned download does NOT qualify the download UI. The shared fixture's
 // controlled audiobook ASR engine is unused; Clip validation runs real native code.
-const root = process.env.LUMORALINGO_MANAGED_AUDIOBOOK_FIXTURE;
+const root = process.env.NOQUITLINGO_MANAGED_AUDIOBOOK_FIXTURE;
 test.skip(
   !root,
   "Run the podcast review node in tests/e2e/test_managed_audiobook_browser.py",
@@ -463,11 +463,13 @@ test("owned Podcast download becomes a private managed Clip and retains its firs
       expect(metadata.location).toBeUndefined();
       if ([200, 206, 304].includes(expected)) {
         expect(metadata["cache-control"]).toBe("private, max-age=0");
-        expect(metadata["x-lumora-local-retention"]).toBe("v1");
-        expect(metadata["x-lumora-content-key"]).toBe(
+        expect(metadata["x-noquitlingo-local-retention"]).toBe("v1");
+        expect(metadata["x-noquitlingo-content-key"]).toBe(
           `podcast-review-audio/${clip.asset_id}/v1`,
         );
-        expect(metadata["x-lumora-content-revision"]).toBe(clip.asset_sha256);
+        expect(metadata["x-noquitlingo-content-revision"]).toBe(
+          clip.asset_sha256,
+        );
       } else if (expected === 416) {
         expect(metadata["cache-control"]).toBe("private, no-store");
       }

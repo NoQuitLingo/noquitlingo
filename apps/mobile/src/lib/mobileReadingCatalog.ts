@@ -1,5 +1,5 @@
-import { authFetch, type ContentUploadKind } from "@lumoralingo/api";
-import { epubStudyCatalogResource } from "@lumoralingo/shared/client-cache";
+import { authFetch, type ContentUploadKind } from "@noquitlingo/api";
+import { epubStudyCatalogResource } from "@noquitlingo/shared/client-cache";
 import {
   audiobookShelfLocalResource,
   comicDisplayStateLocalResource,
@@ -9,7 +9,7 @@ import {
   libraryPageLocalResource,
   readLocalResource,
   snapshotLocalResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   BOOKS_LIBRARY_SOURCE_ID,
   LOCAL_LIBRARY_PAGE_SIZE,

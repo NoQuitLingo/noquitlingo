@@ -4,14 +4,15 @@ import {
   deferMediaStorage,
   deferClientCacheStorage,
   bindClientCacheMutations,
-} from "@lumoralingo/shared/client-cache";
-import { createClientReadQueryClient } from "@lumoralingo/shared/client-cache/react-query";
-import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-cache";
+import { createClientReadQueryClient } from "@noquitlingo/shared/client-cache/react-query";
+import { bindClientPolicyAdmission } from "@noquitlingo/shared/client-policy";
 import {
   getDesktopClientCache,
   getDesktopMediaCache,
   isDesktopRuntime,
 } from "../utils/desktopBridge";
+import { includeDeviceLocalAudiobooks } from "../utils/desktopCapabilities";
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
 import { buildContentAssetUrl, buildContentImageUrl } from "../utils/mediaUrl";
 import { createWebPodcastClipAudioStorage } from "./webPodcastClipAudio";
@@ -19,7 +20,7 @@ import {
   productFeatureRegistry,
   registerPodcastClips,
   registerPdfAnnotations,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   bindLocalDataRuntime,
   LocalDataError,
@@ -42,16 +43,16 @@ import {
   registerLearning,
   registerVisualPreparation,
   registerAudioContent,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { createWebChapterDelivery } from "./webChapterDelivery";
 import { createWebImageResource } from "./webImageResource";
 import { resolveBackendOrigin } from "../utils/backendEndpoint";
-import { bindReadingBookmarkSync } from "@lumoralingo/shared/reading-progress";
+import { bindReadingBookmarkSync } from "@noquitlingo/shared/reading-progress";
 import { getWebReadingProgressStorage } from "../utils/webReadingProgressStorage";
 import { createDesktopClientCacheStorage } from "./desktopClientCacheStorage";
-import { bindPageProgressSync } from "@lumoralingo/shared/page-progress";
+import { bindPageProgressSync } from "@noquitlingo/shared/page-progress";
 import { authFetch } from "../api/auth";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { getWebPageProgressStore } from "./webPageProgress";
 import { createWebMediaStorage } from "./webMediaStorage";
 import { getNativePdfSession } from "./nativePdfSession";
@@ -100,13 +101,23 @@ export function getWebClientCache(): ClientReadCache {
   const activeRuntime = runtime;
   const cache = runtime.cache;
   const unbindClientPolicy = bindClientPolicyAdmission(cache);
+  // Follow verified/retained admission, not the account picker. A login may
+  // resolve to a different scope; withdrawal must abort native work immediately.
+  const transcriber =
+    typeof window !== "undefined" &&
+    window.noQuitLingoDesktop?.podcastTranscription;
+  if (transcriber) {
+    cache.subscribe(({ kind, scope }) => {
+      if (kind === "scope") void transcriber.setOwner(scope).catch(() => {});
+    });
+  }
   authService.setAccountDeletionHandler(async (scope, result, storage) => {
     const { eraseWebAccount } = await import("./accountDeletion");
     await eraseWebAccount(scope, result, storage);
   });
   const localData = bindLocalDataRuntime(cache, async () => {
     if (isDesktopRuntime()) {
-      const bridge = window.lumoraDesktop?.localData;
+      const bridge = window.noQuitLingoDesktop?.localData;
       if (!bridge) throw new Error("Local data unavailable");
       return {
         ...bridge,
@@ -172,7 +183,7 @@ export function getWebClientCache(): ClientReadCache {
     localData,
     authFetch,
     getWebReadingProgressStorage(),
-    isDesktopRuntime(),
+    includeDeviceLocalAudiobooks(),
   );
   const unregisterReading = registerReadingPreparation(
     localData,

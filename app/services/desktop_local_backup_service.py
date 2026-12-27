@@ -16,7 +16,7 @@ from app.services.desktop_local_mutation_service import (
     count_desktop_local_mutations,
 )
 
-BACKUP_FORMAT = "lumoralingo.desktop-local-backup.v1"
+BACKUP_FORMAT = "noquitlingo.desktop-local-backup.v1"
 BACKUP_SCHEMA_VERSION = 1
 
 PATH_FIELD_NAMES = {

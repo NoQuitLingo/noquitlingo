@@ -3,10 +3,10 @@ import {
   isLearningLanguage,
   resolveLanguageContext,
   type LanguageContext,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 export { DEFAULT_LEARNING_LANGUAGE };
 
-export { materialLanguage } from "@lumoralingo/language-core";
+export { materialLanguage } from "@noquitlingo/language-core";
 
 /** Only absent/undetermined material can use the learner's default. */
 export function resolveTeachingLanguage(

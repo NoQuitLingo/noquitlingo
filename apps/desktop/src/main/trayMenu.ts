@@ -1,5 +1,5 @@
 import type { MenuItemConstructorOptions } from "electron";
-import type { MessageKey, MessageValues } from "@lumoralingo/i18n";
+import type { MessageKey, MessageValues } from "@noquitlingo/i18n";
 import type { DesktopTaskSummary } from "../shared/ipc";
 
 export const TRAY_CONTEXT_INSPECTOR_MENU_ID = "tray-context-inspector";
@@ -13,6 +13,7 @@ export interface TrayContextInspectorControls {
 }
 
 interface BuildTrayMenuTemplateOptions {
+  starting: boolean;
   summary: DesktopTaskSummary;
   translate: (id: MessageKey, values?: MessageValues) => string;
   contextInspector?: TrayContextInspectorControls;
@@ -23,6 +24,7 @@ interface BuildTrayMenuTemplateOptions {
 }
 
 export function buildTrayMenuTemplate({
+  starting,
   summary,
   translate,
   contextInspector,
@@ -31,6 +33,9 @@ export function buildTrayMenuTemplate({
   retryLoad,
   quitApp,
 }: BuildTrayMenuTemplateOptions): MenuItemConstructorOptions[] {
+  const quit = { label: translate("desktop:tray.quit"), click: quitApp };
+  if (starting) return [quit];
+
   const inspectorAvailable = contextInspector?.isAvailable() === true;
   const inspectorEnabled = contextInspector?.isEnabled() === true;
   const inspectorLocked = contextInspector?.isLocked() === true;
@@ -89,9 +94,6 @@ export function buildTrayMenuTemplate({
       label: translate("desktop:tray.retryLoad"),
       click: retryLoad,
     },
-    {
-      label: translate("desktop:tray.quit"),
-      click: quitApp,
-    },
+    quit,
   ];
 }

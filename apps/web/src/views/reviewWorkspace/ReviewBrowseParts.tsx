@@ -19,18 +19,18 @@ import {
   Loader2,
   X,
 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useReviewBrowseReadModel,
   type ReviewBrowseLocation,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type {
   ReviewWorkspaceScope,
   ReviewWorkspaceBook,
   ReviewWorkspaceSource,
   ReviewWorkspaceUnit,
   ReviewWorkspaceEntry,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   MEDIA_LIST_ROW_DIVIDER_CLASS,
   MEDIA_LIST_ROW_SPACING_CLASS,

@@ -12,12 +12,12 @@ import {
   authService,
   readClientCapabilities,
   type ClientCapabilities,
-} from "@lumoralingo/api";
-import { bindClientPolicyAdmission } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/api";
+import { bindClientPolicyAdmission } from "@noquitlingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import type { ComicCatalogItemWithProgress } from "./comicApi";
 
 let mockCache: ClientReadCache;
@@ -39,13 +39,18 @@ const mockRefresh = jest.fn();
 const mockSuccess = jest.fn();
 const mockReport = jest.fn();
 const mockSyncToken = jest.fn();
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+
+jest.mock("../../components/ui/ConfirmationSheet", () =>
+  jest.requireActual("../../components/ui/ConfirmationSheet.tsx"),
+);
+
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   readClientCapabilities: jest.fn(),
   libraryEntriesApi: { remove: (...args: unknown[]) => mockRemove(...args) },
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   useComicLibraryReadModel: () => ({
     data: {
       items: mockItems,

@@ -1,9 +1,9 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useIsFocused } from "expo-router";
 import { focusManager } from "@tanstack/react-query";
-import { authService } from "@lumoralingo/api";
-import { message } from "@lumoralingo/i18n";
-import { reopenContinueBook } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { message } from "@noquitlingo/i18n";
+import { reopenContinueBook } from "@noquitlingo/shared";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
 

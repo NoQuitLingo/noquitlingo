@@ -5,10 +5,10 @@ import {
   useMemo,
   useRef,
 } from "react";
-import type { AnalyticsFeature } from "@lumoralingo/shared/telemetry";
+import type { AnalyticsFeature } from "@noquitlingo/shared/telemetry";
 import { useIsFocused } from "expo-router";
-import { authService } from "@lumoralingo/api";
-import { useAuthStore } from "@lumoralingo/store";
+import { authService } from "@noquitlingo/api";
+import { useAuthStore } from "@noquitlingo/store";
 import { mobileUsageActivity } from "./invitationActivity";
 
 /** Returns a handler for real touch/drag actions; restored anchors are not input. */

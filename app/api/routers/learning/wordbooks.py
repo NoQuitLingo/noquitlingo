@@ -112,7 +112,7 @@ async def import_wordbook_file(
     user_id: str = Depends(get_current_user_id),
     filename_encoding: Annotated[
         Literal["percent-utf8"] | None,
-        Header(alias="X-Lumora-Wordbook-Filename-Encoding"),
+        Header(alias="X-NoQuitLingo-Wordbook-Filename-Encoding"),
     ] = None,
 ):
     filename = file.filename or ""

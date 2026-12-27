@@ -194,7 +194,7 @@ describe("PdfJsPage", () => {
     const textLayerText = await screen.findByText("opaque");
     const textLayer = textLayerText.closest(".textLayer");
     expect(textLayer).not.toBeNull();
-    expect(textLayer).toHaveClass("lumora-pdf-text-layer", "select-text");
+    expect(textLayer).toHaveClass("noquitlingo-pdf-text-layer", "select-text");
     // A selectable PDF.js island must not share native paragraph selection with
     // reader chrome or preceding pages (WebKit otherwise anchors outside it).
     expect(textLayer?.parentElement).toHaveClass("select-none");
@@ -843,7 +843,7 @@ describe("PdfJsPage", () => {
     const textLayer = canvas.parentElement?.querySelector(".textLayer");
     const overlay = document.querySelector("svg[aria-hidden='true']");
 
-    expect(textLayer).toHaveClass("lumora-pdf-text-layer");
+    expect(textLayer).toHaveClass("noquitlingo-pdf-text-layer");
     expect(textLayer).not.toHaveClass("text-transparent");
     expect(
       screen.getByText("A very long text item across the page"),
@@ -1078,8 +1078,8 @@ describe("PdfJsPage", () => {
     const orange = screen.getByText("orange");
     expect(garden.parentElement).toBe(screen.getByText("has").parentElement);
     expect(orange.parentElement).not.toBe(garden.parentElement);
-    expect(garden.closest(".lumora-pdf-text-layer")).toHaveClass(
-      "lumora-pdf-structured-text",
+    expect(garden.closest(".noquitlingo-pdf-text-layer")).toHaveClass(
+      "noquitlingo-pdf-structured-text",
     );
     expect(garden.parentElement?.style.marginTop).toBe("28px");
     expect(orange.parentElement?.style.marginTop).toBe("12px");

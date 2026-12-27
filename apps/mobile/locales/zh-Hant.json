@@ -1,11 +1,12 @@
 {
   "ios": {
-    "CFBundleDisplayName": "LumoraLingo",
+    "CFBundleDisplayName": "NoQuitLingo",
+    "NSCameraUsageDescription": "NoQuitLingo 會使用相機掃描擴充功能的 QR 碼，並在你開啟即時助理的相機時分享畫面。",
     "NSMicrophoneUsageDescription": "麥克風用於語音輸入和口說練習。",
     "NSSpeechRecognitionUsageDescription": "字典的語音輸入會把你說的話轉成文字。Apple 可能會在線上處理你的音訊。",
-    "NSPhotoLibraryUsageDescription": "允許 LumoraLingo 選擇個人資料圖片。"
+    "NSPhotoLibraryUsageDescription": "允許 NoQuitLingo 選擇個人資料圖片。"
   },
   "android": {
-    "app_name": "LumoraLingo"
+    "app_name": "NoQuitLingo"
   }
 }

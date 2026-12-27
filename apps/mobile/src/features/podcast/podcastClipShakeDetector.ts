@@ -1,4 +1,4 @@
-import type { PodcastClipShakeStrength } from "@lumoralingo/shared";
+import type { PodcastClipShakeStrength } from "@noquitlingo/shared";
 import type { AccelerometerMeasurement } from "expo-sensors";
 
 const GENTLE_PEAK_G = 0.5;

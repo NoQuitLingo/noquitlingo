@@ -1,4 +1,4 @@
-import type { ResolvedDictionaryTheme } from "@lumoralingo/shared/local-dictionaries/presentation";
+import type { ResolvedDictionaryTheme } from "@noquitlingo/shared/local-dictionaries/presentation";
 import type { WebTheme } from "./webTheme";
 
 /** Resolve the Web CSS contract, rather than importing the RN/TS token value table.

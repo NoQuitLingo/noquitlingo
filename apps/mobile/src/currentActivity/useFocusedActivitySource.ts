@@ -4,7 +4,7 @@ import {
   removeActivitySource,
   upsertActivitySource,
   type ActivitySourceInput,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 export function useFocusedActivitySource(
   ownerId: string | null,

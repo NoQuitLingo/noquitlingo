@@ -12,10 +12,10 @@ import {
   apiErrorFromResponse,
   usageFailureFromPayload,
   type SentenceSimplifyInput,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import { openSavedTextResult } from "../localData/features/savedResults";
-import { message, type MessageDescriptor } from "@lumoralingo/i18n";
+import { message, type MessageDescriptor } from "@noquitlingo/i18n";
 import {
   DEFAULT_EXPLANATION_LOCALE,
   normalizeExplanationLocale,

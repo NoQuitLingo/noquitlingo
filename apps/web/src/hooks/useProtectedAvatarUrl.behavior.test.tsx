@@ -1,11 +1,11 @@
 import { StrictMode, Suspense, startTransition, useLayoutEffect } from "react";
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { useProtectedAvatarUrl } from "./useProtectedAvatarUrl";
 import { uploadAvatar } from "../api/auth";
 import * as avatarApi from "../api/auth";

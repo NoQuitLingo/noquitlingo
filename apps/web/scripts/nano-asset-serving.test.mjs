@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { NANO_ENGLISH_FRONTEND } from "@lumoralingo/shared/speech/nano/catalog";
+import { NANO_ENGLISH_FRONTEND } from "@noquitlingo/shared/speech/nano/catalog";
 import { createServer } from "vite";
 import { expect, it } from "vitest";
 import frontendUrl from "../../../packages/shared/src/speech/nano/assets/english-frontend.bin?url";

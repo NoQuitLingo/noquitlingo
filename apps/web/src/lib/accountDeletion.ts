@@ -2,14 +2,14 @@ import {
   authService,
   type AccountDeletionResult,
   type TokenStorage,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   accountProfileMatchesScope,
   eraseAccountStorageKeys,
   forgetVerifiedAccountOwner,
   removeAccountProfile,
-} from "@lumoralingo/shared/accounts";
-import { getLocalDataRuntime } from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/accounts";
+import { getLocalDataRuntime } from "@noquitlingo/shared/local-data";
 import { getWebClientCache } from "./webClientCache";
 import { createWebPodcastClipAudioStorage } from "./webPodcastClipAudio";
 import { removeAccountById } from "../api/auth";
@@ -65,7 +65,7 @@ async function eraseIndexedDb(name: string, scope: string) {
                 key.startsWith(
                   `podcast-clip-upload::${encodeURIComponent(scope)}:`,
                 ) ||
-                (key.startsWith("lumoralingo:page-bookmark:v1:") &&
+                (key.startsWith("noquitlingo:page-bookmark:v1:") &&
                   row?.scope === scope)))
           )
             cursor.delete();
@@ -104,19 +104,19 @@ export async function eraseWebAccount(
   for (const key of await clips.files.list(prefix))
     await clips.files.remove(key);
   await purgeDesktopExportedAudioIndex(scope);
-  if (window.lumoraDesktop) {
+  if (window.noQuitLingoDesktop) {
     if (
-      !window.lumoraDesktop.purgeAudiobookDownloadOwner ||
-      !(await window.lumoraDesktop.purgeAudiobookDownloadOwner({
+      !window.noQuitLingoDesktop.purgeAudiobookDownloadOwner ||
+      !(await window.noQuitLingoDesktop.purgeAudiobookDownloadOwner({
         ownerScope: scope,
       }))
     )
       throw new Error("Update Desktop to finish account cleanup");
   }
   for (const database of [
-    "lumoralingo-page-progress",
-    "lumoralingo-podcast-clip-v1",
-    "lumoralingo-audio-downloads-v1",
+    "noquitlingo-page-progress",
+    "noquitlingo-podcast-clip-v1",
+    "noquitlingo-audio-downloads-v1",
   ])
     await eraseIndexedDb(database, scope);
   if (typeof caches !== "undefined") {

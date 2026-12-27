@@ -3,8 +3,8 @@ import { Text, TouchableOpacity, View } from "react-native";
 import {
   message as describeMessage,
   type I18nRuntime,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { X } from "lucide-react-native";
 
 import { NativeBottomSheet } from "../../components/ui/NativeBottomSheet";

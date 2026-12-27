@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Image } from "expo-image";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { AccessibilityInfo, StyleSheet, Text, View } from "react-native";
 import Animated, {
   cancelAnimation,

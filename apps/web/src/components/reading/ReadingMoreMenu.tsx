@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { BookOpen, GraduationCap, MoreHorizontal } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 const focusClass =
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring";

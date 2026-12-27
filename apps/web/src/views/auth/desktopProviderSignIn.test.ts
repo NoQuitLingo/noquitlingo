@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { AuthRuntimeChangedError, RequestTimeoutError } from "@lumoralingo/api";
+import { AuthRuntimeChangedError, RequestTimeoutError } from "@noquitlingo/api";
 import { setDesktopLocalAuthRuntime } from "../../utils/desktopLocalAuthRuntime";
 import { signInWithDesktopProvider } from "./desktopProviderSignIn";
 
@@ -32,7 +32,7 @@ function signIn(signal = new AbortController().signal) {
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal("window", { lumoraDesktop: { openExternal } });
+  vi.stubGlobal("window", { noQuitLingoDesktop: { openExternal } });
   vi.stubGlobal("fetch", request);
   request.mockResolvedValueOnce(
     Response.json({ attempt_id: attempt, authorization_url: authorizationUrl }),

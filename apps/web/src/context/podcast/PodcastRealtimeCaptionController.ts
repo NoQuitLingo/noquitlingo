@@ -1,4 +1,4 @@
-import { RealtimeCaptionTranscriptAccumulator } from "@lumoralingo/shared";
+import { RealtimeCaptionTranscriptAccumulator } from "@noquitlingo/shared";
 
 import {
   copyInt16Buffer,

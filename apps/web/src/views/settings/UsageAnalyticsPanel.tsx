@@ -1,7 +1,7 @@
 import { useCallback, useSyncExternalStore } from "react";
 import { BarChart2 } from "lucide-react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { ConsentSnapshot } from "@lumoralingo/shared/telemetry";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { ConsentSnapshot } from "@noquitlingo/shared/telemetry";
 import {
   getWebUsageAnalytics,
   type WebUsageAnalytics,

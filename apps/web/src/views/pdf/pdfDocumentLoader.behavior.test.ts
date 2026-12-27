@@ -35,7 +35,7 @@ const pdfjsMocks = vi.hoisted(() => ({
 
 vi.mock("../../api/auth", () => authMocks);
 vi.mock("../../lib/nativePdfSession", () => nativeMocks);
-vi.mock("@lumoralingo/api", () => ({ authService: requestMocks }));
+vi.mock("@noquitlingo/api", () => ({ authService: requestMocks }));
 vi.mock("../../utils/mediaUrl", () => mediaUrlMocks);
 vi.mock("pdfjs-dist", () => pdfjsMocks);
 
@@ -103,7 +103,7 @@ describe("loadPdfDocument", () => {
       httpHeaders: { Authorization: "Bearer token-123" },
       disableStream: true,
       disableAutoFetch: true,
-      lumoraVerifiedFlatPageTree: { pageCount: 12 },
+      noQuitLingoVerifiedFlatPageTree: { pageCount: 12 },
       rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE,
       wasmUrl: PDFJS_WASM_URL,
       maxImageSize: PDFJS_MAX_IMAGE_PIXELS,
@@ -128,7 +128,7 @@ describe("loadPdfDocument", () => {
 
     expect(pdfjsMocks.getDocument).toHaveBeenCalledWith(
       expect.not.objectContaining({
-        lumoraVerifiedFlatPageTree: expect.anything(),
+        noQuitLingoVerifiedFlatPageTree: expect.anything(),
         rangeChunkSize: expect.anything(),
       }),
     );
@@ -167,9 +167,9 @@ describe("loadPdfDocument", () => {
         },
       });
       const options = pdfjsMocks.getDocument.mock.calls[0][0];
-      expect(options.lumoraVerifiedFlatPageTree).toBeUndefined();
+      expect(options.noQuitLingoVerifiedFlatPageTree).toBeUndefined();
       expect(options.rangeChunkSize).toBeUndefined();
-      expect(options.lumoraVerifiedPageTree).toEqual(
+      expect(options.noQuitLingoVerifiedPageTree).toEqual(
         kind === "verified" ? { pageCount: 2, root } : undefined,
       );
     },
@@ -192,10 +192,10 @@ describe("loadPdfDocument", () => {
         mobileWebView: true,
       });
       const options = pdfjsMocks.getDocument.mock.calls[0][0];
-      expect(options.lumoraUseHeadProbe).toBe(exact ? true : undefined);
+      expect(options.noQuitLingoUseHeadProbe).toBe(exact ? true : undefined);
       const signal = new AbortController().signal;
       const url = "https://pdf.test/asset/pdf%3Aitem%3A0/document";
-      await options.lumoraFetch(new URL(url), {
+      await options.noQuitLingoFetch(new URL(url), {
         method: "HEAD",
         signal,
         credentials: "include",
@@ -232,7 +232,7 @@ describe("loadPdfDocument", () => {
       const signal = new AbortController().signal;
       const headers = new Headers(range ? { Range: range } : undefined);
       await expect(
-        options.lumoraFetch(url, {
+        options.noQuitLingoFetch(url, {
           method: "GET",
           headers,
           signal,
@@ -262,7 +262,7 @@ describe("loadPdfDocument", () => {
       await loadPdfDocument("pdf:item:0", "document", {
         signal: controller.signal,
       });
-      const request = pdfjsMocks.getDocument.mock.calls[0][0].lumoraFetch;
+      const request = pdfjsMocks.getDocument.mock.calls[0][0].noQuitLingoFetch;
       if (reason === "retired")
         nativeMocks.isNativePdfSessionActive.mockReturnValue(false);
       if (reason === "replaced")

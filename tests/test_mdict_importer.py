@@ -8,7 +8,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 
-from lumoralingo_dictionary.importers import mdict as importer
+from noquitlingo_dictionary.importers import mdict as importer
 
 
 def test_lzokay_compat_module_adapts_python_lzo_header_and_restores_module(

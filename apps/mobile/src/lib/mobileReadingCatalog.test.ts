@@ -4,14 +4,14 @@ import {
   createCacheScope,
   createMemoryCacheStorage,
   epubStudyCatalogResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   audiobookShelfLocalResource,
   comicShelfLocalResource,
   libraryDirectoryLocalResource,
   libraryPageLocalResource,
   snapshotLocalResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -20,8 +20,8 @@ import {
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 let cache: ClientReadCache;
 let fixture: MobileLocalFixture | undefined;
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   authFetch: request,
 }));
 vi.mock("./mobileClientCache", () => ({ getMobileClientCache: () => cache }));

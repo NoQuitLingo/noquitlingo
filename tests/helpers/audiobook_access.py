@@ -80,7 +80,7 @@ async def seed_private_audiobook(
                 source_item_id=item.id,
                 content_kind="audiobook",
                 format="audiobook",
-                media_type="application/vnd.lumoralingo.audiobook+json",
+                media_type="application/vnd.noquitlingo.audiobook+json",
                 size_bytes=1,
                 status=asset_status,
             )

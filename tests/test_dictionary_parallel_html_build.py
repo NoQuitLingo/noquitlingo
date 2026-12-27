@@ -4,10 +4,10 @@ import sqlite3
 
 import pytest
 
-from lumoralingo_dictionary.artifacts.reader import DictionaryArtifactReader
-from lumoralingo_dictionary.schemas.artifact import DictionaryArtifactManifest
-from lumoralingo_dictionary.compilers.html_artifact import HtmlDictionaryRecord
-from lumoralingo_dictionary.compilers.structured_html import (
+from noquitlingo_dictionary.artifacts.reader import DictionaryArtifactReader
+from noquitlingo_dictionary.schemas.artifact import DictionaryArtifactManifest
+from noquitlingo_dictionary.compilers.html_artifact import HtmlDictionaryRecord
+from noquitlingo_dictionary.compilers.structured_html import (
     StructuredHtmlArtifactCompiler,
 )
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { ContentActivityRequest } from "@lumoralingo/api";
+import type { ContentActivityRequest } from "@noquitlingo/api";
 import { ContentActivityBuffer } from "./contentActivityBuffer";
 
 const basis = {

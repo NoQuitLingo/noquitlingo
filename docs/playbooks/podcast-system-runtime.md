@@ -257,7 +257,7 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 PostgreSQL migration verification is opt-in and must target an isolated test or rehearsal database:
 
 ```powershell
-$env:LUMORA_TEST_POSTGRES_URL = "postgresql://.../lumora_rehearsal"
+$env:NOQUITLINGO_TEST_POSTGRES_URL = "postgresql://.../noquitlingo_rehearsal"
 uv run pytest tests/integration/test_podcast_daily_activity_migration_postgres.py -m integration -v
 ```
 
@@ -376,6 +376,8 @@ flowchart LR
 
 - `/api/content/player/podcast/{id}` must not retain its large transcript bundle in a process-local cache.
 - The route selects only required database columns and builds a Podcast-specific lean block payload in a worker thread. Do not expand each transcript segment into the default-heavy generic `ContentBlock` wire shape.
+- Word timing is optional and provider-independent. The full podcast response and retained player core expose only validated `timed_spans` on the exact segment text (Unicode code-point ranges; absolute episode milliseconds). Web, Desktop and Mobile Podcast Intensive Listening offer **Session tools → Highlight spoken words**. The preference (`podcastWordFocusEnabled`) starts off and is remembered on the device. When enabled, the visible playing sentence follows the offset-adjusted media clock. Only the outgoing word fades back to reading contrast over up to 200 ms of silence; reduced motion skips the fade. Masking, lookup targets and learning marks are independent. Disabled or missing timing leaves sentence playback intact. Private Windows results use the same display format without entering server storage or the shared cache.
+- The Android inline podcast player opts into the recent-PCM renderer. The Expo Audio patch disables Media3 dynamic scheduling on that player so reads between progress callbacks can observe short words. Keep the normal progress interval; compare actual playhead steps, not just JS timer frequency, when upgrading Media3. The incoming row seeds its highlight before the first text commit.
 - User-specific progress is merged after static bundle construction and remains authoritative.
 - Final JSON encoding and optional GZip compression run in a worker thread. The response sets `Content-Encoding: gzip` when negotiated and `identity` otherwise so the global GZip middleware cannot repeat compression on the event loop; always include `Vary: Accept-Encoding`.
 - Diagnose slow loads with `Podcast player bundle built:`, `Podcast player response encoded:`, `Event loop lag:`, and `Runtime census:` logs as described in `docs/playbooks/runtime-cache-diagnostics.md`.
@@ -404,8 +406,8 @@ flowchart LR
 
 ### iPhone
 
-- The patched Expo Audio player supplies HTTPS progressive Podcast audio to its existing AVPlayer through a resource loader. Local downloads and known playlist formats bypass it. It stores complete 256 KiB publisher blocks or 1 MiB gateway-aligned blocks in `Library/Caches/LumoraPodcastPlayback-v1`. A single 512 MiB disk LRU caps retained media for the installation. iOS may purge the files; they are not downloads or an offline playback guarantee.
-- A publisher must return a validated identity-encoded `206` with a strong ETag and permit storage. For server playback, the existing scoped media-token URL must return `X-Lumora-Podcast-Device-Cache-Tag` on its authorized `206`. FastAPI hashes the final logical publisher URL and strong ETag for this opt-in; the existing gateway URL/length revision is not a strong byte validator. Nginx preserves public `private, no-store` and reauthorizes even on a gateway hit. A client session checks the representation and authorization before reading disk (a one-byte range when a local hit is possible).
+- The patched Expo Audio player supplies HTTPS progressive Podcast audio to its existing AVPlayer through a resource loader. Local downloads and known playlist formats bypass it. It stores complete 256 KiB publisher blocks or 1 MiB gateway-aligned blocks in `Library/Caches/NoQuitLingoPodcastPlayback-v1`. A single 512 MiB disk LRU caps retained media for the installation. iOS may purge the files; they are not downloads or an offline playback guarantee.
+- A publisher must return a validated identity-encoded `206` with a strong ETag and permit storage. For server playback, the existing scoped media-token URL must return `X-NoQuitLingo-Podcast-Device-Cache-Tag` on its authorized `206`. FastAPI hashes the final logical publisher URL and strong ETag for this opt-in; the existing gateway URL/length revision is not a strong byte validator. Nginx preserves public `private, no-store` and reauthorizes even on a gateway hit. A client session checks the representation and authorization before reading disk (a one-byte range when a local hit is possible).
 - Cache identity includes backend deployment and account, episode, source kind and URL, then the validated representation. Proxy tokens never appear in disk names or index data. Binding a new owner stops stale transports and fences final writes, including an A→B→A switch. Clear removes disposable playback bytes only and prevents existing loaders from repopulating them; a fresh player may cache again. Refresh reads usage without starting playback. Older iPhone binaries may show Unavailable until rebuilt.
 - AVPlayer may ask for all remaining bytes. The loader holds that request open while enough audio is buffered, rather than fabricating EOF or downloading the episode up front. New seek and metadata requests can start without waiting for buffer drain. Direct playback follows up to ten HTTPS redirects per range; server media-token requests never follow redirects. A successful redirected publisher audio response that cannot be retained (for example `no-store`) hands its resolved HTTPS URL to the same player's uncached fallback instead of traversing the trackers twice. That destination is not saved for a later open. Other failures fall back once to the original uncached URL; resume position and pause/play intent stay with the player. A `no-store` episode can play normally without increasing the Settings counter. Disk read or write failures do not prevent network playback.
 
@@ -414,7 +416,7 @@ Focused verification:
 ```powershell
 uv run pytest tests/test_podcast_download_routes_unit.py tests/test_podcast_nginx_slice_config.py -q
 uv run pytest tests/test_podcast_nginx_slice_cache_e2e.py -m manual -v
-pnpm --filter @lumoralingo/mobile typecheck
+pnpm --filter @noquitlingo/mobile typecheck
 ```
 
 On a Mac after installing the patched dependencies, run the standalone range, disk, and AVFoundation checks from the repo root:
@@ -483,7 +485,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
 - Native mobile Live CC belongs in `apps/mobile/app/podcast/player.tsx`; when active, it may replace the large artwork/title stage with a live-caption stage while keeping playback controls stable.
 - Current non-Android mobile Live CC transport uses `expo-audio` `AudioPlayer` sample events through `AudioService.startLiveCaptionSampleStream`, then `apps/mobile/src/features/podcast/mobileLiveCaptionController.ts` streams resampled binary PCM to `/api/voice/captions/ws` in `continuous` mode.
 - Mobile should only enable the `Live CC` control when the episode has a playable audio URI and the native transport supports sampling. Android capability comes from the Media3 module, not whether an episode has finished loading; an early activation waits for actual playback through the controller's deferred-start lifecycle. Sample attachment still requires a loaded player. Subscribe to availability changes without subscribing the full player screen to progress ticks, and recheck eligibility at activation rather than capturing a render-time result. Loading must never be reported as an unsupported device.
-- Android Expo audio sampling is Visualizer-backed waveform data, not decoded PCM; do not request `RECORD_AUDIO` or enable Android Live CC through that path. Android Live CC uses the `apps/mobile/modules/lumora-media3-audio` Media3 PCM tap so captions consume decoded audio from the same playback pipeline.
+- Android Expo audio sampling is Visualizer-backed waveform data, not decoded PCM; do not request `RECORD_AUDIO` or enable Android Live CC through that path. Android Live CC uses the `apps/mobile/modules/noquitlingo-media3-audio` Media3 PCM tap so captions consume decoded audio from the same playback pipeline.
 - Discovery expiry alone does not end an authorized caption stream. Check the current offer and consent again after credentials, before opening a new stream. A withdrawn offer is not a connection error. Likewise, check Clip and alignment uploads at dispatch; never repeat a submitted request to recover discovery.
 - The backend selects the [profile assigned to `live_cc`](environment-configuration.md#speech-recognition-profiles) independently of `dictation`. Both use the authenticated `/api/voice/captions/ws` contract. Product clients do not select providers or upstream URLs.
 - Live partials are revisioned replacement snapshots per segment, not append-only deltas. Web and Mobile keep final segments and replace only the current partial. Mobile seek/re-anchor starts a fresh caption session because the public protocol intentionally has no vendor-shaped commit/reset control.
@@ -596,7 +598,7 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   patch. The installed binary must contain that patch; shipping only JavaScript
   cannot add the native snapshot method. Normal Android Media3 playback uses its
   existing decoded-PCM tap and a bounded client history.
-- Desktop remote playback uses a renderer-owned `lumoralingo-podcast` capability:
+- Desktop remote playback uses a renderer-owned `noquitlingo-podcast` capability:
   publisher bytes stream through the main-process transport with Range support,
   while playback and AudioWorklet capture remain in the renderer. Publisher
   playback and direct file downloads share isolated Electron system networking:
@@ -769,7 +771,7 @@ of these adapters and session/eviction interleavings remains deferred.
 - Desktop `local_file_path` transcription jobs request `repair_playback_audio=true`. The loopback runtime compares declared duration with fully decoded duration (0.5-second tolerance) in addition to detecting decoder errors.
 - When FFmpeg is unavailable, the playback-repair preflight fully decodes through PyAV without buffering. Healthy files continue unchanged; a decoder error or duration mismatch fails with `ffmpeg_required_for_playback_repair` before local or remote ASR runs. The separate faster-whisper truncation guard can return `ffmpeg_required_for_audio_recovery` for jobs that did not request persistent playback repair.
 - When FFmpeg is available, an affected file is transcoded to a staged 128 kbps MP3 and validated before either local or configured remote ASR consumes it.
-- The repaired sibling is committed as `<source-stem>.lumora-repaired.mp3` only after ASR succeeds. The original download is not overwritten; it remains rollback material and is tracked in the scoped Desktop audio record.
+- The repaired sibling is committed as `<source-stem>.noquitlingo-repaired.mp3` only after ASR succeeds. The original download is not overwritten; it remains rollback material and is tracked in the scoped Desktop audio record.
 - Completed local ASR results may include `playback_audio_repair`. Before saving the transcript, Web validates and registers that path, scales existing position from the old declared duration to the repaired duration, and clears the episode's stored subtitle offset. Removing the offline episode removes both the repaired asset and its retained source.
 - Playback repair is the primary response to a malformed local media timeline. Automatic subtitle alignment remains a separate future fallback for dynamic-ad or genuinely different audio variants.
 

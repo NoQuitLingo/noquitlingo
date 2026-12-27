@@ -7,7 +7,7 @@ import {
   type PodcastSessionSnapshot,
   type PodcastSessionTrackerApi,
   type PodcastSessionTrackerOptions,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export type { PodcastSessionSnapshot };
 

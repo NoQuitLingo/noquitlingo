@@ -28,7 +28,7 @@ DotEnvSettingsSource.__call__ = lambda self: {}
 SecretsSettingsSource.__call__ = lambda self: {}
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-POSTGRES = "postgresql+asyncpg://postgres@127.0.0.1:55439/lumora_usage_test"
+POSTGRES = "postgresql+asyncpg://postgres@127.0.0.1:55439/noquitlingo_usage_test"
 WORKSPACE = "usage-fixture.cn-beijing.maas.aliyuncs.com"
 SECOND_WORKSPACE = "second-fixture.ap-southeast-1.maas.aliyuncs.com"
 ALIYUN_PHASES = {"publisher", "self_hosted", "mixed", "split"}
@@ -187,7 +187,7 @@ def configure(args):
     for name in tuple(os.environ):
         if name.upper().startswith("ASR_"):
             del os.environ[name]
-    os.environ["LUMORALINGO_ASR_PROCESS_ONLY"] = "1"
+    os.environ["NOQUITLINGO_ASR_PROCESS_ONLY"] = "1"
     os.environ["PYTHON_DOTENV_DISABLED"] = "1"
 
     from pydantic import SecretStr

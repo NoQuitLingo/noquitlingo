@@ -19,9 +19,9 @@ import {
 const mockPreviewFeed = jest.fn();
 const mockSubscribeFeed = jest.fn();
 
-jest.mock("@lumoralingo/api", () => {
+jest.mock("@noquitlingo/api", () => {
   const actual =
-    jest.requireActual<typeof import("@lumoralingo/api")>("@lumoralingo/api");
+    jest.requireActual<typeof import("@noquitlingo/api")>("@noquitlingo/api");
   return {
     ...actual,
     audiobookApi: {
@@ -58,7 +58,7 @@ jest.mock("../../../utils/mobileActionFailure", () => ({
   reportMobileActionFailure: jest.fn(),
 }));
 
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { AudiobookAddSheet } from "./AudiobookAddSheet";
 import {
   getActiveNativeNotice,

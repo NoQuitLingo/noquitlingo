@@ -15,9 +15,9 @@ import {
   Mic,
   Captions,
 } from "lucide-react";
-import type { AiConsentFeature } from "@lumoralingo/api";
+import type { AiConsentFeature } from "@noquitlingo/api";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import PodcastChannelDiscovery from "../../components/podcast/PodcastChannelDiscovery";
 import { Button } from "../../components/ui";
 import {

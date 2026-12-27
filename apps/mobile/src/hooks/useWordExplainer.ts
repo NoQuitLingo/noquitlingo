@@ -8,16 +8,16 @@ import {
   isUsageErrorCode,
   safeUsageParams,
   usageFailureFromPayload,
-} from "@lumoralingo/api";
-import { lexicalFields } from "@lumoralingo/language-core";
+} from "@noquitlingo/api";
+import { lexicalFields } from "@noquitlingo/language-core";
 import { playMobileHaptic } from "../lib/mobileHaptics";
-import { createLinkedDictionaryReader } from "@lumoralingo/shared/local-dictionaries/reader";
+import { createLinkedDictionaryReader } from "@noquitlingo/shared/local-dictionaries/reader";
 import {
   localDictionaryPort,
   isLocalDictionaryAvailable,
 } from "../../modules/local-dictionaries";
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
+import { message as describeMessage } from "@noquitlingo/i18n";
 import { showNativeNotice } from "../components/ui/nativeNotice";
 import {
   buildLookupObservationAnalyticsEvent,
@@ -31,12 +31,12 @@ import {
   type WordExplanationCleanup,
   type WordExplanationPrefetcher,
   type WordExplanationStreamer,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   recordLookupObservationActivity,
   type ActivityContributionV1,
-} from "@lumoralingo/shared/current-activity";
-import { useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared/current-activity";
+import { useSettingsStore } from "@noquitlingo/store";
 import EventSource, { type EventSourceOptions } from "react-native-sse";
 
 import { buildContextualLookupAnalyticsPayload } from "../contextualLookup/contextualLookupAnalytics";
@@ -62,7 +62,7 @@ export type {
   LookupLoggedPayload,
   LookupSourceMeta,
   UseWordExplainerOptions,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 export { createBufferedMobileChunkDispatcher } from "../contextualLookup/mobileSseChunkBuffer";
 
 const explainWordPath = "/api/sentence-study/explain-word";

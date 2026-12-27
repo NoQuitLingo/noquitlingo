@@ -1,6 +1,6 @@
-# LumoraLingo Domain Language
+# NoQuitLingo Domain Language
 
-This file defines LumoraLingo's Current Activity vocabulary and the shared language for libraries, imported content, reading review, and audio learning.
+This file defines NoQuitLingo's Current Activity vocabulary and the shared language for libraries, imported content, reading review, and audio learning.
 
 **Current Activity architecture status:** The Current Activity sections describe the running V1 vocabulary and Consumer contract. The clean-cut migration in `docs/plans/2026-08-24-current-activity-context-architecture.md` has landed; legacy Current Context, Context Event, Derived Behavior Signal, and generalized Activity Behavior APIs have been removed.
 

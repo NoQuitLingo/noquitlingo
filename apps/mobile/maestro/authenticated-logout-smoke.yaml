@@ -1,4 +1,4 @@
-appId: com.lumoralingo.practice
+appId: com.noquitlingo.practice
 ---
 - clearState
 - runFlow: flows/open-dev-client.yaml
@@ -8,7 +8,7 @@ appId: com.lumoralingo.practice
     visible: "Home|Library|Review|Stats|Settings"
     timeout: 30000
 
-- openLink: "lumoralingo://settings/account"
+- openLink: "noquitlingo://settings/account"
 - extendedWaitUntil:
     visible:
       id: "settings-screen-account"

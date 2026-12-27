@@ -25,7 +25,7 @@ function joinDesktopPath(...parts: string[]): string {
 
 export async function getDesktopAppDataFilePath(
   fileName: string,
-  subDir = "lumoralingo",
+  subDir = "noquitlingo",
 ): Promise<string | null> {
   if (!isDesktopRuntime()) {
     return null;

@@ -15,23 +15,23 @@ import {
   authService,
   userSettingsApi,
   type AiConsentChoice,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   bindClientPolicyAdmission,
   refreshClientCapabilities,
   usePodcastAudioRelayAllowed,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
   dictionarySourcesResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   registerVocabulary,
   snapshotLocalResource,
   type PreparationRecipe,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   businessJson,
@@ -69,16 +69,16 @@ async function prepareEntries() {
 }
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { UiLocalePreference } from "@lumoralingo/i18n";
+import type { UiLocalePreference } from "@noquitlingo/i18n";
 import type {
   DeviceSource,
   LocalDictionaryRequest,
   LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import {
   setDictionarySourceSelectionEnabled,
   type ExplanationLocale,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { version as webVersion } from "../../package.json";
 import { useAiFeaturePermission } from "../hooks/useAiPermissions";
@@ -92,8 +92,8 @@ import { ToastProvider } from "../components/ui/Toast";
 import { reorderDictionarySourceSelection } from "./dictionarySourceSelection";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
-vi.mock("@lumoralingo/shared/client-policy", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/shared/client-policy")>()),
+vi.mock("@noquitlingo/shared/client-policy", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/shared/client-policy")>()),
   useBetaOptInAvailable: () => false,
   usePodcastAudioRelayAllowed: vi.fn(),
 }));
@@ -385,7 +385,7 @@ function createDictionaryImportCapabilities(
 
 function createLocalBackupPayload(overrides: Record<string, unknown> = {}) {
   return {
-    format: "lumoralingo.desktop-local-backup.v1",
+    format: "noquitlingo.desktop-local-backup.v1",
     generatedAt: "2026-07-02T00:00:00.000Z",
     schemaVersion: 1,
     includesMediaBodies: false,
@@ -723,6 +723,7 @@ describe("SettingsPage Storybook opener", () => {
     ).not.toBeInTheDocument();
 
     const contentPlayback = sectionNamed("Content & Playback");
+    expect(contentPlayback.queryByText("Podcast transcription")).toBeNull();
     expect(
       contentPlayback.getByText("Default podcast speed"),
     ).toBeInTheDocument();
@@ -741,6 +742,28 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       screen.queryByText("Realtime Caption Provider"),
     ).not.toBeInTheDocument();
+  });
+
+  it("offers Cloud by default on supported desktops without probing device resources", () => {
+    const podcastTranscription = { models: vi.fn(), devices: vi.fn() };
+    vi.stubGlobal("noQuitLingoDesktop", {
+      connectedOnly: true,
+      podcastTranscription,
+    });
+    try {
+      renderSettingsPage();
+      const playback = sectionNamed("Content & Playback");
+      expect(
+        playback.getByRole("button", { name: "Cloud", pressed: true }),
+      ).toBeInTheDocument();
+      expect(
+        playback.queryByLabelText("Audio transcription service URL"),
+      ).toBeNull();
+      expect(podcastTranscription.models).not.toHaveBeenCalled();
+      expect(podcastTranscription.devices).not.toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("clears Updated only for the approved permission and keeps Live CC on during alignment review", async () => {
@@ -1012,7 +1035,7 @@ describe("SettingsPage Storybook opener", () => {
         : sectionNamed("About");
       expect(about.getByRole("heading", { name: "About" })).toBeInTheDocument();
       expect(about.getByText(`Version ${webVersion}`)).toBeInTheDocument();
-      expect(about.queryByText("LumoraLingo", { exact: true })).toBeNull();
+      expect(about.queryByText("NoQuitLingo", { exact: true })).toBeNull();
       const feedbackButton = await about.findByRole("button", {
         name: "Send feedback",
       });
@@ -1071,17 +1094,17 @@ describe("SettingsPage Storybook opener", () => {
     );
     expect(copyVersion).toHaveTextContent("Copy version");
     expect(await navigator.clipboard.readText()).toBe(
-      `LumoraLingo (Web)\nVersion ${webVersion}`,
+      `NoQuitLingo (Web)\nVersion ${webVersion}`,
     );
 
     expect(about.queryByText("Help Center")).not.toBeInTheDocument();
     expect(about.getByRole("link", { name: "Terms of Use" })).toHaveAttribute(
       "href",
-      "https://lumoralingo.com/terms",
+      "https://noquitlingo.com/terms",
     );
     expect(about.getByRole("link", { name: "Privacy Policy" })).toHaveAttribute(
       "href",
-      "https://lumoralingo.com/privacy",
+      "https://noquitlingo.com/privacy",
     );
   });
 
@@ -1108,7 +1131,7 @@ describe("SettingsPage Storybook opener", () => {
     await user.click(legal.getByRole("link", { name: "Open-source licenses" }));
 
     const licensesPage = within(screen.getByRole("main"));
-    expect(licensesPage.queryByText("LumoraLingo")).not.toBeInTheDocument();
+    expect(licensesPage.queryByText("NoQuitLingo")).not.toBeInTheDocument();
 
     const notices = within(
       screen.getByRole("region", { name: "Selected third-party notices" }),
@@ -1439,11 +1462,11 @@ describe("SettingsPage Storybook opener", () => {
       logPath: "C:/logs",
     });
 
-    const originalBridge = window.lumoraDesktop;
+    const originalBridge = window.noQuitLingoDesktop;
     const writeClipboardText = vi.fn().mockResolvedValue(true);
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       writeClipboardText,
-    } as NonNullable<Window["lumoraDesktop"]>;
+    } as NonNullable<Window["noQuitLingoDesktop"]>;
     try {
       const { container } = renderSettingsPage();
       mockDesktopSettingsScroll(container);
@@ -1469,7 +1492,7 @@ describe("SettingsPage Storybook opener", () => {
         "Copied",
       );
       expect(writeClipboardText).toHaveBeenCalledExactlyOnceWith(
-        "LumoraLingo (Desktop)\nVersion 1.2.3",
+        "NoQuitLingo (Desktop)\nVersion 1.2.3",
       );
       writeClipboardText.mockRejectedValueOnce(
         new Error("Clipboard unavailable"),
@@ -1484,7 +1507,7 @@ describe("SettingsPage Storybook opener", () => {
         about.queryByRole("button", { name: "Send feedback" }),
       ).not.toBeInTheDocument();
     } finally {
-      window.lumoraDesktop = originalBridge;
+      window.noQuitLingoDesktop = originalBridge;
     }
   });
 
@@ -1557,7 +1580,7 @@ describe("SettingsPage Storybook opener", () => {
       "C:\\Users\\Ada\\Downloads",
     );
     settingsMocks.getDesktopLocalRuntimeFromApi.mockResolvedValue({
-      content_root: "C:\\tmp\\lumora-local\\content",
+      content_root: "C:\\tmp\\noquitlingo-local\\content",
     });
 
     renderSettingsPage();
@@ -1565,7 +1588,9 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       await screen.findByText("Learning content download location"),
     ).toBeInTheDocument();
-    expect(screen.queryByText(/C:\\tmp\\lumora-local/)).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(/C:\\tmp\\noquitlingo-local/),
+    ).not.toBeInTheDocument();
     expect(screen.queryByText(/C:\\from-electron/)).not.toBeInTheDocument();
     expect(screen.queryByText(/C:\\Users\\Ada/)).not.toBeInTheDocument();
     expect(settingsMocks.getDesktopLocalRuntimeFromApi).not.toHaveBeenCalled();
@@ -1680,7 +1705,7 @@ describe("SettingsPage Storybook opener", () => {
     });
     expect(
       await screen.findByText(
-        "Local service settings saved. Restart LumoraLingo Desktop to apply them.",
+        "Local service settings saved. Restart NoQuitLingo Desktop to apply them.",
       ),
     ).toBeInTheDocument();
   });
@@ -1918,15 +1943,15 @@ describe("SettingsPage Storybook opener", () => {
       settingsMocks.dictionaryListSources.mockReturnValue(backend.promise);
       const linked = Promise.withResolvers<LocalDictionaryResponse>();
       const request = vi.fn(() => linked.promise);
-      const bridge = window.lumoraDesktop;
-      window.lumoraDesktop = {
+      const bridge = window.noQuitLingoDesktop;
+      window.noQuitLingoDesktop = {
         ...bridge,
         localDictionaries: {
           available: true,
           request,
           subscribe: () => () => undefined,
         },
-      } as NonNullable<Window["lumoraDesktop"]>;
+      } as NonNullable<Window["noQuitLingoDesktop"]>;
       try {
         renderSettingsPage();
         const row = screen.getByRole("button", { name: "Dictionaries" });
@@ -1978,7 +2003,7 @@ describe("SettingsPage Storybook opener", () => {
         const count = mode === "cloud" ? 2 : 1;
         expect(await within(row).findByText(`${count} enabled`)).toBeVisible();
       } finally {
-        window.lumoraDesktop = bridge;
+        window.noQuitLingoDesktop = bridge;
       }
     },
   );
@@ -2729,15 +2754,15 @@ describe("SettingsPage Storybook opener", () => {
         },
       }),
     );
-    const originalBridge = window.lumoraDesktop;
-    window.lumoraDesktop = {
+    const originalBridge = window.noQuitLingoDesktop;
+    window.noQuitLingoDesktop = {
       ...originalBridge,
       localDictionaries: {
         available: true,
         request,
         subscribe: () => () => undefined,
       },
-    } as NonNullable<Window["lumoraDesktop"]>;
+    } as NonNullable<Window["noQuitLingoDesktop"]>;
     settingsMocks.dictionaryListSources.mockResolvedValue({
       items: ["first", "second"].map((id) => ({
         source_id: id,
@@ -2779,7 +2804,7 @@ describe("SettingsPage Storybook opener", () => {
         ),
       ).toBe(false);
     } finally {
-      window.lumoraDesktop = originalBridge;
+      window.noQuitLingoDesktop = originalBridge;
     }
   });
 
@@ -2993,7 +3018,7 @@ describe("SettingsPage Storybook opener", () => {
       dictionaryBaseUrl: "http://127.0.0.1:8011",
       dictionaryIsLocal: true,
       appUrl: "http://127.0.0.1:5173",
-      logPath: "C:\\Logs\\lumoralingo.log",
+      logPath: "C:\\Logs\\noquitlingo.log",
     });
     settingsMocks.dictionaryGetLocalImportCapabilities.mockResolvedValue(
       createDictionaryImportCapabilities({

@@ -12,7 +12,7 @@ import {
   usePodcastStore,
   selectIsPlaying,
   useDownloadStore,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import { audioService } from "../services/AudioService";
 import { getActiveMobilePersistenceScope } from "../lib/persistenceScope";
 import { mobileStorage } from "../lib/mmkvStorage";
@@ -49,10 +49,10 @@ import {
 import type {
   PodcastCurrentListItem,
   PodcastCurrentListResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { authService } from "@lumoralingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { authService } from "@noquitlingo/api";
 import {
   useAudiobookPlayback,
   useAudiobookPlayerBarPlayback,
@@ -199,7 +199,8 @@ export default function PlayerBarContent() {
     playerBarPathname,
     isFullPodcastPlayer || isFullAudiobookPlayer ? [] : segments,
   );
-  const { insets, bottomOffset, tabBottom } = useMobileOverlayLayout(isTabScreen);
+  const { insets, bottomOffset, tabBottom } =
+    useMobileOverlayLayout(isTabScreen);
   const currentEpisodeId = currentEpisode?.id;
   const audiobookId =
     kind === "audiobook" &&
@@ -332,8 +333,12 @@ export default function PlayerBarContent() {
   );
 
   // Keep the same bar and its image mounted while a full player covers it.
-  if (!mediaKey || isDismissed || deferHiddenPodcastMount ||
-      (audiobookId && coverReturn?.openingAudiobook === audiobookId && !isHidden)) {
+  if (
+    !mediaKey ||
+    isDismissed ||
+    deferHiddenPodcastMount ||
+    (audiobookId && coverReturn?.openingAudiobook === audiobookId && !isHidden)
+  ) {
     return null;
   }
 

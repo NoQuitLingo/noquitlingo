@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { memo, useContext, useLayoutEffect, useRef } from "react";
 import {
   Animated,
@@ -297,6 +297,7 @@ export const StackedContinueCardMobile = memo(
         toneIndex={toneIndex}
         typeLabel={layerItem.type}
         sourceType={layerItem.sourceType}
+        showTypeLabel={layerItem.sourceType !== "comic"}
         modeBadge={
           hideRevealed && layerItem.id === item.id
             ? undefined

@@ -6,8 +6,8 @@ import {
   screen,
   userEvent,
 } from "@testing-library/react-native";
-import { createI18nRuntime } from "@lumoralingo/i18n";
-import { I18nProvider } from "@lumoralingo/i18n/react";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 import { MobileLayoutDirectionRecovery } from "./MobileLayoutDirectionRecovery";

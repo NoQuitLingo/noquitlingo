@@ -1,5 +1,5 @@
 import { onlineManager } from "@tanstack/react-query";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 
 /** Query must run offline to restore disk; only its network phase needs connectivity. */
 export function loadOnlinePodcastPreview<T>(

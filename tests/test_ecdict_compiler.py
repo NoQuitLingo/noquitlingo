@@ -5,8 +5,8 @@ from pathlib import Path
 
 import pytest
 
-from lumoralingo_dictionary.artifacts import DictionarySourceRegistry
-from lumoralingo_dictionary.compilers.ecdict import (
+from noquitlingo_dictionary.artifacts import DictionarySourceRegistry
+from noquitlingo_dictionary.compilers.ecdict import (
     ECDICTRecord,
     ecdict_record_to_entry,
 )
@@ -161,7 +161,7 @@ def test_ecdict_record_to_entry_does_not_strip_ambiguous_article_prefix():
 
 @pytest.mark.asyncio
 async def test_ecdict_compiler_writes_materialized_artifact(tmp_path: Path):
-    from lumoralingo_dictionary.compilers.ecdict import ECDICTCompiler
+    from noquitlingo_dictionary.compilers.ecdict import ECDICTCompiler
 
     source_db = tmp_path / "stardict.db"
     output_root = tmp_path / "artifacts"
@@ -206,7 +206,7 @@ async def test_ecdict_compiler_writes_materialized_artifact(tmp_path: Path):
 
 @pytest.mark.asyncio
 async def test_ecdict_compiler_supports_word_subset(tmp_path: Path):
-    from lumoralingo_dictionary.compilers.ecdict import ECDICTCompiler
+    from noquitlingo_dictionary.compilers.ecdict import ECDICTCompiler
 
     source_db = tmp_path / "stardict.db"
     output_root = tmp_path / "artifacts"

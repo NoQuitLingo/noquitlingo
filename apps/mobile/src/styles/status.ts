@@ -1,6 +1,6 @@
 import type { TextStyle, ViewStyle } from "react-native";
-import { statusStylesByTheme as generatedStatusStylesByTheme } from "@lumoralingo/ui-tokens/generated/rn/status";
-import type { ThemeId } from "@lumoralingo/shared/theme";
+import { statusStylesByTheme as generatedStatusStylesByTheme } from "@noquitlingo/ui-tokens/generated/rn/status";
+import type { ThemeId } from "@noquitlingo/shared/theme";
 
 export type StatusStyle = {
   borderColor: string;

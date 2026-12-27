@@ -1,10 +1,10 @@
 import { ChevronDown } from "lucide-react";
 import { useNavigate } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   readThirdPartyNotices,
   type LicenseNotice,
-} from "@lumoralingo/shared/open-source-licenses";
+} from "@noquitlingo/shared/open-source-licenses";
 
 import AppTopNav from "../../components/layout/AppTopNav";
 import { BackIconButton } from "../../components/ui/BackIconButton";

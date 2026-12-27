@@ -2,13 +2,13 @@ import { apiGet, apiPost } from "./auth";
 import {
   dictionaryLanguagePath,
   type DictionarySourceSummary,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type {
   DictionaryRuntimeStatus,
   LocalDictionaryImportCapabilitiesResponse,
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export type {
   DictionaryRuntimeStatus,
@@ -16,7 +16,7 @@ export type {
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
   LocalDictionaryImportPlanSource,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 export type { DictionarySourceSummary };
 

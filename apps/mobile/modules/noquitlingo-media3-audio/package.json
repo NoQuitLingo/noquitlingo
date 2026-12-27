@@ -1,0 +1,7 @@
+{
+  "name": "@noquitlingo/media3-audio",
+  "version": "0.1.0",
+  "license": "AGPL-3.0-only",
+  "main": "index.ts",
+  "private": true
+}

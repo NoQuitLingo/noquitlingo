@@ -1,7 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, type RefObject } from "react";
 import { ScrollView, Text, View } from "react-native";
-import type { PodcastReviewClipResponse } from "@lumoralingo/api";
-import { splitClipTranscript } from "@lumoralingo/shared";
+import type { PodcastReviewClipResponse } from "@noquitlingo/api";
+import { splitClipTranscript } from "@noquitlingo/shared";
 import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { clipLineScrollOffset } from "./clipWorkspaceLayout";
 import { ReaderFrame } from "./TaskMotion";

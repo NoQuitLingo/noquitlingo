@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import type { AudiobookTranscriptChoicesModel } from "@lumoralingo/shared";
+import type { AudiobookTranscriptChoicesModel } from "@noquitlingo/shared";
 import { AudiobookTranscriptPicker } from "../../components/audiobook/AudiobookTranscriptPicker";
 import { useStoryPortalTheme } from "../useStoryPortalTheme";
 

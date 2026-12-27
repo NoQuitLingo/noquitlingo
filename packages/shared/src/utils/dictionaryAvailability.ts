@@ -1,4 +1,4 @@
-import type { DictionaryRuntimeState } from "@lumoralingo/api";
+import type { DictionaryRuntimeState } from "@noquitlingo/api";
 
 export const DICTIONARY_UNAVAILABLE_TITLE = "暂无可用词典";
 
@@ -30,9 +30,7 @@ export const normalizeDictionaryRuntimeState = (
     (source) =>
       source.status === "ready" && source.capabilities?.includes("entry"),
   );
-  const hasNonReadySource = items.some(
-    (source) => source.status !== "ready",
-  );
+  const hasNonReadySource = items.some((source) => source.status !== "ready");
 
   return hasQueryableEntrySource && !hasNonReadySource ? "ready" : "invalid";
 };

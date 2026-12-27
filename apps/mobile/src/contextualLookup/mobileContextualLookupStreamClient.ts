@@ -4,8 +4,8 @@ import {
   type ContextualLookupStreamHandlers,
   type ContextualLookupTransportError,
   type ContextualLookupTurnRequest,
-} from "@lumoralingo/shared";
-import { authService, usageFailureFromPayload } from "@lumoralingo/api";
+} from "@noquitlingo/shared";
+import { authService, usageFailureFromPayload } from "@noquitlingo/api";
 import EventSource, {
   type ErrorEvent as NativeSseErrorEvent,
   type EventSourceOptions,

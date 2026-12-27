@@ -1,11 +1,11 @@
 import {
   createBackendResolver,
   normalizeBackendOrigin,
-} from "@lumoralingo/shared/accounts";
+} from "@noquitlingo/shared/accounts";
 import { getActiveAccountBackendOrigin } from "../auth/accountProfiles";
 import { getRuntimeOrigin } from "./runtimeOrigin";
 import { getNativePdfSession } from "../lib/nativePdfSession";
-import { AuthRuntimeChangedError } from "@lumoralingo/api";
+import { AuthRuntimeChangedError } from "@noquitlingo/api";
 import { getDesktopLocalAuthRuntime } from "./desktopLocalAuthRuntime";
 
 const USER_SETTINGS_STORAGE_KEY = "user_settings";

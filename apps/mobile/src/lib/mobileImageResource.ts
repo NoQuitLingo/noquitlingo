@@ -1,6 +1,6 @@
 import { CryptoDigestAlgorithm, digestStringAsync, digest } from "expo-crypto";
 import { createMobileTransientCover } from "./mobileTransientCover";
-import { authService, type FetchImplementation } from "@lumoralingo/api";
+import { authService, type FetchImplementation } from "@noquitlingo/api";
 import {
   CacheReadError,
   createMediaDescriptor,
@@ -15,7 +15,7 @@ import {
   MEDIA_CACHE_LIMITS,
   PAGE_IMAGE_CACHE_LIMITS,
   type MediaResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const streamingFetch: FetchImplementation = async (url, options) => {
   const { fetch } = await import("expo/fetch");

@@ -1,5 +1,5 @@
-import { authService } from "@lumoralingo/api";
-import { createMediaDescriptor } from "@lumoralingo/shared/client-cache";
+import { authService } from "@noquitlingo/api";
+import { createMediaDescriptor } from "@noquitlingo/shared/client-cache";
 import { getMobileMediaCache } from "./mobileClientCache";
 import { createMobileImageResource } from "./mobileImageResource";
 

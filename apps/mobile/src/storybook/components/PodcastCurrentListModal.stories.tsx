@@ -3,7 +3,7 @@ import { Pressable, Text, View } from "react-native";
 import type {
   PodcastCurrentListItem,
   PodcastCurrentListResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import { PodcastCurrentListModal } from "../../features/podcast/PodcastCurrentListModal";
 

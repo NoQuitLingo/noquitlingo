@@ -8,7 +8,7 @@ import {
   type CacheResource,
   ClientReadCache,
   CacheReadError,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { createIndexedDbClientCache } from "./indexedDbClientCache";
 
 const cleanup: Array<() => void> = [];

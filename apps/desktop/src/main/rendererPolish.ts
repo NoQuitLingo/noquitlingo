@@ -3,8 +3,8 @@ import { desktopColorTokens } from "./designTokens";
 
 const DESKTOP_SCROLLBAR_CSS = `
   :root {
-    --lumoralingo-shell-radius: 8px;
-    --lumoralingo-titlebar-height: env(titlebar-area-height, 0px);
+    --noquitlingo-shell-radius: 8px;
+    --noquitlingo-titlebar-height: env(titlebar-area-height, 0px);
   }
 
   html {
@@ -23,7 +23,7 @@ const DESKTOP_SCROLLBAR_CSS = `
 
   #root {
     position: fixed;
-    top: var(--lumoralingo-titlebar-height);
+    top: var(--noquitlingo-titlebar-height);
     right: 0;
     bottom: 0;
     left: 0;
@@ -40,12 +40,12 @@ const DESKTOP_SCROLLBAR_CSS = `
     min-height: 100%;
   }
 
-  #lumoralingo-desktop-shell-titlebar {
+  #noquitlingo-desktop-shell-titlebar {
     position: fixed;
     top: 0;
     left: 0;
     right: 0;
-    height: var(--lumoralingo-titlebar-height);
+    height: var(--noquitlingo-titlebar-height);
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
@@ -58,7 +58,7 @@ const DESKTOP_SCROLLBAR_CSS = `
     z-index: 2147483000;
   }
 
-  #lumoralingo-desktop-shell-drag {
+  #noquitlingo-desktop-shell-drag {
     -webkit-app-region: drag;
     display: flex;
     align-items: center;
@@ -71,13 +71,13 @@ const DESKTOP_SCROLLBAR_CSS = `
     text-overflow: ellipsis;
   }
 
-  #lumoralingo-desktop-shell-drag img {
+  #noquitlingo-desktop-shell-drag img {
     width: 36px;
     height: 36px;
     object-fit: contain;
   }
 
-  #lumoralingo-desktop-shell-controls {
+  #noquitlingo-desktop-shell-controls {
     -webkit-app-region: no-drag;
     display: inline-flex;
     align-items: center;
@@ -85,7 +85,7 @@ const DESKTOP_SCROLLBAR_CSS = `
     height: 100%;
   }
 
-  .lumoralingo-desktop-shell-btn {
+  .noquitlingo-desktop-shell-btn {
     -webkit-app-region: no-drag;
     width: 32px;
     height: 32px;
@@ -100,17 +100,17 @@ const DESKTOP_SCROLLBAR_CSS = `
     transition: background-color 120ms ease, color 120ms ease;
   }
 
-  .lumoralingo-desktop-shell-btn:hover {
+  .noquitlingo-desktop-shell-btn:hover {
     background: var(--color-surface-raisedHover, ${desktopColorTokens.surfaceRaisedHover});
     color: var(--color-text-primary, ${desktopColorTokens.textPrimary});
   }
 
-  .lumoralingo-desktop-shell-btn--close:hover {
+  .noquitlingo-desktop-shell-btn--close:hover {
     background: rgb(var(--color-status-error-fg-rgb, ${desktopColorTokens.statusErrorFgRgb}) / 0.14);
     color: rgb(var(--color-status-error-fg-rgb, ${desktopColorTokens.statusErrorFgRgb}));
   }
 
-  .lumoralingo-desktop-shell-btn svg {
+  .noquitlingo-desktop-shell-btn svg {
     width: 16px;
     height: 16px;
     stroke: currentColor;
@@ -118,7 +118,7 @@ const DESKTOP_SCROLLBAR_CSS = `
     fill: none;
   }
 
-  .lumoralingo-desktop-shell-btn--max svg {
+  .noquitlingo-desktop-shell-btn--max svg {
     width: 14px;
     height: 14px;
   }
@@ -154,7 +154,7 @@ const DESKTOP_SCROLLBAR_CSS = `
 
 const DESKTOP_POLISH_SCRIPT = `(() => {
   try {
-    const shell = window.lumoraDesktop;
+    const shell = window.noQuitLingoDesktop;
     const platform = shell?.platform || navigator.platform || '';
     const isWindows = platform === 'win32' || /Win/i.test(platform);
     const isMac = platform === 'darwin' || /Mac/i.test(platform);
@@ -170,7 +170,7 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
 
     const setRootTop = (height) => {
       const rootEl = document.getElementById('root');
-      document.documentElement.style.setProperty('--lumoralingo-titlebar-height', String(height) + 'px');
+      document.documentElement.style.setProperty('--noquitlingo-titlebar-height', String(height) + 'px');
 
       if (rootEl) {
         rootEl.style.position = 'fixed';
@@ -184,34 +184,34 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
     };
 
     const removeFallbackTitlebar = () => {
-      document.getElementById('lumoralingo-desktop-shell-titlebar')?.remove();
+      document.getElementById('noquitlingo-desktop-shell-titlebar')?.remove();
     };
 
     const ensureFallbackTitlebar = () => {
-      if (document.getElementById('lumoralingo-desktop-shell-titlebar')) {
+      if (document.getElementById('noquitlingo-desktop-shell-titlebar')) {
         return;
       }
 
       const titlebar = document.createElement('div');
-      titlebar.id = 'lumoralingo-desktop-shell-titlebar';
+      titlebar.id = 'noquitlingo-desktop-shell-titlebar';
       titlebar.setAttribute('aria-hidden', 'true');
 
       const drag = document.createElement('div');
-      drag.id = 'lumoralingo-desktop-shell-drag';
+      drag.id = 'noquitlingo-desktop-shell-drag';
 
       const icon = document.createElement('img');
-      icon.src = '/lumoralingo-icon-bubble.svg';
+      icon.src = '/noquitlingo-icon-bubble.svg';
       icon.alt = '';
       icon.setAttribute('aria-hidden', 'true');
       drag.appendChild(icon);
 
       const controls = document.createElement('div');
-      controls.id = 'lumoralingo-desktop-shell-controls';
+      controls.id = 'noquitlingo-desktop-shell-controls';
 
       const mkBtn = (cls, title, svgPaths, onClick) => {
         const btn = document.createElement('button');
         btn.type = 'button';
-        btn.className = 'lumoralingo-desktop-shell-btn ' + cls;
+        btn.className = 'noquitlingo-desktop-shell-btn ' + cls;
         btn.setAttribute('title', title);
         btn.setAttribute('tabindex', '-1');
         btn.innerHTML = "<svg viewBox='0 0 24 24' aria-hidden='true'>" + svgPaths.map((svgPath) => "<path d='" + svgPath + "'/>").join('') + "</svg>";
@@ -224,13 +224,13 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
       };
 
       controls.appendChild(
-        mkBtn('lumoralingo-desktop-shell-btn--min', 'Minimize', ['M5 12h14'], () => shell.minimizeWindow()),
+        mkBtn('noquitlingo-desktop-shell-btn--min', 'Minimize', ['M5 12h14'], () => shell.minimizeWindow()),
       );
       controls.appendChild(
-        mkBtn('lumoralingo-desktop-shell-btn--max', 'Maximize', ['M15 3h6v6', 'm21 3-7 7', 'm3 21 7-7', 'M9 21H3v-6'], () => shell.toggleMaximizeWindow()),
+        mkBtn('noquitlingo-desktop-shell-btn--max', 'Maximize', ['M15 3h6v6', 'm21 3-7 7', 'm3 21 7-7', 'M9 21H3v-6'], () => shell.toggleMaximizeWindow()),
       );
       controls.appendChild(
-        mkBtn('lumoralingo-desktop-shell-btn--close', 'Close', ['M18 6 6 18', 'm6 6 12 12'], () => shell.closeWindow()),
+        mkBtn('noquitlingo-desktop-shell-btn--close', 'Close', ['M18 6 6 18', 'm6 6 12 12'], () => shell.closeWindow()),
       );
 
       titlebar.appendChild(drag);
@@ -239,13 +239,13 @@ const DESKTOP_POLISH_SCRIPT = `(() => {
     };
 
     const syncTitlebarMode = () => {
-      const appTopNav = document.querySelector('[data-lumoralingo-app-top-nav="true"]');
+      const appTopNav = document.querySelector('[data-noquitlingo-app-top-nav="true"]');
       const hasMergedNav = Boolean(
         appTopNav &&
           window.getComputedStyle(appTopNav).display !== 'none' &&
           appTopNav.getClientRects().length > 0,
       );
-      document.documentElement.classList.toggle('lumoralingo-desktop-merged-titlebar', hasMergedNav);
+      document.documentElement.classList.toggle('noquitlingo-desktop-merged-titlebar', hasMergedNav);
 
       if (hasMergedNav) {
         removeFallbackTitlebar();

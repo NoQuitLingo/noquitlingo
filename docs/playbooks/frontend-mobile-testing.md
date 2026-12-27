@@ -25,11 +25,11 @@ logic.
 | Scope                         | Commands                                                                                                         |
 | ----------------------------- | ---------------------------------------------------------------------------------------------------------------- |
 | Complete Web/Mobile fast gate | `pnpm test:ci`                                                                                                   |
-| Web                           | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` in `@lumoralingo/web`                                         |
-| Mobile                        | `test`, `test:jest`, `typecheck`, `lint` in `@lumoralingo/mobile`                                                |
-| Shared API client             | `test`, `typecheck` in `@lumoralingo/api`                                                                        |
-| Shared logic                  | `test`, `typecheck` in `@lumoralingo/shared`                                                                     |
-| Desktop                       | `test:runtime` (build-once Electron smoke), `test:e2e` in `@lumoralingo/desktop`; root smoke runs `test:runtime` |
+| Web                           | `test`, `test:ui`, `test:e2e`, `typecheck`, `lint` in `@noquitlingo/web`                                         |
+| Mobile                        | `test`, `test:jest`, `typecheck`, `lint` in `@noquitlingo/mobile`                                                |
+| Shared API client             | `test`, `typecheck` in `@noquitlingo/api`                                                                        |
+| Shared logic                  | `test`, `typecheck` in `@noquitlingo/shared`                                                                     |
+| Desktop                       | `test:runtime` (build-once Electron smoke), `test:e2e` in `@noquitlingo/desktop`; root smoke runs `test:runtime` |
 
 Packages without stable scripts are not silently represented as covered. Prefer
 focused checks for affected behavior, following
@@ -92,17 +92,17 @@ behavior; uncached whole-Web lint remains the integration gate for the parser.
 pnpm test:ci
 pnpm test:ci --verbose
 
-pnpm --filter @lumoralingo/web test
-pnpm --filter @lumoralingo/web test:ui
-pnpm --filter @lumoralingo/web test:e2e
-pnpm --filter @lumoralingo/web typecheck
-pnpm --filter @lumoralingo/web lint
+pnpm --filter @noquitlingo/web test
+pnpm --filter @noquitlingo/web test:ui
+pnpm --filter @noquitlingo/web test:e2e
+pnpm --filter @noquitlingo/web typecheck
+pnpm --filter @noquitlingo/web lint
 
-pnpm --filter @lumoralingo/mobile test
-pnpm --filter @lumoralingo/mobile run test:jest
-pnpm --filter @lumoralingo/mobile typecheck
-pnpm --filter @lumoralingo/mobile lint
-pnpm --filter @lumoralingo/mobile test:e2e
+pnpm --filter @noquitlingo/mobile test
+pnpm --filter @noquitlingo/mobile run test:jest
+pnpm --filter @noquitlingo/mobile typecheck
+pnpm --filter @noquitlingo/mobile lint
+pnpm --filter @noquitlingo/mobile test:e2e
 ```
 
 ### Unified Audiobook Gate
@@ -112,16 +112,16 @@ the final Web/Mobile range.
 
 | Boundary                                              | Required coverage                                                                                                                 |
 | ----------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| Shared identity, progress, learning, Current Activity | Focused `@lumoralingo/shared` tests                                                                                               |
+| Shared identity, progress, learning, Current Activity | Focused `@noquitlingo/shared` tests                                                                                               |
 | Web playback and Book Details                         | Focused playback, Book Details, and library tests plus Web typecheck/lint/build                                                   |
 | Browser audiobook scope / Desktop retained media      | Browser download absence and normal PWA behavior; Desktop capability/direct/relay transfers, `HEAD`, `206`, `416`, and retirement |
 | Mobile playback, outboxes, and downloads              | Focused audiobook service tests plus full Mobile Vitest/Jest gates                                                                |
 | Account handoff                                       | Synchronous admission withdrawal and late-callback generation fencing                                                             |
 
 ```powershell
-pnpm --filter @lumoralingo/shared test
-pnpm --filter @lumoralingo/web test src/context/AudiobookPlaybackContext.test.tsx src/views/audiobook/AudiobookBookDetailsView.test.tsx src/views/audiobook/AudiobookLibraryView.test.tsx
-pnpm --filter @lumoralingo/mobile test src/services/AudiobookPlaybackService.test.ts src/services/AudiobookProgressService.test.ts src/services/AudiobookDownloadService.test.ts src/services/AudiobookStudyBasketService.test.ts src/services/MobileAudioOwnership.test.ts
+pnpm --filter @noquitlingo/shared test
+pnpm --filter @noquitlingo/web test src/context/AudiobookPlaybackContext.test.tsx src/views/audiobook/AudiobookBookDetailsView.test.tsx src/views/audiobook/AudiobookLibraryView.test.tsx
+pnpm --filter @noquitlingo/mobile test src/services/AudiobookPlaybackService.test.ts src/services/AudiobookProgressService.test.ts src/services/AudiobookDownloadService.test.ts src/services/AudiobookStudyBasketService.test.ts src/services/MobileAudioOwnership.test.ts
 pnpm exec playwright test --config apps/web/playwright.pwa.config.ts apps/web/e2e-pwa/audiobook-browser-scope.spec.ts
 ```
 
@@ -140,9 +140,9 @@ Put a focused Vitest file filter directly after the script name. Pass
 before its first local run:
 
 ```powershell
-pnpm --filter @lumoralingo/web exec playwright install chromium
-pnpm --filter @lumoralingo/web test src/utils/mediaUrl.test.ts
-pnpm --filter @lumoralingo/mobile test src/features/reading/readingSentenceStudy.test.ts
+pnpm --filter @noquitlingo/web exec playwright install chromium
+pnpm --filter @noquitlingo/web test src/utils/mediaUrl.test.ts
+pnpm --filter @noquitlingo/mobile test src/features/reading/readingSentenceStudy.test.ts
 ```
 
 ## Mobile RNTL Contracts

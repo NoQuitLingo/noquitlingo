@@ -181,7 +181,7 @@ describe("style-audit", () => {
   it("rejects direct generated token imports outside style wrappers", () => {
     const root = createFixture({
       "src/components/Card.tsx":
-        'import { colorTokens } from "@lumoralingo/ui-tokens/generated/rn";',
+        'import { colorTokens } from "@noquitlingo/ui-tokens/generated/rn";',
     });
 
     const result = auditStyles({ root });
@@ -218,9 +218,9 @@ describe("style-audit", () => {
   it("allows direct generated token imports in approved style wrappers", () => {
     const root = createFixture({
       "src/styles/tokens.ts":
-        'export { colorTokens } from "@lumoralingo/ui-tokens/generated/rn";',
+        'export { colorTokens } from "@noquitlingo/ui-tokens/generated/rn";',
       "src/storybook/foundations/Tokens.stories.tsx":
-        'import { shadowTokens } from "@lumoralingo/ui-tokens/generated/rn/shadows";',
+        'import { shadowTokens } from "@noquitlingo/ui-tokens/generated/rn/shadows";',
     });
 
     const result = auditStyles({ root });

@@ -1,4 +1,5 @@
 export * from "./auth";
+export * from "./extensionPairing";
 export * from "./socialLogin";
 export * from "./legalDocuments";
 export * from "./registrationChallenge";

@@ -23,10 +23,10 @@ describe("LogErrorBoundary", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "LumoraLingo needs to reload" }),
+      screen.getByRole("heading", { name: "NoQuitLingo needs to reload" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Reload LumoraLingo" }),
+      screen.getByRole("button", { name: "Reload NoQuitLingo" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/most recently saved progress/i),

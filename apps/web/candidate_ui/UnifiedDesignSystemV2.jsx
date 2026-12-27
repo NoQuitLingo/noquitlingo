@@ -20,7 +20,7 @@ import {
 
 /*
   ===========================================================================
-  📖 ENGLISH101.AI - DESIGN SYSTEM & ARCHITECTURE GUIDELINES
+  📖 NoQuitLingo - DESIGN SYSTEM & ARCHITECTURE GUIDELINES
   ===========================================================================
 
   【1. 设计哲学 (Design Philosophy)】
@@ -299,7 +299,7 @@ const App = () => {
         </div>
         {!isDetailView && (
           <span className="text-xl font-bold tracking-tight text-[#1C1C1E]">
-            LumoraLingo
+            NoQuitLingo
           </span>
         )}
       </div>

@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Sourced by lumora. This wizard only runs for a bare, interactive first install.
+# Sourced by noquitlingo. This wizard only runs for a bare, interactive first install.
 
-GUIDED_ROOT="$LUMORA_ROOT/connection"
+GUIDED_ROOT="$NOQUITLINGO_ROOT/connection"
 GUIDED_CERTS="$GUIDED_ROOT/tls"
-GUIDED_WEBROOT="$LUMORA_ROOT/acme-challenge"
+GUIDED_CERT_NAME=noquitlingo
+GUIDED_WEBROOT="$NOQUITLINGO_ROOT/acme-challenge"
 GUIDED_ACME_METHOD=''
 GUIDED_PORT=''
 
 setup_read() {
   printf '%s' "$1" >&2
-  IFS= read -r SETUP_ANSWER || fail 'Setup canceled. Run sudo lumora install to try again.'
+  IFS= read -r SETUP_ANSWER || fail 'Setup canceled. Run sudo noquitlingo install to try again.'
 }
 
 public_ipv4() {
@@ -86,7 +87,7 @@ setup_port_free() {
 
 check_guided_port() {
   setup_port_free "$GUIDED_PORT" || \
-    fail "TCP $GUIDED_PORT became occupied. Lumora did not change the listener; inspect with lumora status before retrying."
+    fail "TCP $GUIDED_PORT became occupied. NoQuitLingo did not change the listener; inspect with noquitlingo status before retrying."
 }
 
 pick_guided_port() {
@@ -171,7 +172,7 @@ guided_certbot() {
   # An explicit --config does not stop Certbot from also reading its global
   # cli.ini. Never let that file select plugins, server options or service hooks.
   safe_certbot_defaults /etc/letsencrypt/cli.ini || {
-    warn 'Global Certbot settings are active in /etc/letsencrypt/cli.ini. Use your existing certificate or HTTPS proxy; Lumora did not change this file.'
+    warn 'Global Certbot settings are active in /etc/letsencrypt/cli.ini. Use your existing certificate or HTTPS proxy; NoQuitLingo did not change this file.'
     return 1
   }
   local root="$GUIDED_ROOT/acme/$host"
@@ -185,11 +186,11 @@ use_automatic_certificate() {
   local host=$1 root="$GUIDED_ROOT/acme/$1" version
   local -a method=() identity=(-d "$host")
   if ! command -v certbot >/dev/null || ! command -v timeout >/dev/null; then
-    warn 'Automatic HTTPS needs Certbot and timeout installed. Lumora does not install system packages.'
+    warn 'Automatic HTTPS needs Certbot and timeout installed. NoQuitLingo does not install system packages.'
     return 1
   fi
   if ! command -v pgrep >/dev/null || ! { pgrep -x cron >/dev/null || pgrep -x crond >/dev/null; }; then
-    warn 'Automatic HTTPS needs a running host cron service for renewal. Lumora does not start it.'
+    warn 'Automatic HTTPS needs a running host cron service for renewal. NoQuitLingo does not start it.'
     return 1
   fi
   if public_ipv4 "$host"; then
@@ -203,10 +204,10 @@ use_automatic_certificate() {
   fi
   if setup_port_free 80; then
     method=(--standalone --preferred-challenges http)
-    echo 'Public TCP 80 must reach this server for validation and renewal. Lumora uses it temporarily, only to serve the certificate challenge.' >&2
+    echo 'Public TCP 80 must reach this server for validation and renewal. NoQuitLingo uses it temporarily, only to serve the certificate challenge.' >&2
   else
     (umask 022; mkdir -p -- "$GUIDED_WEBROOT/.well-known/acme-challenge") || fail 'Could not prepare the challenge webroot.'
-    printf 'TCP 80 is in use. Lumora will not stop or edit that service.\n' >&2
+    printf 'TCP 80 is in use. NoQuitLingo will not stop or edit that service.\n' >&2
     printf 'To continue automatically, have it serve /.well-known/acme-challenge/ from %s. This route must also work for renewal.\n' "$GUIDED_WEBROOT" >&2
     setup_read 'Is that route configured? [y/N]: '
     [[ "${SETUP_ANSWER,,}" == y ]] || return 1
@@ -222,7 +223,7 @@ use_automatic_certificate() {
     return 1
   fi
   if ! guided_certbot "$host" certonly --server https://acme-v02.api.letsencrypt.org/directory \
-      --cert-name lumora --keep-until-expiring --agree-tos --no-eff-email --email "$email" "${method[@]}" "${identity[@]}" >&2; then
+      --cert-name "$GUIDED_CERT_NAME" --keep-until-expiring --agree-tos --no-eff-email --email "$email" "${method[@]}" "${identity[@]}" >&2; then
     warn 'Could not obtain a certificate. Check DNS and the public TCP 80 validation route or choose another HTTPS option.'
     return 1
   fi
@@ -230,14 +231,14 @@ use_automatic_certificate() {
     warn 'TCP 80 became occupied before the renewal rehearsal. No existing listener was changed.'
     return 1
   fi
-  if ! guided_certbot "$host" renew --cert-name lumora --dry-run --no-random-sleep-on-renew "${method[@]}" >&2; then
+  if ! guided_certbot "$host" renew --cert-name "$GUIDED_CERT_NAME" --dry-run --no-random-sleep-on-renew "${method[@]}" >&2; then
     warn 'The renewal rehearsal failed. Keep the HTTP-01 route available or choose another HTTPS option.'
     return 1
   fi
   # The method is supplied to renew as well, so switching from standalone to an
   # operator-configured route before the first successful setup is unambiguous.
   GUIDED_ACME_METHOD=${method[0]#--}
-  publish_guided_certificate "$host" "$root/config/live/lumora/fullchain.pem" "$root/config/live/lumora/privkey.pem"
+  publish_guided_certificate "$host" "$root/config/live/$GUIDED_CERT_NAME/fullchain.pem" "$root/config/live/$GUIDED_CERT_NAME/privkey.pem"
 }
 
 choose_guided_https() {
@@ -302,7 +303,7 @@ prepare_guided_env() {
     tls=true
     publish="$GUIDED_PORT:443"
     if [[ "$GUIDED_PORT" != 443 ]]; then authority+=":$GUIDED_PORT"; fi
-    printf '\nLumora will listen on TCP %s. Existing services on other ports will not be changed.\n' "$GUIDED_PORT" >&2
+    printf '\nNoQuitLingo will listen on TCP %s. Existing services on other ports will not be changed.\n' "$GUIDED_PORT" >&2
     echo 'If needed, allow or forward this TCP port in your network settings.' >&2
   fi
   project=$(openssl rand -hex 8) || fail 'Could not create a unique Docker Compose project name.'
@@ -311,7 +312,7 @@ prepare_guided_env() {
     umask 077
     while IFS= read -r line || [[ -n "$line" ]]; do
       case "$line" in
-        COMPOSE_PROJECT_NAME=*) line="COMPOSE_PROJECT_NAME=lumoralingo-$project" ;;
+        COMPOSE_PROJECT_NAME=*) line="COMPOSE_PROJECT_NAME=noquitlingo-$project" ;;
         USE_HTTPS=*) line="USE_HTTPS=$tls" ;;
         HTTPS_PORT=*) line="HTTPS_PORT=$GUIDED_PORT" ;;
         HTTPS_SERVER_NAME=*) line="HTTPS_SERVER_NAME=$GUIDED_HOST" ;;
@@ -322,8 +323,8 @@ prepare_guided_env() {
       esac
       printf '%s\n' "$line"
     done < "$env_file"
-    printf 'LUMORA_GUIDED_MODE=%s\nLUMORA_GUIDED_AUTHORITY=%s\nLUMORA_GUIDED_PUBLISH=%s\n' "$GUIDED_MODE" "$authority" "$publish"
-    printf 'LUMORA_GUIDED_ACME_METHOD=%s\n' "${GUIDED_ACME_METHOD:-}"
+    printf 'NOQUITLINGO_GUIDED_MODE=%s\nNOQUITLINGO_GUIDED_AUTHORITY=%s\nNOQUITLINGO_GUIDED_PUBLISH=%s\n' "$GUIDED_MODE" "$authority" "$publish"
+    printf 'NOQUITLINGO_GUIDED_ACME_METHOD=%s\n' "${GUIDED_ACME_METHOD:-}"
   ) > "$env_file.guided" || fail 'Could not write the guided configuration.'
   mv -f -- "$env_file.guided" "$env_file"
 }
@@ -353,23 +354,23 @@ save_guided_pending() {
 
 install_guided_renewal_job() {
   local project root cron_file temp
-  [[ "$(env_value "$USER_ENV" LUMORA_GUIDED_MODE)" == automatic ]] || return 0
+  [[ "$(env_value "$USER_ENV" NOQUITLINGO_GUIDED_MODE)" == automatic ]] || return 0
   project=$(env_value "$USER_ENV" COMPOSE_PROJECT_NAME) || fail 'Missing Compose project for TLS renewal.'
-  [[ "$project" =~ ^lumoralingo-[a-f0-9]{16}$ && "$LUMORA_ROOT$LUMORA_BIN_PATH" != *[%$'\r\n']* ]] || fail 'Invalid renewal schedule paths.'
-  root=${LUMORA_CRON_ROOT:-/etc/cron.d}
+  [[ "$project" =~ ^noquitlingo-[a-f0-9]{16}$ && "$NOQUITLINGO_ROOT$NOQUITLINGO_BIN_PATH" != *[%$'\r\n']* ]] || fail 'Invalid renewal schedule paths.'
+  root=${NOQUITLINGO_CRON_ROOT:-/etc/cron.d}
   mkdir -p -- "$root"
   cron_file="$root/$project-tls"
-  temp=$(mktemp "$root/.lumora-tls.XXXXXXXX")
+  temp=$(mktemp "$root/.noquitlingo-tls.XXXXXXXX")
   {
     printf 'SHELL=/bin/bash\nPATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/snap/bin\n'
-    printf '23 */6 * * * root LUMORA_ROOT=%q %q renew-tls\n' "$LUMORA_ROOT" "$LUMORA_BIN_PATH"
+    printf '23 */6 * * * root NOQUITLINGO_ROOT=%q %q renew-tls\n' "$NOQUITLINGO_ROOT" "$NOQUITLINGO_BIN_PATH"
   } > "$temp"
   chmod 0644 "$temp"
   if cmp -s -- "$temp" "$cron_file"; then rm -f -- "$temp"; else mv -Tf -- "$temp" "$cron_file"; fi
 }
 
 setup_instance_header() {
-  awk '/^\r?$/ { exit } tolower($0) ~ /^x-lumora-instance:/ {
+  awk '/^\r?$/ { exit } tolower($0) ~ /^x-noquitlingo-instance:/ {
     sub(/^[^:]+:[[:blank:]]*/, ""); sub(/[[:space:]]+$/, ""); print
   }'
 }
@@ -385,7 +386,7 @@ verify_guided_address() {
     --include http://127.0.0.1:8000/readyz) || { warn 'Could not read the local App identity.'; return 1; }
   instance=$(setup_instance_header <<< "$local_health")
   if [[ ! "$instance" =~ ^[A-Za-z0-9_-]+$ ]] || ! setup_ready_body <<< "$local_health"; then
-    warn 'The local App did not report a healthy instance. Check lumora status and logs.'
+    warn 'The local App did not report a healthy instance. Check noquitlingo status and logs.'
     return 1
   fi
   # A server-side probe is not proof that an outside client can reach the host.
@@ -412,7 +413,7 @@ verify_guided_address() {
   # generic 200/HTML page or merely a similar-looking status header.
   if [[ "$(setup_instance_header <<< "$response")" != "$instance" ]] ||
      ! setup_ready_body <<< "${response%$'\n'*}"; then
-    warn "https://$authority/health did not return this Lumora instance's healthy response. Check the destination and preserve its response headers."
+    warn "https://$authority/health did not return this NoQuitLingo instance's healthy response. Check the destination and preserve its response headers."
     return 1
   fi
 }
@@ -420,28 +421,28 @@ verify_guided_address() {
 finish_guided_connection() {
   local release=$1 mode authority publish
   require_command curl
-  mode=$(env_value "$USER_ENV" LUMORA_GUIDED_MODE) || fail 'Missing saved HTTPS setup.'
-  authority=$(env_value "$USER_ENV" LUMORA_GUIDED_AUTHORITY) || fail 'Missing saved public address.'
-  publish=$(env_value "$USER_ENV" LUMORA_GUIDED_PUBLISH) || fail 'Missing saved port mapping.'
+  mode=$(env_value "$USER_ENV" NOQUITLINGO_GUIDED_MODE) || fail 'Missing saved HTTPS setup.'
+  authority=$(env_value "$USER_ENV" NOQUITLINGO_GUIDED_AUTHORITY) || fail 'Missing saved public address.'
+  publish=$(env_value "$USER_ENV" NOQUITLINGO_GUIDED_PUBLISH) || fail 'Missing saved port mapping.'
   install_guided_renewal_job
   if [[ "$mode" == proxy ]]; then
-    printf '\nRoute this hostname in your existing host HTTPS proxy (Lumora will not edit or reload it):\n  https://%s -> http://%s\n' "$authority" "${publish%:80}" >&2
+    printf '\nRoute this hostname in your existing host HTTPS proxy (NoQuitLingo will not edit or reload it):\n  https://%s -> http://%s\n' "$authority" "${publish%:80}" >&2
     echo 'Forward all paths and WebSocket upgrades to this destination.' >&2
   fi
   while ! verify_guided_address "$release" "$authority"; do
-    echo 'Lumora is installed locally. Connection setup is pending; no App or database reinstall is needed.' >&2
+    echo 'NoQuitLingo is installed locally. Connection setup is pending; no App or database reinstall is needed.' >&2
     printf 'Address to check after fixing the route: https://%s\n' "$authority" >&2
     if [[ ! -t 0 || ! -t 1 ]]; then exit 4; fi
     printf 'Retry the connection check? [y/N]: ' >&2
     if ! IFS= read -r SETUP_ANSWER || [[ "${SETUP_ANSWER,,}" != y ]]; then
-      echo 'Run sudo lumora install again to resume this check.' >&2
+      echo 'Run sudo noquitlingo install again to resume this check.' >&2
       exit 4
     fi
   done
   rm -- "$GUIDED_INSTALL_STATE"
   printf '\nServer address: https://%s\n' "$authority"
-  echo 'Trusted HTTPS and Lumora health verified from this host. Check access from your client network.'
-  echo 'Paste this address into LumoraLingo on desktop, Android, or iPhone.'
+  echo 'Trusted HTTPS and NoQuitLingo health verified from this host. Check access from your client network.'
+  echo 'Paste this address into NoQuitLingo on desktop, Android, or iPhone.'
 }
 
 resume_guided_connection() {
@@ -454,7 +455,7 @@ resume_guided_connection() {
   validate_release_path "$release"
   [[ ! -e "$MAINTENANCE_ROOT/enabled" && ! -e "$RECOVERY_INCOMPLETE" ]] || fail 'Finish maintenance or recovery before verifying the connection.'
   prepare_common_tools
-  echo 'Resuming the connection check without reinstalling LumoraLingo.'
+  echo 'Resuming the connection check without reinstalling NoQuitLingo.'
   finish_guided_connection "$release"
 }
 
@@ -463,15 +464,15 @@ cmd_renew_tls() {
   local -a options
   host=$(env_value "$USER_ENV" HTTPS_SERVER_NAME) || fail 'No guided HTTPS setup is configured.'
   public_hostname "$host" || public_ipv4 "$host" || fail 'Invalid saved HTTPS address.'
-  mode=$(env_value "$USER_ENV" LUMORA_GUIDED_MODE) || fail 'No guided HTTPS setup is configured.'
+  mode=$(env_value "$USER_ENV" NOQUITLINGO_GUIDED_MODE) || fail 'No guided HTTPS setup is configured.'
   current_release >/dev/null || fail 'No current Release is selected.'
   require_command openssl
   require_command sha256sum
   case "$mode" in
     automatic)
       [[ $# -eq 0 ]] || fail 'Automatic renewal accepts no certificate paths.'
-      root="$GUIDED_ROOT/acme/$host/config/live/lumora"
-      case "$(env_value "$USER_ENV" LUMORA_GUIDED_ACME_METHOD)" in
+      root="$GUIDED_ROOT/acme/$host/config/live/$GUIDED_CERT_NAME"
+      case "$(env_value "$USER_ENV" NOQUITLINGO_GUIDED_ACME_METHOD)" in
         standalone)
           require_command ss
           setup_port_free 80 || fail 'TCP 80 is occupied; restore the saved HTTP-01 route without stopping other services.'
@@ -480,12 +481,12 @@ cmd_renew_tls() {
         webroot) options=(--webroot --webroot-path "$GUIDED_WEBROOT") ;;
         *) fail 'Unknown saved certificate validation method.' ;;
       esac
-      guided_certbot "$host" renew --cert-name lumora --no-random-sleep-on-renew "${options[@]}" || \
-        fail 'Automatic renewal failed. Check the TCP 80 validation route; Lumora did not stop or reconfigure any service.'
+      guided_certbot "$host" renew --cert-name "$GUIDED_CERT_NAME" --no-random-sleep-on-renew "${options[@]}" || \
+        fail 'Automatic renewal failed. Check the TCP 80 validation route; NoQuitLingo did not stop or reconfigure any service.'
       publish_guided_certificate "$host" "$root/fullchain.pem" "$root/privkey.pem" || return
       ;;
     certificate)
-      [[ $# -eq 2 ]] || fail 'Usage: sudo lumora renew-tls <fullchain.pem> <privkey.pem>'
+      [[ $# -eq 2 ]] || fail 'Usage: sudo noquitlingo renew-tls <fullchain.pem> <privkey.pem>'
       publish_guided_certificate "$host" "$1" "$2" || return
       ;;
     *) fail 'The existing HTTPS proxy owns certificate renewal.' ;;

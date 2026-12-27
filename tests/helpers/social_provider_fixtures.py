@@ -15,8 +15,8 @@ from pydantic import SecretStr
 
 GOOGLE_CLIENT = "test.apps.googleusercontent.com"
 GOOGLE_SECRET = "synthetic-google-client-secret"
-APPLE_IOS = "com.example.lumora.test"
-APPLE_WEB = "com.example.lumora.test.web"
+APPLE_IOS = "com.example.noquitlingo.test"
+APPLE_WEB = "com.example.noquitlingo.test.web"
 APPLE_TEAM = "TESTTEAM01"
 APPLE_KEY = "TESTKEY001"
 
@@ -41,7 +41,7 @@ class SyntheticProviders:
         )
         return {
             "AUTH_SOCIAL_PUBLIC_ORIGIN": self.origin,
-            "AUTH_SOCIAL_MOBILE_SCHEME": "lumoralingo",
+            "AUTH_SOCIAL_MOBILE_SCHEME": "noquitlingo",
             "AUTH_SOCIAL_ALLOW_REGISTRATION": True,
             "ALLOW_REGISTRATION": True,
             "AUTH_SOCIAL_TOKEN_KEY": SecretStr(Fernet.generate_key().decode()),

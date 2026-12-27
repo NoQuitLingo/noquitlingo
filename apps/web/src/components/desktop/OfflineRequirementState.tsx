@@ -1,5 +1,5 @@
-import type { MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { CloudOff } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { DesktopProviderDomain } from "../../utils/desktopBridge";

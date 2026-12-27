@@ -4,12 +4,12 @@ import {
   ApiError,
   isUsageErrorCode,
   safeUsageParams,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type {
   ExplainWordPayload,
   WordExplanationPrefetcher,
   WordExplanationStreamer,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { readJsonSseResponse } from "./webContextualLookupStreamClient";
 

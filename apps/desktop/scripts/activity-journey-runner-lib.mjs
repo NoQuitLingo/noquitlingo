@@ -649,51 +649,53 @@ function createInspectorRecorder(inspector, maxUpdates) {
     async start() {
       if (started) return;
       await inspector.evaluate((limit) => {
-        window.__lumoraActivityJourneyUnsubscribe?.();
-        window.__lumoraActivityJourneyUpdates = [];
-        window.__lumoraActivityJourneyDroppedUpdates = 0;
-        window.__lumoraActivityJourneyTotalUpdates = 0;
-        window.__lumoraActivityJourneyUnsubscribe =
-          window.lumoraContextInspector.subscribe((state) => {
-            const updates = window.__lumoraActivityJourneyUpdates ?? [];
+        window.__noQuitLingoActivityJourneyUnsubscribe?.();
+        window.__noQuitLingoActivityJourneyUpdates = [];
+        window.__noQuitLingoActivityJourneyDroppedUpdates = 0;
+        window.__noQuitLingoActivityJourneyTotalUpdates = 0;
+        window.__noQuitLingoActivityJourneyUnsubscribe =
+          window.noQuitLingoContextInspector.subscribe((state) => {
+            const updates = window.__noQuitLingoActivityJourneyUpdates ?? [];
             updates.push(state);
-            window.__lumoraActivityJourneyTotalUpdates =
-              (window.__lumoraActivityJourneyTotalUpdates ?? 0) + 1;
+            window.__noQuitLingoActivityJourneyTotalUpdates =
+              (window.__noQuitLingoActivityJourneyTotalUpdates ?? 0) + 1;
             if (updates.length > limit) {
               const overflow = updates.length - limit;
               updates.splice(0, overflow);
-              window.__lumoraActivityJourneyDroppedUpdates =
-                (window.__lumoraActivityJourneyDroppedUpdates ?? 0) + overflow;
+              window.__noQuitLingoActivityJourneyDroppedUpdates =
+                (window.__noQuitLingoActivityJourneyDroppedUpdates ?? 0) +
+                overflow;
             }
-            window.__lumoraActivityJourneyUpdates = updates;
+            window.__noQuitLingoActivityJourneyUpdates = updates;
           });
       }, maxUpdates);
       started = true;
     },
     read: () =>
-      inspector.evaluate(() => window.lumoraContextInspector.getState()),
+      inspector.evaluate(() => window.noQuitLingoContextInspector.getState()),
     reset: () =>
       inspector.evaluate(() => {
-        window.__lumoraActivityJourneyUpdates = [];
-        window.__lumoraActivityJourneyDroppedUpdates = 0;
-        window.__lumoraActivityJourneyTotalUpdates = 0;
+        window.__noQuitLingoActivityJourneyUpdates = [];
+        window.__noQuitLingoActivityJourneyDroppedUpdates = 0;
+        window.__noQuitLingoActivityJourneyTotalUpdates = 0;
       }),
     readCapture: () =>
       inspector.evaluate(() => ({
-        updates: window.__lumoraActivityJourneyUpdates ?? [],
-        droppedUpdateCount: window.__lumoraActivityJourneyDroppedUpdates ?? 0,
+        updates: window.__noQuitLingoActivityJourneyUpdates ?? [],
+        droppedUpdateCount:
+          window.__noQuitLingoActivityJourneyDroppedUpdates ?? 0,
         totalObservedUpdateCount:
-          window.__lumoraActivityJourneyTotalUpdates ?? 0,
+          window.__noQuitLingoActivityJourneyTotalUpdates ?? 0,
       })),
     async stop() {
       if (!started) return;
       await inspector
         .evaluate(() => {
-          window.__lumoraActivityJourneyUnsubscribe?.();
-          delete window.__lumoraActivityJourneyUnsubscribe;
-          delete window.__lumoraActivityJourneyUpdates;
-          delete window.__lumoraActivityJourneyDroppedUpdates;
-          delete window.__lumoraActivityJourneyTotalUpdates;
+          window.__noQuitLingoActivityJourneyUnsubscribe?.();
+          delete window.__noQuitLingoActivityJourneyUnsubscribe;
+          delete window.__noQuitLingoActivityJourneyUpdates;
+          delete window.__noQuitLingoActivityJourneyDroppedUpdates;
+          delete window.__noQuitLingoActivityJourneyTotalUpdates;
         })
         .catch(() => undefined);
       started = false;
@@ -842,7 +844,7 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
   const appOriginUrl = new URL(
     options.appUrl ??
       scenario.appUrl ??
-      process.env.LL_ACTIVITY_APP_URL ??
+      process.env.NOQUITLINGO_ACTIVITY_APP_URL ??
       DEFAULT_APP_URL,
   );
   assertLoopbackUrl(appOriginUrl);
@@ -863,7 +865,7 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
   const runStamp = new Date().toISOString().replaceAll(":", "-");
   const artifactDir = resolve(
     options.outputDir ??
-      process.env.LL_ACTIVITY_OUTPUT ??
+      process.env.NOQUITLINGO_ACTIVITY_OUTPUT ??
       join(
         workspaceRoot,
         ".tmp",
@@ -875,18 +877,19 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
   mkdirSync(artifactDir, { recursive: true });
 
   const credentials = {
-    email: options.email ?? process.env.LL_ACTIVITY_EMAIL ?? null,
-    password: options.password ?? process.env.LL_ACTIVITY_PASSWORD ?? null,
+    email: options.email ?? process.env.NOQUITLINGO_ACTIVITY_EMAIL ?? null,
+    password:
+      options.password ?? process.env.NOQUITLINGO_ACTIVITY_PASSWORD ?? null,
   };
   if (scenario.credentialsRequired) {
     assert(
       credentials.email && credentials.password,
-      "Set LL_ACTIVITY_EMAIL and LL_ACTIVITY_PASSWORD for this scenario",
+      "Set NOQUITLINGO_ACTIVITY_EMAIL and NOQUITLINGO_ACTIVITY_PASSWORD for this scenario",
     );
   }
   const secrets = [credentials.email, credentials.password].filter(Boolean);
   const userDataDir = mkdtempSync(
-    join(tmpdir(), `lumoralingo-activity-${safeArtifactName(scenario.name)}-`),
+    join(tmpdir(), `noquitlingo-activity-${safeArtifactName(scenario.name)}-`),
   );
   const appDataDir = join(userDataDir, "app-data");
   const report = {
@@ -920,16 +923,16 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
       ],
       env: {
         ...createSafeElectronEnvironment(scenario.launchEnv, secrets),
-        LUMORALINGO_DESKTOP_WEB_URL: startUrl.href,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_DICTIONARY_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: appDataDir,
+        NOQUITLINGO_DESKTOP_WEB_URL: startUrl.href,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_DICTIONARY_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR: "true",
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: appDataDir,
       },
     });
 
@@ -938,18 +941,22 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
       startUrl.origin,
       timeoutMs,
     );
-    await page.waitForFunction(() => Boolean(window.lumoraDesktop), undefined, {
-      timeout: timeoutMs,
-    });
+    await page.waitForFunction(
+      () => Boolean(window.noQuitLingoDesktop),
+      undefined,
+      {
+        timeout: timeoutMs,
+      },
+    );
     await inspector.waitForFunction(
-      () => Boolean(window.lumoraContextInspector),
+      () => Boolean(window.noQuitLingoContextInspector),
       undefined,
       { timeout: timeoutMs },
     );
 
     const runtime = await page.evaluate(async () => ({
-      info: await window.lumoraDesktop?.getRuntimeInfo?.(),
-      appData: await window.lumoraDesktop?.getSystemPath?.("appData"),
+      info: await window.noQuitLingoDesktop?.getRuntimeInfo?.(),
+      appData: await window.noQuitLingoDesktop?.getSystemPath?.("appData"),
     }));
     assert(runtime.info, "Desktop runtime info is unavailable");
     assert(runtime.appData, "Desktop app-data path is unavailable");
@@ -977,7 +984,9 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
     };
     const settingsSaved = await page.evaluate(async (settings) => {
       localStorage.setItem("user_settings", JSON.stringify(settings));
-      return window.lumoraDesktop?.saveSettingsSnapshot?.(settings) ?? false;
+      return (
+        window.noQuitLingoDesktop?.saveSettingsSnapshot?.(settings) ?? false
+      );
     }, runtimeSettings);
     assert.equal(
       settingsSaved,
@@ -985,9 +994,13 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
       "Unable to seed Desktop runtime settings",
     );
     await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForFunction(() => Boolean(window.lumoraDesktop), undefined, {
-      timeout: timeoutMs,
-    });
+    await page.waitForFunction(
+      () => Boolean(window.noQuitLingoDesktop),
+      undefined,
+      {
+        timeout: timeoutMs,
+      },
+    );
 
     recorder = createInspectorRecorder(
       inspector,
@@ -999,7 +1012,7 @@ export async function runDesktopActivityJourney(scenario, options = {}) {
     const waitForPrimary = (expected, waitTimeoutMs = timeoutMs) =>
       inspector.waitForFunction(
         async (criteria) => {
-          const state = await window.lumoraContextInspector.getState();
+          const state = await window.noQuitLingoContextInspector.getState();
           const primary = state.context.ongoing.primary;
           return (
             (criteria.sourceId === undefined ||

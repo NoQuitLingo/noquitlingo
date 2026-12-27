@@ -32,6 +32,8 @@ apps/web/src/types/schema.d.ts
 apps/web/storybook-static/
 apps/web/openapi.json
 apps/mobile/.rnstorybook/storybook.requires.ts
+# Compact frame table is byte-checked by generate-icon-motion.mjs --check.
+apps/mobile/modules/noquitlingo-tab-icons/assets/navigation-icon-motion.json
 apps/mobile/android/
 apps/mobile/ios/
 apps/desktop/out/

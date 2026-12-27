@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 
 import React from "react";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { AudioPlayerActions, AudioPlayerState } from "@lumoralingo/shared";
+import type { AudioPlayerActions, AudioPlayerState } from "@noquitlingo/shared";
 
 let virtuosoRenderCount = 0;
 const virtuosoScrollToIndex = vi.fn();
@@ -24,6 +30,7 @@ vi.mock("react-virtuoso", async () => {
 });
 
 import { AudioPlayerUI } from "./AudioContentRenderer";
+import { buildAudioSegments } from "../../../views/player/segmentText";
 
 afterEach(() => {
   cleanup();
@@ -65,6 +72,151 @@ const state = (currentTime: number): AudioPlayerState => ({
 });
 
 describe("AudioPlayerUI transcript render isolation", () => {
+  it("opts into offset word timing without revealing masks or brightening the row in silence", () => {
+    const text = "🌧 Rain today.";
+    const bundle = {
+      id: "podcast:42",
+      source_type: "podcast" as const,
+      title: "Rain",
+      blocks: [
+        {
+          type: "audio_segment" as const,
+          text,
+          timed_spans: [
+            { text_start: 2, text_end: 6, start_ms: 12100, end_ms: 12700 },
+            { text_start: 7, text_end: 12, start_ms: 12800, end_ms: 13500 },
+          ],
+        },
+      ],
+    };
+    const baseProps = {
+      bundle,
+      segments: buildAudioSegments(bundle.blocks, bundle.source_type).map(
+        (segment) => ({
+          ...segment,
+          startTime: 13,
+          endTime: 15,
+        }),
+      ),
+      subtitleOffsetSeconds: 1,
+      actions,
+    };
+    const { container, rerender } = render(
+      <AudioPlayerUI {...baseProps} state={state(13.25)} />,
+    );
+    const currentWord = () =>
+      container.querySelector("[data-active-transcript-span]")?.textContent;
+    expect(currentWord()).toBeUndefined();
+    expect(container.querySelector("[data-subdued]")).toBeNull();
+    const props = { ...baseProps, wordFocusEnabled: true };
+    rerender(<AudioPlayerUI {...props} state={state(13.25)} />);
+    const rendersAfterOptIn = virtuosoRenderCount;
+    expect(currentWord()).toBe("Rain");
+    const later = container.querySelector('[data-word="today"] [data-subdued]');
+    expect(later?.textContent).toBe("today");
+    rerender(<AudioPlayerUI {...props} state={state(13.75)} />);
+    expect(currentWord()).toBeUndefined();
+    expect(later?.hasAttribute("data-subdued")).toBe(true);
+    expect(
+      container.querySelector('[data-word="rain"] [data-subdued]')?.textContent,
+    ).toBe("Rain");
+    rerender(<AudioPlayerUI {...props} state={state(14)} />);
+    expect(currentWord()).toBe("today");
+    expect(container.querySelector("[data-active-transcript-span]")).toBe(
+      later,
+    );
+    expect(virtuosoRenderCount).toBe(rendersAfterOptIn);
+    rerender(
+      <AudioPlayerUI
+        {...props}
+        state={state(14)}
+        transcriptVisibility="mask"
+      />,
+    );
+    expect(currentWord()).toBeUndefined();
+  });
+
+  it("tracks short words inside a phrase from the media clock without moving its lookup target", () => {
+    vi.useFakeTimers();
+    const text = "Take care.";
+    const audio = document.createElement("audio");
+    const bundle = {
+      id: "podcast:10",
+      source_type: "podcast" as const,
+      title: "Short",
+      blocks: [
+        {
+          type: "audio_segment" as const,
+          text,
+          start_time: 0,
+          end_time: 1,
+          timed_spans: [
+            { text_start: 0, text_end: 4, start_ms: 0, end_ms: 100 },
+            { text_start: 5, text_end: 9, start_ms: 110, end_ms: 240 },
+          ],
+        },
+      ],
+    };
+    const props = {
+      bundle,
+      segments: buildAudioSegments(bundle.blocks, bundle.source_type),
+      audioRef: { current: audio },
+      wordFocusEnabled: true,
+      studyPhraseSet: new Set(["take care"]),
+      actions,
+    };
+    const { container, rerender, unmount } = render(
+      <AudioPlayerUI {...props} state={{ ...state(0), playbackRate: 2 }} />,
+    );
+    try {
+      const target = () => container.querySelector("[data-study-phrase]");
+      const phrase = target();
+      const current = () =>
+        phrase?.querySelector("[data-active-transcript-span]")?.textContent;
+      expect(current()).toBe("Take");
+      act(() => {
+        vi.advanceTimersByTime(50);
+      }); // stalled clock
+      expect(current()).toBe("Take");
+      audio.currentTime = 0.12;
+      act(() => {
+        vi.advanceTimersByTime(50);
+      });
+      expect(current()).toBe("care");
+      expect(target()).toBe(phrase);
+      expect(virtuosoRenderCount).toBe(1);
+      rerender(
+        <AudioPlayerUI
+          {...props}
+          state={{ ...state(0.12), isPlaying: false }}
+        />,
+      );
+      audio.currentTime = 0.9;
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(current()).toBe("care");
+      rerender(
+        <AudioPlayerUI
+          {...props}
+          state={{ ...state(0.105), isPlaying: false }}
+        />,
+      );
+      expect(current()).toBeUndefined();
+      expect(phrase?.querySelector("[data-subdued]")).not.toBeNull();
+      rerender(
+        <AudioPlayerUI
+          {...props}
+          state={{ ...state(0.01), isPlaying: false }}
+        />,
+      );
+      expect(current()).toBe("Take");
+    } finally {
+      unmount();
+      vi.useRealTimers();
+    }
+  });
+
   it("updates player time without rebuilding the transcript viewport", () => {
     const sharedProps = {
       bundle: {

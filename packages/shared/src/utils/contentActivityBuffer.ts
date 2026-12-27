@@ -1,5 +1,5 @@
-import type { ContentActivityRequest } from "@lumoralingo/api";
-import { getCalendarDateKey, resolveTimeZone } from "@lumoralingo/i18n";
+import type { ContentActivityRequest } from "@noquitlingo/api";
+import { getCalendarDateKey, resolveTimeZone } from "@noquitlingo/i18n";
 import { newReadingProgressWriteId } from "./readingProgressOutbox";
 
 type ActivityBasis = Omit<

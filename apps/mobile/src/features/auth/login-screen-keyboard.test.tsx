@@ -96,23 +96,23 @@ vi.mock("./mobileProviderSignIn", () => ({
   supportsMobileProvider: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@lumoralingo/api")>();
+vi.mock("@noquitlingo/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@noquitlingo/api")>();
   vi.spyOn(actual.authService, "checkRegistrationStatus").mockRejectedValue(
     new Error("offline"),
   );
   return actual;
 });
 
-vi.mock("@lumoralingo/shared", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/shared")>()),
+vi.mock("@noquitlingo/shared", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/shared")>()),
   validateBackendOriginInput: (value: string) => ({
     ok: true as const,
     origin: value,
   }),
 }));
 
-vi.mock("@lumoralingo/store", () => {
+vi.mock("@noquitlingo/store", () => {
   const authState = {
     login: vi.fn(),
   };

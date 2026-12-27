@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect } from "react";
 import { Pressable, Text } from "react-native";
 import { act, fireEvent, render, screen } from "@testing-library/react-native";
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceShelfItem } from "@noquitlingo/api";
 import { SourceShelfGrid } from "./SourceShelfGrid";
 
 // Keep the real native LegendList: a synchronous data.map mock cannot reproduce

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { onlineManager, QueryClient } from "@tanstack/react-query";
-import { createOfflineAudiobookBook } from "@lumoralingo/shared";
+import { createOfflineAudiobookBook } from "@noquitlingo/shared";
 
 const mocks = vi.hoisted(() => ({
   list: vi.fn(),
@@ -13,7 +13,7 @@ vi.mock("../../services/AudiobookDownloadService", () => ({
     getProgress: mocks.getProgress,
   },
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   ApiError: class extends Error {},
   audiobookApi: { getProgress: mocks.remoteProgress },
   authService: {

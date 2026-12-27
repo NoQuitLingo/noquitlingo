@@ -21,7 +21,7 @@ function startFixtureServer() {
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>LumoraLingo Desktop E2E</title>
+    <title>NoQuitLingo Desktop E2E</title>
   </head>
   <body>
     <main id="app">desktop-e2e-ready</main>
@@ -48,7 +48,7 @@ function delay(ms) {
 
 async function run() {
   const server = await startFixtureServer();
-  const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-desktop-e2e-"));
+  const userDataDir = mkdtempSync(join(tmpdir(), "noquitlingo-desktop-e2e-"));
   let electronApp;
   let runError;
 
@@ -65,14 +65,15 @@ async function run() {
       ],
       env: {
         ...process.env,
-        LUMORALINGO_DESKTOP_WEB_URL: BASE_URL,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "true",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+        NOQUITLINGO_DESKTOP_WEB_URL: BASE_URL,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "true",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 
@@ -85,8 +86,8 @@ async function run() {
     );
 
     const runtimeInfo = await window.evaluate(async () => {
-      return window.lumoraDesktop?.getRuntimeInfo
-        ? window.lumoraDesktop.getRuntimeInfo()
+      return window.noQuitLingoDesktop?.getRuntimeInfo
+        ? window.noQuitLingoDesktop.getRuntimeInfo()
         : null;
     });
 
@@ -94,7 +95,7 @@ async function run() {
     assert.equal(runtimeInfo.appUrl, BASE_URL);
     assert.equal(runtimeInfo.backendMode, "off");
     const isolatedAppDataPath = await window.evaluate(async () =>
-      window.lumoraDesktop?.getSystemPath?.("appData"),
+      window.noQuitLingoDesktop?.getSystemPath?.("appData"),
     );
     assert.equal(
       resolve(isolatedAppDataPath).toLowerCase(),
@@ -103,8 +104,8 @@ async function run() {
     );
 
     const saveOk = await window.evaluate(async () => {
-      return window.lumoraDesktop?.saveSettingsSnapshot
-        ? window.lumoraDesktop.saveSettingsSnapshot({
+      return window.noQuitLingoDesktop?.saveSettingsSnapshot
+        ? window.noQuitLingoDesktop.saveSettingsSnapshot({
             e2e: true,
             scope: "desktop-runtime",
             nested: { ok: 1 },
@@ -114,8 +115,8 @@ async function run() {
     assert.equal(saveOk, true, "settings snapshot should save successfully");
 
     const committedPatch = await window.evaluate(async () => {
-      return window.lumoraDesktop?.patchSettingsSnapshot
-        ? window.lumoraDesktop.patchSettingsSnapshot({
+      return window.noQuitLingoDesktop?.patchSettingsSnapshot
+        ? window.noQuitLingoDesktop.patchSettingsSnapshot({
             scope: "desktop-runtime-patched",
           })
         : null;
@@ -128,8 +129,8 @@ async function run() {
     assert.equal(committedPatch?.scope, "desktop-runtime-patched");
 
     const snapshot = await window.evaluate(async () => {
-      return window.lumoraDesktop?.getSettingsSnapshot
-        ? window.lumoraDesktop.getSettingsSnapshot()
+      return window.noQuitLingoDesktop?.getSettingsSnapshot
+        ? window.noQuitLingoDesktop.getSettingsSnapshot()
         : null;
     });
     assert(
@@ -140,7 +141,7 @@ async function run() {
     );
 
     const networkRoundTrip = await window.evaluate(async () => {
-      const shell = window.lumoraDesktop;
+      const shell = window.noQuitLingoDesktop;
       const trusted = { trustedDnsCidrs: ["198.18.0.0/16"] };
       const configured = await shell.patchSettingsSnapshot({
         network: trusted,
@@ -179,7 +180,7 @@ async function run() {
       waitForApplyLog("apply"),
       waitForApplyLog("validate"),
       window.evaluate(async (origin) => {
-        const storage = window.lumoraDesktop.localData;
+        const storage = window.noQuitLingoDesktop.localData;
         const scope = JSON.stringify([origin, "private-account"]);
         const generation = await storage.admit(scope);
         const conflict = await storage.apply(scope, generation, {
@@ -206,12 +207,12 @@ async function run() {
     );
 
     const taskOpsAck = await window.evaluate(async () => {
-      if (!window.lumoraDesktop?.clearTasks) {
+      if (!window.noQuitLingoDesktop?.clearTasks) {
         return false;
       }
 
-      await window.lumoraDesktop.clearTasks();
-      await window.lumoraDesktop.upsertTask({
+      await window.noQuitLingoDesktop.clearTasks();
+      await window.noQuitLingoDesktop.upsertTask({
         id: "podcast:dl-1",
         title: "Episode 1",
         category: "download",
@@ -219,13 +220,13 @@ async function run() {
         detail: "50%",
       });
 
-      const listed = await window.lumoraDesktop.listTasks();
+      const listed = await window.noQuitLingoDesktop.listTasks();
       if (!Array.isArray(listed) || listed.length !== 1) {
         return false;
       }
 
-      await window.lumoraDesktop.removeTask("podcast:dl-1");
-      const listedAfterRemove = await window.lumoraDesktop.listTasks();
+      await window.noQuitLingoDesktop.removeTask("podcast:dl-1");
+      const listedAfterRemove = await window.noQuitLingoDesktop.listTasks();
       return Array.isArray(listedAfterRemove) && listedAfterRemove.length === 0;
     });
     assert.equal(
@@ -235,7 +236,7 @@ async function run() {
     );
 
     const localProfileAck = await window.evaluate(async () => {
-      const shell = window.lumoraDesktop;
+      const shell = window.noQuitLingoDesktop;
       if (
         !shell?.profileStoreGetStatus ||
         !shell?.getLocalProfile ||
@@ -271,7 +272,7 @@ async function run() {
       "desktop local profile IPC should support profile/status bootstrap",
     );
     const fileOpsAck = await window.evaluate(async () => {
-      const shell = window.lumoraDesktop;
+      const shell = window.noQuitLingoDesktop;
       if (
         !shell?.getSystemPath ||
         !shell?.writeTextFile ||
@@ -285,7 +286,7 @@ async function run() {
         return false;
       }
 
-      const filePath = `${tempDir.replace(/[\\/]+$/, "")}${tempDir.includes("\\") ? "\\" : "/"}lumoralingo-desktop-e2e.txt`;
+      const filePath = `${tempDir.replace(/[\\/]+$/, "")}${tempDir.includes("\\") ? "\\" : "/"}noquitlingo-desktop-e2e.txt`;
       const writeOk = await shell.writeTextFile({
         filePath,
         content: "desktop-fs-ok",
@@ -320,7 +321,7 @@ async function run() {
         },
         deepLink,
       );
-    }, "lumoralingo://player/podcast/123?from=e2e");
+    }, "noquitlingo://player/podcast/123?from=e2e");
 
     await delay(800);
     const currentUrl = await window.evaluate(() => window.location.href);

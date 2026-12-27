@@ -1,4 +1,4 @@
-//! LumoraLingo's descriptor-spike control and read instrumentation.
+//! NoQuitLingo's descriptor-spike control and read instrumentation.
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use crate::{Error, Result};

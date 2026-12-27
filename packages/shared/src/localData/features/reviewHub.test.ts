@@ -18,7 +18,7 @@ import {
   authService,
   getLocalPodcastClipAccess,
   type PodcastClipPreparation,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ClientReadCache } from "../../clientCache/clientReadCache";
 import { createMemoryCacheStorage } from "../../clientCache/memoryStorage";
 import { createCacheScope } from "../../clientCache/identity";
@@ -51,8 +51,8 @@ import {
   podcastReviewHubResource,
 } from "./reviewHub";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));
@@ -173,7 +173,7 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
       vi.spyOn(authService, "captureLocalAdmissionGuard").mockReturnValue(
         () => true,
       );
-      const directory = mkdtempSync(join(tmpdir(), "lumora-review-hub-")),
+      const directory = mkdtempSync(join(tmpdir(), "noquitlingo-review-hub-")),
         filename = join(directory, "business.sqlite");
       disposers.push(() => rmSync(directory, { recursive: true, force: true }));
       const factory = new IDBFactory(),
@@ -237,9 +237,9 @@ for (const adapter of ["sqlite", "indexeddb"] as const)
               "Content-Type": "audio/mp4",
               "Content-Length": String(bytes.length),
               "Cache-Control": "private, max-age=0",
-              "X-Lumora-Local-Retention": "v1",
-              "X-Lumora-Content-Key": "podcast-review-audio/2/v1",
-              "X-Lumora-Content-Revision": hash,
+              "X-NoQuitLingo-Local-Retention": "v1",
+              "X-NoQuitLingo-Content-Key": "podcast-review-audio/2/v1",
+              "X-NoQuitLingo-Content-Revision": hash,
               ETag: `"${hash}"`,
             },
           }),

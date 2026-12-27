@@ -317,7 +317,7 @@ describe("PdfReaderView chrome and saved highlights", () => {
     ).toBeNull();
   });
 
-  it("deletes saved highlights from the PDF highlights panel with two-step confirmation", async () => {
+  it("keeps a saved highlight after Cancel and deletes it only after confirming in the dialog", async () => {
     const user = userEvent.setup();
     contentAnnotationMocks.getContentAnnotations.mockResolvedValueOnce({
       items: [
@@ -368,16 +368,15 @@ describe("PdfReaderView chrome and saved highlights", () => {
     expect(
       contentAnnotationMocks.deleteContentAnnotation,
     ).not.toHaveBeenCalled();
-    const panelConfirmDeleteButton = within(highlightsPanel).getByRole(
-      "button",
-      { name: "Confirm delete highlight 7" },
-    );
+    const dialog = screen.getByRole("dialog", { name: "Delete highlight" });
+    expect(dialog).toHaveTextContent("important passage");
+    expect(dialog).toHaveAttribute("data-dialog-presentation", "compact");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(dialog).not.toBeInTheDocument();
+    expect(panelDeleteButton).toHaveFocus();
     expect(
-      panelConfirmDeleteButton.querySelector(".lucide-trash-2"),
-    ).not.toBeNull();
-    expect(panelConfirmDeleteButton.querySelector("span")).toHaveClass(
-      "bg-status-error-fg/10",
-    );
+      within(highlightsPanel).getByText("important passage"),
+    ).toBeVisible();
     await user.click(
       within(highlightsPanel).getByRole("button", { name: "Close highlights" }),
     );
@@ -387,20 +386,26 @@ describe("PdfReaderView chrome and saved highlights", () => {
 
     await user.click(screen.getByRole("button", { name: "Highlights" }));
     expect(
-      screen.queryByRole("button", { name: "Confirm delete highlight 7" }),
-    ).not.toBeInTheDocument();
+      screen.queryByRole("dialog", { name: "Delete highlight" }),
+    ).toBeNull();
     await user.click(
       screen.getByRole("button", { name: "Delete highlight 7" }),
     );
     await user.click(
-      screen.getByRole("button", { name: "Confirm delete highlight 7" }),
+      within(
+        screen.getByRole("dialog", { name: "Delete highlight" }),
+      ).getByRole("button", { name: "Delete" }),
     );
     await waitFor(() =>
-      expect(
-        contentAnnotationMocks.deleteContentAnnotation,
-      ).toHaveBeenCalledWith(7, PDF_DOCUMENT_REVISION, "pdf:sample-pdf:0"),
+      expect(screen.queryByText("important passage")).toBeNull(),
     );
-    expect(screen.queryByText("important passage")).toBeNull();
+    expect(
+      contentAnnotationMocks.deleteContentAnnotation,
+    ).toHaveBeenCalledExactlyOnceWith(
+      7,
+      PDF_DOCUMENT_REVISION,
+      "pdf:sample-pdf:0",
+    );
   });
 
   it("does not restore a failed panel delete into a newly opened PDF", async () => {
@@ -459,9 +464,9 @@ describe("PdfReaderView chrome and saved highlights", () => {
     await user.click(
       screen.getByRole("button", { name: "Delete highlight 7" }),
     );
-    await user.click(
-      screen.getByRole("button", { name: "Confirm delete highlight 7" }),
-    );
+    const dialog = screen.getByRole("dialog", { name: "Delete highlight" });
+    await user.click(within(dialog).getByRole("button", { name: "Delete" }));
+    expect(dialog).not.toBeInTheDocument();
     await waitFor(() =>
       expect(
         contentAnnotationMocks.deleteContentAnnotation,

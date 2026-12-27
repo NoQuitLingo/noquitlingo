@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from "react";
-import { podcastApi } from "@lumoralingo/api";
-import { usePodcastStore } from "@lumoralingo/store";
+import { podcastApi } from "@noquitlingo/api";
+import { usePodcastStore } from "@noquitlingo/store";
 import {
   createPodcastPlaybackActivityContribution,
   createPodcastTasksActivityContribution,
@@ -12,7 +12,7 @@ import {
   usePodcastBackgroundTasks,
   type ActivityResourceRef,
   type LiveCaptionActivityStatus,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { usePodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
 import { useMobilePodcastActivityMetadata } from "./mobilePodcastActivityMetadata";

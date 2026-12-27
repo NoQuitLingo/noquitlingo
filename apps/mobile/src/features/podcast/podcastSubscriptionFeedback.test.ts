@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import type { I18nRuntime } from "@lumoralingo/i18n";
-import { createTestI18nRuntime } from "@lumoralingo/i18n/testing";
+import type { I18nRuntime } from "@noquitlingo/i18n";
+import { createTestI18nRuntime } from "@noquitlingo/i18n/testing";
 
 import {
   getPodcastSubscriptionErrorMessage as getLocalizedPodcastSubscriptionErrorMessage,

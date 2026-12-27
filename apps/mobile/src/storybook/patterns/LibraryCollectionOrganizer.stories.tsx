@@ -1,15 +1,15 @@
 import { useEffect, useState } from "react";
 import { View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   libraryCollectionOrganizerTitle,
   MAX_AI_PREVIEW_BOOKS,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type {
   LibraryCollectionAIBook,
   LibraryCollectionAIPendingPreviewResponse,
   LibraryCollectionAIPreviewResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 
 import {
   LibraryCollectionOrganizerSurface,

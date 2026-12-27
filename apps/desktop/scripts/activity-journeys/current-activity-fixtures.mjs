@@ -249,9 +249,9 @@ function retainedComicJson(key, body) {
     ...json(body),
     headers: {
       "Cache-Control": "private, max-age=0",
-      "X-Lumora-Local-Retention": "v1",
-      "X-Lumora-Content-Key": key,
-      "X-Lumora-Content-Revision": COMIC_REVISION,
+      "X-NoQuitLingo-Local-Retention": "v1",
+      "X-NoQuitLingo-Content-Key": key,
+      "X-NoQuitLingo-Content-Revision": COMIC_REVISION,
       ETag: `"${COMIC_REVISION.replace(/^sha256:/, "")}"`,
     },
   };
@@ -602,9 +602,9 @@ function readingResponse(method, url, body, state) {
         }),
         headers: {
           "Cache-Control": "private, max-age=0",
-          "X-Lumora-Local-Retention": "v1",
-          "X-Lumora-Content-Key": `chapter-core/${encodeURIComponent(bundle.id)}/${includeSentences ? "core-sentences" : "core"}`,
-          "X-Lumora-Content-Revision": READING_REVISION,
+          "X-NoQuitLingo-Local-Retention": "v1",
+          "X-NoQuitLingo-Content-Key": `chapter-core/${encodeURIComponent(bundle.id)}/${includeSentences ? "core-sentences" : "core"}`,
+          "X-NoQuitLingo-Content-Revision": READING_REVISION,
           ETag: `"reading-core-v1-${READING_REVISION}"`,
         },
       };
@@ -1634,7 +1634,7 @@ async function installDeterministicBrowserState(page) {
   );
   await page.evaluate(seedDeterministicAuthState, currentActivityFixture.user);
   await page.addInitScript(() => {
-    window.__LL_ACTIVITY_FIXTURE_CAPTION_FAILURE__ = false;
+    window.__NOQUITLINGO_ACTIVITY_FIXTURE_CAPTION_FAILURE__ = false;
 
     class FixtureAudio extends EventTarget {
       preload = "";
@@ -1648,7 +1648,7 @@ async function installDeterministicBrowserState(page) {
 
       constructor(src) {
         super();
-        window.__LL_ACTIVITY_FIXTURE_AUDIO__ = this;
+        window.__NOQUITLINGO_ACTIVITY_FIXTURE_AUDIO__ = this;
         if (src) this.src = src;
       }
 
@@ -1779,7 +1779,7 @@ async function installDeterministicBrowserState(page) {
 
       constructor() {
         window.setTimeout(() => {
-          if (window.__LL_ACTIVITY_FIXTURE_CAPTION_FAILURE__) {
+          if (window.__NOQUITLINGO_ACTIVITY_FIXTURE_CAPTION_FAILURE__) {
             this.onerror?.(new Event("error"));
             return;
           }

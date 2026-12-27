@@ -1,7 +1,7 @@
 const { app, BrowserWindow } = require("electron");
 
 // Used only by icon generation/tests, with a caller-owned temporary profile.
-app.setPath("appData", process.env.LUMORALINGO_DESKTOP_APP_DATA_DIR);
+app.setPath("appData", process.env.NOQUITLINGO_DESKTOP_APP_DATA_DIR);
 app.enableSandbox();
 app.disableHardwareAcceleration();
 

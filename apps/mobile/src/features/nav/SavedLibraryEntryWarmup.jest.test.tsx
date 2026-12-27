@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SavedLibraryEntryWarmup } from "./SavedLibraryEntryWarmup";
 import { restoreMobileCoverLease } from "../../lib/mobileCoverWarmup";
 
-jest.mock("@lumoralingo/shared", () => ({
+jest.mock("@noquitlingo/shared", () => ({
   useLibraryEntryWarmup: () => ({
     books: Array.from({ length: 12 }, (_, id) => ({
       artwork: { thumbnail_url: `https://covers.test/book-${id}` },

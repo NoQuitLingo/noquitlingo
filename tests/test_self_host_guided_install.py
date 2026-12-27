@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from ipaddress import IPv4Address
 import os
 from pathlib import Path
+import re
 import shlex
 import subprocess
 
@@ -20,8 +21,8 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="The Runtime targets Lin
 
 @pytest.fixture
 def guided_shell(tmp_path):
-    library = tmp_path / "lumora-library"
-    cli = (RUNTIME / "lumora").read_text(encoding="utf-8")
+    library = tmp_path / "noquitlingo-library"
+    cli = (RUNTIME / "noquitlingo").read_text(encoding="utf-8")
     library.write_text(cli.rsplit('\nmain "$@"', 1)[0] + "\n", encoding="utf-8")
     host = tmp_path / "host"
     cron = tmp_path / "cron"
@@ -42,10 +43,10 @@ def guided_shell(tmp_path):
             cwd=tmp_path,
             env=os.environ
             | {
-                "LUMORA_ROOT": str(host),
-                "LUMORA_RUNTIME_ROOT": str(RUNTIME),
-                "LUMORA_BIN_PATH": str(tmp_path / "bin" / "lumora"),
-                "LUMORA_CRON_ROOT": str(cron),
+                "NOQUITLINGO_ROOT": str(host),
+                "NOQUITLINGO_RUNTIME_ROOT": str(RUNTIME),
+                "NOQUITLINGO_BIN_PATH": str(tmp_path / "bin" / "noquitlingo"),
+                "NOQUITLINGO_CRON_ROOT": str(cron),
             }
             | extra,
             input=input_text,
@@ -89,7 +90,7 @@ def test_automatic_setup_does_not_run_certbot_on_a_busy_port_without_a_route(
         input_text="1\nlearn.example.test\n1\nn\nq\n",
     )
     assert result.returncode == 1
-    assert "Lumora will not stop or edit that service" in result.stderr
+    assert "NoQuitLingo will not stop or edit that service" in result.stderr
     assert "Setup canceled before App installation" in result.stderr
     assert not (host / "shared").exists()
     assert not (host / "current").exists()
@@ -181,7 +182,7 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
         timeout() {
           printf '%s\\n' "$*" >> certbot.log
           if [[ " $* " == *' certonly '* ]]; then
-            local live="$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora"
+            local live="$GUIDED_ROOT/acme/$GUIDED_HOST/config/live/noquitlingo"
             mkdir -p "$live"
             cp original.pem "$live/fullchain.pem"
             cp original.key "$live/privkey.pem"
@@ -197,8 +198,8 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
         cmd_reload_tls() { echo 'Gateway only' >> reload.log; }
         cmd_renew_tls
         test ! -e reload.log
-        cp rotated.pem "$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora/fullchain.pem"
-        cp rotated.key "$GUIDED_ROOT/acme/45.32.123.45/config/live/lumora/privkey.pem"
+        cp rotated.pem "$GUIDED_ROOT/acme/$GUIDED_HOST/config/live/noquitlingo/fullchain.pem"
+        cp rotated.key "$GUIDED_ROOT/acme/$GUIDED_HOST/config/live/noquitlingo/privkey.pem"
         cmd_renew_tls
         cmd_renew_tls
     """,
@@ -214,17 +215,25 @@ def test_public_ip_issuance_rehearses_renewal_and_reloads_only_when_rotated(
     settings = (host / "shared/.env").read_text().splitlines()
     assert "AUTH_EMAIL_VERIFICATION_ENABLED=false" in settings
     assert "HTTPS_PORT=24567" in settings
-    assert "LUMORA_GUIDED_PUBLISH=24567:443" in settings
-    assert "LUMORA_GUIDED_AUTHORITY=45.32.123.45:24567" in settings
+    assert "NOQUITLINGO_GUIDED_PUBLISH=24567:443" in settings
+    assert "NOQUITLINGO_GUIDED_AUTHORITY=45.32.123.45:24567" in settings
     commands = (certs.parent / "certbot.log").read_text().splitlines()
     assert "--ip-address 45.32.123.45 --required-profile shortlived" in commands[0]
-    assert " renew --cert-name lumora --dry-run " in commands[1]
+    assert " renew --cert-name noquitlingo --dry-run " in commands[1]
+    assert all(" --cert-name noquitlingo " in line for line in commands)
     assert all("--standalone --preferred-challenges http" in line for line in commands)
     assert (certs.parent / "reload.log").read_text() == "Gateway only\n"
     (job,) = cron.iterdir()
+    project = next(
+        line.split("=", 1)[1]
+        for line in settings
+        if line.startswith("COMPOSE_PROJECT_NAME=")
+    )
+    assert re.fullmatch(r"noquitlingo-[a-f0-9]{16}", project)
+    assert job.name == f"{project}-tls"
     line = job.read_text().splitlines()[-1]
     assert line.startswith("23 */6 * * * root ") and line.endswith(
-        "/bin/lumora renew-tls"
+        "/bin/noquitlingo renew-tls"
     )
     assert (host / "connection/tls/current/privkey.pem").stat().st_mode & 0o777 == 0o600
 
@@ -264,8 +273,8 @@ def test_direct_https_port_selection(guided_shell, certs, port_input):
         assert "TCP 24567 is already in use." in result.stderr
         assert port == 443
         authority = "learn.example.test"
-    assert settings["LUMORA_GUIDED_PUBLISH"] == f"{port}:443"
-    assert settings["LUMORA_GUIDED_AUTHORITY"] == authority
+    assert settings["NOQUITLINGO_GUIDED_PUBLISH"] == f"{port}:443"
+    assert settings["NOQUITLINGO_GUIDED_AUTHORITY"] == authority
     assert settings["CORS_ALLOWED_ORIGINS"] == f"'[\"https://{authority}\"]'"
 
 
@@ -287,8 +296,8 @@ def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
     run, _, _ = guided_shell
     result = run(
         """
-        cmd_install() { echo 'Installed LumoraLingo.'; }
-        cmd_setup_admin() { echo 'Skipped admin setup. Run sudo lumora setup-admin to finish later.'; }
+        cmd_install() { echo 'Installed NoQuitLingo.'; }
+        cmd_setup_admin() { echo 'Skipped admin setup. Run sudo noquitlingo setup-admin to finish later.'; }
         main install
         """,
         terminal=True,
@@ -296,13 +305,13 @@ def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
     assert result.returncode == 0, result.stdout
     guide = run("main guide")
     assert guide.returncode == 0, guide.stderr
-    assert "LumoraLingo is ready!" not in guide.stdout
+    assert "NoQuitLingo is ready!" not in guide.stdout
     assert result.stdout.count(guide.stdout) == 1
     assert (
-        result.stdout.index("sudo lumora setup-admin")
-        < result.stdout.index("✓ LumoraLingo is ready!")
+        result.stdout.index("sudo noquitlingo setup-admin")
+        < result.stdout.index("✓ NoQuitLingo is ready!")
         < result.stdout.index(guide.stdout)
-        < result.stdout.index("sudo lumora guide")
+        < result.stdout.index("sudo noquitlingo guide")
     )
 
 
@@ -313,7 +322,7 @@ def test_interactive_install_shows_the_guide_after_skipping_admin(guided_shell):
         ("refused", "Could not connect"),
         ("trust", "Trusted HTTPS failed"),
         ("route", "returned HTTP 308"),
-        ("other-instance", "did not return this Lumora instance"),
+        ("other-instance", "did not return this NoQuitLingo instance"),
         ("valid", None),
         ("interactive", None),
     ],
@@ -328,8 +337,8 @@ def test_bare_install_only_retries_a_verified_local_install(
         mkdir -p "$release" "$SHARED_ROOT"
         touch "$release/release-manifest.json" "$release/release-bootstrap.env"
         ln -s "$release" "$CURRENT_LINK"
-        printf '%s\\n' LUMORA_GUIDED_MODE=proxy LUMORA_GUIDED_AUTHORITY=learn.example.test \\
-          LUMORA_GUIDED_PUBLISH=127.0.0.1:27111:80 > "$USER_ENV"
+        printf '%s\\n' NOQUITLINGO_GUIDED_MODE=proxy NOQUITLINGO_GUIDED_AUTHORITY=learn.example.test \\
+          NOQUITLINGO_GUIDED_PUBLISH=127.0.0.1:27111:80 > "$USER_ENV"
         GUIDED_MODE=proxy save_guided_pending
         prepare_common_tools() { :; }
         docker() { fail 'resume must not call Docker directly'; }
@@ -341,7 +350,7 @@ def test_bare_install_only_retries_a_verified_local_install(
           fi
           [[ "$*" == "$release exec -T app curl --disable -fsS --max-time 5 --include http://127.0.0.1:8000/readyz" ]] || \\
             fail 'resume must not mutate the stack'
-          printf 'HTTP/1.1 200 OK\\r\\nX-Lumora-Instance: ours\\r\\n\\r\\n{"status":"ready","db_connected":true}'
+          printf 'HTTP/1.1 200 OK\\r\\nX-NoQuitLingo-Instance: ours\\r\\n\\r\\n{"status":"ready","db_connected":true}'
         }
         curl() {
           [[ "${!#}" == https://learn.example.test/health ]] || fail 'unexpected origin'
@@ -353,7 +362,7 @@ def test_bare_install_only_retries_a_verified_local_install(
             other-instance) instance=theirs ;;
             valid|interactive) instance=ours ;;
           esac
-          printf 'HTTP/1.1 200 OK\\r\\nx-lumora-instance: %s\\r\\n\\r\\n{"status":"ready","db_connected":true}\\n200' "$instance"
+          printf 'HTTP/1.1 200 OK\\r\\nx-noquitlingo-instance: %s\\r\\n\\r\\n{"status":"ready","db_connected":true}\\n200' "$instance"
         }
         main install
     """,
@@ -382,7 +391,7 @@ def test_bare_install_only_retries_a_verified_local_install(
             )
         else:
             assert "admin prompt" not in result.stdout
-            assert "sudo lumora setup-admin" in result.stdout
+            assert "sudo noquitlingo setup-admin" in result.stdout
         assert not marker.exists()
 
 

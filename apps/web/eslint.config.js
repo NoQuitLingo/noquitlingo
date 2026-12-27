@@ -6,6 +6,15 @@ import reactHooks from "eslint-plugin-react-hooks";
 import reactRefresh from "eslint-plugin-react-refresh";
 import { defineConfig, globalIgnores } from "eslint/config";
 
+// Keep ordinary destructive decisions on the shared confirmation surface.
+// Secure prompts, pickers and non-destructive dialog footers remain independent.
+const destructiveDialogButton = {
+  selector:
+    'JSXOpeningElement[name.name="DialogButton"] > JSXAttribute[name.name="variant"] Literal[value="danger"]',
+  message:
+    'Use <ConfirmDialog confirmVariant="danger"> for destructive decisions.',
+};
+
 const prohibitedDecorativeIconImports = [
   "error",
   {
@@ -53,6 +62,7 @@ export default defineConfig([
       // Enforce semantic color tokens - prevent hardcoded Tailwind colors
       "no-restricted-syntax": [
         "warn",
+        destructiveDialogButton,
         {
           // Match className containing hardcoded color patterns
           selector:
@@ -91,6 +101,7 @@ export default defineConfig([
     },
     rules: {
       "no-restricted-imports": prohibitedDecorativeIconImports,
+      "no-restricted-syntax": ["error", destructiveDialogButton],
       "@typescript-eslint/no-explicit-any": "warn",
       "@typescript-eslint/no-unused-vars": [
         "error",

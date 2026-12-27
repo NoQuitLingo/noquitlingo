@@ -2,20 +2,20 @@ from __future__ import annotations
 
 import pytest
 
-from lumoralingo_dictionary.artifacts.validation import (
+from noquitlingo_dictionary.artifacts.validation import (
     HTML_SEMANTIC_SUPPLEMENT_KEY,
     build_html_coverage_report,
     build_html_semantic_supplement,
     build_html_text_completeness_report,
     count_html_semantic_elements,
 )
-from lumoralingo_dictionary.benchmarking import (
+from noquitlingo_dictionary.benchmarking import (
     build_benchmark_corpus_diversity_report,
     get_benchmark_corpus,
     get_benchmark_words,
     summarize_samples,
 )
-from lumoralingo_dictionary.schemas.entry import (
+from noquitlingo_dictionary.schemas.entry import (
     DictionaryAssetRef,
     DictionaryEntry,
     DictionaryLink,

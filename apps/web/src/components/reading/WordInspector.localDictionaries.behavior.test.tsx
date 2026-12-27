@@ -15,8 +15,8 @@ import { resolveDictionaryWebTheme } from "../../theme/dictionaryWebTheme";
 import type {
   LocalDictionaryRequest,
   LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
-import { presentationAssetBase } from "@lumoralingo/shared/local-dictionaries/presentation";
+} from "@noquitlingo/shared/local-dictionaries";
+import { presentationAssetBase } from "@noquitlingo/shared/local-dictionaries/presentation";
 vi.mock("../../api/client", () => ({
   getWordContexts: vi.fn().mockResolvedValue([]),
   getWordUsages: vi.fn().mockResolvedValue([]),
@@ -128,17 +128,17 @@ beforeEach(() => {
       .background,
   ).not.toBe("");
   vi.clearAllMocks();
-  window.lumoraDesktop = {
+  window.noQuitLingoDesktop = {
     localDictionaries: {
       available: true,
       request,
       subscribe: () => () => undefined,
     },
-  } as unknown as NonNullable<Window["lumoraDesktop"]>;
+  } as unknown as NonNullable<Window["noQuitLingoDesktop"]>;
 });
 afterEach(() => {
   styles.remove();
-  delete window.lumoraDesktop;
+  delete window.noQuitLingoDesktop;
   vi.unstubAllGlobals();
 });
 describe("linked dictionary in existing Web inspector", () => {

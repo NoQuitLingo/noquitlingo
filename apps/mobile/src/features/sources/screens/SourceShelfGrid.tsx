@@ -22,8 +22,8 @@ import {
   useMemo,
   useRef,
 } from "react";
-import type { SourceShelfItem, SourceType } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { SourceShelfItem, SourceType } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import { styles } from "./SourcesScreen.styles";
@@ -31,7 +31,11 @@ import { useThemedStyles } from "../../../theme/mobileThemeContext";
 import { SourceShelfItemCard } from "./SourceShelfItemCard";
 import { SourceShelfSkeletonRow } from "./SourceShelfSkeleton";
 import { BookCoverAnimationProvider } from "../../../components/library/BookCoverAnimation";
-import { canRestoreOffset, ReadingAnchor, ReflowBoundary } from "../../../../modules/reading-end-anchor";
+import {
+  canRestoreOffset,
+  ReadingAnchor,
+  ReflowBoundary,
+} from "../../../../modules/reading-end-anchor";
 import { useLegendCoverGrid } from "../../../components/library/useCoverGridLayout";
 import {
   getBookCoverIdentity,
@@ -127,21 +131,33 @@ function SourceShelfGridContent({
   const themedStyles = useThemedStyles(styles);
   const { width, fontScale } = useWindowDimensions();
   const paddingTop = StyleSheet.flatten(contentContainerStyle)?.paddingTop;
-  const { listRef, columnCount, coverWidth, rowWidth, onLayout, scrollProps,
-    pinEnd, endGap, returning, endGesture, cells } =
-    useLegendCoverGrid(items, {
-      itemKey: "item_db_id",
-      fullPane,
-      grouped: true,
-      nativeEnd: Boolean(ReadingAnchor),
-      nativeReturn: Boolean(canRestoreOffset),
-      scrollScope: JSON.stringify([shelfIdentity, searchQuery]),
-      paddingTop: typeof paddingTop === "number" ? paddingTop : 0,
-    });
+  const {
+    listRef,
+    columnCount,
+    coverWidth,
+    rowWidth,
+    onLayout,
+    scrollProps,
+    pinEnd,
+    endGap,
+    returning,
+    endGesture,
+    cells,
+  } = useLegendCoverGrid(items, {
+    itemKey: "item_db_id",
+    fullPane,
+    grouped: true,
+    nativeEnd: Boolean(ReadingAnchor),
+    nativeReturn: Boolean(canRestoreOffset),
+    scrollScope: JSON.stringify([shelfIdentity, searchQuery]),
+    paddingTop: typeof paddingTop === "number" ? paddingTop : 0,
+  });
   // Estimate one row of 2:3 covers plus metadata and spacing. Keep the
   // two-column estimate until the pane reports its width.
-  const estimatedRowHeight = (coverWidth ?? (width - 44) / 2) * 1.5 +
-    28 + 40 * Math.min(1.8, Math.max(1, fontScale)) +
+  const estimatedRowHeight =
+    (coverWidth ?? (width - 44) / 2) * 1.5 +
+    28 +
+    40 * Math.min(1.8, Math.max(1, fontScale)) +
     16 * Math.min(1.45, Math.max(1, fontScale));
   const { t } = useI18n();
   const resolvedEmptyMessage = emptyMessage ?? t("sources:library.empty.shelf");
@@ -293,7 +309,9 @@ function SourceShelfGridContent({
   // Legend clears its measurement cache when numColumns changes. On iOS
   // give it the actual books, not changing arrays of row siblings: the
   // same native covers then move across rows without a fresh image lease.
-  const rowType = rowWidth ? `${columnCount}:${Math.round(rowWidth)}:${fontScale}` : "default";
+  const rowType = rowWidth
+    ? `${columnCount}:${Math.round(rowWidth)}:${fontScale}`
+    : "default";
   const rows = useMemo(() => {
     if (isLoading && items.length === 0) {
       return LOADING_SHELF_ROWS.map((row) => ({ ...row, shelfIdentity }));
@@ -311,7 +329,9 @@ function SourceShelfGridContent({
       nextRows.push({
         items: entries,
         hasStatus,
-        key: cells ? firstItem.item_db_id : `${rowType}:${hasStatus}:${firstItem.item_db_id}`,
+        key: cells
+          ? firstItem.item_db_id
+          : `${rowType}:${hasStatus}:${firstItem.item_db_id}`,
         shelfIdentity,
       });
     }
@@ -329,9 +349,15 @@ function SourceShelfGridContent({
         <SourceShelfGridRow
           columnCount={cells ? 1 : columnCount}
           rowWidth={cells ? coverWidth : rowWidth}
-          cellInset={cells ? (index % columnCount) * 12 / columnCount : undefined}
+          cellInset={
+            cells ? ((index % columnCount) * 12) / columnCount : undefined
+          }
           retainArtwork={pinEnd || Boolean(returning)}
-          returnOffset={returning && returning.index === index ? returning.offset : undefined}
+          returnOffset={
+            returning && returning.index === index
+              ? returning.offset
+              : undefined
+          }
           coverRegistry={coverRegistryRef ? coverRegistry : undefined}
           hiddenCoverIdentity={hiddenCoverIdentity}
           activeSourceType={activeSourceType}
@@ -387,7 +413,9 @@ function SourceShelfGridContent({
         collapsable={false}
         style={[
           { flex: 1 },
-          fullPane && rowWidth ? { width: rowWidth + 32, alignSelf: "center" } : undefined,
+          fullPane && rowWidth
+            ? { width: rowWidth + 32, alignSelf: "center" }
+            : undefined,
         ]}
         onLayout={coverRegistry.invalidate}
       >
@@ -402,9 +430,11 @@ function SourceShelfGridContent({
           keyExtractor={getShelfRowKey}
           // Don't let the old panel's average row height override the
           // new cover estimate while its cells are still being measured.
-          getItemType={onLayout
-            ? (row) => row.hasStatus ? `${rowType}:status` : rowType
-            : undefined}
+          getItemType={
+            onLayout
+              ? (row) => (row.hasStatus ? `${rowType}:status` : rowType)
+              : undefined
+          }
           renderItem={renderItem}
           ListEmptyComponent={renderEmpty}
           ListHeaderComponent={ListHeaderComponent}
@@ -423,7 +453,9 @@ function SourceShelfGridContent({
                   />
                 )}
               </>
-            ) : ListFooterComponent
+            ) : (
+              ListFooterComponent
+            )
           }
           contentContainerStyle={[
             themedStyles.libraryListContent,
@@ -443,7 +475,9 @@ function SourceShelfGridContent({
           onScroll={handleScroll}
           onMetricsChange={scrollProps?.onMetricsChange}
           alwaysRender={scrollProps?.alwaysRender}
-          onContentSizeChange={ReadingAnchor ? undefined : scrollProps?.onContentSizeChange}
+          onContentSizeChange={
+            ReadingAnchor ? undefined : scrollProps?.onContentSizeChange
+          }
           onScrollToTop={scrollProps?.onScrollToTop}
           scrollEnabled={interactive}
           onScrollBeginDrag={() => {
@@ -518,7 +552,10 @@ const SourceShelfGridRow = memo(function SourceShelfGridRow({
 
   if (shelfIdentity !== selectedShelfIdentity) {
     return (
-      <SourceShelfSkeletonRow columnCount={columnCount} label={loadingMessage} />
+      <SourceShelfSkeletonRow
+        columnCount={columnCount}
+        label={loadingMessage}
+      />
     );
   }
 

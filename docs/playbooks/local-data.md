@@ -55,7 +55,7 @@ The delivery coverage table is in
   of the Python sidecar. Reads and writes share its transaction queue; transaction
   callbacks use the private connection so readers cannot observe intermediate rows.
   Renderer access uses bounded, validated typed IPC, never SQL.
-- Browser uses the separate `lumoralingo-client-data` IndexedDB database. Read/write
+- Browser uses the separate `noquitlingo-client-data` IndexedDB database. Read/write
   transactions request strict durability; unavailable storage cannot become an
   in-memory successful save.
 - Business records, pending operations and sync checkpoints have no TTL. Normal
@@ -113,8 +113,8 @@ markers, and falls back to a one-item lookup only when identity is missing. It m
 not scan the shelf or delay the pull affordance behind optional metadata refresh.
 
 Content delivery opt-in and tickets use v3. The public resolution shape stays v1.
-The backend admits exact content before adding `X-Lumora-Local-Retention: v1`,
-`X-Lumora-Content-Key`, `X-Lumora-Content-Revision`, an ETag, and
+The backend admits exact content before adding `X-NoQuitLingo-Local-Retention: v1`,
+`X-NoQuitLingo-Content-Key`, `X-NoQuitLingo-Content-Revision`, an ETag, and
 `Cache-Control: private, max-age=0`. The same fields bind direct and negotiated
 200/206/304 responses; a 304 never repairs a missing file without an unconditional
 read. Descriptor/capability/renewal/error envelopes remain no-store. Transport

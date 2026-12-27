@@ -6,12 +6,12 @@ import {
   type MediaFiles,
   type MediaInvalidation,
   isMediaInvalidation,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { createIndexedDbMediaIndex } from "./indexedDbMediaIndex";
 
-const FILE_CACHE = "lumoralingo-client-media-files-v1";
-const LOCK = "lumoralingo-client-media-files-and-index-v1";
-const PREFIX = "/__lumora_client_media__/";
+const FILE_CACHE = "noquitlingo-client-media-files-v1";
+const LOCK = "noquitlingo-client-media-files-and-index-v1";
+const PREFIX = "/__noquitlingo_client_media__/";
 
 export async function createWebMediaStorage() {
   if (!navigator.locks || !globalThis.caches || !crypto.getRandomValues)
@@ -111,7 +111,7 @@ export async function createWebMediaStorage() {
   });
   const peers =
     typeof BroadcastChannel === "function"
-      ? new BroadcastChannel("lumoralingo-client-media-invalidation-v1")
+      ? new BroadcastChannel("noquitlingo-client-media-invalidation-v1")
       : null;
   const listeners = new Set<(change: MediaInvalidation) => void>();
   if (peers)

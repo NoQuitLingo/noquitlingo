@@ -38,9 +38,9 @@ export function matchesImageRetention(
   status: number,
 ) {
   const policy = headers["cache-control"];
-  const retention = headers["x-lumora-local-retention"];
-  const key = headers["x-lumora-content-key"];
-  const revision = headers["x-lumora-content-revision"];
+  const retention = headers["x-noquitlingo-local-retention"];
+  const key = headers["x-noquitlingo-content-key"];
+  const revision = headers["x-noquitlingo-content-revision"];
   if (status !== 200 && status !== 304) {
     return (
       policy === "private, no-store" &&

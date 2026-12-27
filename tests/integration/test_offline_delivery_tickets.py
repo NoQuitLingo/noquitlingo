@@ -63,7 +63,7 @@ async def test_ticket_controls_preserve_exact_length_through_gzip(delivery, kind
     headers = {
         **user_headers(rt.users[0]),
         "Accept-Encoding": "gzip",
-        "X-Lumora-Accept-Delivery": "v3",
+        "X-NoQuitLingo-Accept-Delivery": "v3",
     }
     if kind == "image":
         image = await publish_image(rt)
@@ -92,12 +92,12 @@ async def test_chapter_control_preserves_exact_length_through_gzip(chapter_book)
         headers={
             **book.headers[0],
             "Accept-Encoding": "gzip",
-            "X-Lumora-Accept-Delivery": "v3",
+            "X-NoQuitLingo-Accept-Delivery": "v3",
         },
     )
     assert (
         response.headers["Content-Type"]
-        == "application/vnd.lumora.chapter-delivery+json"
+        == "application/vnd.noquitlingo.chapter-delivery+json"
     )
     assert_uncompressed_control(response, rt.owner)
 
@@ -147,18 +147,25 @@ async def test_only_v2_opt_in_gets_ticket_and_v1_is_rejected(delivery):
         rt.provider.signings.clear()
         response = await rt.client.get(
             path,
-            headers={**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v1"},
+            headers={
+                **user_headers(rt.users[0]),
+                "X-NoQuitLingo-Accept-Delivery": "v1",
+            },
         )
         assert response.status_code == 422
         assert_private(response)
         assert not rt.provider.signings and not rt.provider.calls
         negotiated = await rt.client.get(
             path,
-            headers={**user_headers(rt.users[0]), "X-Lumora-Accept-Delivery": "v3"},
+            headers={
+                **user_headers(rt.users[0]),
+                "X-NoQuitLingo-Accept-Delivery": "v3",
+            },
         )
         assert negotiated.status_code == 200
         assert (
-            negotiated.headers["content-type"] == "application/vnd.lumora.delivery+json"
+            negotiated.headers["content-type"]
+            == "application/vnd.noquitlingo.delivery+json"
         )
         assert rt.owner.security.verify(negotiated.json()["read"]["capability"])
 
@@ -288,7 +295,7 @@ async def test_oversized_optional_ticket_preserves_ordinary_core(
     response = await rt.client.get(
         CORE,
         params={"source_id": book.source_ids[0]},
-        headers={**book.headers[0], "X-Lumora-Accept-Delivery": "v3"},
+        headers={**book.headers[0], "X-NoQuitLingo-Accept-Delivery": "v3"},
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("application/json")
@@ -302,7 +309,7 @@ async def test_v1_chapter_negotiation_is_rejected_without_provider_work(chapter_
     response = await rt.client.get(
         CORE,
         params={"source_id": book.source_ids[0]},
-        headers={**book.headers[0], "X-Lumora-Accept-Delivery": "v1"},
+        headers={**book.headers[0], "X-NoQuitLingo-Accept-Delivery": "v1"},
     )
     assert response.status_code == 422
     assert not book.opens and not rt.provider.calls and not rt.provider.signings

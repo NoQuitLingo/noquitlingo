@@ -165,7 +165,7 @@ _AUDIOBOOK_VALIDATION_TIMEOUT_SECONDS = 10 * 60.0
 _AUDIOBOOK_VALIDATION_MAX_RSS_BYTES = 1024 * 1024 * 1024
 _CONTENT_UPLOAD_MAX_CHUNK_BYTES = 4 * 1024 * 1024
 _MAX_SESSION_FILES = 2048
-_AUDIOBOOK_MEDIA_TYPE = "application/vnd.lumoralingo.audiobook+json"
+_AUDIOBOOK_MEDIA_TYPE = "application/vnd.noquitlingo.audiobook+json"
 _PUBLIC_STATUS = {
     "publishing": "validating",
     "removing": "removed",

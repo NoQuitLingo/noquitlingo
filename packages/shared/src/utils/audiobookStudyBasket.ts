@@ -2,7 +2,7 @@ import {
   identifyLexicalItem,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 
 export const AUDIOBOOK_STUDY_DOCUMENT_SCHEMA_VERSION = 2 as const;
 

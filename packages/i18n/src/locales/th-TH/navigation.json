@@ -113,7 +113,7 @@
       "allEmptyTitle": "เริ่มเรียน",
       "allEmptyDescription": "ครั้งหน้าคุณกลับมาอ่านหรือฟังต่อจากที่นี่ได้",
       "firstSessionTitle": "เริ่มเซสชันแรก 5 นาที",
-      "firstSessionDescription": "เลือกรายการ แล้ว LumoraLingo จะจำความคืบหน้าของคุณไว้ที่นี่",
+      "firstSessionDescription": "เลือกรายการ แล้ว NoQuitLingo จะจำความคืบหน้าของคุณไว้ที่นี่",
       "oneTapDescription": "แตะครั้งเดียวเพื่อเปิดพื้นที่เรียนรู้"
     },
     "actions": {
@@ -160,9 +160,9 @@
       "sourceNotFoundMessage": "แหล่งเนื้อหานี้อาจถูกนำออกหรือไม่มีอยู่ในคอลเลกชันปัจจุบัน",
       "sourceUnavailable": "แหล่งเนื้อหาไม่พร้อมใช้งาน",
       "unreadableArchive": "อ่านไฟล์เก็บถาวรไม่ได้",
-      "unreadableArchiveMessage": "LumoraLingo พบการ์ตูนนี้ แต่ไม่มีหน้าภาพที่อ่านได้",
+      "unreadableArchiveMessage": "NoQuitLingo พบการ์ตูนนี้ แต่ไม่มีหน้าภาพที่อ่านได้",
       "sourceUnavailableMessage": "ขณะนี้เปิดแหล่งเนื้อหานี้ไม่ได้",
-      "archiveUnreadable": "LumoraLingo พบไฟล์เก็บถาวรนี้แต่ไม่สามารถอ่านได้",
+      "archiveUnreadable": "NoQuitLingo พบไฟล์เก็บถาวรนี้แต่ไม่สามารถอ่านได้",
       "readingSourceTitle": "แหล่งเนื้อหาการอ่านไม่พร้อมใช้งาน",
       "readingDetailsMessage": "โหลดรายละเอียดของหนังสือนี้ไม่ได้ โปรดลองอีกครั้ง",
       "readingSourcesMessage": "โหลดแหล่งเนื้อหาการอ่านของคุณไม่ได้ โปรดลองอีกครั้ง",
@@ -217,7 +217,7 @@
       "untitledComic": "การ์ตูนไม่มีชื่อ",
       "comicFormat": "การ์ตูน {{format}}",
       "comicSummary": "เรื่องจากภาพที่บันทึกความคืบหน้าของหน้า",
-      "comicUnavailableMessage": "LumoraLingo พบไฟล์นี้ แต่ไม่สามารถเปิดเป็นเรื่องจากภาพที่อ่านได้",
+      "comicUnavailableMessage": "NoQuitLingo พบไฟล์นี้ แต่ไม่สามารถเปิดเป็นเรื่องจากภาพที่อ่านได้",
       "needsAttention": "ต้องตรวจสอบ",
       "pageCount_other": "{{formattedCount}} หน้า",
       "trackCount_other": "{{formattedCount}} แทร็ก",
@@ -303,7 +303,7 @@
     },
     "visualReading": {
       "emptyTitle": "เพิ่มการ์ตูนหรือ EPUB แบบหน้าภาพเพื่อเริ่มอ่านจากภาพ",
-      "emptyMessage": "LumoraLingo สแกนคลังภายในเครื่องและบันทึกความคืบหน้าของหน้าระหว่างเว็บกับมือถือ",
+      "emptyMessage": "NoQuitLingo สแกนคลังภายในเครื่องและบันทึกความคืบหน้าของหน้าระหว่างเว็บกับมือถือ",
       "formats": "รูปแบบที่รองรับ: .cbz, .zip, .cbr, .rar, .epub แบบหน้าภาพ",
       "unavailableTitle": "การอ่านจากภาพไม่พร้อมใช้งาน",
       "unavailableMessage": "โหลดแหล่งการอ่านจากภาพของคุณไม่ได้ โปรดลองอีกครั้ง",

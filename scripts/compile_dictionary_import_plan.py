@@ -4,7 +4,7 @@ import argparse
 import json
 from pathlib import Path
 
-from lumoralingo_dictionary.compilers.import_plan import (
+from noquitlingo_dictionary.compilers.import_plan import (
     run_import_plan,
 )
 
@@ -17,7 +17,9 @@ def parse_args() -> argparse.Namespace:
         description="Compile selected sources from a local dictionary import plan"
     )
     parser.add_argument("--plan-json", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("dictionary-artifacts"))
+    parser.add_argument(
+        "--output-root", type=Path, default=Path("dictionary-artifacts")
+    )
     parser.add_argument(
         "--source-id",
         action="append",
@@ -76,8 +78,7 @@ def main() -> int:
     )
     return (
         0
-        if summary["skipped_source_count"] == 0
-        and summary["selected_source_count"] > 0
+        if summary["skipped_source_count"] == 0 and summary["selected_source_count"] > 0
         else 1
     )
 

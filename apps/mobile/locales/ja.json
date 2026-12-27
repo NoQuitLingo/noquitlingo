@@ -1,11 +1,12 @@
 {
   "ios": {
-    "CFBundleDisplayName": "LumoraLingo",
+    "CFBundleDisplayName": "NoQuitLingo",
+    "NSCameraUsageDescription": "NoQuitLingo は、拡張機能の QR コードの読み取りと、ライブアシスタントのカメラをオンにしたときの映像共有にカメラを使用します。",
     "NSMicrophoneUsageDescription": "マイクは音声入力とスピーキング練習に使用します。",
-    "NSSpeechRecognitionUsageDescription": "LumoraLingo は音声認識を使い、辞書で入力した音声を文字に変換します。Apple が音声をオンラインで処理する場合があります。",
-    "NSPhotoLibraryUsageDescription": "LumoraLingo がプロフィール画像を選択することを許可します。"
+    "NSSpeechRecognitionUsageDescription": "NoQuitLingo は音声認識を使い、辞書で入力した音声を文字に変換します。Apple が音声をオンラインで処理する場合があります。",
+    "NSPhotoLibraryUsageDescription": "NoQuitLingo がプロフィール画像を選択することを許可します。"
   },
   "android": {
-    "app_name": "LumoraLingo"
+    "app_name": "NoQuitLingo"
   }
 }

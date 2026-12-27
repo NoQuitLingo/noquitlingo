@@ -1,4 +1,4 @@
-import type { MessageKey, MessageValues } from "@lumoralingo/i18n";
+import type { MessageKey, MessageValues } from "@noquitlingo/i18n";
 import type {
   OpenDialogOptions,
   SaveDialogOptions,
@@ -64,27 +64,21 @@ export function createLocalRecoveryController(options: {
       return response.result;
     };
     try {
+      const extension = "noquitlingo-recovery";
+      const filters = [
+        { name: t("desktop:localRecovery.archive"), extensions: [extension] },
+      ];
       const selected =
         purpose === "backup"
           ? await options.dialogs.save({
               title: t("desktop:localRecovery.create"),
-              defaultPath: `lumoralingo-${new Date().toISOString().replace(/[:.]/g, "-")}.lumora-recovery`,
-              filters: [
-                {
-                  name: t("desktop:localRecovery.archive"),
-                  extensions: ["lumora-recovery"],
-                },
-              ],
+              defaultPath: `noquitlingo-${new Date().toISOString().replace(/[:.]/g, "-")}.${extension}`,
+              filters,
             })
           : await options.dialogs.open({
               title: t("desktop:localRecovery.restore"),
               properties: ["openFile"],
-              filters: [
-                {
-                  name: t("desktop:localRecovery.archive"),
-                  extensions: ["lumora-recovery"],
-                },
-              ],
+              filters,
             });
       const path =
         "filePaths" in selected ? selected.filePaths[0] : selected.filePath;

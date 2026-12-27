@@ -8,7 +8,6 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import {
-  Check,
   Highlighter,
   Loader2,
   RotateCw,
@@ -25,9 +24,9 @@ import { CollapsibleReaderChrome } from "../../components/reading/CollapsibleRea
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { visualActivity } from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { visualActivity } from "@noquitlingo/shared/current-activity";
 import {
   usePdfAnnotationState,
   annotationFailureMessage,
@@ -50,8 +49,8 @@ import {
 import {
   isReadingLookupEligible,
   unwrapPdfReaderMessage,
-} from "@lumoralingo/shared/pdf-reader";
-import { CacheReadError } from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/pdf-reader";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useWebPdfReadModel } from "./useWebPdfReadModel";
 import { usePdfResumeGuard } from "./usePdfContinuousNavigation";
@@ -62,6 +61,7 @@ import {
   usePdfSlowOpen,
   useWebPdfPageCache,
 } from "./usePdfPages";
+import { PdfHighlightDeleteDialog } from "./PdfHighlightDeleteDialog";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import { usePdfTextWindows } from "./usePdfTextWindows";
 import { type PdfBundle, type PdfLoadPolicy } from "../../api/pdf";
@@ -97,7 +97,7 @@ import {
 } from "./mobilePdfBridge";
 import { classifyPdfReaderError } from "./pdfReaderErrors";
 import { normalizePdfPages } from "./pdfReaderState";
-import { pdfActivity } from "@lumoralingo/shared/current-activity";
+import { pdfActivity } from "@noquitlingo/shared/current-activity";
 import { useDetailedActivitySource } from "../../currentActivity/useDetailedActivitySource";
 import {
   applyWebLocaleMetadata,
@@ -1098,15 +1098,20 @@ function MobilePdfReaderLifetime({
   }, []);
 
   useEffect(() => {
+    if (pendingDeleteHighlightId !== null) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") clearSelection();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [clearSelection]);
+  }, [clearSelection, pendingDeleteHighlightId]);
 
   useEffect(() => {
-    if (!textSelection && !highlightSelection) return;
+    if (
+      pendingDeleteHighlightId !== null ||
+      (!textSelection && !highlightSelection)
+    )
+      return;
     const handlePointerOutside = (event: MouseEvent | TouchEvent) => {
       if (
         event.target instanceof Element &&
@@ -1129,7 +1134,12 @@ function MobilePdfReaderLifetime({
       window.removeEventListener("mousedown", handlePointerOutside);
       window.removeEventListener("touchstart", handleTouchStart);
     };
-  }, [clearSelection, highlightSelection, textSelection]);
+  }, [
+    clearSelection,
+    highlightSelection,
+    pendingDeleteHighlightId,
+    textSelection,
+  ]);
 
   const normalizeSelectionRects = useCallback(
     (selection: PdfTextSelection) => {
@@ -1406,9 +1416,6 @@ function MobilePdfReaderLifetime({
         )
           return;
         postPdfReaderMessage({ type: "HIGHLIGHT_DELETED", annotationId });
-        setPendingDeleteHighlightId((current) =>
-          current === annotationId ? null : current,
-        );
         if (selectionVersionRef.current === selectionVersion) {
           if (options.clearActiveSelection) clearSelection();
           else setSelectionError(null);
@@ -1426,9 +1433,6 @@ function MobilePdfReaderLifetime({
           ),
           fatal: false,
         });
-        setPendingDeleteHighlightId((current) =>
-          current === annotationId ? null : current,
-        );
         const code = (deleteError as { code?: string } | null)?.code;
         if (code === "conflict" || code === "restricted") return;
         if (selectionVersionRef.current === selectionVersion)
@@ -1454,12 +1458,9 @@ function MobilePdfReaderLifetime({
     ],
   );
 
-  const handleDeleteHighlight = useCallback(async () => {
-    if (!highlightSelection) return;
-    await deleteHighlightById(highlightSelection.highlightId, {
-      clearActiveSelection: true,
-    });
-  }, [deleteHighlightById, highlightSelection]);
+  useLayoutEffect(() => {
+    setPendingDeleteHighlightId(null);
+  }, [annotationModel.data.admission, annotationsEditable]);
 
   useEffect(() => {
     const applyNativeAuth = async (
@@ -1665,6 +1666,19 @@ function MobilePdfReaderLifetime({
 
   return (
     <div className="fixed inset-0 flex flex-col overflow-hidden bg-surface-canvas text-text-primary">
+      {pendingDeleteHighlightId !== null && annotationsEditable && (
+        <PdfHighlightDeleteDialog
+          ids={[pendingDeleteHighlightId]}
+          highlights={savedHighlights}
+          onClose={() => setPendingDeleteHighlightId(null)}
+          onConfirm={() => {
+            void deleteHighlightById(pendingDeleteHighlightId, {
+              clearActiveSelection:
+                highlightSelection?.highlightId === pendingDeleteHighlightId,
+            });
+          }}
+        />
+      )}
       <PageProgressChoice
         conflict={reader.data.progressConflict}
         onChoose={async (choice) => {
@@ -1823,50 +1837,18 @@ function MobilePdfReaderLifetime({
                           {!isReadOnlyMode ? (
                             <button
                               type="button"
-                              aria-label={
-                                pendingDeleteHighlightId === highlight.id
-                                  ? t(
-                                      "content:pdf.confirmDeleteHighlightA11y",
-                                      {
-                                        id: highlightLabel(highlight),
-                                      },
-                                    )
-                                  : t("content:pdf.deleteHighlightA11y", {
-                                      id: highlightLabel(highlight),
-                                    })
-                              }
-                              title={
-                                pendingDeleteHighlightId === highlight.id
-                                  ? t("content:pdf.confirmDelete")
-                                  : t("content:pdf.deleteHighlight")
-                              }
+                              disabled={!annotationsEditable}
+                              aria-label={t("content:pdf.deleteHighlightA11y", {
+                                id: highlightLabel(highlight),
+                              })}
+                              title={t("content:pdf.deleteHighlight")}
                               onClick={(event) => {
                                 event.stopPropagation();
-                                if (pendingDeleteHighlightId === highlight.id) {
-                                  void deleteHighlightById(highlight.id, {
-                                    clearActiveSelection:
-                                      highlightSelection?.highlightId ===
-                                      highlight.id,
-                                  });
-                                  return;
-                                }
                                 setPendingDeleteHighlightId(highlight.id);
                               }}
                               className="absolute end-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg"
                             >
-                              <span
-                                className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition-colors ${
-                                  pendingDeleteHighlightId === highlight.id
-                                    ? "border-status-error-fg/30 bg-status-error-fg/10 text-status-error-fg"
-                                    : "border-transparent"
-                                }`}
-                              >
-                                {pendingDeleteHighlightId === highlight.id ? (
-                                  <Check className="h-3.5 w-3.5" />
-                                ) : (
-                                  <X className="h-3.5 w-3.5" />
-                                )}
-                              </span>
+                              <X aria-hidden="true" className="h-3.5 w-3.5" />
                             </button>
                           ) : null}
                         </div>
@@ -2157,7 +2139,12 @@ function MobilePdfReaderLifetime({
                               type="button"
                               aria-label={t("content:pdf.deleteHighlight")}
                               title={t("content:pdf.deleteHighlight")}
-                              onClick={() => void handleDeleteHighlight()}
+                              onClick={() => {
+                                if (highlightSelection)
+                                  setPendingDeleteHighlightId(
+                                    highlightSelection.highlightId,
+                                  );
+                              }}
                               disabled={!annotationsEditable}
                               className="inline-flex h-9 w-9 items-center justify-center rounded text-status-danger-fg"
                             >

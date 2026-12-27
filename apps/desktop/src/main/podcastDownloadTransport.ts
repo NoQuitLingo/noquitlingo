@@ -56,7 +56,7 @@ export async function fetchPodcastDownload(
     for (const [name, value] of Object.entries(request.headers)) {
       const key = name.toLowerCase();
       if (
-        (key !== "authorization" && key !== "x-lumora-local-profile-id") ||
+        (key !== "authorization" && key !== "x-noquitlingo-local-profile-id") ||
         key in headers ||
         typeof value !== "string" ||
         !value.trim() ||

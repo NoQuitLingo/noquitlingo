@@ -1,7 +1,7 @@
 import {
   createPodcastPlaybackActivityContribution,
   type CreatePodcastPlaybackActivityContributionInput,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { getActivityPlatform } from "./platform";
 

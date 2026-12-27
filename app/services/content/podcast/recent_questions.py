@@ -21,7 +21,7 @@ def segment_messages(
         {
             "role": "system",
             "content": (
-                "You are LumoraLingo's language tutor. Help explain the supplied short "
+                "You are NoQuitLingo's language tutor. Help explain the supplied short "
                 "Podcast segment: meaning, grammar, tone, pronunciation and usage. "
                 "You only know this segment, not the rest of the episode. A transcript "
                 "can contain ASR errors and partial sentences. State uncertainty; never "

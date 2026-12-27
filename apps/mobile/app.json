@@ -1,8 +1,9 @@
 {
   "expo": {
-    "name": "LumoraLingo",
-    "slug": "lumoralingo-mobile",
-    "scheme": "lumoralingo",
+    "name": "NoQuitLingo",
+    "slug": "noquitlingo",
+    "scheme": "noquitlingo",
+    "updates": { "enabled": false },
     "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -37,14 +38,14 @@
         "UIBackgroundModes": ["audio", "fetch"],
         "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.lumoralingo.practice"
+      "bundleIdentifier": "com.noquitlingo.practice"
     },
     "android": {
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#111318"
       },
-      "package": "com.lumoralingo.practice",
+      "package": "com.noquitlingo.practice",
       "permissions": [
         "INTERNET",
         "android.permission.FOREGROUND_SERVICE",
@@ -121,16 +122,16 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Allow LumoraLingo to share camera frames when you enable the Live Assistant camera.",
+          "cameraPermission": "NoQuitLingo uses the camera to scan extension QR codes or share images when you enable the Live Assistant camera.",
           "recordAudioAndroid": false,
-          "barcodeScannerEnabled": false
+          "barcodeScannerEnabled": true
         }
       ],
       "expo-image",
       [
         "expo-image-picker",
         {
-          "photosPermission": "Allow LumoraLingo to choose a profile picture."
+          "photosPermission": "Allow NoQuitLingo to choose a profile picture."
         }
       ],
       ["expo-sensors", { "motionPermission": false }],
@@ -150,9 +151,8 @@
       "minimumServerVersion": null,
       "router": {},
       "eas": {
-        "projectId": "8a805081-2af4-496a-ba11-90917353f401"
+        "projectId": "ef1845e0-7ce7-459d-8c49-de567b873dad"
       }
-    },
-    "owner": "gratitude8160"
+    }
   }
 }

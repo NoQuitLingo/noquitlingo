@@ -10,7 +10,7 @@ import {
   isSupportedUiLocale,
   normalizeUiLocalePreference,
   resolveUiLocale,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import type {
   DesktopProviderConfig,
   DesktopProviderDomain,

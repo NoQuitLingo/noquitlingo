@@ -1,4 +1,4 @@
-import type { SentenceStudyCompletionState } from "@lumoralingo/shared";
+import type { SentenceStudyCompletionState } from "@noquitlingo/shared";
 import { View } from "react-native";
 
 import { SentenceStudyCompletedView } from "../../features/reading/SentenceStudyCompletedView";

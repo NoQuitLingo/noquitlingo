@@ -1,12 +1,12 @@
 import React, { memo, useContext, useMemo } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   buildReadingSentenceSpans,
   isReadingStudyEmphasized,
   ReadingTextContext,
   ReadingWordWiseContext,
   splitReadingLookupRuns,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { ReadingWordWiseTips } from "../../reading/ReadingWordWiseTips";
 import type { SentenceBlockProps } from "../types";
 import { renderInlineTextRange } from "./richText";

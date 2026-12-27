@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, Eye, HelpCircle, RotateCcw } from "lucide-react-native";
 import { ScrollView, Text, TouchableOpacity, View } from "react-native";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { SurfaceCard } from "../../../components/ui/SurfaceCard";
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";

@@ -14,7 +14,7 @@ export interface ChapterDeliveryTransport {
   sha256?(bytes: Uint8Array): Promise<string>;
 }
 
-const DELIVERY_TYPE = "application/vnd.lumora.chapter-delivery+json";
+const DELIVERY_TYPE = "application/vnd.noquitlingo.chapter-delivery+json";
 const CONTROL_LIMIT = 64 * 1024;
 const CORE_LIMIT = 4 * 1024 * 1024;
 // Fetch chunks can come from another JS realm. Use the intrinsic typed-array
@@ -464,7 +464,7 @@ export async function fetchChapterDelivery(options: {
         let response = await accept(
           await options.initialRequest({
             signal,
-            headers: { "X-Lumora-Accept-Delivery": "v3" },
+            headers: { "X-NoQuitLingo-Accept-Delivery": "v3" },
           }),
           signal,
         );
@@ -517,7 +517,7 @@ export async function fetchChapterDelivery(options: {
                 signal,
                 headers: {
                   Accept: "application/json",
-                  "X-Lumora-Delivery-Capability": current.read.capability,
+                  "X-NoQuitLingo-Delivery-Capability": current.read.capability,
                 },
                 cache: "no-store",
                 credentials: "omit",
@@ -578,7 +578,7 @@ export async function fetchChapterDelivery(options: {
               signal,
               headers: {
                 Accept: DELIVERY_TYPE,
-                "X-Lumora-Accept-Delivery": "v3",
+                "X-NoQuitLingo-Accept-Delivery": "v3",
               },
             }),
             signal,

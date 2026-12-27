@@ -5,7 +5,7 @@ import {
   type Collocation,
   type CollocationDisplayLevel,
   type CollocationStore,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import {
   filterOutMasteredLookupItems,
@@ -155,7 +155,9 @@ export function getReadingBenchmarkData(
   const allSentences = collectArticleSentences(article);
   const resolveSentenceIndex = (sentence: string) => {
     const normalized = normalizeSentence(sentence);
-    const index = allSentences.findIndex((candidate) => candidate === normalized);
+    const index = allSentences.findIndex(
+      (candidate) => candidate === normalized,
+    );
     return index >= 0 ? index : 0;
   };
   const lookupItems = filterOutMasteredLookupItems(
@@ -165,7 +167,8 @@ export function getReadingBenchmarkData(
       sourceId,
     ),
   );
-  const renderArticle = buildReadingRenderArticle(article, lookupItems) || article;
+  const renderArticle =
+    buildReadingRenderArticle(article, lookupItems) || article;
   const collocationCount = Object.values(
     readingBenchmarkCollocationsBySentence,
   ).reduce((total, items) => total + items.length, 0);
@@ -181,8 +184,9 @@ export function getReadingBenchmarkData(
     lookupItems,
     masteredLookupTexts: getMasteredLookupTexts(readingBenchmarkLookupLogs),
     collocationsBySentence: readingBenchmarkCollocationsBySentence,
-    collocationSentenceCount: Object.keys(readingBenchmarkCollocationsBySentence)
-      .length,
+    collocationSentenceCount: Object.keys(
+      readingBenchmarkCollocationsBySentence,
+    ).length,
     collocationCount,
     prefetchSentences: readingBenchmarkPrefetchSentences,
     harSummary: readingBenchmarkHarSummary,

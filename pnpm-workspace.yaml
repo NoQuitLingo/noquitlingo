@@ -78,6 +78,7 @@ allowBuilds:
   electron: true
   electron-winstaller: true
   esbuild: true
+  koffi: false
   # Its postinstall only emits a version-range warning; no build artifacts are needed.
   protobufjs: false
 

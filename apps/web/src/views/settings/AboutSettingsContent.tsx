@@ -1,7 +1,7 @@
 import type { MouseEventHandler } from "react";
 import { NotebookText, ScrollText, Tag } from "lucide-react";
 import { Link } from "react-router-dom";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { LegalDocumentLink } from "../auth/SignupLegalNotice";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useOptionalToast } from "../../components/ui/Toast";

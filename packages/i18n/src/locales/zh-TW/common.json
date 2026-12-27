@@ -1,7 +1,7 @@
 {
-  "appName": "LumoraLingo",
+  "appName": "NoQuitLingo",
   "appMetadata": {
-    "title": "LumoraLingo",
+    "title": "NoQuitLingo",
     "description": "集閱讀、聽力、口語與詞匯練習于一體的英語學習平臺"
   },
   "refreshFailures": {
@@ -28,7 +28,7 @@
   },
   "status": {
     "loading": "正在載入…",
-    "loadingApp": "正在載入 LumoraLingo…"
+    "loadingApp": "正在載入 NoQuitLingo…"
   },
   "a11y": {
     "dialog": "對話框",
@@ -37,13 +37,13 @@
     "dismissNotification": "關閉通知"
   },
   "recovery": {
-    "title": "LumoraLingo 需要重新載入",
+    "title": "NoQuitLingo 需要重新載入",
     "message": "發生了意外問題。請重新載入應用，並從最近儲存的進度繼續。",
-    "action": "重新載入 LumoraLingo"
+    "action": "重新載入 NoQuitLingo"
   },
   "desktopSetup": {
     "unavailableTitle": "桌面版尚未設定完成",
-    "unavailableMessage": "LumoraLingo 無法開啟此裝置上的本機檔案。請前往設定檢查桌面版設定，或匯出診斷資訊。"
+    "unavailableMessage": "NoQuitLingo 無法開啟此裝置上的本機檔案。請前往設定檢查桌面版設定，或匯出診斷資訊。"
   },
   "placeholders": {
     "learn": "學習功能（即將推出）",

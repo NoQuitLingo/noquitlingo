@@ -1,7 +1,7 @@
 import { memo, useMemo, useState } from "react";
 import { I18nManager, Platform } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { PodcastReviewClipResponse } from "@lumoralingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { PodcastReviewClipResponse } from "@noquitlingo/api";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
 import {
   useMobileTheme,

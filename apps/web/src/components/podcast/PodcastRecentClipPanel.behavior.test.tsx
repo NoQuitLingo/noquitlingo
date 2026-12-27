@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import {
   buildEffectiveHighlightSets,
   type PodcastRecentTranscription,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useHighlightState } from "../../hooks/useHighlightState";
 import { PodcastRecentClipPanel } from "./PodcastRecentClipPanel";
 

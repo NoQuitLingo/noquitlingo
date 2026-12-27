@@ -8,9 +8,9 @@ import {
   useState,
 } from "react";
 import { CircleAlert } from "lucide-react";
-import { authService } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useEmailVerification } from "@lumoralingo/shared";
+import { authService } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useEmailVerification } from "@noquitlingo/shared";
 import { RegistrationChallenge } from "../../views/auth/RegistrationChallenge";
 import { BackIconButton, Button } from "../ui";
 import { Dialog } from "../ui/Dialog";

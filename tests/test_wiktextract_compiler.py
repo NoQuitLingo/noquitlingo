@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from lumoralingo_dictionary.artifacts import DictionarySourceRegistry
-from lumoralingo_dictionary.artifacts.payload_audit import audit_artifact_payloads
-from lumoralingo_dictionary.compilers.wiktextract import (
+from noquitlingo_dictionary.artifacts import DictionarySourceRegistry
+from noquitlingo_dictionary.artifacts.payload_audit import audit_artifact_payloads
+from noquitlingo_dictionary.compilers.wiktextract import (
     WiktextractCompiler,
     wiktextract_records_to_entry,
 )

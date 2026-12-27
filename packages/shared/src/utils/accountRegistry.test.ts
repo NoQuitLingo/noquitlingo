@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import type { TokenStorage } from "@lumoralingo/api";
+import type { TokenStorage } from "@noquitlingo/api";
 import {
   ACCOUNT_REGISTRY_STORAGE_KEY,
   beginLoginAccountAttempt,

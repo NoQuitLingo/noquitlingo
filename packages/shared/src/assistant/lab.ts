@@ -4,8 +4,8 @@ import {
   liveAssistantApi,
   type ClientCapabilities,
   type LiveAssistantModelId,
-} from "@lumoralingo/api";
-import type { I18nRuntime } from "@lumoralingo/i18n";
+} from "@noquitlingo/api";
+import type { I18nRuntime } from "@noquitlingo/i18n";
 import {
   getClientCapabilitiesSnapshot,
   watchClientOffer,
@@ -258,7 +258,7 @@ export function createAssistantSession(options: AssistantOptions) {
       assertTarget(surface);
       const path =
         surface === "fixture"
-          ? "/_fixture/assistant/v2/query"
+          ? "/api/_fixture/assistant/v2/query"
           : "/api/assistant/v2/query";
       return apiPost<Outcome>(path, action, { signal });
     },
@@ -289,8 +289,8 @@ export function createAssistantSession(options: AssistantOptions) {
       const url = createBackendResolver(origin).resolveWsUrl(path);
       if (!canOpen()) return null;
       const socket = new WebSocket(url, [
-        ...(surface === "fixture" ? ["lumora-assistant-lab-v2"] : []),
-        "lumora-assistant-v2",
+        ...(surface === "fixture" ? ["noquitlingo-assistant-lab-v2"] : []),
+        "noquitlingo-assistant-v2",
         `bearer.${credential.accessToken}`,
       ]);
       if (surface !== "fixture") return socket;

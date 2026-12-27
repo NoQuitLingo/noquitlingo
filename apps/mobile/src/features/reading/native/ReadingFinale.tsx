@@ -9,7 +9,7 @@ import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { cancelAnimation, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import type { SourceShelfItem } from "@lumoralingo/api";
+import type { SourceShelfItem } from "@noquitlingo/api";
 import { FinaleContext, type FinaleAction } from "./ReadingFinalePull";
 import { useBookFinale } from "./BookFinaleProvider";
 import { BookFinaleOverlay } from "./BookFinaleOverlay";

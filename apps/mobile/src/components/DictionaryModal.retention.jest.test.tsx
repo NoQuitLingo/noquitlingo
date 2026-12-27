@@ -2,7 +2,7 @@ import React from "react";
 import { ScrollView } from "react-native";
 import { act, fireEvent, screen } from "@testing-library/react-native";
 import { renderWithProviders as render } from "../test/renderWithProviders";
-import { vocabularyApi } from "@lumoralingo/api";
+import { vocabularyApi } from "@noquitlingo/api";
 import { DictionaryModal } from "./DictionaryModal";
 
 let mockAdmission = { scope: "account-a", epoch: 0 };
@@ -57,7 +57,7 @@ jest.mock("lucide-react-native", () =>
     ].map((name) => [name, () => null]),
   ),
 );
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   vocabularyApi: { getContexts: jest.fn(), getUsages: jest.fn() },
 }));
 

@@ -3,14 +3,14 @@
  */
 
 import { useState, useEffect, useRef } from "react";
-import { authService } from "@lumoralingo/api";
-import type { CachedPodcastRecentItem } from "@lumoralingo/shared/client-cache";
+import { authService } from "@noquitlingo/api";
+import type { CachedPodcastRecentItem } from "@noquitlingo/shared/client-cache";
 import { Play, Clock, Loader2 } from "lucide-react";
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   usePodcast,
   usePodcastPlaybackProgress,

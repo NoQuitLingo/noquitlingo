@@ -11,7 +11,7 @@ jest.mock("expo-router", () => ({
   }),
 }));
 
-jest.mock("@lumoralingo/shared/release-notes", () => ({
+jest.mock("@noquitlingo/shared/release-notes", () => ({
   readReleaseNotes: () => [
     {
       id: "resume-listening",

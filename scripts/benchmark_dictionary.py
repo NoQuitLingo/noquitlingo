@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 from time import perf_counter
 
-from lumoralingo_dictionary.benchmarking import get_benchmark_corpus, summarize_samples
-from lumoralingo_dictionary.parsers.collins import collins_parser
-from lumoralingo_dictionary.parsers.ldoce import ldoce_parser
+from noquitlingo_dictionary.benchmarking import get_benchmark_corpus, summarize_samples
+from noquitlingo_dictionary.parsers.collins import collins_parser
+from noquitlingo_dictionary.parsers.ldoce import ldoce_parser
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -26,7 +26,9 @@ def _parse_word(source: str, word: str):
     return ldoce_parser.parse(html, word)
 
 
-def _build_word_result(word: str, samples: list[float], found: bool) -> dict[str, object]:
+def _build_word_result(
+    word: str, samples: list[float], found: bool
+) -> dict[str, object]:
     return {
         "word": word,
         "found": found,

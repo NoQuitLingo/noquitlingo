@@ -3,9 +3,9 @@ export {
   getReadingReviewSignalKey,
   removeReadingReviewSignal,
   replaceReadingReviewSignal,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 export type {
   AddReadingReviewSignalInput,
   ReadingReviewSignalMap,
   ReadingReviewSignalPayload,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";

@@ -1,4 +1,4 @@
-import type { PodcastArtworkResource } from "@lumoralingo/api";
+import type { PodcastArtworkResource } from "@noquitlingo/api";
 import { CacheReadError } from "../errors";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import type { CacheResource } from "../types";

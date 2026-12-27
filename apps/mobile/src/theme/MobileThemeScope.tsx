@@ -10,7 +10,7 @@ import {
   DEFAULT_THEME_ID,
   THEME_IDS,
   type ThemeId,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 import { themeVariablesByTheme } from "../styles/tokens";
 import { getMobileTheme } from "./mobileTheme";

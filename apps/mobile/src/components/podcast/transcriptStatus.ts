@@ -1,4 +1,2 @@
-export { resolveTranscriptStatus } from "@lumoralingo/shared";
-export type {
-  TranscriptStatus as TranscriptVisualState,
-} from "@lumoralingo/shared";
+export { resolveTranscriptStatus } from "@noquitlingo/shared";
+export type { TranscriptStatus as TranscriptVisualState } from "@noquitlingo/shared";

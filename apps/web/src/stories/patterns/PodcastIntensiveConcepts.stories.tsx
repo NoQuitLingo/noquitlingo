@@ -4,7 +4,7 @@ import type {
   AudioPlayerActions,
   AudioPlayerState,
   AudioSegment,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { AudioPlayerUI } from "../../components/content/renderers/AudioContentRenderer";
 import type { ContentBundle } from "../../components/content/types";

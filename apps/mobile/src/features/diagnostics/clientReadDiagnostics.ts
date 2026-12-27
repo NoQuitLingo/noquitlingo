@@ -7,7 +7,7 @@ import {
   CacheReadError,
   CLIENT_CACHE_LIMITS,
   type ClientReadCache,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   beginPreviewDiagnostics,
   PREVIEW_DIAGNOSTICS_ENABLED,
@@ -92,7 +92,7 @@ export function bindMobileClientReadDiagnostics(
     active?.handle.record(name, input);
   };
   const inspect = (query: Query) => {
-    const meta = record(query.meta?.lumoraClientRead);
+    const meta = record(query.meta?.noQuitLingoClientRead);
     if (!scope || meta?.scope !== scope) return;
     const domain = domainName(meta.domain);
     if (domain === "UNKNOWN") return;

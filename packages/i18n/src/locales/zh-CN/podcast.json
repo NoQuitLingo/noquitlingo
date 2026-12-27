@@ -361,7 +361,7 @@
     "issues": {
       "secureConnection": "无法验证这个播客的安全连接。",
       "network": "无法连接这个播客，请稍后重新导入。",
-      "access": "这个播客需要 LumoraLingo 当前没有的访问权限。",
+      "access": "这个播客需要 NoQuitLingo 当前没有的访问权限。",
       "notFound": "未找到这个播客。",
       "invalidFormat": "无法读取这个订阅格式。",
       "default": "无法导入这个播客，请稍后重试。"
@@ -567,6 +567,13 @@
     "clipMoment": "将这一刻标记为 Clip（C）",
     "clip": "Clip",
     "flagged_other": "已标记 {{formattedCount}} 处"
+  },
+  "device": {
+    "manageHint": "点击进入精听，右键点击或长按可管理转录文本。",
+    "installFirst": "请在设置中安装所选模型，或选择「云端」。",
+    "removeTranscript": "从此设备移除转录文本",
+    "removed": "已移除私密转录文本",
+    "cancel": "取消转录"
   },
   "transcription": {
     "inProgressTitle": "转录进行中",

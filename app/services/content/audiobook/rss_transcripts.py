@@ -529,7 +529,7 @@ def rss_transcript_response(owner, read, job, *, user_id, retained_result=False)
         headers={
             "Cache-Control": "private, no-store",
             "Content-Encoding": "identity",
-            "Vary": "Authorization, X-Lumora-Local-Profile-ID, Accept-Encoding",
+            "Vary": "Authorization, X-NoQuitLingo-Local-Profile-ID, Accept-Encoding",
             "X-Content-Type-Options": "nosniff",
         },
     )

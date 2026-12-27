@@ -113,7 +113,7 @@
       "allEmptyTitle": "ابدأ التعلّم",
       "allEmptyDescription": "في المرة القادمة، يمكنك متابعة القراءة أو الاستماع من هنا.",
       "firstSessionTitle": "ابدأ جلستك الأولى لمدة 5 دقائق",
-      "firstSessionDescription": "اختر عنصرًا وسيتذكر LumoraLingo تقدمك هنا.",
+      "firstSessionDescription": "اختر عنصرًا وسيتذكر NoQuitLingo تقدمك هنا.",
       "oneTapDescription": "نقرة واحدة تفتح مساحة عمل التعلّم."
     },
     "actions": {
@@ -180,9 +180,9 @@
       "sourceNotFoundMessage": "ربما أزيل هذا المصدر أو لم يعد متاحًا في المجموعة الحالية.",
       "sourceUnavailable": "المصدر غير متاح",
       "unreadableArchive": "أرشيف غير قابل للقراءة",
-      "unreadableArchiveMessage": "عثر LumoraLingo على هذه القصة المصوّرة، لكنها لا تحتوي على صفحات صور قابلة للقراءة.",
+      "unreadableArchiveMessage": "عثر NoQuitLingo على هذه القصة المصوّرة، لكنها لا تحتوي على صفحات صور قابلة للقراءة.",
       "sourceUnavailableMessage": "لا يمكن فتح هذا المصدر الآن.",
-      "archiveUnreadable": "عثر LumoraLingo على هذا الأرشيف، لكنه لا يستطيع قراءته.",
+      "archiveUnreadable": "عثر NoQuitLingo على هذا الأرشيف، لكنه لا يستطيع قراءته.",
       "readingSourceTitle": "مصدر القراءة غير متاح",
       "readingDetailsMessage": "تعذّر تحميل تفاصيل هذا الكتاب. حاول مرة أخرى.",
       "readingSourcesMessage": "تعذّر تحميل مصادر القراءة. حاول مرة أخرى.",
@@ -237,7 +237,7 @@
       "untitledComic": "قصة مصوّرة بلا عنوان",
       "comicFormat": "قصة مصوّرة بتنسيق {{format}}",
       "comicSummary": "قصة قائمة على الصور مع حفظ تقدم الصفحات.",
-      "comicUnavailableMessage": "عثر LumoraLingo على هذا الملف، لكن لا يمكن فتحه كقصة مرئية قابلة للقراءة.",
+      "comicUnavailableMessage": "عثر NoQuitLingo على هذا الملف، لكن لا يمكن فتحه كقصة مرئية قابلة للقراءة.",
       "needsAttention": "يتطلب الانتباه",
       "pageCount_zero": "{{formattedCount}} صفحة",
       "pageCount_one": "{{formattedCount}} صفحة",
@@ -338,7 +338,7 @@
     },
     "visualReading": {
       "emptyTitle": "أضف قصصًا مصوّرة أو ملفات EPUB بصفحات صور لبدء القراءة المرئية.",
-      "emptyMessage": "يفحص LumoraLingo مكتباتك المحلية ويحفظ تقدم الصفحات عبر الويب والجوال.",
+      "emptyMessage": "يفحص NoQuitLingo مكتباتك المحلية ويحفظ تقدم الصفحات عبر الويب والجوال.",
       "formats": "التنسيقات المدعومة: ‎.cbz و‎.zip و‎.cbr و‎.rar وملفات ‎.epub ذات صفحات الصور",
       "unavailableTitle": "القراءة المرئية غير متاحة",
       "unavailableMessage": "تعذّر تحميل مصادر القراءة المرئية. حاول مرة أخرى.",

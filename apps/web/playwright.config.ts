@@ -1,19 +1,19 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const configuredPort = Number(process.env.LUMORALINGO_WEB_E2E_PORT ?? "5173");
+const configuredPort = Number(process.env.NOQUITLINGO_WEB_E2E_PORT ?? "5173");
 if (
   !Number.isInteger(configuredPort) ||
   configuredPort < 1 ||
   configuredPort > 65_535
 ) {
-  throw new Error("LUMORALINGO_WEB_E2E_PORT must be a valid TCP port");
+  throw new Error("NOQUITLINGO_WEB_E2E_PORT must be a valid TCP port");
 }
 const https = process.env.HTTPS === "true";
 const webBaseUrl = `${https ? "https" : "http"}://127.0.0.1:${configuredPort}`;
 const isolatedPortConfigured =
-  process.env.LUMORALINGO_WEB_E2E_PORT !== undefined;
+  process.env.NOQUITLINGO_WEB_E2E_PORT !== undefined;
 const reuseConfiguredServer =
-  process.env.LUMORALINGO_WEB_E2E_REUSE_SERVER === "1";
+  process.env.NOQUITLINGO_WEB_E2E_REUSE_SERVER === "1";
 
 export default defineConfig({
   testDir: "./e2e",

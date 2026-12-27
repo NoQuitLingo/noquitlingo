@@ -1,4 +1,4 @@
-import type { RecentPodcastReplayAudio } from "@lumoralingo/shared";
+import type { RecentPodcastReplayAudio } from "@noquitlingo/shared";
 import workletUrl from "./recentPodcastAudio.worklet.js?url";
 import { getPodcastPlaybackAudioGraph } from "../../context/podcast/podcastPlaybackAudioGraph";
 

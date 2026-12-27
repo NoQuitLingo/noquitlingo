@@ -2,11 +2,11 @@ import {
   DEFAULT_LEARNING_LANGUAGE,
   isLearningLanguage,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import type {
   StandaloneLookupExplainRequest,
   StandaloneLookupExplainResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type {
   DictionaryLookupOwner,
   DictionaryLookupState,

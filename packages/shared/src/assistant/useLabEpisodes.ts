@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { authService, podcastApi, type PodcastEpisode } from "@lumoralingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { authService, podcastApi, type PodcastEpisode } from "@noquitlingo/api";
 import { isLabAudioUrl } from "./lesson";
 
 const pageSize = 24;

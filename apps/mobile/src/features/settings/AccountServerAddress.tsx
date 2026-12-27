@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 export function AccountServerAddress({ address }: { address: string }) {
   const { t } = useI18n();

@@ -1,4 +1,4 @@
-import type { ReadingMasteryTarget } from "@lumoralingo/api";
+import type { ReadingMasteryTarget } from "@noquitlingo/api";
 import { canonicalizeLexicalText } from "../utils/lexicalIdentity";
 import {
   getCurrentActivityContext,

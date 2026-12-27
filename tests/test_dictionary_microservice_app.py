@@ -95,7 +95,9 @@ def test_dictionary_microservice_public_profile_ready_uses_source_registry(
 
     class _QueryService:
         async def is_ready(self):
-            raise AssertionError("public-free profile should use source registry readiness")
+            raise AssertionError(
+                "public-free profile should use source registry readiness"
+            )
 
     class _Registry:
         async def list_sources(self):
@@ -109,7 +111,9 @@ def test_dictionary_microservice_public_profile_ready_uses_source_registry(
         async def warmup_entry_cache(self, *args, **kwargs):
             return {"skipped": True}
 
-    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_PROFILE", "public-free")
+    monkeypatch.setattr(
+        app_factory.settings, "DICTIONARY_SERVICE_PROFILE", "public-free"
+    )
     monkeypatch.setattr(
         app_factory.settings,
         "DICTIONARY_PUBLIC_SOURCE_IDS",
@@ -152,7 +156,9 @@ def test_dictionary_microservice_public_profile_rejects_unsafe_configuration(
         async def warmup_entry_cache(self, *args, **kwargs):
             return {"skipped": True}
 
-    monkeypatch.setattr(app_factory.settings, "DICTIONARY_SERVICE_PROFILE", "public-free")
+    monkeypatch.setattr(
+        app_factory.settings, "DICTIONARY_SERVICE_PROFILE", "public-free"
+    )
     monkeypatch.setattr(
         app_factory.settings,
         "DICTIONARY_PUBLIC_SOURCE_IDS",
@@ -178,7 +184,7 @@ def test_dictionary_microservice_empty_runtime_is_ready_but_unconfigured(
     monkeypatch,
 ):
     from fastapi.testclient import TestClient
-    from lumoralingo_dictionary.schemas import DictionarySourceListResponse
+    from noquitlingo_dictionary.schemas import DictionarySourceListResponse
 
     from dictionary_service import app_factory
 
@@ -231,9 +237,7 @@ def test_dictionary_microservice_invalid_runtime_still_allows_app_start(
     assert response.status_code == 200
     assert response.json()["status"] == "ready"
     assert response.json()["dictionary_state"] == "invalid"
-    assert response.json()["issues"] == [
-        {"code": "dictionary_artifacts_invalid"}
-    ]
+    assert response.json()["issues"] == [{"code": "dictionary_artifacts_invalid"}]
 
 
 def test_dictionary_microservice_default_profile_keeps_strict_readiness(

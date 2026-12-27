@@ -1,14 +1,14 @@
 import { memo, useCallback, useMemo, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { AlertTriangle, Images } from "lucide-react-native";
-import { type MessageKey } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { type MessageKey } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   deriveVisualReadingCardState,
   getVisualReadingProblemReason,
   getVisualReadingProgressInfo,
   type VisualReadingProblemReason,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { MobileLibraryCoverPlaceholder } from "../../components/library/MobileLibraryCoverPlaceholder";

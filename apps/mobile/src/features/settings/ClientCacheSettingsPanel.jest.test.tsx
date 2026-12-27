@@ -9,7 +9,7 @@ import {
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 import { ClientCacheSettingsPanel } from "./ClientCacheSettingsPanel";
 
@@ -45,6 +45,7 @@ it("shows the total and clears content and pages after native confirmation", asy
   expect(invalidate).toHaveBeenCalledWith("alice", undefined);
   expect(confirm).toHaveBeenCalledWith(
     expect.objectContaining({
+      role: "destructive",
       message: expect.objectContaining({
         id: "settings:clientCache.confirmImages",
       }),

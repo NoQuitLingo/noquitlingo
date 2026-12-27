@@ -487,8 +487,8 @@ export function writeActivityJourneyCoverage({
     runDirectory,
   });
   const secrets = [
-    process.env.LL_ACTIVITY_EMAIL,
-    process.env.LL_ACTIVITY_PASSWORD,
+    process.env.NOQUITLINGO_ACTIVITY_EMAIL,
+    process.env.NOQUITLINGO_ACTIVITY_PASSWORD,
   ].filter(Boolean);
   const redacted = redactActivityArtifact(coverage, { secrets });
   writeAtomic(

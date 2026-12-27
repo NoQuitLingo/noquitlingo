@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   authService: {
     getAccessToken: vi.fn(),
   },
 }));
 
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { buildAuthenticatedSseOptions } from "./authenticatedSse";
 import { invalidateAuthenticatedSseHeader } from "./sseAuthCache";
 

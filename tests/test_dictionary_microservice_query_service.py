@@ -5,7 +5,7 @@ import pytest
 
 def test_dictionary_microservice_query_service_exists():
     from dictionary_service.services.query_service import SourceDictionaryQueryService
-    from lumoralingo_dictionary.parsers.collins import collins_parser
+    from noquitlingo_dictionary.parsers.collins import collins_parser
 
     assert SourceDictionaryQueryService is not None
     assert collins_parser is not None
@@ -14,7 +14,7 @@ def test_dictionary_microservice_query_service_exists():
 @pytest.mark.asyncio
 async def test_dictionary_microservice_backend_loads_source_metadata(monkeypatch):
     from dictionary_service.services.sqlite_backend import SQLiteDictionaryBackend
-    from lumoralingo_dictionary.runtime import backends
+    from noquitlingo_dictionary.runtime import backends
 
     backend = SQLiteDictionaryBackend(base_dir=r"resources/dictionaries")
 
@@ -39,8 +39,8 @@ async def test_dictionary_microservice_backend_loads_source_metadata(monkeypatch
 @pytest.mark.asyncio
 async def test_dictionary_service_delegates_source_lookup():
     from dictionary_service.services.query_service import SourceDictionaryQueryService
-    from lumoralingo_dictionary.schemas.artifact import DictionaryLookupResponse
-    from lumoralingo_dictionary.schemas.entry import (
+    from noquitlingo_dictionary.schemas.artifact import DictionaryLookupResponse
+    from noquitlingo_dictionary.schemas.entry import (
         DictionaryDefinition,
         DictionaryEntry,
     )
@@ -50,7 +50,7 @@ async def test_dictionary_service_delegates_source_lookup():
             self.calls: list[tuple[str, str]] = []
 
         async def list_sources(self):
-            from lumoralingo_dictionary.schemas.artifact import (
+            from noquitlingo_dictionary.schemas.artifact import (
                 DictionarySourceListResponse,
             )
 

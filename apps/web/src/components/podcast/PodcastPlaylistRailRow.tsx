@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useRef, useState } from "react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   Check,
   ListMusic,
@@ -40,10 +40,8 @@ export default function PodcastPlaylistRailRow({
   playlist,
 }: PodcastPlaylistRailRowProps) {
   const { t } = useI18n();
-  const rowRef = useRef<HTMLDivElement>(null);
   const suppressRowOpenRef = useRef(false);
   const [coverMenuOpen, setCoverMenuOpen] = useState(false);
-  const [isConfirmingDelete, setIsConfirmingDelete] = useState(false);
   const [isEditingName, setIsEditingName] = useState(false);
   const [isSavingName, setIsSavingName] = useState(false);
   const [renameValue, setRenameValue] = useState(playlist.name);
@@ -61,46 +59,10 @@ export default function PodcastPlaylistRailRow({
   const [frontCover, middleCover, backCover] = visibleCoverUrls;
   const coverCount = visibleCoverUrls.length;
 
-  useEffect(() => {
-    if (!isConfirmingDelete || isDeleting) return;
-
-    const timeout = window.setTimeout(() => setIsConfirmingDelete(false), 4000);
-    const onPointerDown = (event: PointerEvent) => {
-      if (isOwnDeleteControl(event.target, rowRef.current)) return;
-      if (
-        event.target instanceof Element &&
-        rowRef.current?.contains(event.target) &&
-        !event.target.closest("[data-playlist-cover-menu]")
-      ) {
-        suppressRowOpenRef.current = true;
-      }
-      setIsConfirmingDelete(false);
-    };
-    const onFocusIn = (event: FocusEvent) => {
-      if (!isOwnDeleteControl(event.target, rowRef.current)) {
-        setIsConfirmingDelete(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setIsConfirmingDelete(false);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    document.addEventListener("focusin", onFocusIn);
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.clearTimeout(timeout);
-      document.removeEventListener("pointerdown", onPointerDown, true);
-      document.removeEventListener("focusin", onFocusIn);
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [isConfirmingDelete, isDeleting]);
-
   const deleteLabel = t(
     isDeleting
       ? "podcast:playlists.deleting"
-      : isConfirmingDelete
-        ? "podcast:actions.confirmDeletePlaylist"
-        : "podcast:actions.deletePlaylist",
+      : "podcast:actions.deletePlaylist",
     { name: playlist.name, title: playlist.name },
   );
   const renameLabel = t("podcast:playlists.detail.rename", {
@@ -109,7 +71,6 @@ export default function PodcastPlaylistRailRow({
   const renameTooltip = t("podcast:playlists.detail.renameShort");
 
   function startRename() {
-    setIsConfirmingDelete(false);
     setRenameValue(playlist.name);
     setIsEditingName(true);
   }
@@ -121,11 +82,7 @@ export default function PodcastPlaylistRailRow({
   }
 
   function handleDeleteClick() {
-    if (!isConfirmingDelete) {
-      setIsEditingName(false);
-      setIsConfirmingDelete(true);
-      return;
-    }
+    setIsEditingName(false);
     onDeletePlaylist(playlist);
   }
 
@@ -150,7 +107,6 @@ export default function PodcastPlaylistRailRow({
 
   return (
     <div
-      ref={rowRef}
       onPointerDownCapture={(event) => {
         suppressRowOpenRef.current =
           suppressRowOpenRef.current ||
@@ -168,7 +124,6 @@ export default function PodcastPlaylistRailRow({
           suppressRowOpenRef.current = false;
           return;
         }
-        setIsConfirmingDelete(false);
         onOpenPlaylist(playlist);
       }}
       className="group/row flex min-h-20 cursor-pointer items-center gap-3 bg-surface-canvas/50 px-2 py-2.5 transition-colors hover:bg-surface-cardHover/70 sm:gap-4 lg:relative lg:min-h-0 lg:flex-col lg:items-stretch lg:gap-0 lg:bg-transparent lg:px-0 lg:py-0 lg:hover:bg-transparent"
@@ -276,7 +231,6 @@ export default function PodcastPlaylistRailRow({
           )}
           disabled={!canPlay || isPlaybackDisabled}
           onClick={() => {
-            setIsConfirmingDelete(false);
             setIsEditingName(false);
             onPlayFromTop(playlist);
           }}
@@ -287,7 +241,6 @@ export default function PodcastPlaylistRailRow({
           aria-label={playlist.name}
           title={t("podcast:playlists.open", { name: playlist.name })}
           onClick={() => {
-            setIsConfirmingDelete(false);
             onOpenPlaylist(playlist);
           }}
           className="absolute inset-0 z-20 hidden rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40 lg:block"
@@ -300,7 +253,6 @@ export default function PodcastPlaylistRailRow({
           title={t("podcast:playlists.detail.playFromTopShort")}
           disabled={!canPlay || isPlaybackDisabled}
           onClick={() => {
-            setIsConfirmingDelete(false);
             setIsEditingName(false);
             onPlayFromTop(playlist);
           }}
@@ -324,10 +276,7 @@ export default function PodcastPlaylistRailRow({
               })}
               control={{
                 expanded: coverMenuOpen,
-                setExpanded: (open) => {
-                  setCoverMenuOpen(open);
-                  if (!open) setIsConfirmingDelete(false);
-                },
+                setExpanded: setCoverMenuOpen,
               }}
               actions={[
                 {
@@ -342,14 +291,11 @@ export default function PodcastPlaylistRailRow({
                   label: deleteLabel,
                   busy: isDeleting,
                   destructive: true,
-                  keepOpen: true,
                   icon: isDeleting ? (
                     <Loader2
                       className="size-4 animate-spin"
                       aria-hidden="true"
                     />
-                  ) : isConfirmingDelete ? (
-                    <Check className="size-4" aria-hidden="true" />
                   ) : (
                     <Trash2 className="size-4" aria-hidden="true" />
                   ),
@@ -423,7 +369,6 @@ export default function PodcastPlaylistRailRow({
                 name: playlist.name,
               })}
               onClick={() => {
-                setIsConfirmingDelete(false);
                 onOpenPlaylist(playlist);
               }}
               className="min-w-0 max-w-full py-1 text-start focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring/40 lg:max-w-[170px] lg:py-0 lg:text-center"
@@ -458,39 +403,23 @@ export default function PodcastPlaylistRailRow({
 
       <button
         type="button"
-        data-playlist-delete-control="true"
         aria-label={deleteLabel}
         title={deleteLabel}
         disabled={isDeleting}
         onClick={handleDeleteClick}
         className={`flex h-9 w-9 shrink-0 items-center justify-center bg-transparent transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-focus-ring/50 disabled:cursor-wait lg:hidden ${
-          isConfirmingDelete || isDeleting
+          isDeleting
             ? "text-status-error-fg"
             : "text-text-muted hover:text-status-error-fg"
         }`}
       >
         {isDeleting ? (
           <Loader2 className="h-4 w-4 animate-spin" />
-        ) : isConfirmingDelete ? (
-          <Check className="h-4 w-4" />
         ) : (
           <X className="h-4 w-4" />
         )}
       </button>
     </div>
-  );
-}
-
-function isOwnDeleteControl(
-  target: EventTarget | null,
-  row: HTMLElement | null,
-): boolean {
-  return (
-    target instanceof Element &&
-    row?.contains(target) === true &&
-    target.closest(
-      '[data-playlist-delete-control], [data-cover-menu-action="delete-playlist"]',
-    ) !== null
   );
 }
 

@@ -1,8 +1,8 @@
 import {
   isFeatureEnabled,
   type FeatureId,
-} from "@lumoralingo/shared/feature-release";
-import { useBetaOptInAvailable } from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/feature-release";
+import { useBetaOptInAvailable } from "@noquitlingo/shared/client-policy";
 import { useGlobalState } from "../context/GlobalContext";
 
 export function useBetaFeaturesEnabled(workflowKey?: string): boolean {

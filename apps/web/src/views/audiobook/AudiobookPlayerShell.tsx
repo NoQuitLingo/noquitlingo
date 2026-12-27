@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { List, Loader2, PanelRight, X } from "lucide-react";
-import type { MessageDescriptor } from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { MessageDescriptor } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
 

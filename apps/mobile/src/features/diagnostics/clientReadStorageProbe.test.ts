@@ -4,7 +4,7 @@ import {
   CLIENT_CACHE_STORAGE_VERSION,
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { bindMobileClientReadStorageProbe } from "./clientReadStorageProbe";
 
 const fixture = vi.hoisted(() => ({

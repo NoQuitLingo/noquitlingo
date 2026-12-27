@@ -2,7 +2,7 @@
  * BookShelfView - Book Selection Grid
  * Shows all available EPUB books for Sentence Study
  */
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { BackChevronIcon } from "../../ui/DirectionalIcons";
 import { BookOpen, Loader2, GraduationCap } from "lucide-react";
 import { useNavigate } from "react-router-dom";

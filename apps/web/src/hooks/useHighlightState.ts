@@ -2,12 +2,12 @@ import { useMemo } from "react";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import {
   buildEffectiveHighlightSets,
   useLocalHighlights,
   type EffectiveHighlightSets,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 /** All routes observe the same scoped business owner, including mastery edits
  * committed while this view is mounted. No second localStorage snapshot. */

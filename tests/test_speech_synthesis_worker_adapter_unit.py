@@ -215,8 +215,8 @@ async def test_worker_adapter_sends_multipart_and_streams_audio_response():
             200,
             headers={
                 "Content-Type": "audio/wav",
-                "X-Lumora-Audio-Sample-Rate-Hz": "24000",
-                "X-Lumora-Audio-Channels": "1",
+                "X-NoQuitLingo-Audio-Sample-Rate-Hz": "24000",
+                "X-NoQuitLingo-Audio-Channels": "1",
             },
             stream=_WorkerAudioStream(),
         )

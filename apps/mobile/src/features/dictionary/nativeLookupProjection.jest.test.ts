@@ -25,7 +25,7 @@ beforeAll(() =>
   Object.defineProperty(Platform, "OS", { configurable: true, value: "ios" }),
 );
 afterAll(() => Object.defineProperty(Platform, "OS", originalPlatform));
-jest.mock("@lumoralingo/api", () => ({
+jest.mock("@noquitlingo/api", () => ({
   authService: {
     getSessionScope: () => "account-scope",
     getBaseUrl: () => "https://lookup.invalid",
@@ -41,7 +41,7 @@ jest.mock("@lumoralingo/api", () => ({
     },
   },
 }));
-jest.mock("@lumoralingo/store", () => ({
+jest.mock("@noquitlingo/store", () => ({
   useAuthStore: {
     getState: () => mockAuth,
     subscribe: (

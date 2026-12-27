@@ -150,7 +150,7 @@ async def _issue_session(
 
 def _browser_page(title: str, *, location: str = "", status: int = 200):
     link = (
-        f'<p><a href="{html.escape(location, quote=True)}">Return to LumoraLingo</a></p>'
+        f'<p><a href="{html.escape(location, quote=True)}">Return to NoQuitLingo</a></p>'
         if location
         else ""
     )
@@ -169,7 +169,7 @@ async def _callback(
     request: Request, provider: SocialProvider, sessions: AsyncSessionFactory
 ):
     surface = _surface(request)
-    message = "Sign-in expired or unavailable. Return to LumoraLingo and try again."
+    message = "Sign-in expired or unavailable. Return to NoQuitLingo and try again."
     bad = (
         PlainTextResponse(message, status_code=400)
         if surface == "native"
@@ -235,8 +235,8 @@ async def _callback(
         return bad
     if channel == "desktop":
         if surface == "native":
-            return RedirectResponse("lumoralingo://auth/complete", status_code=303)
-        return _browser_page("Return to LumoraLingo to finish signing in.")
+            return RedirectResponse("noquitlingo://auth/complete", status_code=303)
+        return _browser_page("Return to NoQuitLingo to finish signing in.")
     if channel == "web":
         return RedirectResponse(
             f"{origin}/login?mode=add-account#provider-return={receipt}",
@@ -248,7 +248,7 @@ async def _callback(
     target = f"{mobile}?receipt={receipt}"
     if channel == "android" and surface == "web":
         # Preserve the legacy gesture-based Android handoff on the web host.
-        return _browser_page("Continue to LumoraLingo", location=target)
+        return _browser_page("Continue to NoQuitLingo", location=target)
     return RedirectResponse(target, status_code=303)
 
 

@@ -18,9 +18,9 @@ import {
 import Animated, { FadeIn, ReduceMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { getSafeSidePadding } from "../../lib/mobileWindowInsets";
-import type { AiConsentFeature } from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
-import type { ExplanationLocale } from "@lumoralingo/shared";
+import type { AiConsentFeature } from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
+import type { ExplanationLocale } from "@noquitlingo/shared";
 
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { HeaderBackButton } from "../../components/ui/HeaderBackButton";

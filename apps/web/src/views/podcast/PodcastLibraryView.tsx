@@ -4,21 +4,23 @@
 
 import { useEffect, useState, useMemo } from "react";
 import type { ChangeEvent } from "react";
-import { message as describeMessage } from "@lumoralingo/i18n";
-import { podcastRecentResource } from "@lumoralingo/shared/client-cache";
+import { message as describeMessage } from "@noquitlingo/i18n";
+import { podcastRecentResource } from "@noquitlingo/shared/client-cache";
+import { authService } from "@noquitlingo/api";
+import { ConfirmDialog } from "../../components/ui/Dialog";
 import { authFetch } from "../../api/auth";
 import {
   assertReadRefreshSucceeded,
   useLocalSnapshotModel,
   type ReadRefreshOutcome,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getWebClientCache,
   getWebClientReadQueryClient,
 } from "../../lib/webClientCache";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
 import "../../components/ui/navigationEntrance.css";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useNavigate, Link } from "react-router-dom";
 import {
   usePodcastSubscriptionsReadModel,
@@ -26,7 +28,7 @@ import {
   getPodcastFeedHost,
   getPodcastImportIssueLabel,
   getPodcastImportIssueMessage,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   RefreshCw,
   Upload,
@@ -185,8 +187,10 @@ export default function PodcastLibraryView() {
   });
   const [importReport, setImportReport] = useState<ImportReport | null>(null);
   const [openFeedMenuId, setOpenFeedMenuId] = useState<number | null>(null);
-  const [unsubscribeTarget, setUnsubscribeTarget] =
-    useState<PodcastFeed | null>(null);
+  const [unsubscribeTarget, setUnsubscribeTarget] = useState<
+    (PodcastFeed & { isCurrent: () => boolean }) | null
+  >(null);
+  const [unsubscribing, setUnsubscribing] = useState(false);
   useEffect(() => {
     if (!subscriptionsRestricted) return;
     setSelectedContinueItem(null);
@@ -435,35 +439,43 @@ export default function PodcastLibraryView() {
   }
 
   async function handleConfirmUnsubscribe() {
-    if (!unsubscribeTarget) return;
+    if (!unsubscribeTarget || unsubscribing) return;
+    if (
+      !unsubscribeTarget.isCurrent() ||
+      subscriptionsRestricted ||
+      localOnlyMode ||
+      !feeds.some((feed) => feed.id === unsubscribeTarget.id)
+    ) {
+      setUnsubscribeTarget(null);
+      return;
+    }
+    setUnsubscribing(true);
     try {
       await podcastLibraryAdapter.unsubscribe(
         unsubscribeTarget.id,
         desktopRuntimeState?.settings,
       );
+      if (!unsubscribeTarget.isCurrent()) return;
       await loadFeeds();
+      if (!unsubscribeTarget.isCurrent()) return;
       addToast(
-        localOnlyMode
-          ? t("podcast:subscription.removedLocal", {
-              title: unsubscribeTarget.title,
-            })
-          : t("podcast:subscription.unsubscribed", {
-              title: unsubscribeTarget.title,
-            }),
+        t("podcast:subscription.unsubscribed", {
+          title: unsubscribeTarget.title,
+        }),
         "success",
       );
     } catch (err: unknown) {
+      if (!unsubscribeTarget.isCurrent()) return;
       addToast(
         getErrorMessage(
           err,
-          localOnlyMode
-            ? t("podcast:subscription.removeLocalFailed")
-            : t("podcast:subscription.unsubscribeFailedRetained"),
+          t("podcast:subscription.unsubscribeFailedRetained"),
           "podcast.subscription.remove",
         ),
         "error",
       );
     } finally {
+      setUnsubscribing(false);
       setUnsubscribeTarget(null);
     }
   }
@@ -841,7 +853,11 @@ export default function PodcastLibraryView() {
                               <Trash2 className="size-4" aria-hidden="true" />
                             ),
                             destructive: true,
-                            onSelect: () => setUnsubscribeTarget(feed),
+                            onSelect: () =>
+                              setUnsubscribeTarget({
+                                ...feed,
+                                isCurrent: authService.captureRuntimeGuard(),
+                              }),
                           },
                         ]}
                       />
@@ -854,31 +870,22 @@ export default function PodcastLibraryView() {
         </div>
       )}
 
-      <Dialog
-        isOpen={!subscriptionsRestricted && unsubscribeTarget !== null}
-        onClose={() => setUnsubscribeTarget(null)}
-        title={t("podcast:subscription.confirmWebTitle")}
-        footer={
-          <>
-            <DialogButton
-              variant="secondary"
-              onClick={() => setUnsubscribeTarget(null)}
-            >
-              {t("common:actions.cancel")}
-            </DialogButton>
-            <DialogButton variant="danger" onClick={handleConfirmUnsubscribe}>
-              <Trash2 className="h-4 w-4" />
-              {t("podcast:actions.unsubscribe")}
-            </DialogButton>
-          </>
+      <ConfirmDialog
+        isOpen={
+          !localOnlyMode &&
+          !subscriptionsRestricted &&
+          unsubscribeTarget !== null
         }
-      >
-        <p className="text-sm text-text-secondary">
-          {t("podcast:subscription.confirmWebMessage", {
-            title: unsubscribeTarget?.title ?? "",
-          })}
-        </p>
-      </Dialog>
+        onClose={() => setUnsubscribeTarget(null)}
+        onConfirm={handleConfirmUnsubscribe}
+        title={t("podcast:subscription.confirmTitle")}
+        message={t("podcast:subscription.confirmMessage", {
+          title: unsubscribeTarget?.title ?? "",
+        })}
+        confirmText={t("podcast:actions.unsubscribe")}
+        confirmVariant="danger"
+        confirmDisabled={unsubscribing}
+      />
     </PodcastLayout>
   );
 }

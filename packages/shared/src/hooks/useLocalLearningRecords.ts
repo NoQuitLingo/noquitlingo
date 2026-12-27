@@ -2,7 +2,7 @@ import { useMemo } from "react";
 import {
   DEFAULT_LEARNING_LANGUAGE,
   type LearningLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { getLocalDataRuntime } from "../localData/runtime";
 import { LocalDataError } from "../localData/contracts";
 import {

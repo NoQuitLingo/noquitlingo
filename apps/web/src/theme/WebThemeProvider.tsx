@@ -4,7 +4,7 @@ import {
   normalizeThemePreference,
   resolveThemePreference,
   type ThemePreference,
-} from "@lumoralingo/shared/theme";
+} from "@noquitlingo/shared/theme";
 
 import { applyWebTheme, webThemesById } from "./webTheme";
 import { useWebSystemColorScheme } from "./webSystemTheme";
@@ -29,7 +29,9 @@ export function WebThemeProvider({
   }, [resolvedTheme]);
 
   useLayoutEffect(() => {
-    void window.lumoraDesktop?.setNativeTheme?.(preference).catch(() => false);
+    void window.noQuitLingoDesktop
+      ?.setNativeTheme?.(preference)
+      .catch(() => false);
   }, [preference]);
 
   return (

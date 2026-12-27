@@ -25,7 +25,7 @@ reliably without it.
 | Provider experiments  | Voice Lab only                           | `app/services/voice/voice_lab.py` and provider routers |
 
 For backend-generated speech, product clients call only authenticated
-LumoraLingo boundaries. They never choose an upstream endpoint, submit a provider
+NoQuitLingo boundaries. They never choose an upstream endpoint, submit a provider
 key, or consume provider-private events. Backend provider selection is explicit
 and never silently falls back.
 
@@ -171,7 +171,7 @@ Within `app/services/voice/speech_synthesis/`:
 - `registry.py` registers an explicit adapter allowlist; there is no dynamic
   plugin discovery.
 - `providers/` isolates Edge, Deepgram, hosted Kitten, remote-worker, and disabled behavior.
-- `worker_protocol.py` defines LumoraLingo's V1 worker contract.
+- `worker_protocol.py` defines NoQuitLingo's V1 worker contract.
 - the API router maps HTTP and streams the adapter response without buffering it.
 
 Stable rules:
@@ -282,7 +282,7 @@ use requires an active tariff for the exact configured model.
 
 The Gemini adapter still uses automatic VAD,
 `START_OF_ACTIVITY_INTERRUPTS`, and sliding-window compression. SDK version,
-model, and VAD setup remain adapter-private and must not change the LumoraLingo
+model, and VAD setup remain adapter-private and must not change the NoQuitLingo
 wire protocol. Interactions API is for discrete requests, not the persistent
 duplex WebSocket. Diagnostic WebM transcription uses the public asynchronous
 `generateContent` API, which accepts the browser's recording format. Keep
@@ -358,8 +358,12 @@ If Beta settings are hidden, the Lab can still run provider-free checks but
 cannot direct the user to a model picker. A live call still requires a resolved model.
 
 Start `uv run python scripts/serve_assistant_fixture.py --port 18084` and sign in
-to that local server. For Web, select the self-hosted server at sign-in, or point
-Vite's `VITE_API_TARGET` at it.
+to that local server. For Web or Connected Desktop, select it at sign-in or
+point Vite's `VITE_API_TARGET` at it and select the renderer origin. With a
+separate fixture origin, allow the renderer origin for fixture WebSockets
+(`WS_ALLOWED_ORIGINS`, falling back to `CORS_ALLOWED_ORIGINS`). A separate
+browser SPA also needs HTTP CORS. Desktop sends both authenticated fixture
+POSTs through its existing native `/api/` route. Local-Only does not use this fixture.
 
 **Browse podcast episodes** lists transcribed episodes with HTTPS audio by title and show. Start with Recently played, or choose Saved episodes or a followed show and browse its pages. Only opening a title fetches the player bundle; browsing never starts playback or transcription. The Lab mounts its own player and transcript; it does not take over the app’s normal player.
 
@@ -417,7 +421,7 @@ For provider-free QA, open the standalone Lab, stay disconnected, and expand
 **Open a result** uses a passage or report from a preceding check. Inspect the
 result beside the action or expand the full receipt in **Conversation**. Server
 reads use authenticated `POST /api/assistant/v2/query` or the fixture’s
-`POST /_fixture/assistant/v2/query`. Running a tool here
+`POST /api/_fixture/assistant/v2/query`. Running a tool here
 uses local client dispatch or the authenticated query with no device capture.
 `save_word` writes to Study Basket. Reopen Study Log or read the authenticated
 Study Basket API to verify persistence.
@@ -458,7 +462,7 @@ Web and Electron use the same Web Audio worklet with 40 ms buffers and
 resampling to 16 kHz when needed. Do not hold audio for the camera or split
 already-delayed 100 ms callbacks.
 
-On iOS, `MobileLabAudio.ios.ts` uses the local `LumoraAssistantAudio` module.
+On iOS, `MobileLabAudio.ios.ts` uses the local `NoQuitLingoAssistantAudio` module.
 Speaker routing belongs to the call, not the microphone. Preparation activates
 the route without starting an engine. The first reply or microphone request
 starts I/O. During capture, one voice-processing engine handles both the input
@@ -545,7 +549,7 @@ socket uses synthetic records.
   opt-in live route. The fixture does not mount the product V2 API. Reattachment
   is bound to the originating mode.
 - Routine sign-in renewal is **not** a reconnect. The live Lab uses authenticated
-  `POST /_fixture/assistant/v2/renew` with the current `session.start` event ID.
+  `POST /api/_fixture/assistant/v2/renew` with the current `session.start` event ID.
   Only a later expiry for the same account, security version and attached socket
   can renew access and the credentials for subsequent learning reads. Never put
   credentials in assistant messages. Renewal keeps existing sensor choices and
@@ -674,8 +678,8 @@ both require a fresh Share gesture.
 
 Choose the intended receiver explicitly; the scripted identity endpoint does not identify a live provider. The Mobile lab needs a rebuilt dev client with `expo-camera` (a JS
 reload does not install native modules). For Android, prebuild in an isolated staging directory with
-`LUMORALINGO_LINKED_DICTIONARIES_ACCEPTANCE=1`; check that the **built APK**
-identifies as `com.lumoralingo.practice.linkeddev` before installing. An
+`NOQUITLINGO_LINKED_DICTIONARIES_ACCEPTANCE=1`; check that the **built APK**
+identifies as `com.noquitlingo.practice.linkeddev` before installing. An
 existing normal native project does not change package ID merely because
 Metro uses the acceptance flag. Leave the normal app and its grants alone.
 Do not approve any system prompt on the user's behalf.

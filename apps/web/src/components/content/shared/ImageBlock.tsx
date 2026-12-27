@@ -1,5 +1,5 @@
 import { memo } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ImageOff, Loader2, RotateCcw, ZoomIn } from "lucide-react";
 import type { ImageBlockProps } from "../types";
 import OriginalReaderImage from "../../OriginalReaderImage";

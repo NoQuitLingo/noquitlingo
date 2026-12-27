@@ -4,9 +4,10 @@ import type {
   UpdateCheckRequest,
   UpdateCheckResponse,
   UpdateOffer,
-} from "@lumoralingo/shared/updates";
+} from "@noquitlingo/shared/updates";
 
-export const OFFICIAL_UPDATE_ORIGIN = "https://api.lumoralingo.net";
+// Update discovery stays pinned even when sign-in uses a self-hosted server.
+export const OFFICIAL_UPDATE_ORIGIN = "https://api.noquitlingo.net";
 
 export type InstalledApk = { version: string; build: number };
 
@@ -29,7 +30,7 @@ const native =
   Platform.OS === "android" &&
   process.env.EXPO_PUBLIC_OFFICIAL_APK_UPDATES === "true" &&
   !__DEV__
-    ? requireOptionalNativeModule<ApkUpdatesModule>("LumoraApkUpdates")
+    ? requireOptionalNativeModule<ApkUpdatesModule>("NoQuitLingoApkUpdates")
     : null;
 
 export function readInstalledApk() {

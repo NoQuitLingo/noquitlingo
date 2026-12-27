@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
-import type { LibraryCatalogCollectionOption } from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+import type { LibraryCatalogCollectionOption } from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 
 export function LibraryCollectionFilter({
   action,

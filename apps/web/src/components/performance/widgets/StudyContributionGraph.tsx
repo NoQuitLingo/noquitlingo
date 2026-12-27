@@ -8,7 +8,7 @@ import {
   useState,
 } from "react";
 import { ActivityCalendar } from "react-activity-calendar";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { ContributionCalendarDetails } from "./ContributionCalendarDetails";
 import { StatsChartReveal } from "../StatsChartReveal";
 import {

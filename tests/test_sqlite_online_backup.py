@@ -40,7 +40,7 @@ def test_online_backup_keeps_committed_notes_and_outbox_in_standalone_file(tmp_p
     assert report["byte_size"] == destination.stat().st_size
     assert report["sha256"] == hashlib.sha256(destination.read_bytes()).hexdigest()
     assert not (tmp_path / "snapshot.sqlite-wal").exists()
-    assert not list(tmp_path.glob(".lumora-sqlite-backup-*"))
+    assert not list(tmp_path.glob(".noquitlingo-sqlite-backup-*"))
 
 
 def test_cancellation_or_failed_validation_publishes_nothing(tmp_path):
@@ -54,7 +54,7 @@ def test_cancellation_or_failed_validation_publishes_nothing(tmp_path):
         with pytest.raises(TimeoutError, match="cancelled"):
             backup_sqlite_database(source, destination, on_progress=cancel)
     assert not destination.exists()
-    assert not list(tmp_path.glob(".lumora-sqlite-backup-*"))
+    assert not list(tmp_path.glob(".noquitlingo-sqlite-backup-*"))
     with closing(sqlite3.connect(source)) as corrupt_references:
         corrupt_references.executescript(
             "CREATE TABLE child (parent INTEGER REFERENCES notes(id));"
@@ -77,7 +77,7 @@ def test_publication_race_cannot_overwrite_existing_backup(tmp_path):
         with pytest.raises(FileExistsError):
             backup_sqlite_database(source, destination, on_progress=competing_publish)
     assert destination.read_bytes() == b"another complete owner backup"
-    assert not list(tmp_path.glob(".lumora-sqlite-backup-*"))
+    assert not list(tmp_path.glob(".noquitlingo-sqlite-backup-*"))
     with pytest.raises(FileExistsError):
         backup_sqlite_database(source, destination)
 
@@ -89,4 +89,4 @@ def test_corrupt_input_cannot_publish_a_backup(tmp_path):
     with pytest.raises(sqlite3.DatabaseError):
         backup_sqlite_database(source, destination)
     assert not destination.exists()
-    assert not list(tmp_path.glob(".lumora-sqlite-backup-*"))
+    assert not list(tmp_path.glob(".noquitlingo-sqlite-backup-*"))

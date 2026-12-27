@@ -18,7 +18,7 @@ import {
   type MediaReadCache,
   type MediaReadResult,
   type MediaResource,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 const fixture = vi.hoisted(() => ({
   scope: "alice" as string | null,
@@ -31,7 +31,7 @@ const fixture = vi.hoisted(() => ({
   warm: undefined as MediaReadCache["warm"] | undefined,
 }));
 vi.mock("../lib/mobileClientCache", async () => {
-  const { MediaReadCache } = await import("@lumoralingo/shared/client-cache");
+  const { MediaReadCache } = await import("@noquitlingo/shared/client-cache");
   fixture.warm = new MediaReadCache({} as never).warm;
   let admission = { scope: fixture.scope, epoch: 0 };
   const cache = {
@@ -55,8 +55,8 @@ vi.mock("expo-crypto", () => ({
   digestStringAsync: fixture.hash,
 }));
 vi.mock("expo/fetch", () => ({ fetch: fixture.fetch }));
-vi.mock("@lumoralingo/api", async (load) => ({
-  ...(await load<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (load) => ({
+  ...(await load<typeof import("@noquitlingo/api")>()),
   authService: {
     getBaseUrl: () => "https://backend.test",
     captureRuntimeGuard: () => {
@@ -388,7 +388,7 @@ it.each([false, true])(
   "reuses unchanged image inputs when the final lease has transient=%s",
   async (transient) => {
     const descriptor = vi.spyOn(
-      await import("@lumoralingo/shared/client-cache"),
+      await import("@noquitlingo/shared/client-cache"),
       "createMediaDescriptor",
     );
     let finish!: (result: MediaReadResult) => void;
@@ -627,7 +627,7 @@ const coverResolution = () =>
     }),
     {
       headers: {
-        "Content-Type": "application/vnd.lumora.delivery+json",
+        "Content-Type": "application/vnd.noquitlingo.delivery+json",
         "Cache-Control": "private, no-store",
       },
     },
@@ -656,7 +656,9 @@ it("uses one negotiated authenticated request and no native cache for managed se
   expect(fixture.authFetch).toHaveBeenCalledOnce();
   const [url, init] = fixture.authFetch.mock.calls[0]!;
   expect(url).toBe(managedCoverUri);
-  expect(new Headers(init.headers).get("X-Lumora-Accept-Delivery")).toBe("v3");
+  expect(new Headers(init.headers).get("X-NoQuitLingo-Accept-Delivery")).toBe(
+    "v3",
+  );
   expect(fixture.fetch).not.toHaveBeenCalled();
   expect(screen.getByTestId("cover").props.cachePolicy).toBe("none");
 });
@@ -680,14 +682,14 @@ it("uses credential-free streaming transport for the selected capability hop", a
   const [url, init] = fixture.fetch.mock.calls[0]!;
   expect(url).toBe("https://delivery.test/v1/read");
   const headers = new Headers(init.headers);
-  expect(headers.get("X-Lumora-Delivery-Capability")).toBe(
+  expect(headers.get("X-NoQuitLingo-Delivery-Capability")).toBe(
     "synthetic-cover-capability",
   );
   for (const name of [
     "Authorization",
     "Cookie",
-    "X-Lumora-Local-Profile-Id",
-    "X-Lumora-Accept-Delivery",
+    "X-NoQuitLingo-Local-Profile-Id",
+    "X-NoQuitLingo-Accept-Delivery",
   ])
     expect(headers.has(name)).toBe(false);
   expect(init).toMatchObject({

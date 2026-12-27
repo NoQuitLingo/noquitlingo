@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { translateDesktopMessage } from "./i18n";
 import {
+  confirmSidecarReadiness,
+  isSidecarReady,
   spawnOwnedSidecar,
   stopOwnedProcess,
   waitForOwnedProcessCleanup,
@@ -16,6 +18,7 @@ export type DictionaryMode = "external" | "managed" | "sidecar" | "off";
 
 interface ManagedDictionaryServiceControllerOptions {
   isPackaged: boolean;
+  connectedOnly: boolean;
   logDesktop: (message: string) => void;
   getManagedDictionaryEnv: () => NodeJS.ProcessEnv;
 }
@@ -46,6 +49,7 @@ function logManagedDictionaryChunk(
 
 export function createManagedDictionaryServiceController({
   isPackaged,
+  connectedOnly,
   logDesktop,
   getManagedDictionaryEnv,
 }: ManagedDictionaryServiceControllerOptions) {
@@ -53,7 +57,7 @@ export function createManagedDictionaryServiceController({
 
   const getDictionaryHealthUrl = (): string => {
     return (
-      process.env.LUMORALINGO_DESKTOP_DICTIONARY_HEALTH_URL ||
+      process.env.NOQUITLINGO_DESKTOP_DICTIONARY_HEALTH_URL ||
       DEFAULT_DICTIONARY_HEALTH_URL
     );
   };
@@ -81,17 +85,19 @@ export function createManagedDictionaryServiceController({
   };
 
   const getDictionaryMode = (): DictionaryMode => {
-    if (process.env.LUMORALINGO_DESKTOP_MANAGED_DICTIONARY) {
-      return parseBool(process.env.LUMORALINGO_DESKTOP_MANAGED_DICTIONARY)
+    if (connectedOnly) return "off";
+    if (process.env.NOQUITLINGO_DESKTOP_MANAGED_DICTIONARY) {
+      return parseBool(process.env.NOQUITLINGO_DESKTOP_MANAGED_DICTIONARY)
         ? "managed"
         : "off";
     }
-    return parseDictionaryMode(process.env.LUMORALINGO_DESKTOP_DICTIONARY_MODE);
+    return parseDictionaryMode(process.env.NOQUITLINGO_DESKTOP_DICTIONARY_MODE);
   };
 
-  const getBundledDictionaryCommand = (): string | null => {
-    const override = process.env.LUMORALINGO_DESKTOP_DICTIONARY_SIDECAR_CMD;
-    if (override) return override;
+  let requiresLaunchCheck = true;
+  const getBundledDictionaryCommand = () => {
+    const override = process.env.NOQUITLINGO_DESKTOP_DICTIONARY_SIDECAR_CMD;
+    if (override) return { command: override, verifyLaunch: false };
 
     const candidates =
       process.platform === "win32"
@@ -99,7 +105,7 @@ export function createManagedDictionaryServiceController({
             join(
               process.resourcesPath,
               "backend",
-              "lumoralingo-dictionary-service.exe",
+              "noquitlingo-dictionary-service.exe",
             ),
             join(process.resourcesPath, "backend", "start-dictionary.cmd"),
           ]
@@ -107,22 +113,22 @@ export function createManagedDictionaryServiceController({
             join(
               process.resourcesPath,
               "backend",
-              "lumoralingo-dictionary-service",
+              "noquitlingo-dictionary-service",
             ),
             join(process.resourcesPath, "backend", "start-dictionary.sh"),
           ];
 
     for (const candidate of candidates) {
       if (existsSync(candidate)) {
-        return candidate;
+        return { command: candidate, verifyLaunch: true };
       }
     }
     return null;
   };
 
   const getManagedDictionaryCommand = (): string => {
-    if (process.env.LUMORALINGO_DESKTOP_DICTIONARY_CMD) {
-      return process.env.LUMORALINGO_DESKTOP_DICTIONARY_CMD;
+    if (process.env.NOQUITLINGO_DESKTOP_DICTIONARY_CMD) {
+      return process.env.NOQUITLINGO_DESKTOP_DICTIONARY_CMD;
     }
     return (
       "uv run uvicorn dictionary_service.main:app " +
@@ -130,18 +136,36 @@ export function createManagedDictionaryServiceController({
     );
   };
 
-  const getDictionaryCommandForMode = (mode: DictionaryMode): string | null => {
-    if (mode === "managed") return getManagedDictionaryCommand();
-    if (mode === "sidecar") return getBundledDictionaryCommand();
-    return null;
-  };
-
-  const waitForDictionaryReady = async (retries = 30): Promise<boolean> => {
+  const waitForDictionaryReady = async (
+    child: ChildProcess,
+    verifyLaunch: boolean,
+    retries = 30,
+  ): Promise<boolean> => {
     const healthUrl = getDictionaryHealthUrl();
     for (let attempt = 1; attempt <= retries; attempt += 1) {
+      if (
+        verifyLaunch &&
+        (managedDictionaryProcess !== child ||
+          child.exitCode !== null ||
+          child.signalCode !== null)
+      )
+        return false;
       try {
-        const response = await fetch(healthUrl, { method: "GET" });
+        const response = await fetch(healthUrl, {
+          method: "GET",
+          signal: verifyLaunch ? AbortSignal.timeout(2000) : undefined,
+        });
         if (response.ok) {
+          if (
+            verifyLaunch &&
+            (managedDictionaryProcess !== child ||
+              !confirmSidecarReadiness(child, response))
+          ) {
+            logDesktop(
+              "Dictionary readiness response did not match the launched sidecar.",
+            );
+            return false;
+          }
           logDesktop(`Dictionary health check passed: ${healthUrl}`);
           return true;
         }
@@ -178,17 +202,22 @@ export function createManagedDictionaryServiceController({
       return undefined;
     }
 
-    const command = getDictionaryCommandForMode(mode);
-    if (!command) {
+    const launch =
+      mode === "sidecar"
+        ? getBundledDictionaryCommand()
+        : { command: getManagedDictionaryCommand(), verifyLaunch: false };
+    if (!launch) {
       return {
         code: "dictionary_launcher_missing",
         title: translateDesktopMessage("desktop:startup.title"),
         message: translateDesktopMessage("desktop:startup.serviceMissing"),
         diagnosticDetail:
-          "Provide a dictionary sidecar binary/script in resources/backend or set LUMORALINGO_DESKTOP_DICTIONARY_SIDECAR_CMD.",
+          "Provide a dictionary sidecar binary/script in resources/backend or set NOQUITLINGO_DESKTOP_DICTIONARY_SIDECAR_CMD.",
       };
     }
 
+    const { command, verifyLaunch } = launch;
+    requiresLaunchCheck = verifyLaunch;
     logDesktop(`Starting managed dictionary process: ${command}`);
     const spawnOptions = {
       shell: true,
@@ -198,7 +227,7 @@ export function createManagedDictionaryServiceController({
     };
     managedDictionaryProcess =
       mode === "sidecar"
-        ? spawnOwnedSidecar(command, [], spawnOptions)
+        ? spawnOwnedSidecar(command, [], { ...spawnOptions, verifyLaunch })
         : spawn(command, spawnOptions);
     attachManagedDictionaryLogging(managedDictionaryProcess);
 
@@ -214,9 +243,9 @@ export function createManagedDictionaryServiceController({
         managedDictionaryProcess = null;
     });
 
-    const ready = await waitForDictionaryReady();
+    const ready = await waitForDictionaryReady(startedProcess, verifyLaunch);
     if (!ready) {
-      await stop();
+      if (managedDictionaryProcess === startedProcess) await stop();
       return {
         code: "dictionary_start_timeout",
         title: translateDesktopMessage("desktop:startup.title"),
@@ -245,6 +274,10 @@ export function createManagedDictionaryServiceController({
 
   return {
     getDictionaryHealthUrl,
+    isReady: () =>
+      getDictionaryMode() !== "sidecar" ||
+      !requiresLaunchCheck ||
+      isSidecarReady(managedDictionaryProcess),
     getDictionaryBaseUrl,
     getDictionaryMode,
     startIfNeeded,

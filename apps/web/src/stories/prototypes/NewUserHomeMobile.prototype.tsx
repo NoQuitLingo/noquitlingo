@@ -65,7 +65,7 @@ export function NewUserHomeMobilePrototype() {
         <div className="flex min-w-0 items-center gap-3">
           {isHome ? (
             <AppTitlebarBrand
-              ariaLabel="LumoraLingo home"
+              ariaLabel="NoQuitLingo home"
               onClick={() => open("home")}
             />
           ) : (
@@ -101,7 +101,7 @@ export function NewUserHomeMobilePrototype() {
         {isHome ? (
           <>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-text-muted">
-              Welcome to LumoraLingo
+              Welcome to NoQuitLingo
             </p>
             <h1 className="mt-3 text-[32px] font-bold leading-[1.12] tracking-tight">
               Start with a little curiosity.

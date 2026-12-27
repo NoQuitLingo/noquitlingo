@@ -2,7 +2,7 @@ import type {
   AudiobookLibraryItem,
   AudiobookLibraryResponse,
   ContentProgressResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
 import type { CacheResource } from "../types";

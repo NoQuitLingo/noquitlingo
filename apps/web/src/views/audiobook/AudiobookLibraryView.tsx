@@ -2,7 +2,7 @@
  * AudiobookLibraryView - List all available audiobooks
  */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   assertReadRefreshSucceeded,
   buildLibraryCatalogCollectionOptions,
@@ -11,8 +11,8 @@ import {
   supportsLibraryCollectionOrganizer,
   useLibraryCollectionsReadModel,
   useLibraryEntryRemoval,
-} from "@lumoralingo/shared";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   Book,
   Headphones,

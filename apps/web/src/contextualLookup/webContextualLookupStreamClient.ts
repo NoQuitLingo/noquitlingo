@@ -4,7 +4,7 @@ import {
   apiErrorFromResponse,
   isUsageErrorCode,
   safeUsageParams,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   ContextualLookupSseProtocolError,
   parseContextualLookupSseEvent,
@@ -12,7 +12,7 @@ import {
   type ContextualLookupStreamHandlers,
   type ContextualLookupTransportError,
   type ContextualLookupTurnRequest,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 export interface JsonSseReaderOptions {
   signal?: AbortSignal;

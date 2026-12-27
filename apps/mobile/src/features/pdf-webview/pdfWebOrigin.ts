@@ -1,4 +1,4 @@
-import type { PdfReaderSession } from "@lumoralingo/shared/pdf-reader";
+import type { PdfReaderSession } from "@noquitlingo/shared/pdf-reader";
 
 /** WebView.loadDataWithBaseURL / WKWebView.loadHTMLString give local HTML a
  * logical location. Never pass this as a URI or navigate to the hosted route.

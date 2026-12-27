@@ -20,8 +20,8 @@ const {
   fileCloseMock: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   speechSynthesisApi: { synthesize: synthesizeMock },
 }));
 
@@ -211,8 +211,8 @@ describe("mobile ttsAudio", () => {
           return (
             {
               "content-type": "audio/x-pcm",
-              "x-lumora-audio-sample-rate-hz": "24000",
-              "x-lumora-audio-channels": "1",
+              "x-noquitlingo-audio-sample-rate-hz": "24000",
+              "x-noquitlingo-audio-channels": "1",
             }[name.toLowerCase()] ?? null
           );
         },

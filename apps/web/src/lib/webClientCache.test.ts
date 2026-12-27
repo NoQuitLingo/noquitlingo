@@ -1,15 +1,15 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import type { ClientReadCache } from "@lumoralingo/shared/client-cache";
+import type { ClientReadCache } from "@noquitlingo/shared/client-cache";
 
 const platform = vi.hoisted(() => ({ desktop: false }));
 vi.mock("../utils/desktopBridge", async (original) => ({
   ...(await original<typeof import("../utils/desktopBridge")>()),
   isDesktopRuntime: () => platform.desktop,
 }));
-vi.mock("@lumoralingo/shared/local-data", async (original) => {
+vi.mock("@noquitlingo/shared/local-data", async (original) => {
   const actual =
-    await original<typeof import("@lumoralingo/shared/local-data")>();
+    await original<typeof import("@noquitlingo/shared/local-data")>();
   return {
     ...actual,
     // This test owns startup composition, not browser lifecycle events.
@@ -27,7 +27,7 @@ beforeEach(() => {
 afterEach(async () => {
   if (cache) {
     const { getLocalDataRuntime } =
-      await import("@lumoralingo/shared/local-data");
+      await import("@noquitlingo/shared/local-data");
     getLocalDataRuntime(cache)?.dispose();
     cache.dispose();
     cache = undefined;
@@ -35,9 +35,22 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+it("binds the native transcriber only to admitted owners and withdraws it on sign-out", async () => {
+  platform.desktop = true;
+  const setOwner = vi.fn(async () => {});
+  vi.stubGlobal("noQuitLingoDesktop", { podcastTranscription: { setOwner } });
+  const { getWebClientCache } = await import("./webClientCache");
+  cache = getWebClientCache();
+  expect(setOwner).not.toHaveBeenCalled();
+  const scope = JSON.stringify(["https://desktop.test", "account"]);
+  cache.setScope(scope);
+  cache.setScope(null);
+  expect(setOwner.mock.calls).toEqual([[scope], [null]]);
+});
+
 it("restores a Desktop checkpoint conflict as a local-data error without publishing a commit", async () => {
   platform.desktop = true;
-  vi.stubGlobal("lumoraDesktop", {
+  vi.stubGlobal("noQuitLingoDesktop", {
     localData: {
       admit: async () => 1,
       apply: async () => ({ status: "conflict" }),
@@ -45,7 +58,7 @@ it("restores a Desktop checkpoint conflict as a local-data error without publish
   });
   const { getWebClientCache } = await import("./webClientCache");
   const { getLocalDataRuntime, LocalDataError } =
-    await import("@lumoralingo/shared/local-data");
+    await import("@noquitlingo/shared/local-data");
   cache = getWebClientCache();
   const runtime = getLocalDataRuntime(cache)!;
   runtime.setAvailable(false);
@@ -68,7 +81,7 @@ it.each([false, true])(
     platform.desktop = desktop;
     const { getWebClientCache } = await import("./webClientCache");
     const { registerNavigationPreparation, getLocalDataRuntime } =
-      await import("@lumoralingo/shared/local-data");
+      await import("@noquitlingo/shared/local-data");
     cache = getWebClientCache();
 
     const registration = vi.mocked(registerNavigationPreparation);

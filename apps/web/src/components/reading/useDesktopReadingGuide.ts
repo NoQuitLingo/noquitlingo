@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // Preserve the seen-on-presentation flag from the original Desktop guide.
-const SEEN_KEY = "lumoralingo:reading-guide:v1:dismissed";
+const SEEN_KEY = "noquitlingo:reading-guide:v1:dismissed";
 
 type GuideControl = "highlights" | "marker" | "wordWise" | "contents" | "more";
 type PracticeChapter = 1 | 2;

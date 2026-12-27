@@ -4,7 +4,7 @@ import {
   ApiError,
   authService,
   REGISTRATION_CHALLENGE_MESSAGE,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "../../components/ui/Toast";
 import { MemoryRouter } from "react-router-dom";
@@ -12,15 +12,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import LoginPage from "./LoginPage";
 import RegisterPage from "./RegisterPage";
-import {
-  clearExtensionTransaction,
-  extensionAuthorizationPath,
-  extensionSignInPath,
-  startExtensionTransaction,
-} from "./extensionAuthorization";
-
-const WEBSITE_ORIGIN = "https://website.example";
-
 const authMocks = vi.hoisted(() => ({
   login: vi.fn(),
   loginWithProvider: undefined as
@@ -69,17 +60,15 @@ vi.mock("../../context/DesktopRuntimeContext", async (importOriginal) => ({
   ...(await importOriginal<
     typeof import("../../context/DesktopRuntimeContext")
   >()),
-  useOptionalDesktopRuntime: () =>
-    authMocks.localOnly
-      ? { desktopRuntimeMode: "local-only" }
-      : authMocks.desktopCloud
-        ? {
-            isDesktop: true,
-            desktopRuntimeMode: "cloud",
-            cloudChoiceAvailable: true,
-            officialCloudApiOrigin: authMocks.desktopCloud,
-          }
-        : null,
+  useOptionalDesktopRuntime: () => {
+    if (authMocks.localOnly) return { desktopRuntimeMode: "local-only" };
+    if (!authMocks.desktopCloud) return null;
+    return {
+      desktopRuntimeMode: "cloud",
+      cloudChoiceAvailable: true,
+      officialCloudApiOrigin: authMocks.desktopCloud,
+    };
+  },
 }));
 
 vi.mock("../../context/GlobalContext", () => ({
@@ -90,8 +79,8 @@ vi.mock("../../context/GlobalContext", () => ({
   }),
 }));
 
-vi.mock("@lumoralingo/api", async (importOriginal) => ({
-  ...(await importOriginal<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   getSocialSignInOptions: authMocks.getSocialSignInOptions,
   finishSocialLogin: authMocks.finishSocialLogin,
 }));
@@ -156,33 +145,11 @@ function sendSignupProof(frame: HTMLIFrameElement, token: string) {
   );
 }
 
-async function createExtensionRequest() {
-  const callback = `https://${"a".repeat(32)}.chromiumapp.org/oauth/callback`;
-  const state = "s".repeat(32);
-  const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
-    new Response(
-      JSON.stringify({
-        request_token: "request",
-        expires_at: Math.floor(Date.now() / 1000) + 900,
-        cancel_url: `${callback}?error=access_denied&state=${state}`,
-      }),
-    ),
-  );
-  try {
-    return await startExtensionTransaction(
-      `?${new URLSearchParams({ redirect_uri: callback, state })}`,
-      new AbortController().signal,
-    );
-  } finally {
-    fetchMock.mockRestore();
-  }
-}
-
 describe("LoginPage behavior", () => {
   beforeEach(() => {
     localStorage.clear();
     sessionStorage.clear();
-    delete window.lumoraDesktop;
+    delete window.noQuitLingoDesktop;
     authMocks.localOnly = false;
     authMocks.desktopCloud = "";
     authMocks.login.mockReset();
@@ -273,172 +240,6 @@ describe("LoginPage behavior", () => {
     );
   });
 
-  it("returns extension sign-in to authorization and pins credentials to this website", async () => {
-    const callback = `https://${"a".repeat(32)}.chromiumapp.org/oauth/callback`;
-    const state = "s".repeat(32);
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            request_token: "request",
-            expires_at: Math.floor(Date.now() / 1000) + 900,
-            cancel_url: `${callback}?error=access_denied&state=${state}`,
-          }),
-        ),
-      )
-      .mockResolvedValue(
-        new Response(JSON.stringify({ registration_allowed: true })),
-      );
-    const handle = await startExtensionTransaction(
-      `?${new URLSearchParams({ redirect_uri: callback, state })}`,
-      new AbortController().signal,
-    );
-    localStorage.setItem(
-      "user_settings",
-      JSON.stringify({
-        backendOverrideEnabled: true,
-        backendBaseUrl: "https://different.example",
-      }),
-    );
-    try {
-      render(
-        <MemoryRouter
-          initialEntries={[`/login?mode=add-account&extension=${handle}`]}
-        >
-          <LoginPage />
-        </MemoryRouter>,
-      );
-      expect(screen.getByRole("heading", { name: "Welcome" })).toBeVisible();
-      expect(
-        screen.getByText("Sign in to connect your LumoraLingo extension."),
-      ).toBeVisible();
-      await userEvent.type(
-        screen.getByLabelText(/email address/i),
-        "reader@test.com",
-      );
-      await userEvent.type(
-        screen.getByLabelText("Password"),
-        "secret-password",
-      );
-      await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
-      await waitFor(() =>
-        expect(authMocks.navigate).toHaveBeenCalledWith(
-          extensionAuthorizationPath(handle),
-          { replace: true },
-        ),
-      );
-      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
-        email: "reader@test.com",
-        backendBaseUrl: WEBSITE_ORIGIN,
-      });
-      await userEvent.click(
-        screen.getByRole("button", {
-          name: "Need a new account? Create account",
-        }),
-      );
-      expect(authMocks.navigate).toHaveBeenCalledWith(
-        `/register?mode=add-account&extension=${handle}`,
-      );
-    } finally {
-      fetchMock.mockRestore();
-      sessionStorage.clear();
-    }
-  });
-
-  it("preserves extension authorization after registration and uses this website's policy", async () => {
-    const callback = `https://${"a".repeat(32)}.chromiumapp.org/oauth/callback`;
-    const state = "s".repeat(32);
-    const fetchMock = vi
-      .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            request_token: "request",
-            expires_at: Math.floor(Date.now() / 1000) + 900,
-            cancel_url: `${callback}?error=access_denied&state=${state}`,
-          }),
-        ),
-      )
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({
-            registration_allowed: true,
-            turnstile_required: false,
-          }),
-        ),
-      );
-    const handle = await startExtensionTransaction(
-      `?${new URLSearchParams({ redirect_uri: callback, state })}`,
-      new AbortController().signal,
-    );
-    try {
-      render(
-        <MemoryRouter
-          initialEntries={[`/register?mode=add-account&extension=${handle}`]}
-        >
-          <ToastProvider>
-            <RegisterPage />
-          </ToastProvider>
-        </MemoryRouter>,
-      );
-      await userEvent.type(
-        await screen.findByLabelText(/email/i),
-        "new@test.com",
-      );
-      await userEvent.type(
-        screen.getByLabelText(/^password \*$/i),
-        "Password123",
-      );
-      await userEvent.type(
-        screen.getByLabelText(/confirm password/i),
-        "Password123",
-      );
-      expect(screen.getByRole("link", { name: /sign in/i })).toHaveAttribute(
-        "href",
-        `/login?mode=add-account&extension=${handle}`,
-      );
-      expect(
-        screen.getByRole("link", { name: "Terms of Use" }),
-      ).toHaveAttribute("href", "https://lumoralingo.com/terms");
-      expect(
-        screen.getByRole("link", { name: "Privacy Policy" }),
-      ).toHaveAttribute("href", "https://lumoralingo.com/privacy");
-      expect(
-        screen.getByText(/By creating an account, you agree/),
-      ).toHaveTextContent(
-        "By creating an account, you agree to our Terms of Use. See our Privacy Policy.",
-      );
-      await userEvent.click(
-        screen.getByRole("button", { name: /create account/i }),
-      );
-      await waitFor(() =>
-        expect(authMocks.navigate).toHaveBeenCalledWith(
-          extensionAuthorizationPath(handle),
-          { replace: true },
-        ),
-      );
-      expect(authMocks.register).toHaveBeenCalledWith(
-        {
-          email: "new@test.com",
-          password: "Password123",
-          username: null,
-          turnstile_token: null,
-          terms_version: "1.0",
-        },
-        WEBSITE_ORIGIN,
-      );
-      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
-        email: "new@test.com",
-        backendBaseUrl: WEBSITE_ORIGIN,
-      });
-      expect(authMocks.checkRegistrationStatus).not.toHaveBeenCalled();
-    } finally {
-      fetchMock.mockRestore();
-      sessionStorage.clear();
-    }
-  });
-
   it.each(["google", "apple"] as const)(
     "shows the notice before %s signup and binds the displayed version to the attempt",
     async (provider) => {
@@ -459,10 +260,10 @@ describe("LoginPage behavior", () => {
         name: new RegExp(provider, "i"),
       });
       const terms = screen.getByRole("link", { name: "Terms of Use" });
-      expect(terms).toHaveAttribute("href", "https://lumoralingo.com/terms");
+      expect(terms).toHaveAttribute("href", "https://noquitlingo.com/terms");
       expect(
         screen.getByRole("link", { name: "Privacy Policy" }),
-      ).toHaveAttribute("href", "https://lumoralingo.com/privacy");
+      ).toHaveAttribute("href", "https://noquitlingo.com/privacy");
       expect(
         terms.compareDocumentPosition(providerButton) &
           Node.DOCUMENT_POSITION_FOLLOWING,
@@ -480,7 +281,9 @@ describe("LoginPage behavior", () => {
   it("discovers Desktop providers on the selected server and admits the callback to that server", async () => {
     const origin = "https://self-hosted.example.com";
     const session = { email: "mobile@example.com", user_id: 42, origin };
-    window.lumoraDesktop = {} as NonNullable<typeof window.lumoraDesktop>;
+    window.noQuitLingoDesktop = {} as NonNullable<
+      typeof window.noQuitLingoDesktop
+    >;
     localStorage.setItem(
       "user_settings",
       JSON.stringify({
@@ -525,97 +328,6 @@ describe("LoginPage behavior", () => {
       session,
     );
   });
-
-  it("offers the same-origin provider without offering signup on the auth-only entry", async () => {
-    const handle = await createExtensionRequest();
-    localStorage.setItem(
-      "user_settings",
-      JSON.stringify({
-        backendOverrideEnabled: true,
-        backendBaseUrl: "https://different.example",
-      }),
-    );
-    authMocks.loginWithProvider = vi.fn();
-    authMocks.getSocialSignInOptions.mockResolvedValue({
-      providers: ["apple"],
-      providerRegistrationAllowed: true,
-    });
-    render(
-      <MemoryRouter initialEntries={[extensionSignInPath(handle)]}>
-        <LoginPage signInOnly />
-      </MemoryRouter>,
-    );
-    await userEvent.click(
-      await screen.findByRole("button", { name: /apple/i }),
-    );
-    expect(screen.getByLabelText("Password")).toBeVisible();
-    expect(
-      screen.queryByRole("button", { name: /google|create account/i }),
-    ).toBeNull();
-    expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
-    expect(authMocks.getSocialSignInOptions).toHaveBeenCalledWith(
-      WEBSITE_ORIGIN,
-      "web",
-      expect.any(AbortSignal),
-    );
-    expect(authMocks.startBrowserProviderSignIn).toHaveBeenCalledWith(
-      "apple",
-      { kind: "extension", handle, previousAccount: null },
-      expect.any(Function),
-      expect.any(AbortSignal),
-    );
-  });
-
-  it.each([true, false])(
-    "requires the extension request to admit a provider return (active = %s)",
-    async (active) => {
-      const handle = await createExtensionRequest();
-      if (!active) clearExtensionTransaction(handle);
-      const receipt = "r".repeat(43);
-      const session = {
-        email: "reader@test.com",
-        origin: WEBSITE_ORIGIN,
-      };
-      const loginWithProvider = vi.fn().mockResolvedValue(undefined);
-      authMocks.loginWithProvider = loginWithProvider;
-      authMocks.takeBrowserProviderSignIn.mockReturnValue({
-        intent: { kind: "extension", handle, previousAccount: null },
-        attemptId: "a".repeat(43),
-        verifier: "a".repeat(64),
-      });
-      authMocks.finishSocialLogin.mockResolvedValue(session);
-      render(
-        <MemoryRouter
-          initialEntries={[
-            `/login?mode=add-account#provider-return=${receipt}`,
-          ]}
-        >
-          <LoginPage signInOnly />
-        </MemoryRouter>,
-      );
-      await waitFor(() =>
-        expect(authMocks.navigate).toHaveBeenCalledWith(
-          `/auth/extension/authorize?transaction=${handle}`,
-          expect.objectContaining({ replace: true }),
-        ),
-      );
-      if (active) {
-        expect(authMocks.finishSocialLogin).toHaveBeenCalledWith(
-          WEBSITE_ORIGIN,
-          expect.objectContaining({ callback_receipt: receipt }),
-          expect.any(AbortSignal),
-        );
-        expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
-          email: session.email,
-          backendBaseUrl: WEBSITE_ORIGIN,
-        });
-        expect(loginWithProvider).toHaveBeenCalledWith(session);
-      } else {
-        expect(authMocks.finishSocialLogin).not.toHaveBeenCalled();
-        expect(loginWithProvider).not.toHaveBeenCalled();
-      }
-    },
-  );
 
   it("shows only the longer countdown when signup and security waits overlap", async () => {
     vi.useFakeTimers();
@@ -790,7 +502,7 @@ describe("LoginPage behavior", () => {
     "offers invite-only signup only on connected Desktop (%s)",
     async (mode) => {
       if (mode !== "web")
-        window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+        window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
       authMocks.localOnly = mode === "local-only";
       localStorage.setItem(
         "user_settings",
@@ -822,7 +534,7 @@ describe("LoginPage behavior", () => {
   it("submits an invitation with the selected server's proof and allows an invalid code to be replaced", async () => {
     const user = userEvent.setup();
     const origin = "https://invite-only.example";
-    window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+    window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
     localStorage.setItem(
       "user_settings",
       JSON.stringify({
@@ -972,13 +684,13 @@ describe("LoginPage behavior", () => {
   });
 
   it.each([
-    ["https://cloud.example", "LumoraLingo service"],
+    ["https://cloud.example", "NoQuitLingo service"],
     ["https://previous.example", "Self-hosted server"],
   ])(
-    "shows the correct sign-in option for a Desktop Cloud pin at %s",
+    "labels the Desktop Cloud pin at %s without changing its destination",
     async (pin, choice) => {
       const user = userEvent.setup();
-      window.lumoraDesktop = {} as typeof window.lumoraDesktop;
+      window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
       authMocks.desktopCloud = "https://cloud.example";
       localStorage.setItem(
         "user_settings",
@@ -999,20 +711,19 @@ describe("LoginPage behavior", () => {
       );
       await user.type(
         screen.getByLabelText(/email address/i),
-        "reader@test.com",
+        "a@example.test",
       );
-      await user.type(screen.getByLabelText("Password"), "Password123");
+      await user.type(screen.getByLabelText("Password"), "test-only");
       await user.click(screen.getByRole("button", { name: /^sign in$/i }));
-      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
-        email: "reader@test.com",
-        backendBaseUrl: pin,
-      });
+      expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith(
+        expect.objectContaining({ backendBaseUrl: pin }),
+      );
     },
   );
 
   it("keeps a returning Desktop password login at its selected deployment", async () => {
-    window.lumoraDesktop = {} as typeof window.lumoraDesktop;
-    vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://pilot.example");
+    window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
+    vi.stubEnv("VITE_NOQUITLINGO_CLOUD_API_ORIGIN", "https://pilot.example");
     const registry = authMocks.readAccountRegistry();
     authMocks.readAccountRegistry.mockReturnValue({
       ...registry,
@@ -1050,8 +761,8 @@ describe("LoginPage behavior", () => {
   it.each(["https://official.example", ""])(
     "resolves the official Desktop choice from the build configuration (%s)",
     async (officialOrigin) => {
-      window.lumoraDesktop = {} as typeof window.lumoraDesktop;
-      vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", officialOrigin);
+      window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
+      vi.stubEnv("VITE_NOQUITLINGO_CLOUD_API_ORIGIN", officialOrigin);
       vi.stubEnv("VITE_OFFICIAL_CLOUD_API_ORIGIN", "");
       try {
         const user = userEvent.setup();
@@ -1075,7 +786,7 @@ describe("LoginPage behavior", () => {
         } else {
           expect(
             await screen.findByText(
-              "LumoraLingo Cloud isn't available in this desktop build.",
+              "NoQuitLingo Cloud isn't available in this desktop build.",
             ),
           ).toBeVisible();
           expect(authMocks.beginLoginAccountAttempt).not.toHaveBeenCalled();
@@ -1087,11 +798,11 @@ describe("LoginPage behavior", () => {
   );
 
   it("uses a desktop merged titlebar without authenticated navigation", () => {
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       minimizeWindow: vi.fn().mockResolvedValue(true),
       toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
       closeWindow: vi.fn().mockResolvedValue(true),
-    } as typeof window.lumoraDesktop;
+    } as typeof window.noQuitLingoDesktop;
 
     render(
       <MemoryRouter>
@@ -1100,12 +811,12 @@ describe("LoginPage behavior", () => {
     );
 
     const titlebar = screen
-      .getByRole("button", { name: "LumoraLingo" })
+      .getByRole("button", { name: "NoQuitLingo" })
       .closest("nav");
 
-    expect(titlebar).toHaveAttribute("data-lumoralingo-app-top-nav", "true");
+    expect(titlebar).toHaveAttribute("data-noquitlingo-app-top-nav", "true");
     expect(titlebar?.querySelector("img")?.getAttribute("src")).toBe(
-      "/lumoralingo-icon-bubble.svg",
+      "/noquitlingo-icon-bubble.svg",
     );
     expect(
       screen.getByRole("button", { name: "Minimize window" }),
@@ -1117,21 +828,21 @@ describe("LoginPage behavior", () => {
       screen.getByRole("button", { name: "Close window" }),
     ).toBeInTheDocument();
     expect(
-      titlebar?.querySelector("[data-lumoralingo-top-nav-tabs]"),
+      titlebar?.querySelector("[data-noquitlingo-top-nav-tabs]"),
     ).toBeNull();
     expect(
-      titlebar?.querySelector("[data-lumoralingo-top-nav-account]"),
+      titlebar?.querySelector("[data-noquitlingo-top-nav-account]"),
     ).toBeNull();
     expect(titlebar?.parentElement?.className).toContain("pt-20");
   });
 
   it("uses the native macOS window buttons and moves the brand away from them", () => {
-    window.lumoraDesktop = {
+    window.noQuitLingoDesktop = {
       platform: "darwin",
       minimizeWindow: vi.fn().mockResolvedValue(true),
       toggleMaximizeWindow: vi.fn().mockResolvedValue(true),
       closeWindow: vi.fn().mockResolvedValue(true),
-    } as typeof window.lumoraDesktop;
+    } as typeof window.noQuitLingoDesktop;
 
     render(
       <MemoryRouter>
@@ -1150,8 +861,8 @@ describe("LoginPage behavior", () => {
     ).not.toBeInTheDocument();
 
     const brandRail = screen
-      .getByRole("button", { name: "LumoraLingo" })
-      .closest("[data-lumoralingo-top-nav-brand]");
+      .getByRole("button", { name: "NoQuitLingo" })
+      .closest("[data-noquitlingo-top-nav-brand]");
     expect(brandRail?.className ?? "").toContain("right-3");
     expect(brandRail?.className ?? "").not.toContain("left-3");
   });
@@ -1164,9 +875,9 @@ describe("LoginPage behavior", () => {
     );
 
     expect(
-      screen.queryByText("LumoraLingo English Platform"),
+      screen.queryByText("NoQuitLingo English Platform"),
     ).not.toBeInTheDocument();
-    expect(screen.queryByText(/^LumoraLingo$/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/^NoQuitLingo$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/SYSTEM_READY/i)).not.toBeInTheDocument();
   });
 

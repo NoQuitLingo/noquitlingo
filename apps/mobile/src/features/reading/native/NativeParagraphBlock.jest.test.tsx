@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react-native";
 import {
   createReadingWordWise,
   ReadingWordWiseContext,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 
 import { NativeImageBlock } from "./NativeImageBlock";
 import { NativeParagraphBlock } from "./NativeParagraphBlock";

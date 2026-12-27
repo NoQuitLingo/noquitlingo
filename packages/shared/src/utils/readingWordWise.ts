@@ -2,7 +2,7 @@ import {
   isUsageErrorCode,
   type WordWiseClient,
   type WordWiseTarget,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   isReadingLookupEligible,
   normalizeReadingLookupText,

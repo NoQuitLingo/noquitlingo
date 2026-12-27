@@ -1,4 +1,4 @@
-import { createPcmS16leWavHeader } from "@lumoralingo/api";
+import { createPcmS16leWavHeader } from "@noquitlingo/api";
 import {
   createAudioPlaylist,
   setAudioModeAsync,
@@ -399,7 +399,7 @@ export class MobilePcmStreamPlayer {
     const playlist = this.ensurePlaylist();
     const file = new File(
       Paths.cache,
-      `lumora_voice_pcm_${this.instanceId}_${Date.now()}_${this.sequence++}.wav`,
+      `noquitlingo_voice_pcm_${this.instanceId}_${Date.now()}_${this.sequence++}.wav`,
     );
     try {
       file.create({ overwrite: true, intermediates: true });

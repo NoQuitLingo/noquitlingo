@@ -144,6 +144,7 @@
     "replayCountA11y_one": "Insgesamt {{count}}-mal abspielen",
     "replayCountA11y_other": "Insgesamt {{count}}-mal abspielen",
     "revealFinal": "Kontext bei der letzten Wiederholung einblenden",
+    "highlightSpokenWords": "Gesprochene Wörter hervorheben",
     "subtitleOffset": "Untertitelversatz",
     "decreaseOffset": "Untertitelversatz verringern",
     "resetOffset": "Untertitelversatz zurücksetzen",

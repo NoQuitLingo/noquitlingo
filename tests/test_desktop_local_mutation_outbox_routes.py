@@ -20,12 +20,12 @@ PDF_DOCUMENT_REVISION = "sha256:" + "a" * 64
 def _enable_desktop_local_outbox(monkeypatch) -> None:
     monkeypatch.setattr(
         desktop_local_mutation_service.settings,
-        "LUMORALINGO_LOCAL_DATABASE_PATH",
+        "NOQUITLINGO_LOCAL_DATABASE_PATH",
         "local-test.sqlite",
     )
     monkeypatch.setattr(
         auth_deps.settings,
-        "LUMORALINGO_LOCAL_PROFILE_ID",
+        "NOQUITLINGO_LOCAL_PROFILE_ID",
         "local-profile-1",
     )
 
@@ -313,7 +313,7 @@ async def test_podcast_session_and_current_list_record_local_mutations(
         return "local:local-profile-1"
 
     app.dependency_overrides[auth_deps.get_current_user_id] = local_user_id
-    headers = {"X-Lumora-Local-Profile-Id": "local-profile-1"}
+    headers = {"X-NoQuitLingo-Local-Profile-Id": "local-profile-1"}
 
     context = await client.post(
         "/api/podcast/current-list/context",
@@ -398,7 +398,7 @@ async def test_podcast_completion_and_native_catchup_record_local_mutations(
         return "local:local-profile-1"
 
     app.dependency_overrides[auth_deps.get_current_user_id] = local_user_id
-    headers = {"X-Lumora-Local-Profile-Id": "local-profile-1"}
+    headers = {"X-NoQuitLingo-Local-Profile-Id": "local-profile-1"}
     occurred_at = datetime.now(timezone.utc).timestamp() * 1000
 
     completion = await client.post(

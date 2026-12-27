@@ -2,8 +2,9 @@ import * as pdfjsLib from "pdfjs-dist";
 import { version as pdfjsVersion } from "pdfjs-dist/package.json";
 import pdfWorkerUrl from "./pdfWorkerCompat.mjs?worker&url";
 
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import { getAccessToken, subscribeAuthSessionScope } from "../../api/auth";
+import { getDesktopLocalAuthRuntime } from "../../utils/desktopLocalAuthRuntime";
 import {
   getNativePdfSession,
   isNativePdfSessionActive,
@@ -14,7 +15,7 @@ import {
   PdfDeliverySession,
   projectPdfDeliveryUrl,
   type PdfLoadPolicy,
-} from "@lumoralingo/shared/pdf-reader";
+} from "@noquitlingo/shared/pdf-reader";
 import {
   buildContentAssetUrl,
   resolveBackendResourceUrl,
@@ -26,7 +27,7 @@ let sessionWorker: pdfjsLib.PDFWorker | undefined;
 declare global {
   interface Window {
     /** Static worker prepared by the Android APK shell, never a document. */
-    lumoraPdfWorker?: Promise<Worker | null>;
+    noQuitLingoPdfWorker?: Promise<Worker | null>;
   }
 }
 
@@ -287,11 +288,16 @@ export const loadPdfDocument = async (
     !packaged && assetPath === "document"
       ? projectPdfDeliveryUrl(options.deliveryUrl, options.documentRevision)
       : undefined;
+  const desktop =
+    typeof window !== "undefined" &&
+    window.noQuitLingoDesktop?.bindBackend &&
+    getDesktopLocalAuthRuntime() === undefined;
   const url = deliveryUrl
     ? resolveBackendResourceUrl(deliveryUrl, { accessTokenFallback: "never" })
-    : options.documentRevision
+    : desktop || options.documentRevision
       ? buildContentAssetUrl(sourceId, assetPath, {
           documentRevision: options.documentRevision,
+          ...(desktop && { accessTokenFallback: "never" }),
         })
       : buildContentAssetUrl(sourceId, assetPath);
   const nativeSession = getNativePdfSession();
@@ -309,12 +315,12 @@ export const loadPdfDocument = async (
     if (!runtimeCurrent() || options.signal?.aborted) throw createAbortError();
     if (nativeSession) assertNativeRequest();
   };
-  let lumoraFetch: typeof globalThis.fetch | undefined;
-  if (nativeSession) {
-    assertNativeRequest();
-    const expectedUrl = new URL(url, nativeSession.baseUrl).href;
-    lumoraFetch = async (input, init) => {
-      assertNativeRequest();
+  let noQuitLingoFetch: typeof globalThis.fetch | undefined;
+  if (!deliveryUrl && (nativeSession || desktop)) {
+    assertCurrent();
+    const expectedUrl = new URL(url, nativeSession?.baseUrl).href;
+    noQuitLingoFetch = async (input, init) => {
+      assertCurrent();
       if (String(input) !== expectedUrl) throw createAbortError();
       // The shared owner renews and retries this exact Range request once.
       // Stock PDF.js withCredentials:false still sends same-origin cookies.
@@ -327,13 +333,13 @@ export const loadPdfDocument = async (
   // Browser token lookup already yields. Native loads must also allow a
   // same-turn cleanup (notably StrictMode) before allocating a PDF.js worker.
   const token =
-    nativeSession || deliveryUrl
+    nativeSession || desktop || deliveryUrl
       ? await Promise.resolve("")
       : await getAccessToken().catch(() => "");
   assertCurrent();
   if (packaged && !pdfWorkerUrl) {
     assertNativeRequest();
-    const port = await window.lumoraPdfWorker;
+    const port = await window.noQuitLingoPdfWorker;
     if (!isNativePdfSessionActive()) port?.terminate();
     assertCurrent();
     if (!port) throw new Error("Packaged PDF worker unavailable");
@@ -353,10 +359,16 @@ export const loadPdfDocument = async (
   let delivery: PdfDeliverySession | undefined;
   if (deliveryUrl) {
     const expectedUrl = new URL(url, nativeSession?.baseUrl).href;
-    const scopedFetch: typeof globalThis.fetch = async (input, init) => {
+    const scopedFetch = async (
+      input: RequestInfo | URL,
+      init?: RequestInit,
+      backend = false,
+    ) => {
       assertCurrent();
       if (init?.signal?.aborted) throw createAbortError();
-      const response = await globalThis.fetch(input, init);
+      const response = backend
+        ? await authService.fetchBackend(String(input), init ?? {})
+        : await globalThis.fetch(input, init);
       try {
         assertCurrent();
         if (init?.signal?.aborted) throw createAbortError();
@@ -383,13 +395,13 @@ export const loadPdfDocument = async (
         return authService.authFetch(
           resolveBackendResourceUrl(relative, { accessTokenFallback: "never" }),
           { ...init, credentials: "omit" },
-          scopedFetch,
+          (input, options) => scopedFetch(input, options, true),
         );
       },
       edgeRequest: (edgeUrl, init) => scopedFetch(edgeUrl, init),
     });
     const owner = delivery;
-    lumoraFetch = (input, init) => {
+    noQuitLingoFetch = (input, init) => {
       assertCurrent();
       if (String(input) !== expectedUrl)
         return Promise.reject(createAbortError());
@@ -412,21 +424,23 @@ export const loadPdfDocument = async (
       url,
       ...(sessionWorker ? { worker: sessionWorker } : {}),
       httpHeaders,
-      ...(lumoraFetch ? { lumoraFetch } : {}),
+      ...(noQuitLingoFetch ? { noQuitLingoFetch } : {}),
       // Exact native assets support authenticated HEAD. Discover ranges without
       // starting a full-file body that can congest the first Range request even
       // after PDF.js cancels it. Small/unsupported responses retain GET fallback.
       ...(nativeSession &&
       options.documentRevision &&
       SHA256_DOCUMENT_REVISION_PATTERN.test(options.documentRevision)
-        ? { lumoraUseHeadProbe: true }
+        ? { noQuitLingoUseHeadProbe: true }
         : {}),
       disableStream: true,
       disableAutoFetch: true,
       ...(verifiedFlatPageTree
-        ? { lumoraVerifiedFlatPageTree: verifiedFlatPageTree }
+        ? { noQuitLingoVerifiedFlatPageTree: verifiedFlatPageTree }
         : {}),
-      ...(verifiedPageTree ? { lumoraVerifiedPageTree: verifiedPageTree } : {}),
+      ...(verifiedPageTree
+        ? { noQuitLingoVerifiedPageTree: verifiedPageTree }
+        : {}),
       ...(options.mobileWebView && verifiedFlatPageTree
         ? { rangeChunkSize: PDFJS_MOBILE_VERIFIED_FLAT_RANGE_CHUNK_SIZE }
         : {}),

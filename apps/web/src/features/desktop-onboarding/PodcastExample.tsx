@@ -1,9 +1,9 @@
 import { useEffect, useReducer, useRef, useState } from "react";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   useLocalPodcastTranscription,
   type RecentPodcastAudioWindow,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { PlayerBarSurface } from "../../components/podcast/PlayerBar";
 import PodcastCoverPlayButton from "../../components/podcast/PodcastCoverPlayButton";
 import {

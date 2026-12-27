@@ -407,7 +407,7 @@ export default createFixtureActivityScenario({
       },
       async action({ page }) {
         await page.evaluate(() => {
-          const audio = window.__LL_ACTIVITY_FIXTURE_AUDIO__;
+          const audio = window.__NOQUITLINGO_ACTIVITY_FIXTURE_AUDIO__;
           if (!audio) throw new Error("Fixture Podcast audio is unavailable.");
           audio.currentTime = audio.duration;
           audio.ended = true;

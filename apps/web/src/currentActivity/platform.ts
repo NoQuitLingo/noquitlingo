@@ -1,7 +1,7 @@
-import type { ActivityPlatform } from "@lumoralingo/shared/current-activity";
+import type { ActivityPlatform } from "@noquitlingo/shared/current-activity";
 
 export function getActivityPlatform(): ActivityPlatform {
-  return typeof window !== "undefined" && window.lumoraDesktop
+  return typeof window !== "undefined" && window.noQuitLingoDesktop
     ? "desktop"
     : "web";
 }

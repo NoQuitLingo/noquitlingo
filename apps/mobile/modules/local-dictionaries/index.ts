@@ -3,8 +3,8 @@ import type {
   LocalDictionaryPort,
   LocalDictionaryRequest,
   LocalDictionaryResponse,
-} from "@lumoralingo/shared/local-dictionaries";
-import { validateLocalDictionaryRequest } from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
+import { validateLocalDictionaryRequest } from "@noquitlingo/shared/local-dictionaries";
 
 type NativeContract = {
   addListener(

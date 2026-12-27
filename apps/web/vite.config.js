@@ -2,7 +2,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import basicSsl from "@vitejs/plugin-basic-ssl";
 import { VitePWA } from "vite-plugin-pwa";
-import { tokens } from "@lumoralingo/ui-tokens/generated/ts";
+import { tokens } from "@noquitlingo/ui-tokens/generated/ts";
 import { pdfRuntimeAssetsPlugin } from "./scripts/pdf-runtime-assets.mjs";
 
 function resolveTokenColor(tokenPath) {
@@ -79,9 +79,9 @@ const localizedPwaManifests = {
 };
 
 const appIcons = [
-  { src: "/lumoralingo-icon-bubble.svg", sizes: "any", type: "image/svg+xml" },
+  { src: "/noquitlingo-icon-bubble.svg", sizes: "any", type: "image/svg+xml" },
   {
-    src: "/lumoralingo-icon-maskable.png",
+    src: "/noquitlingo-icon-maskable.png",
     sizes: "512x512",
     type: "image/png",
     purpose: "maskable",
@@ -90,8 +90,8 @@ const appIcons = [
 
 function buildLocalizedPwaManifest(locale) {
   return {
-    name: "LumoraLingo",
-    short_name: "LumoraLingo",
+    name: "NoQuitLingo",
+    short_name: "NoQuitLingo",
     description: localizedPwaManifests[locale].description,
     lang: locale,
     dir: RTL_PWA_LOCALES.has(locale) ? "rtl" : "ltr",
@@ -111,10 +111,10 @@ function localizedPwaManifestPlugin() {
   );
 
   return {
-    name: "lumoralingo-localized-pwa-manifests",
+    name: "noquitlingo-localized-pwa-manifests",
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
-        const pathname = new URL(request.url || "/", "http://lumoralingo.local")
+        const pathname = new URL(request.url || "/", "http://noquitlingo.local")
           .pathname;
         const source = sourceByPath.get(pathname);
         if (!source) return next();
@@ -195,12 +195,12 @@ if (!isStorybook) {
       // makes native PDF startup download the entire offline app unnecessarily.
       injectRegister: false,
       includeAssets: [
-        "lumoralingo-icon-bubble.svg",
-        "lumoralingo-icon-maskable.png",
+        "noquitlingo-icon-bubble.svg",
+        "noquitlingo-icon-maskable.png",
       ],
       manifest: {
-        name: "LumoraLingo",
-        short_name: "LumoraLingo",
+        name: "NoQuitLingo",
+        short_name: "NoQuitLingo",
         description:
           "English learning with reading, listening, speaking, and vocabulary practice",
         theme_color: pwaThemeColor,
@@ -221,12 +221,7 @@ if (!isStorybook) {
 
         // Allow offline navigation (SPA fallback)
         navigateFallback: "/index.html",
-        navigateFallbackDenylist: [
-          /^\/api/,
-          /^\/dict/,
-          /^\/ws/,
-          /^\/auth\/extension\//,
-        ],
+        navigateFallbackDenylist: [/^\/api/, /^\/dict/, /^\/ws/],
         // Domain-owned JSON/media caches enforce scope, expiry and invalidation.
         // Explicit downloaded audio remains in offline.ts's scoped Cache Storage
         // and uses Blob URLs (including browser-native Range/seek handling).
@@ -272,12 +267,6 @@ export default defineConfig({
     host: true, // Listen on all addresses (0.0.0.0)
     https: useHttps, // Enable/Disable HTTPS server
     proxy: {
-      // Preserve the website Host for the authorization endpoint's Origin check.
-      "/api/auth/extension": {
-        target: targetBase,
-        changeOrigin: false,
-        secure: false,
-      },
       // Only the explicitly configured local fixture implements these authenticated lab sockets.
       "/_fixture/assistant": {
         target: targetBase,

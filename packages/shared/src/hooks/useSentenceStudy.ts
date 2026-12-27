@@ -1,7 +1,7 @@
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
+} from "@noquitlingo/i18n";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import {
   authService,
@@ -10,12 +10,12 @@ import {
   runWithRequestDeadline,
   getLocalLearningAccess,
   type ContentProgressRequest,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { ContentActivityBuffer } from "../utils/contentActivityBuffer";
 import {
   identifyLexicalItem,
   canonicalizeText,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { materialLanguage } from "../language/learningLanguage";
 import {
   isPreparedSentenceStudyComplete,

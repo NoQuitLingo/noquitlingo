@@ -17,7 +17,7 @@ const desktopRoot = join(__dirname, "..");
 const mainEntry = join(desktopRoot, "out", "main", "index.js");
 assert.doesNotMatch(
   readFileSync(join(desktopRoot, "out", "preload", "index.js"), "utf8"),
-  /require\(["']@lumoralingo\//,
+  /require\(["']@noquitlingo\//,
   "Sandboxed preload cannot load external workspace packages",
 );
 
@@ -28,7 +28,7 @@ function startFixtureServer(port) {
       "Cache-Control": "no-store",
     });
     res.end(
-      "<!doctype html><title>LumoraLingo Smoke</title><h1>desktop smoke ok</h1>",
+      "<!doctype html><title>NoQuitLingo Smoke</title><h1>desktop smoke ok</h1>",
     );
   });
 
@@ -39,16 +39,16 @@ function startFixtureServer(port) {
 }
 
 async function runDesktopSmoke(rendererUrl) {
-  const userDataDir = mkdtempSync(join(tmpdir(), "lumoralingo-desktop-smoke-"));
+  const userDataDir = mkdtempSync(join(tmpdir(), "noquitlingo-desktop-smoke-"));
   let electronApp;
 
   try {
     const localMediaPath = join(userDataDir, "smoke-local-audio.mp3");
-    writeFileSync(localMediaPath, Buffer.from("ID3lumoralingo-smoke-audio"));
+    writeFileSync(localMediaPath, Buffer.from("ID3noquitlingo-smoke-audio"));
 
     const env = { ...process.env };
-    delete env.LUMORALINGO_DESKTOP_CONTEXT_INSPECTOR;
-    delete env.LUMORALINGO_DESKTOP_AUTO_LAUNCH;
+    delete env.NOQUITLINGO_DESKTOP_CONTEXT_INSPECTOR;
+    delete env.NOQUITLINGO_DESKTOP_AUTO_LAUNCH;
     electronApp = await electron.launch({
       args: [
         ...getElectronTestSandboxArgs(),
@@ -61,16 +61,16 @@ async function runDesktopSmoke(rendererUrl) {
       ],
       env: {
         ...env,
-        LUMORALINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-        LUMORALINGO_DESKTOP_WEB_URL: TARGET_URL,
+        NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
+        NOQUITLINGO_DESKTOP_WEB_URL: TARGET_URL,
         ELECTRON_RENDERER_URL: rendererUrl,
-        LUMORALINGO_DESKTOP_BACKEND_MODE: "off",
-        LUMORALINGO_DESKTOP_AUTO_UPDATE: "false",
-        LUMORALINGO_DESKTOP_TRAY: "false",
-        LUMORALINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
-        LUMORALINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
-        LUMORALINGO_DESKTOP_APP_DATA_DIR: userDataDir,
-        LUMORALINGO_DESKTOP_USER_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
+        NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
+        NOQUITLINGO_DESKTOP_TRAY: "false",
+        NOQUITLINGO_DESKTOP_ALLOW_MULTI_INSTANCE: "true",
+        NOQUITLINGO_DESKTOP_DISABLE_HARDWARE_ACCELERATION: "true",
+        NOQUITLINGO_DESKTOP_APP_DATA_DIR: userDataDir,
+        NOQUITLINGO_DESKTOP_USER_DATA_DIR: userDataDir,
       },
     });
 
@@ -84,8 +84,8 @@ async function runDesktopSmoke(rendererUrl) {
     );
 
     const runtimeInfo = await window.evaluate(async () =>
-      window.lumoraDesktop?.getRuntimeInfo
-        ? window.lumoraDesktop.getRuntimeInfo()
+      window.noQuitLingoDesktop?.getRuntimeInfo
+        ? window.noQuitLingoDesktop.getRuntimeInfo()
         : null,
     );
 
@@ -97,7 +97,7 @@ async function runDesktopSmoke(rendererUrl) {
     // doubles cannot catch structured-clone or Chromium scheme registration bugs.
     const cacheScope = JSON.stringify([TARGET_URL, "smoke-cache"]);
     const coverResult = await window.evaluate(async (scope) => {
-      const cache = window.lumoraDesktop.mediaCache;
+      const cache = window.noQuitLingoDesktop.mediaCache;
       const key = "a".repeat(64);
       const image = Uint8Array.from(
         atob(
@@ -170,7 +170,7 @@ async function runDesktopSmoke(rendererUrl) {
     );
     assert.match(
       coverResult.uri,
-      /^lumoralingo-cover:\/\/image\/[a-f0-9]+\.image$/,
+      /^noquitlingo-cover:\/\/image\/[a-f0-9]+\.image$/,
     );
     assert(coverResult.bytes > 0);
     assert.equal(coverResult.refreshed, "stored");
@@ -182,7 +182,7 @@ async function runDesktopSmoke(rendererUrl) {
     assert.equal(coverResult.renewed, true);
     await window.reload();
     const reopenedCover = await window.evaluate(async (scope) => {
-      const cache = window.lumoraDesktop.mediaCache;
+      const cache = window.noQuitLingoDesktop.mediaCache;
       const key = "a".repeat(64);
       const restored = await cache.read(scope, key);
       await cache.invalidate(scope, key, "forbidden");
@@ -192,8 +192,8 @@ async function runDesktopSmoke(rendererUrl) {
     assert.deepEqual(reopenedCover, { etag: '"smoke-cover"', removed: true });
 
     const activityCaptureEnabled = await window.evaluate(async () =>
-      window.lumoraDesktop?.getActivityCaptureEnabled
-        ? window.lumoraDesktop.getActivityCaptureEnabled()
+      window.noQuitLingoDesktop?.getActivityCaptureEnabled
+        ? window.noQuitLingoDesktop.getActivityCaptureEnabled()
         : null,
     );
     assert.equal(
@@ -209,7 +209,7 @@ async function runDesktopSmoke(rendererUrl) {
 
     const localMediaResult = await window.evaluate(async (mediaPath) => {
       const mediaUrl =
-        await window.lumoraDesktop?.createLocalMediaUrl?.(mediaPath);
+        await window.noQuitLingoDesktop?.createLocalMediaUrl?.(mediaPath);
       if (!mediaUrl) {
         return { ok: false, reason: "no-url" };
       }
@@ -229,7 +229,7 @@ async function runDesktopSmoke(rendererUrl) {
     assert.equal(localMediaResult.ok, true);
     assert.match(
       localMediaResult.mediaUrl,
-      /^lumoralingo-media:\/\/local-audio\//,
+      /^noquitlingo-media:\/\/local-audio\//,
     );
     assert.equal(localMediaResult.status, 206);
     assert.match(localMediaResult.contentRange || "", /^bytes 0-2\//);
@@ -239,7 +239,7 @@ async function runDesktopSmoke(rendererUrl) {
     const [inspector] = await Promise.all([
       electronApp.waitForEvent("window", { timeout: 5_000 }),
       window.evaluate(() =>
-        window.lumoraDesktop.patchSettingsSnapshot({
+        window.noQuitLingoDesktop.patchSettingsSnapshot({
           contextInspectorEnabled: true,
         }),
       ),
@@ -249,7 +249,7 @@ async function runDesktopSmoke(rendererUrl) {
     });
     assert.ok(
       await inspector.evaluate(async () =>
-        Boolean((await window.lumoraContextInspector.getState()).context),
+        Boolean((await window.noQuitLingoContextInspector.getState()).context),
       ),
       "The dev Inspector page must be authorized to read activity state",
     );

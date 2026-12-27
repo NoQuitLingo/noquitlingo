@@ -126,7 +126,7 @@ export const verifyPdfFlatPageTreePatch = async () => {
       disableStream: true,
       disableAutoFetch: true,
       rangeChunkSize: RANGE_CHUNK_SIZE,
-      lumoraVerifiedFlatPageTree: { pageCount },
+      noQuitLingoVerifiedFlatPageTree: { pageCount },
       verbosity: 0,
     });
     try {
@@ -163,9 +163,9 @@ export const verifyPdfHttpFetchPatch = async () => {
     disableStream: true,
     disableAutoFetch: true,
     rangeChunkSize: RANGE_CHUNK_SIZE,
-    lumoraVerifiedFlatPageTree: { pageCount: PDF_PAGE_COUNT },
+    noQuitLingoVerifiedFlatPageTree: { pageCount: PDF_PAGE_COUNT },
     verbosity: 0,
-    lumoraFetch: async (input, options) => {
+    noQuitLingoFetch: async (input, options) => {
       if (String(input) !== url || options.method !== "GET") {
         throw new Error("PDF fetch callback changed the document request");
       }

@@ -12,8 +12,8 @@ import { useReducedMotion } from "react-native-reanimated";
 import type {
   LibraryCollectionAIBook,
   LibraryCollectionAIPreviewResponse,
-} from "@lumoralingo/api";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/api";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   libraryCollectionOrganizerExamples,
   libraryCollectionOrganizerTitle,
@@ -21,8 +21,8 @@ import {
   type ExplanationLocale,
   getConsentPhraseExplanation,
   type ConsentPhraseExplanationStyle,
-} from "@lumoralingo/shared";
-import { useSettingsStore } from "@lumoralingo/store";
+} from "@noquitlingo/shared";
+import { useSettingsStore } from "@noquitlingo/store";
 
 import {
   DictionaryExplanationSection,

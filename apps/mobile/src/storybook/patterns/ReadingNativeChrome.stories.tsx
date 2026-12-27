@@ -1,5 +1,5 @@
 import { Text, View } from "react-native";
-import type { Collocation } from "@lumoralingo/shared";
+import type { Collocation } from "@noquitlingo/shared";
 
 import { SurfaceCard } from "../../components/ui";
 import { MobileReadingToolbar } from "../../features/reading/native/MobileReadingToolbar";

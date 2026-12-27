@@ -1,4 +1,4 @@
-import type { ContentUploadQueueItem } from "@lumoralingo/shared";
+import type { ContentUploadQueueItem } from "@noquitlingo/shared";
 
 export function getUploadErrorCode(item: ContentUploadQueueItem): string {
   const failure = item.failure;

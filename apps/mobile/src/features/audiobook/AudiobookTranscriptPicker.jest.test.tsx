@@ -6,12 +6,12 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react-native";
-import { ApiError, audiobookApi } from "@lumoralingo/api";
-import { useAudiobookTranscriptChoices } from "@lumoralingo/shared";
+import { ApiError, audiobookApi } from "@noquitlingo/api";
+import { useAudiobookTranscriptChoices } from "@noquitlingo/shared";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { AudiobookTranscriptPicker } from "./AudiobookTranscriptPicker";
 
 jest.mock(

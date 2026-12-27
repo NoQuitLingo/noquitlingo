@@ -253,7 +253,7 @@ test("PDF restores local progress during held HTTP, reports only local save fail
   await page.evaluate(() => {
     const original = IDBObjectStore.prototype.put;
     IDBObjectStore.prototype.put = function (...args) {
-      if (this.transaction.db.name === "lumoralingo-page-progress")
+      if (this.transaction.db.name === "noquitlingo-page-progress")
         throw new DOMException("quota", "QuotaExceededError");
       return original.apply(this, args);
     };

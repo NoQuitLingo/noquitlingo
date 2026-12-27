@@ -5,12 +5,12 @@ import { usePdfReadingActivity } from "./usePdfReadingActivity";
 
 const mocks = vi.hoisted(() => ({ focused: true, postActivity: vi.fn() }));
 vi.mock("expo-router", () => ({ useIsFocused: () => mocks.focused }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   contentProgressApi: { postActivity: mocks.postActivity },
   runWithRequestDeadline: (work: (signal: AbortSignal) => Promise<unknown>) =>
     work(new AbortController().signal),
 }));
-vi.mock("@lumoralingo/shared", async () => ({
+vi.mock("@noquitlingo/shared", async () => ({
   ...(await import("../../../../../packages/shared/src/utils/visualReadingState")),
   ...(await import("../../../../../packages/shared/src/utils/contentActivityBuffer")),
 }));

@@ -19,7 +19,7 @@ const uvRuntimeArgs = ["run", "--isolated", "--no-default-groups", "--locked"];
 
 const buildTargets = [
   {
-    name: "lumoralingo-backend",
+    name: "noquitlingo-backend",
     entryScript: join(repoRoot, "scripts", "desktop_sidecar_backend.py"),
     extraArgs: [
       "--paths",
@@ -37,7 +37,7 @@ const buildTargets = [
     ],
   },
   {
-    name: "lumoralingo-dictionary-service",
+    name: "noquitlingo-dictionary-service",
     entryScript: join(repoRoot, "scripts", "desktop_sidecar_dictionary.py"),
     extraArgs: [
       "--paths",
@@ -62,15 +62,16 @@ function runCommand(command, args, cwd = repoRoot) {
 }
 
 function main() {
-  mkdirSync(sidecarDir, { recursive: true });
-  rmSync(tmpDir, { recursive: true, force: true });
-
-  const dataSeparator = isWin ? ";" : ":";
-
-  runCommand("pnpm", ["--filter", "@lumoralingo/web", "build"]);
+  runCommand("pnpm", ["--filter", "@noquitlingo/web", "build"]);
   if (!existsSync(webDistDir)) {
     throw new Error(`Web dist directory not found at ${webDistDir}`);
   }
+  // Generic `dist` targets the current OS. Explicit sidecar builds remain available.
+  if (isWin && process.argv.includes("--for-package")) return;
+
+  mkdirSync(sidecarDir, { recursive: true });
+  rmSync(tmpDir, { recursive: true, force: true });
+  const dataSeparator = isWin ? ";" : ":";
   runCommand("uv", ["--version"]);
   if (isWin) {
     runCommand("uv", [
@@ -124,7 +125,7 @@ function main() {
       chmodSync(outputPath, 0o755);
     }
 
-    if (target.name === "lumoralingo-backend") {
+    if (target.name === "noquitlingo-backend") {
       runCommand(outputPath, ["--sqlite-runtime-probe"]);
     }
 

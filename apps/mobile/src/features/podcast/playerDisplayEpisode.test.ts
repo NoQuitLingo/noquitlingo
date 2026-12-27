@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PodcastEpisode } from "@lumoralingo/api";
+import type { PodcastEpisode } from "@noquitlingo/api";
 
 vi.mock("../../utils/navHelpers", () => ({
   resolveAssetUrl: (value?: string | null) => {
     const trimmed = value?.trim();
     if (!trimmed) return undefined;
-    return trimmed.startsWith("/") ? `http://127.0.0.1:8000${trimmed}` : trimmed;
+    return trimmed.startsWith("/")
+      ? `http://127.0.0.1:8000${trimmed}`
+      : trimmed;
   },
 }));
 
@@ -14,9 +16,7 @@ import {
   resolvePodcastPlayerDisplayEpisode,
 } from "./playerDisplayEpisode";
 
-const episode = (
-  overrides: Partial<PodcastEpisode> = {},
-): PodcastEpisode =>
+const episode = (overrides: Partial<PodcastEpisode> = {}): PodcastEpisode =>
   ({
     id: 42,
     guid: "episode-42",

@@ -30,7 +30,7 @@ MAX_TICKET_CHARS = 32 * 1024
 MAX_TICKET_SECONDS = 300
 MAX_TICKET_CONTEXT_BYTES = 256 * 1024
 _KEY_CONTEXT = b"lumoralingo:content-delivery:ed25519:v2"
-_TYPE = "lumora-delivery+jwt"
+_TYPE = "noquitlingo-delivery+jwt"
 _B64 = re.compile(r"[A-Za-z0-9_-]+")
 _SHA = r"^[0-9a-f]{64}$"
 

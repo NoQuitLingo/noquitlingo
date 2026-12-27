@@ -24,13 +24,13 @@ import {
   podcastApi,
   type PodcastCurrentListItem,
   type PodcastCurrentListResponse,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   message as describeMessage,
   type LocaleFormatter,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { StateTransition } from "../../src/components/ui/StateTransition";
 import { useDelayedPending } from "../../src/components/ui/useDelayedPending";
 import {
@@ -53,25 +53,25 @@ import {
   useFavoriteEpisodeIds,
   usePodcastMutations,
   usePodcastEpisodeReadModel,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import {
   getClientCapabilitiesSnapshot,
   useClientCapabilities,
   useContinuingClientOffer,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import { useEventCallback } from "../../src/hooks/useEventCallback";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
-import type { ActivityContributionV1 } from "@lumoralingo/shared/current-activity";
+import type { ActivityContributionV1 } from "@noquitlingo/shared/current-activity";
 import {
   usePodcastStore,
   selectCurrentEpisode,
   useDownloadStore,
   useSettingsStore,
-} from "@lumoralingo/store";
+} from "@noquitlingo/store";
 import { audioService } from "../../src/services/AudioService";
-import { useAssistantPlayback } from "@lumoralingo/shared/assistant";
+import { useAssistantPlayback } from "@noquitlingo/shared/assistant";
 import { downloadService } from "../../src/services/DownloadService";
-import { confirmPodcastDownloadDeletion } from "../../src/features/podcast/downloadDeletion";
+import { usePodcastDownloadDeletion } from "../../src/features/podcast/usePodcastDownloadDeletion";
 import {
   shouldRefreshEpisodeMetadata,
   withFeedImageFallback,
@@ -105,12 +105,16 @@ import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylist
 import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { refreshMobileQueryConnectivity } from "../../src/lib/queryLifecycle";
-import { getIosPodcastResumeEpisode } from "@lumoralingo/shared/local-data";
+import { getIosPodcastResumeEpisode } from "@noquitlingo/shared/local-data";
 import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
-import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
+import {
+  resolvePodcastPlayerArtworkUrls,
+  resolvePodcastPlayerDisplayEpisode,
+} from "../../src/features/podcast/playerDisplayEpisode";
+import { getPodcastArtworkPreview } from "../../src/features/podcast/podcastArtworkPreview";
 import { CurrentPodcastArtworkImage } from "../../src/features/podcast/CurrentPodcastArtwork";
 import {
   NowPlayingLayout,
@@ -395,6 +399,10 @@ function PodcastPlayerScreen() {
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
   const download = getScopedPodcastDownload(downloadMap, id, scopeKey);
+  const { requestDeletion, deletingDownloads } = usePodcastDownloadDeletion(
+    isFocused ? scopeKey : null,
+    id,
+  );
   const activeDownload = getScopedPodcastActiveDownload(
     activeDownloadMap,
     id,
@@ -1446,13 +1454,15 @@ function PodcastPlayerScreen() {
   const handleDownload = () => {
     collapseAdjustmentControl();
     if (download) {
-      const isRuntimeCurrent = authService.captureRuntimeGuard();
-      void confirmPodcastDownloadDeletion({
-        episodeTitle: download.episode.title,
-        onConfirm: () => {
-          if (isRuntimeCurrent()) void downloadService.deleteDownload(id);
-        },
-      });
+      const target = displayEpisode ?? download.episode;
+      const preview = getPodcastArtworkPreview(
+        id,
+        typeof artworkPreview === "string" ? artworkPreview : undefined,
+      );
+      void requestDeletion(target, [
+        preview?.uri,
+        ...resolvePodcastPlayerArtworkUrls(target),
+      ]);
     } else if (episode) {
       void downloadService.downloadEpisode(episode, true);
     }
@@ -1606,6 +1616,8 @@ function PodcastPlayerScreen() {
     isDownloaded: Boolean(download),
     status: activeDownload?.status,
   });
+  const downloadBusy =
+    downloadPresentation.busy || Boolean(deletingDownloads[id]);
   const onSwipeToCollapse =
     Platform.OS === "ios" && !Platform.isPad && !Platform.isTV
       ? handleCollapse
@@ -1732,15 +1744,17 @@ function PodcastPlayerScreen() {
             label={t(downloadPresentation.labelKey)}
             accessibilityLabel={t(downloadPresentation.accessibilityLabelKey)}
             accessibilityState={{
-              busy: downloadPresentation.busy,
+              busy: downloadBusy,
               selected: downloadPresentation.selected,
             }}
-            disabled={Boolean(activeDownload) || (!download && !episode)}
+            disabled={
+              downloadBusy || Boolean(activeDownload) || (!download && !episode)
+            }
             onPress={() => {
               handleDownload();
             }}
           >
-            {downloadPresentation.busy ? (
+            {downloadBusy ? (
               <ActivityIndicator size="small" color={colors.text.muted} />
             ) : downloadPresentation.selected ? (
               <CircleCheck

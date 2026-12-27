@@ -1,7 +1,7 @@
 import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as clientPolicy from "@lumoralingo/shared/client-policy";
+import * as clientPolicy from "@noquitlingo/shared/client-policy";
 
 const pdfApiMocks = vi.hoisted(() => ({
   getPdfBundle: vi.fn(),

@@ -20,17 +20,17 @@ import {
   waitFor,
   within,
 } from "@testing-library/react-native";
-import { apiGet, apiPost } from "@lumoralingo/api";
+import { apiGet, apiPost } from "@noquitlingo/api";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   statisticsLocalResource,
   synchronizeStatistics,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -42,7 +42,7 @@ import {
   statisticsZone,
   statisticsReceiptPage,
 } from "../../test/statisticsFixture";
-import { createLocaleFormatter } from "@lumoralingo/i18n";
+import { createLocaleFormatter } from "@noquitlingo/i18n";
 import * as PerformanceWidgets from "./components/PerformanceWidgets";
 
 const mockMeasureRegion = jest.fn();
@@ -164,14 +164,14 @@ jest.mock("expo-router", () => ({
     }, [effect, mockFocusActive]);
   },
 }));
-jest.mock("@lumoralingo/api", () => ({
-  ...jest.requireActual("@lumoralingo/api"),
+jest.mock("@noquitlingo/api", () => ({
+  ...jest.requireActual("@noquitlingo/api"),
   apiGet: jest.fn(),
   apiPost: jest.fn(),
   authService: { captureRuntimeGuard: () => () => true },
   authFetch: async (path: string, options: RequestInit) =>
     Response.json(
-      await jest.requireMock("@lumoralingo/api").apiGet(path, options),
+      await jest.requireMock("@noquitlingo/api").apiGet(path, options),
     ),
 }));
 jest.mock("../../lib/mobileClientCache", () => ({
@@ -192,8 +192,8 @@ jest.mock("../../components/ui/nativeNotice", () => ({
   showNativeNotice: (...args: unknown[]) => mockShowNativeNotice(...args),
   showRefreshNotice: (...args: unknown[]) => mockShowRefreshNotice(...args),
 }));
-jest.mock("@lumoralingo/shared", () => ({
-  ...jest.requireActual("@lumoralingo/shared"),
+jest.mock("@noquitlingo/shared", () => ({
+  ...jest.requireActual("@noquitlingo/shared"),
   usePerformanceStats: (...args: unknown[]) => {
     require("react").useContext(mockSummaryUpdates);
     return { revalidate: mockRefetch, ...mockUsePerformanceStats(...args) };
@@ -243,7 +243,7 @@ async function seed(input: Parameters<typeof statisticsSnapshot>[0] = {}) {
 }
 function realSummary() {
   mockUsePerformanceStats.mockImplementation(
-    jest.requireActual("@lumoralingo/shared").usePerformanceStats,
+    jest.requireActual("@noquitlingo/shared").usePerformanceStats,
   );
 }
 async function returnToStats() {
@@ -651,7 +651,7 @@ describe("StatsScreen", () => {
       });
     jest.mocked(apiGet).mockImplementation(async (path) => {
       if (String(path).includes(`/${expired.snapshot_id}/feeds`)) {
-        const { ApiError } = jest.requireActual("@lumoralingo/api");
+        const { ApiError } = jest.requireActual("@noquitlingo/api");
         throw new ApiError(410, "fixture snapshot expired");
       }
       return statisticsReceiptPage(String(path)) as never;

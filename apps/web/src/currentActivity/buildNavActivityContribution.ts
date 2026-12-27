@@ -2,7 +2,7 @@ import type {
   ActivityContributionV1,
   ContinueItemActivityState,
   SourcePreviewActivityState,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "./platform";
 
 interface NavCollectionInput {

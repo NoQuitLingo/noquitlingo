@@ -16,13 +16,13 @@ import { localDictionariesEnabled } from "./runtimeGate";
 import {
   validateLocalDictionaryRequest,
   type LocalDictionaryRequest,
-} from "@lumoralingo/shared/local-dictionaries";
+} from "@noquitlingo/shared/local-dictionaries";
 import { IPC_CHANNELS } from "../../shared/ipc";
 
 // Included in the single pre-ready registration call. Repeated calls can
 // replace Chromium privilege lists, silently losing secure/fetch support.
 export const DICTIONARY_PROTOCOL_SCHEME: Electron.CustomScheme = {
-  scheme: "lumora-dictionary",
+  scheme: "noquitlingo-dictionary",
   privileges: {
     standard: true,
     secure: true,
@@ -102,7 +102,7 @@ export function registerLocalDictionaryIpc(options: {
       return runtime.request(raw);
     },
   );
-  protocol.handle("lumora-dictionary", (request) =>
+  protocol.handle("noquitlingo-dictionary", (request) =>
     presentations.respond(request),
   );
   catalog.subscribe(() => {

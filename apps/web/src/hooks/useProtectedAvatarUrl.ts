@@ -1,6 +1,6 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
-import { authService, runWithRequestDeadline } from "@lumoralingo/api";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { authService, runWithRequestDeadline } from "@noquitlingo/api";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import { fetchProtectedAvatar } from "../api/auth";
 import { getWebClientCache } from "../lib/webClientCache";
 

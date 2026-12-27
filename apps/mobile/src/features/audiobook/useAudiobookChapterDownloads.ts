@@ -11,11 +11,11 @@ import {
   authService,
   type AudiobookBook,
   type AudiobookChapter,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   getAudiobookBackgroundTasks,
   subscribeAudiobookBackgroundTasks,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 import { useActiveMobilePersistenceScopeKey } from "../../lib/useActiveMobilePersistenceScopeKey";
 import {

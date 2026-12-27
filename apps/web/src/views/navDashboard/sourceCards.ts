@@ -1,6 +1,6 @@
-import type { I18nRuntime, LocaleFormatter } from "@lumoralingo/i18n";
-import type { SourceShelfItem } from "@lumoralingo/api";
-import { getContentDisplayTitle } from "@lumoralingo/shared";
+import type { I18nRuntime, LocaleFormatter } from "@noquitlingo/i18n";
+import type { SourceShelfItem } from "@noquitlingo/api";
+import { getContentDisplayTitle } from "@noquitlingo/shared";
 
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { titleGlyph, withTone } from "./coverCard";

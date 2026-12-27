@@ -72,10 +72,10 @@ const store: TraceStore | undefined =
 
 if (store) {
   const scope = globalThis as typeof globalThis & {
-    __LUMORA_TAB_TRACE__?: TraceStore;
+    __NOQUITLINGO_TAB_TRACE__?: TraceStore;
   };
-  scope.__LUMORA_TAB_TRACE__?.stop();
-  scope.__LUMORA_TAB_TRACE__ = store;
+  scope.__NOQUITLINGO_TAB_TRACE__?.stop();
+  scope.__NOQUITLINGO_TAB_TRACE__ = store;
 }
 
 function finish(endedBy: Trace["endedBy"]) {

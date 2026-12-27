@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
 import { Platform, Text } from "react-native";
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { MobileNavigationIcon } from "../../src/navigation/MobileNavigationIcon";
 import { useTabIconMotion } from "../../src/navigation/useTabIconMotion";

@@ -4,7 +4,7 @@ import {
   runWithRequestDeadline,
   startSocialLogin,
   type SocialProvider,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { getDesktopLocalAuthRuntime } from "../../utils/desktopLocalAuthRuntime";
 import { createProviderAttemptProof } from "./browserProviderSignIn";
 
@@ -57,7 +57,7 @@ export async function signInWithDesktopProvider({
       assertCurrent();
       if (
         !("url" in started && started.url) ||
-        !(await window.lumoraDesktop?.openExternal?.(started.url))
+        !(await window.noQuitLingoDesktop?.openExternal?.(started.url))
       ) {
         throw new Error("Desktop provider browser unavailable.");
       }

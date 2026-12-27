@@ -3,7 +3,7 @@ import {
   type PodcastClipPlanConfirmResponse,
   type PodcastClipPlanResponse,
   type PodcastReviewEvidenceInput,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {

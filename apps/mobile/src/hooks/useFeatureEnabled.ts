@@ -1,13 +1,13 @@
 import { useSyncExternalStore } from "react";
-import { useSettingsStore } from "@lumoralingo/store";
+import { useSettingsStore } from "@noquitlingo/store";
 import {
   useBetaOptInAvailable,
   useClientPolicyReady,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   isFeatureEnabled,
   type FeatureId,
-} from "@lumoralingo/shared/feature-release";
+} from "@noquitlingo/shared/feature-release";
 
 const subscribeHydration = (listener: () => void) => {
   const start = useSettingsStore.persist.onHydrate(listener);

@@ -6,13 +6,13 @@ server {
         return 503;
     }
 
-    error_page 503 = @lumora_maintenance_http;
+    error_page 503 = @noquitlingo_maintenance_http;
 
-    location @lumora_maintenance_http {
+    location @noquitlingo_maintenance_http {
         default_type text/plain;
         add_header Cache-Control "no-store" always;
         add_header Retry-After "60" always;
-        return 503 "LumoraLingo is temporarily unavailable for maintenance.\n";
+        return 503 "NoQuitLingo is temporarily unavailable for maintenance.\n";
     }
 
     include /etc/nginx/includes/acme-challenge.conf;

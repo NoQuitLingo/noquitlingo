@@ -8,7 +8,7 @@ import {
   type DesktopNetworkSettings,
 } from "./outboundNetworkPolicy";
 
-export const PUBLIC_AUDIO_SESSION_PARTITION = "lumoralingo-public-audio";
+export const PUBLIC_AUDIO_SESSION_PARTITION = "noquitlingo-public-audio";
 const WAIT_TIMEOUT_MS = 30_000;
 const BODY_HIGH_WATER_MARK = 64 * 1024;
 const AUDIOBOOK_MAX_REDIRECTS = 5;
@@ -162,7 +162,7 @@ function requestHop(
       referrerPolicy: "no-referrer",
       headers: {
         "Accept-Encoding": "identity",
-        "User-Agent": "LumoraLingo-Audiobook",
+        "User-Agent": "NoQuitLingo-Audiobook",
         ...(range ? { Range: range } : {}),
       },
     });
@@ -356,7 +356,7 @@ async function fetchPublicAudio(
     // Launch configuration is local to main; neither the renderer nor a URL
     // grants fake-IPv6 trust. Keep one policy across redirects of this transfer.
     const allowsDnsAnswer = createPublisherDnsCheck(
-      process.env.LUMORALINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR,
+      process.env.NOQUITLINGO_DESKTOP_TRUSTED_FAKE_IPV6_CIDR,
     );
     audioSession ??= session.fromPartition(PUBLIC_AUDIO_SESSION_PARTITION, {
       cache: false,

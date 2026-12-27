@@ -11,13 +11,13 @@ import {
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClient } from "@tanstack/react-query";
-import { authService } from "@lumoralingo/api";
+import { authService } from "@noquitlingo/api";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
   type ClientCacheStorage,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   AUDIOBOOK_SHELF_ID,
   COMIC_SHELF_ID,
@@ -27,7 +27,7 @@ import {
   comicDisplayStateLocalResource,
   registerLibraryPreparation,
   type PreparationRecipe,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import {
   createWebLocalFixture,
   businessJson,

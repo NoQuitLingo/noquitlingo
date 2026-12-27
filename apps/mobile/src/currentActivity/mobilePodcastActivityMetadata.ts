@@ -4,7 +4,7 @@ import type {
   PodcastLiveCaptionActivityInput,
   PodcastPlaybackSourceActivityInput,
   PodcastQueueItemActivityInput,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 
 export interface MobilePodcastActivityMetadata {
   currentFeed?: PodcastFeedActivityInput;

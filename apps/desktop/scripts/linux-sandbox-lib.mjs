@@ -156,7 +156,7 @@ export function buildDevProfileIdentity({ root = workspaceRoot, uid }) {
     .digest("hex")
     .slice(0, 12);
   const normalizedUid = Number.isInteger(uid) ? uid : "unknown";
-  return `lumoralingo-electron-dev-${normalizedUid}-${digest}`;
+  return `noquitlingo-electron-dev-${normalizedUid}-${digest}`;
 }
 
 export function createDevAppArmorProfile({
@@ -167,7 +167,7 @@ export function createDevAppArmorProfile({
   const escapedName = escapeAppArmorQuoted(profileName);
   const escapedBinary = escapeAppArmorQuoted(electronBinary);
   const escapedRoot = escapeAppArmorQuoted(root);
-  return `# Managed by LumoraLingo Linux sandbox tooling.
+  return `# Managed by NoQuitLingo Linux sandbox tooling.
 # Workspace: ${escapedRoot}
 # Re-run sandbox:setup:apparmor if the Electron binary path changes.
 abi <abi/4.0>,

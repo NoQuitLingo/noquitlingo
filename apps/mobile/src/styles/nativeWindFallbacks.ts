@@ -1,6 +1,6 @@
 import { StyleSheet } from "react-native";
-import { nativeWindFallbackObjectsByTheme } from "@lumoralingo/ui-tokens/generated/nativewind/fallbacks";
-import type { ThemeId } from "@lumoralingo/shared/theme";
+import { nativeWindFallbackObjectsByTheme } from "@noquitlingo/ui-tokens/generated/nativewind/fallbacks";
+import type { ThemeId } from "@noquitlingo/shared/theme";
 
 type NativeWindFallbacks = (typeof nativeWindFallbackObjectsByTheme)[ThemeId];
 

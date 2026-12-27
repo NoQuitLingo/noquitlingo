@@ -1,4 +1,4 @@
-import { getLocalPodcastClipAccess } from "@lumoralingo/api";
+import { getLocalPodcastClipAccess } from "@noquitlingo/api";
 import type { NavigationRequest } from "../../clientCache/resources/navigation";
 import {
   sentenceReviewPreviewResource,

@@ -1,4 +1,4 @@
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import {
   projectPdfTextWindow,
   type PdfManifestTextLayer,

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import type { ImageProps } from "expo-image";
-import { useCacheAdmission } from "@lumoralingo/shared";
+import { useCacheAdmission } from "@noquitlingo/shared";
 import { CachedCoverImageView } from "../../components/CachedCoverImage";
 import { useMobileCachedImage } from "../../hooks/useMobileCachedImage";
 import { getMobileMediaCache } from "../../lib/mobileClientCache";

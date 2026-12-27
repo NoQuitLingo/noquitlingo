@@ -1,4 +1,4 @@
-import { resolveReadingLookupText } from "@lumoralingo/shared";
+import { resolveReadingLookupText } from "@noquitlingo/shared";
 import type { NativeSentenceTokenSpan } from "./types";
 import {
   buildNativePunctuationFlexLayoutUnits,

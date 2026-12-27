@@ -14,9 +14,9 @@ def configured(**values):
             "DATABASE_URL": "postgresql+asyncpg://test-only.invalid/operations",
             "OPERATIONS_READ_KEY": SecretStr("k" * 48),
             "OPERATIONS_EXPECTED_PRODUCERS": 1,
-            "LUMORALINGO_LOCAL_DATABASE_PATH": "",
-            "LUMORALINGO_LOCAL_PROFILE_ID": "",
-            "LUMORALINGO_EMBEDDED_BACKEND": False,
+            "NOQUITLINGO_LOCAL_DATABASE_PATH": "",
+            "NOQUITLINGO_LOCAL_PROFILE_ID": "",
+            "NOQUITLINGO_EMBEDDED_BACKEND": False,
             **values,
         },
     )
@@ -47,9 +47,9 @@ def test_configuration_is_explicit_and_invalid_numbers_disable_safely():
 @pytest.mark.parametrize(
     "marker,value",
     [
-        ("LUMORALINGO_LOCAL_DATABASE_PATH", "private-local.sqlite"),
-        ("LUMORALINGO_LOCAL_PROFILE_ID", "local-profile"),
-        ("LUMORALINGO_EMBEDDED_BACKEND", True),
+        ("NOQUITLINGO_LOCAL_DATABASE_PATH", "private-local.sqlite"),
+        ("NOQUITLINGO_LOCAL_PROFILE_ID", "local-profile"),
+        ("NOQUITLINGO_EMBEDDED_BACKEND", True),
         ("DATABASE_URL", "sqlite+aiosqlite:///owned-test.db"),
         ("DATABASE_URL", "sqlite:///owned-test.db"),
     ],

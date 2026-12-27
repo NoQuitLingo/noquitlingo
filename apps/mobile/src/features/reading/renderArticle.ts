@@ -2,7 +2,7 @@ import {
   normalizePhrase,
   type ArticleDetail,
   type EffectiveHighlightSets,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import type { ReadingLookupItem } from "./lookupItems";
 
 const normalizeLookupText = (value: string): string => {

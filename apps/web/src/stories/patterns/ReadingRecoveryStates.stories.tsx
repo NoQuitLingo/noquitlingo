@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { message } from "@lumoralingo/i18n";
+import { message } from "@noquitlingo/i18n";
 import { ReadingLoadState } from "../../components/reading/ReadingLoadState";
 
 const noop = () => {};

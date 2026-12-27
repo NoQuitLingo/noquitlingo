@@ -5,18 +5,18 @@ import {
   renderHook,
   waitFor,
 } from "@testing-library/react-native/pure";
-import { apiGet, apiPost } from "@lumoralingo/api";
+import { apiGet, apiPost } from "@noquitlingo/api";
 import {
   usePerformanceStats,
   getStatisticsCalendar,
   type PerformanceGranularity,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ClientReadCache,
   createMemoryCacheStorage,
   createCacheScope,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import {
   createMobileLocalFixture,
   type MobileLocalFixture,
@@ -27,8 +27,8 @@ import {
   statisticsReceiptPage,
 } from "../../test/statisticsFixture";
 
-vi.mock("@lumoralingo/api", async (original) => ({
-  ...(await original<typeof import("@lumoralingo/api")>()),
+vi.mock("@noquitlingo/api", async (original) => ({
+  ...(await original<typeof import("@noquitlingo/api")>()),
   apiGet: vi.fn(),
   apiPost: vi.fn(),
 }));

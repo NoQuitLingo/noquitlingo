@@ -19,7 +19,7 @@ const mocks = vi.hoisted(() => ({
   revoke: vi.fn(),
   cancel: vi.fn(),
 }));
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   authService: {
     getSessionScope: () => "owner-a",
     captureRuntimeGuard: () => {
@@ -31,7 +31,7 @@ vi.mock("@lumoralingo/api", () => ({
 }));
 // Keep the real manifest/progress/study rules without cold-loading every UI hook
 // through the shared barrel inside the per-test IndexedDB reset deadline.
-vi.mock("@lumoralingo/shared", async () => ({
+vi.mock("@noquitlingo/shared", async () => ({
   ...(await import("../../../../packages/shared/src/utils/audioDownloadManifest")),
   ...(await import("../../../../packages/shared/src/utils/audiobookOffline")),
   ...(await import("../../../../packages/shared/src/utils/audiobookProgress")),
@@ -73,7 +73,7 @@ const access = {
 };
 const nativeResult = {
   ok: true,
-  storageRef: `lumoralingo-audiobook://download/${"a".repeat(48)}/${"b".repeat(48)}`,
+  storageRef: `noquitlingo-audiobook://download/${"a".repeat(48)}/${"b".repeat(48)}`,
   byteSize: audio.length,
   sha256: mediaRevision,
   contentType: "audio/mpeg",
@@ -88,14 +88,14 @@ beforeEach(async () => {
   // Match the Node Fetch/Response implementation used by this jsdom harness.
   vi.stubGlobal("Blob", NodeBlob);
   vi.stubGlobal("BroadcastChannel", undefined);
-  window.lumoraDesktop = {
+  window.noQuitLingoDesktop = {
     storeAudiobookDownload: mocks.store,
     hasAudiobookDownload: mocks.exists,
     removeAudiobookDownload: mocks.remove,
     admitAudiobookDownloadOwner: mocks.admit,
     revokeAudiobookDownloadOwner: mocks.revoke,
     cancelAudiobookDownload: mocks.cancel,
-  } as unknown as Window["lumoraDesktop"];
+  } as unknown as Window["noQuitLingoDesktop"];
   payloads = new Map();
   vi.stubGlobal("caches", {
     open: async () => ({
@@ -123,7 +123,7 @@ beforeEach(async () => {
   downloads = await import("./audiobookDownloads");
 });
 afterEach(() => {
-  delete window.lumoraDesktop;
+  delete window.noQuitLingoDesktop;
   vi.unstubAllGlobals();
 });
 
@@ -308,7 +308,7 @@ describe("Desktop audiobook manifest publication", () => {
   );
 
   it("ordinary browsers cannot acquire or admit audiobook payloads", async () => {
-    delete window.lumoraDesktop;
+    delete window.noQuitLingoDesktop;
     expect(downloads.supportsAudiobookDownloads()).toBe(false);
     await expect(
       downloads.downloadAudiobookChapter({ book, chapter }),

@@ -10,8 +10,8 @@ import {
   type MessageDescriptor,
   type MessageKey,
   type UiLocalePreference,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   DndContext,
   KeyboardSensor,
@@ -50,21 +50,21 @@ import type {
   LocalDictionaryImportJobResponse,
   LocalDictionaryImportPlanResponse,
   DictionarySourceSummary,
-} from "@lumoralingo/api";
-import { authService } from "@lumoralingo/api";
+} from "@noquitlingo/api";
+import { authService } from "@noquitlingo/api";
 import { dictionaryApi } from "../api/dictionary";
-import { dictionarySourcesResource } from "@lumoralingo/shared/client-cache";
-import { useDeviceDictionaryCatalog } from "@lumoralingo/shared/local-dictionaries/view-model";
+import { dictionarySourcesResource } from "@noquitlingo/shared/client-cache";
+import { useDeviceDictionaryCatalog } from "@noquitlingo/shared/local-dictionaries/view-model";
 import {
   useBetaOptInAvailable,
   usePodcastAudioRelayAllowed,
-} from "@lumoralingo/shared/client-policy";
+} from "@noquitlingo/shared/client-policy";
 import {
   NANO_VOICES,
   DEFAULT_NANO_VOICE,
   isNanoVoice,
   type NanoVoiceId,
-} from "@lumoralingo/shared/speech/nano/catalog";
+} from "@noquitlingo/shared/speech/nano/catalog";
 import { getWebClientCache } from "../lib/webClientCache";
 import { DeviceDictionarySettings } from "./settings/DeviceDictionarySettings";
 import {
@@ -85,7 +85,7 @@ import {
   type CollocationDisplayLevel,
   type ExplanationLocale,
   type ThemePreference,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useGlobalState } from "../context/GlobalContext";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { authFetch, getAuthBaseUrl } from "../api/auth";
@@ -100,6 +100,7 @@ import {
 } from "../api/userSettings";
 import {
   exportDesktopDiagnosticsBundle,
+  getDesktopPodcastTranscription,
   getDesktopRuntimeInfo,
   isDesktopRuntime,
   loadDesktopSettingsSnapshot,
@@ -114,6 +115,7 @@ import {
   type DesktopProviderMode,
   type DesktopSettingsSnapshot,
 } from "../utils/desktopBridge";
+import { isConnectedOnlyDesktop } from "../utils/desktopCapabilities";
 import { getDesktopLocalBackupPayloadFromApi } from "../api/desktopLocalBackup";
 import AppTopNav from "../components/layout/AppTopNav";
 import LocalRecoveryControls from "../components/desktop/LocalRecoveryControls";
@@ -137,6 +139,7 @@ import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import { AssistantBetaSettings } from "./settings/AssistantBetaSettings";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
+import { PodcastTranscriptionSettings } from "./settings/PodcastTranscriptionSettings";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import { AiPermissionsPanel } from "./settings/AiPermissionsPanel";
 import {
@@ -263,7 +266,7 @@ function CompactDictionaryCategory({
   onClick: () => void;
 }) {
   const { formatter, t } = useI18n();
-  const port = window.lumoraDesktop?.localDictionaries;
+  const port = window.noQuitLingoDesktop?.localDictionaries;
   const {
     data: { catalog },
   } = useDeviceDictionaryCatalog(port?.available ? port : undefined);
@@ -828,6 +831,7 @@ const SettingsPage = () => {
   const toast = useOptionalToast();
   const betaOptInAvailable = useBetaOptInAvailable();
   const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
+  const podcastTranscription = getDesktopPodcastTranscription();
   const profileRevalidationStartedRef = useRef(false);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
@@ -963,7 +967,7 @@ const SettingsPage = () => {
     if (mode === "managed") {
       return t("settings:web.desktop.serviceModes.managed");
     }
-    if (mode === "external") {
+    if (mode === "external" || isConnectedOnlyDesktop()) {
       return t("settings:web.desktop.serviceModes.external");
     }
     if (mode === "off") {
@@ -1463,7 +1467,7 @@ const SettingsPage = () => {
       const timestamp = new Date().toISOString().replace(/[:.]/g, "-");
       const exported = await saveBlobWithDesktopDialog({
         title: t("settings:web.desktop.backup.dialogTitle"),
-        defaultFileName: `lumoralingo-local-backup-${timestamp}.json`,
+        defaultFileName: `noquitlingo-local-backup-${timestamp}.json`,
         filters: [
           {
             name: t("settings:web.desktop.backup.jsonFiles"),
@@ -2351,7 +2355,7 @@ const SettingsPage = () => {
           {isDesktopSettingsLayout ? (
             <nav
               aria-label={t("settings:screen.title")}
-              className="sticky top-6 hidden max-h-[calc(100dvh-var(--lumoralingo-titlebar-height,0px)-9rem)] overflow-y-auto border-e border-border pe-3 md:block"
+              className="sticky top-6 hidden max-h-[calc(100dvh-var(--noquitlingo-titlebar-height,0px)-9rem)] overflow-y-auto border-e border-border pe-3 md:block"
             >
               <p className="mb-3 ps-3 text-xs font-semibold uppercase tracking-wider text-text-muted">
                 {t("settings:screen.title")}
@@ -2924,25 +2928,29 @@ const SettingsPage = () => {
                   </SettingsRow>
                 ) : null}
 
-                <SettingsRow
-                  title={t("settings:web.podcast.transcriptionTitle")}
-                  description={t(
-                    "settings:web.podcast.transcriptionDescription",
-                  )}
-                >
-                  <input
-                    type="url"
-                    aria-label={t("settings:web.podcast.transcriptionTitle")}
-                    value={settings.transcriptionRemoteUrl || ""}
-                    onChange={(e) =>
-                      updateSetting("transcriptionRemoteUrl", e.target.value)
-                    }
-                    placeholder={t(
-                      "settings:web.podcast.transcriptionPlaceholder",
+                {podcastTranscription ? (
+                  <PodcastTranscriptionSettings api={podcastTranscription} />
+                ) : !isConnectedOnlyDesktop() ? (
+                  <SettingsRow
+                    title={t("settings:web.podcast.transcriptionTitle")}
+                    description={t(
+                      "settings:web.podcast.transcriptionDescription",
                     )}
-                    className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full md:w-[22rem] max-w-full font-mono"
-                  />
-                </SettingsRow>
+                  >
+                    <input
+                      type="url"
+                      aria-label={t("settings:web.podcast.transcriptionTitle")}
+                      value={settings.transcriptionRemoteUrl || ""}
+                      onChange={(e) =>
+                        updateSetting("transcriptionRemoteUrl", e.target.value)
+                      }
+                      placeholder={t(
+                        "settings:web.podcast.transcriptionPlaceholder",
+                      )}
+                      className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full md:w-[22rem] max-w-full font-mono"
+                    />
+                  </SettingsRow>
+                ) : null}
               </SettingsSection>
             ) : null}
 

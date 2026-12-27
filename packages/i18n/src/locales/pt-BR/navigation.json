@@ -113,7 +113,7 @@
       "allEmptyTitle": "Comece a aprender",
       "allEmptyDescription": "Na próxima vez, você pode retomar a leitura ou a escuta por aqui.",
       "firstSessionTitle": "Inicie sua primeira sessão de 5 minutos",
-      "firstSessionDescription": "Escolha um item, e o LumoraLingo lembrará seu progresso aqui.",
+      "firstSessionDescription": "Escolha um item, e o NoQuitLingo lembrará seu progresso aqui.",
       "oneTapDescription": "Um toque abre o espaço de aprendizagem."
     },
     "actions": {
@@ -168,9 +168,9 @@
       "sourceNotFoundMessage": "Esta fonte pode ter sido removida ou não estar disponível na coleção atual.",
       "sourceUnavailable": "Fonte indisponível",
       "unreadableArchive": "Arquivo ilegível",
-      "unreadableArchiveMessage": "O LumoraLingo encontrou este quadrinho, mas ele não contém páginas de imagem legíveis.",
+      "unreadableArchiveMessage": "O NoQuitLingo encontrou este quadrinho, mas ele não contém páginas de imagem legíveis.",
       "sourceUnavailableMessage": "Esta fonte não pode ser aberta agora.",
-      "archiveUnreadable": "O LumoraLingo encontrou este arquivo, mas não consegue lê-lo.",
+      "archiveUnreadable": "O NoQuitLingo encontrou este arquivo, mas não consegue lê-lo.",
       "readingSourceTitle": "Fonte de leitura indisponível",
       "readingDetailsMessage": "Não foi possível carregar os detalhes deste livro. Tente novamente.",
       "readingSourcesMessage": "Não foi possível carregar suas fontes de leitura. Tente novamente.",
@@ -225,7 +225,7 @@
       "untitledComic": "Quadrinho sem título",
       "comicFormat": "Quadrinho {{format}}",
       "comicSummary": "História baseada em imagens com progresso de página salvo.",
-      "comicUnavailableMessage": "O LumoraLingo encontrou este arquivo, mas não consegue abri-lo como uma história visual legível.",
+      "comicUnavailableMessage": "O NoQuitLingo encontrou este arquivo, mas não consegue abri-lo como uma história visual legível.",
       "needsAttention": "Requer atenção",
       "pageCount_one": "{{formattedCount}} página",
       "pageCount_many": "{{formattedCount}} páginas",
@@ -317,7 +317,7 @@
     },
     "visualReading": {
       "emptyTitle": "Adicione quadrinhos ou EPUBs com páginas de imagem para começar a leitura visual.",
-      "emptyMessage": "O LumoraLingo examina suas bibliotecas locais e salva o progresso das páginas na Web e no celular.",
+      "emptyMessage": "O NoQuitLingo examina suas bibliotecas locais e salva o progresso das páginas na Web e no celular.",
       "formats": "Formatos compatíveis: .cbz, .zip, .cbr, .rar, .epub com páginas de imagem",
       "unavailableTitle": "Leitura visual indisponível",
       "unavailableMessage": "Não foi possível carregar suas fontes de leitura visual. Tente novamente.",

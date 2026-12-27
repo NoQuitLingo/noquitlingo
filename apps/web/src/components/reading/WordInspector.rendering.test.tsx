@@ -3,7 +3,7 @@
 import React from "react";
 import { act, cleanup, render } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { STREAMING_REVEAL_INTERVAL_MS } from "@lumoralingo/shared";
+import { STREAMING_REVEAL_INTERVAL_MS } from "@noquitlingo/shared";
 
 let dictionaryRenderCount = 0;
 

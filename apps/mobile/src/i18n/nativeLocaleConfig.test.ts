@@ -144,7 +144,7 @@ describe("mobile native locale configuration", () => {
       modResults: {
         resources: {
           string: [
-            { $: { name: "app_name" }, _: "LumoraLingo" },
+            { $: { name: "app_name" }, _: "NoQuitLingo" },
             { $: { name: "ExpoLocalization_supportsRTL" }, _: "true" },
             { $: { name: "ExpoLocalization_forcesRTL" }, _: "false" },
           ],
@@ -152,7 +152,7 @@ describe("mobile native locale configuration", () => {
       },
     });
     expect(strings.modResults.resources.string).toEqual([
-      { $: { name: "app_name" }, _: "LumoraLingo" },
+      { $: { name: "app_name" }, _: "NoQuitLingo" },
       {
         $: { name: "ExpoLocalization_supportsRTL", translatable: "false" },
         _: "unset",
@@ -201,8 +201,8 @@ describe("mobile native locale configuration", () => {
       const metadata = JSON.parse(
         readFileSync(join(mobileRoot, "locales", file), "utf8"),
       ) as NativeMetadata;
-      expect(metadata.ios.CFBundleDisplayName, locale).toBe("LumoraLingo");
-      expect(metadata.android.app_name, locale).toBe("LumoraLingo");
+      expect(metadata.ios.CFBundleDisplayName, locale).toBe("NoQuitLingo");
+      expect(metadata.android.app_name, locale).toBe("NoQuitLingo");
       expect(
         metadata.ios.NSPhotoLibraryUsageDescription.trim().length,
         locale,

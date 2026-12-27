@@ -208,7 +208,7 @@ test("RN control roles and NativeWind preserve translucent border and ghost alph
 });
 
 async function withTargetFixture(run) {
-  const root = await mkdtemp(join(tmpdir(), "lumora-target-tokens-"));
+  const root = await mkdtemp(join(tmpdir(), "noquitlingo-target-tokens-"));
   const write = async (layer, object) => {
     await mkdir(join(root, "tokens", layer), { recursive: true });
     await writeFile(
@@ -234,7 +234,7 @@ async function withTargetFixture(run) {
 const targetToken = (web) => ({
   $type: "color",
   $value: "{color.core.white}",
-  $extensions: { "com.lumoralingo": { targets: { web } } },
+  $extensions: { "com.noquitlingo": { targets: { web } } },
 });
 
 test("target validation rejects raw semantic values, invalid theme IDs and wrong alias layers", async () => {

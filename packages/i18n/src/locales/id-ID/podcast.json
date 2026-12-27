@@ -361,7 +361,7 @@
     "issues": {
       "secureConnection": "Koneksi aman podcast ini tidak dapat diverifikasi.",
       "network": "Podcast ini tidak dapat dijangkau. Coba impor lagi nanti.",
-      "access": "Podcast ini memerlukan akses yang tidak dimiliki LumoraLingo.",
+      "access": "Podcast ini memerlukan akses yang tidak dimiliki NoQuitLingo.",
       "notFound": "Podcast ini tidak ditemukan.",
       "invalidFormat": "Format langganan ini tidak dapat dibaca.",
       "default": "Podcast ini tidak dapat diimpor. Coba lagi nanti."
@@ -567,6 +567,13 @@
     "clipMoment": "Clip momen ini (C)",
     "clip": "Clip",
     "flagged_other": "{{formattedCount}} ditandai"
+  },
+  "device": {
+    "manageHint": "Klik untuk masuk ke mode mendengarkan intensif. Klik kanan atau tekan lama untuk melihat opsi transkrip.",
+    "installFirst": "Instal model yang dipilih di Pengaturan atau pilih “Di cloud”.",
+    "removeTranscript": "Hapus transkrip dari perangkat ini",
+    "removed": "Transkrip pribadi dihapus",
+    "cancel": "Batalkan transkripsi"
   },
   "transcription": {
     "inProgressTitle": "Transkripsi sedang berlangsung",

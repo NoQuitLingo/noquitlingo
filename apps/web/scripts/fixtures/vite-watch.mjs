@@ -18,7 +18,7 @@ process.once("beforeExit", () => phase("natural-exit"));
 
 const directory = process.argv[2];
 const control = process.argv[3] === "control";
-const root = fs.mkdtempSync(path.join(os.tmpdir(), "lumora-vite-watch-"));
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "noquitlingo-vite-watch-"));
 const output = path.join(root, directory, "favicon.svg");
 const source = path.join(root, "src", "example.js");
 fs.mkdirSync(path.dirname(output), { recursive: true });

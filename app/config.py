@@ -20,7 +20,7 @@ from app.asr_config import AsrProfiles, parse_asr_profiles
 
 
 def _default_user_home() -> Path:
-    return Path(os.path.expanduser("~/.lumoralingo"))
+    return Path(os.path.expanduser("~/.noquitlingo"))
 
 
 def _parse_string_list(v):
@@ -82,9 +82,9 @@ class Settings(BaseSettings):
     UPDATE_PUBLISHER_KEY: SecretStr = SecretStr("")
     UPDATE_DEFAULT_CHANNEL: Literal["stable", "preview"] = "stable"
     UPDATE_ENABLED_CHANNELS: list[Literal["stable", "preview"]] = ["stable", "preview"]
-    UPDATE_MIRROR_REPOSITORY: Literal[
-        "lumoralingo/releases", "lumoralingo/lumoralingo"
-    ] = "lumoralingo/releases"
+    UPDATE_MIRROR_REPOSITORY: Literal["NoQuitLingo/noquitlingo"] = (
+        "NoQuitLingo/noquitlingo"
+    )
 
     @model_validator(mode="after")
     def validate_update_channels(self):
@@ -129,7 +129,7 @@ class Settings(BaseSettings):
     OPERATIONS_SYNTHETIC_EMAIL: SecretStr = SecretStr("")
     # Written by the sidecar entrypoint before app/config imports. Local paths,
     # local profiles and frozen executables also force external reporting off.
-    LUMORALINGO_EMBEDDED_BACKEND: bool = False
+    NOQUITLINGO_EMBEDDED_BACKEND: bool = False
     # Temporary, authenticated ingress for internal Preview builds. The legacy
     # alias keeps already-installed self-host environments enabled during rename.
     PREVIEW_DIAGNOSTICS_ENABLED: bool = Field(
@@ -161,7 +161,7 @@ class Settings(BaseSettings):
         # or mistyped environment value (including inherited Local-Only config).
         return str(value).strip().lower() in {"1", "true", "yes", "on"}
 
-    @field_validator("LUMORALINGO_EMBEDDED_BACKEND", mode="before")
+    @field_validator("NOQUITLINGO_EMBEDDED_BACKEND", mode="before")
     @classmethod
     def validate_embedded_backend(cls, value):
         # An unrecognized hard-off marker must never accidentally enable export.
@@ -501,10 +501,10 @@ class Settings(BaseSettings):
     # Default to local postgres if not set. Users should set this in .env
 
     DATABASE_URL: str = (
-        "postgresql+asyncpg://postgres:postgres@localhost:5432/lumoralingo_practice"
+        "postgresql+asyncpg://postgres:postgres@localhost:5432/noquitlingo_practice"
     )
-    LUMORALINGO_LOCAL_DATABASE_PATH: str = ""
-    LUMORALINGO_LOCAL_PROFILE_ID: str = ""
+    NOQUITLINGO_LOCAL_DATABASE_PATH: str = ""
+    NOQUITLINGO_LOCAL_PROFILE_ID: str = ""
     DESKTOP_LOCAL_SCHEMA_AUTO_CREATE: bool = True
     DESKTOP_LOCAL_SCHEMA_MARKER: str = DEFAULT_LOCAL_SCHEMA_MARKER
     # When true, SQLAlchemy logs executed SQL and bound parameters
@@ -617,7 +617,7 @@ class Settings(BaseSettings):
     # Provider sign-in is opt-in. Credentials and the encryption key are server-only.
     AUTH_SOCIAL_PUBLIC_ORIGIN: str = ""
     AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN: str = ""
-    AUTH_SOCIAL_MOBILE_SCHEME: str = "lumoralingo"
+    AUTH_SOCIAL_MOBILE_SCHEME: str = "noquitlingo"
     AUTH_SOCIAL_ALLOW_REGISTRATION: bool = False
     AUTH_SOCIAL_TOKEN_KEY: SecretStr = SecretStr("")
     AUTH_SOCIAL_GOOGLE_CLIENT_ID: str = ""
@@ -627,39 +627,32 @@ class Settings(BaseSettings):
     AUTH_SOCIAL_APPLE_TEAM_ID: str = ""
     AUTH_SOCIAL_APPLE_KEY_ID: str = ""
     AUTH_SOCIAL_APPLE_PRIVATE_KEY_B64: SecretStr = SecretStr("")
-    # Public extension client IDs -> exact browser-generated callback URLs.
-    # Empty keeps extension authorization unavailable; never auto-register clients.
-    AUTH_EXTENSION_CLIENTS: Annotated[dict[str, list[str]], NoDecode] = Field(
+    # Public client name -> exact Chromium extension IDs. Empty disables pairing.
+    AUTH_EXTENSION_PAIRING_CLIENTS: Annotated[dict[str, list[str]], NoDecode] = Field(
         default_factory=dict
     )
 
-    @field_validator("AUTH_EXTENSION_CLIENTS", mode="before")
+    @field_validator("AUTH_EXTENSION_PAIRING_CLIENTS", mode="before")
     @classmethod
     def parse_extension_clients(cls, value):
         if isinstance(value, str):
             value = json.loads(value or "{}")
         if not isinstance(value, dict):
             raise ValueError("Extension clients must be a JSON object")
-        for client, redirects in value.items():
-            if not re.fullmatch(r"[a-zA-Z0-9._-]{1,80}", client):
+        for client, ids in value.items():
+            if not isinstance(client, str) or not re.fullmatch(
+                r"[a-zA-Z0-9._-]{1,80}", client
+            ):
                 raise ValueError("Invalid extension client ID")
-            if not isinstance(redirects, list) or not redirects:
-                raise ValueError("Each extension client needs exact callback URLs")
-            for redirect in redirects:
-                if not isinstance(redirect, str):
-                    raise ValueError("Invalid extension callback")
-                parsed = urlsplit(redirect)
-                if (
-                    parsed.scheme != "https"
-                    or not re.fullmatch(r"[a-p]{32}\.chromiumapp\.org", parsed.netloc)
-                    or not re.fullmatch(r"/[A-Za-z0-9/_-]*", parsed.path)
-                    or parsed.query
-                    or parsed.fragment
-                    or parsed.geturl() != redirect
-                ):
-                    raise ValueError(
-                        "Extension callbacks must be exact HTTPS chromiumapp.org URLs"
-                    )
+            if (
+                not isinstance(ids, list)
+                or not ids
+                or not all(
+                    isinstance(item, str) and re.fullmatch(r"[a-p]{32}", item)
+                    for item in ids
+                )
+            ):
+                raise ValueError("Each client needs exact Chromium extension IDs")
         return value
 
     # Network Settings
@@ -700,7 +693,7 @@ class Settings(BaseSettings):
     PODCAST_DISCOVERY_ALLOW_EXPLICIT: bool = False
     PODCAST_INDEX_API_KEY: str = ""
     PODCAST_INDEX_API_SECRET: str = ""
-    PODCAST_INDEX_USER_AGENT: str = "LumoraLingo/1.0 (podcast-discovery)"
+    PODCAST_INDEX_USER_AGENT: str = "NoQuitLingo/1.0 (podcast-discovery)"
     # Private RSS endpoints are an explicit self-host opt-in because they widen SSRF exposure.
     PODCAST_ALLOW_PRIVATE_FEED_URLS: bool = False
     # Explicit operator trust in DNS destinations routed by the host (e.g. TUN).
@@ -839,7 +832,7 @@ class Settings(BaseSettings):
             # Merge per field, including explicit blanks. Isolated launchers must
             # not resurrect unselected profiles from the developer's dotenv file.
             sources = [env_settings.env_vars, init_settings.init_kwargs]
-            if env_settings.env_vars.get("lumoralingo_asr_process_only") != "1":
+            if env_settings.env_vars.get("noquitlingo_asr_process_only") != "1":
                 sources.insert(0, dotenv_settings.env_vars)
             values = {
                 key.upper(): value
@@ -866,7 +859,7 @@ class Settings(BaseSettings):
             return target
         except PermissionError:
             # Fallback to local dir
-            fallback = Path(__file__).resolve().parent.parent / ".lumoralingo"
+            fallback = Path(__file__).resolve().parent.parent / ".noquitlingo"
             fallback.mkdir(parents=True, exist_ok=True)
             return fallback
 

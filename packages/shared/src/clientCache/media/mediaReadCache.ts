@@ -1,7 +1,7 @@
 import { CacheReadError } from "../errors";
 import { hasRevisionRetention } from "../localRetention";
 import { INITIAL_CACHE_ADMISSION } from "../admission";
-import { runWithRequestDeadline } from "@lumoralingo/api";
+import { runWithRequestDeadline } from "@noquitlingo/api";
 import {
   CACHE_STORAGE_DEADLINE_MS,
   CacheStorageNotStartedError,

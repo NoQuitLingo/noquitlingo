@@ -1,5 +1,5 @@
-import { useI18n } from "@lumoralingo/i18n/react";
-import { useStagedPreview } from "@lumoralingo/shared";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { useStagedPreview } from "@noquitlingo/shared";
 import { useId } from "react";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { CoverCard } from "./coverCard";

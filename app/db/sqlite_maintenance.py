@@ -13,7 +13,7 @@ import time
 from sqlalchemy import event
 
 logger = logging.getLogger(__name__)
-_STARTED = "lumora_sqlite_writer_started"
+_STARTED = "noquitlingo_sqlite_writer_started"
 
 
 @dataclass
@@ -123,17 +123,17 @@ class SqliteMaintenance:
 
 def install_sqlite_maintenance_metrics(engine) -> SqliteMaintenance:
     sync_engine = getattr(engine, "sync_engine", engine)
-    existing = getattr(sync_engine, "_lumora_sqlite_maintenance", None)
+    existing = getattr(sync_engine, "_noquitlingo_sqlite_maintenance", None)
     if existing is not None:
         return existing
     owner = SqliteMaintenance()
-    sync_engine._lumora_sqlite_maintenance = owner
+    sync_engine._noquitlingo_sqlite_maintenance = owner
 
     @event.listens_for(sync_engine, "begin")
     def begin(connection):
         if (
             connection.get_execution_options().get(
-                "lumora_sqlite_begin_mode", "IMMEDIATE"
+                "noquitlingo_sqlite_begin_mode", "IMMEDIATE"
             )
             == "IMMEDIATE"
         ):

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authService, AuthRuntimeChangedError } from "@lumoralingo/api";
-import { createCacheScope } from "@lumoralingo/shared/client-cache";
+import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
+import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../lib/webClientCache";
 import {
   createOrUpdateAccountProfile,
@@ -11,7 +11,7 @@ import { getRuntimeOrigin, isWebsiteAuthBackend } from "../utils/runtimeOrigin";
 
 vi.mock("../lib/webClientCache", async () => {
   const { ClientReadCache, createMemoryCacheStorage } =
-    await import("@lumoralingo/shared/client-cache");
+    await import("@noquitlingo/shared/client-cache");
   const cache = new ClientReadCache(createMemoryCacheStorage());
   return { getWebClientCache: () => cache };
 });
@@ -41,9 +41,9 @@ function pilotRenderer() {
       values.delete(key);
     },
   };
-  vi.stubEnv("VITE_LUMORALINGO_CLOUD_API_ORIGIN", "https://native.test/");
+  vi.stubEnv("VITE_NOQUITLINGO_CLOUD_API_ORIGIN", "https://native.test/");
   vi.stubGlobal("location", new URL("https://web.test/login"));
-  vi.stubGlobal("window", { lumoraDesktop: {}, localStorage: storage });
+  vi.stubGlobal("window", { noQuitLingoDesktop: {}, localStorage: storage });
   return storage;
 }
 
@@ -75,14 +75,15 @@ describe("api/auth multi-account routing", () => {
     expect(initializeAuthBaseUrlFromStorage(storage)).toBe("");
   });
 
-  it("pins pre-registry credentials to their old same-origin address", async () => {
+  it("starts without adopting or erasing credentials outside an account", async () => {
     const storage = pilotRenderer();
     storage.setItem("access_token", "old-session");
-    expect(initializeAuthBaseUrlFromStorage(storage)).toBe("https://web.test");
-    expect(readAccountRegistry(storage).accounts[0]?.backendBaseUrl).toBe(
-      "https://web.test",
+    expect(initializeAuthBaseUrlFromStorage(storage)).toBe(
+      "https://native.test",
     );
-    expect(await authService.getAccessToken()).toBe("old-session");
+    expect(readAccountRegistry(storage).accounts).toEqual([]);
+    expect(await authService.getAccessToken()).toBeNull();
+    expect(storage.getItem("access_token")).toBe("old-session");
   });
 
   it("preserves old scopes and rejects stale HTTP and sockets across switch and logout", async () => {

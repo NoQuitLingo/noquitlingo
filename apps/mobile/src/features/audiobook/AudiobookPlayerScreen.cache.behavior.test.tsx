@@ -8,10 +8,10 @@ const mocks = vi.hoisted(() => ({
   playBook: vi.fn(),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   audiobookApi: { getBookDetails: mocks.getBookDetails },
 }));
-vi.mock("@lumoralingo/shared", () => ({
+vi.mock("@noquitlingo/shared", () => ({
   createOfflineAudiobookBook: mocks.createOfflineBook,
 }));
 vi.mock("../../services/AudiobookDownloadService", () => ({

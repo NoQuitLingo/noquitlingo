@@ -15,9 +15,9 @@ const etag = `W/"reading-core-v1-${"b".repeat(64)}"`;
 const headers = () =>
   new Headers({
     "Cache-Control": "private, max-age=0",
-    "X-Lumora-Local-Retention": "v1",
-    "X-Lumora-Content-Key": key,
-    "X-Lumora-Content-Revision": revision,
+    "X-NoQuitLingo-Local-Retention": "v1",
+    "X-NoQuitLingo-Content-Key": key,
+    "X-NoQuitLingo-Content-Revision": revision,
     ETag: etag,
   });
 
@@ -48,9 +48,9 @@ describe("authenticated representation retention", () => {
   it.each([
     ["Cache-Control", "private, no-store"],
     ["Cache-Control", "public, max-age=0"],
-    ["X-Lumora-Local-Retention", "v2"],
-    ["X-Lumora-Content-Key", chapterContentKey(source, false)],
-    ["X-Lumora-Content-Revision", "different"],
+    ["X-NoQuitLingo-Local-Retention", "v2"],
+    ["X-NoQuitLingo-Content-Key", chapterContentKey(source, false)],
+    ["X-NoQuitLingo-Content-Revision", "different"],
     ["ETag", '"changed"'],
   ])("rejects conflicting or mismatched %s", (name, value) => {
     const candidate = headers();
@@ -76,7 +76,7 @@ describe("authenticated representation retention", () => {
 
   it("refuses a 304 for a different revision even with no response body", async () => {
     const candidate = headers();
-    candidate.set("X-Lumora-Content-Revision", "c".repeat(64));
+    candidate.set("X-NoQuitLingo-Content-Revision", "c".repeat(64));
     await expect(
       fetchConditionalCacheJson({
         signal: new AbortController().signal,

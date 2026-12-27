@@ -4,7 +4,7 @@ import {
   setAudioModeAsync,
 } from "expo-audio";
 import { AppState } from "react-native";
-import type { MediaPort } from "@lumoralingo/shared/assistant";
+import type { MediaPort } from "@noquitlingo/shared/assistant";
 import { AssistantPlaybackState } from "./AssistantPlaybackState";
 import {
   createAssistantCall,

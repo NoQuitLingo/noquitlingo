@@ -4,7 +4,7 @@ import {
   type PodcastReviewSessionResponse,
   type ReviewWorkspaceEntry,
   type ReviewWorkspaceScope,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import {

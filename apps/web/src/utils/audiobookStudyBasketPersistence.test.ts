@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { LocalAudiobookStudyDocument } from "@lumoralingo/shared";
+import type { LocalAudiobookStudyDocument } from "@noquitlingo/shared";
 
 const mocks = vi.hoisted(() => ({
   activeScope: "account-a",
@@ -13,7 +13,7 @@ const mocks = vi.hoisted(() => ({
   eventId: vi.fn(() => "mutation-1"),
 }));
 
-vi.mock("@lumoralingo/api", () => ({
+vi.mock("@noquitlingo/api", () => ({
   ApiError: class ApiError extends Error {
     status = 500;
   },

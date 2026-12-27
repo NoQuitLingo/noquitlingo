@@ -8,13 +8,13 @@ import { getWebReadingProgressStorage } from "../../utils/webReadingProgressStor
 import {
   message as describeMessage,
   type MessageDescriptor,
-} from "@lumoralingo/i18n";
-import { useI18n } from "@lumoralingo/i18n/react";
+} from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import {
   canonicalizeText,
   identifyLexicalItem,
   materialLanguage,
-} from "@lumoralingo/language-core";
+} from "@noquitlingo/language-core";
 import { X } from "lucide-react";
 import {
   useActiveLearning,
@@ -34,12 +34,12 @@ import {
   isUsageErrorCode,
   runWithRequestDeadline,
   subscribeApiMutations,
-} from "@lumoralingo/api";
+} from "@noquitlingo/api";
 import {
   CacheReadError,
   epubStudyCatalogResource,
   type ReadingCore,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
 import { getWebClientCache } from "../../lib/webClientCache";
 import { createWebChapterDelivery } from "../../lib/webChapterDelivery";
@@ -75,7 +75,7 @@ import {
   type SentenceHelpMode,
   useLocalDataResource,
   ReadingTextContext,
-} from "@lumoralingo/shared";
+} from "@noquitlingo/shared";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useWordExplainer } from "../../hooks/useWordExplainer";
 import { useHighlightState } from "../../hooks/useHighlightState";
@@ -83,7 +83,7 @@ import {
   getLocalDataRuntime,
   LocalDataError,
   snapshotLocalResource,
-} from "@lumoralingo/shared/local-data";
+} from "@noquitlingo/shared/local-data";
 import { useToast } from "../../components/ui/Toast";
 import { RetryIconButton } from "../ui/RetryIconButton";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
@@ -108,7 +108,7 @@ import {
   sentenceStudyActivity,
   type SentenceStudyObservation,
   type SentenceStudyObservationDetail,
-} from "@lumoralingo/shared/current-activity";
+} from "@noquitlingo/shared/current-activity";
 import { getActivityPlatform } from "../../currentActivity/platform";
 import { trackEvent } from "../../utils/analyticsTracker";
 
@@ -2380,7 +2380,7 @@ const ScopedSentenceStudy = () => {
       </ReadingTextContext.Provider>
 
       {progressNotice || loadNotice ? (
-        <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--lumoralingo-titlebar-height,0px)+5rem)] z-[70] mx-auto flex max-w-xl flex-col items-center gap-2">
+        <div className="pointer-events-none fixed inset-x-4 top-[calc(var(--noquitlingo-titlebar-height,0px)+5rem)] z-[70] mx-auto flex max-w-xl flex-col items-center gap-2">
           {progressNotice ? (
             <div role="alert" className={recoveryNoticeClass}>
               <span className="min-w-0 text-text-primary [overflow-wrap:anywhere] [text-wrap:pretty]">

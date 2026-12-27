@@ -6,7 +6,7 @@ import {
   useReducedMotion,
   withTiming,
 } from "react-native-reanimated";
-import type { PodcastFeed } from "@lumoralingo/api";
+import type { PodcastFeed } from "@noquitlingo/api";
 
 import { CachedCoverImage } from "../../components/CachedCoverImage";
 import { PodcastArtworkImage } from "./PodcastArtworkImage";

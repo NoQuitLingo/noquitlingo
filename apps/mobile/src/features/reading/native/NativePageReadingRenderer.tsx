@@ -1,4 +1,4 @@
-import { useI18n } from "@lumoralingo/i18n/react";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { NativeFirstLineIndent } from "./NativeFirstLineIndent";
 import { getNativeSourceTextStyle } from "./sourceTextLayout";
 import React, {
@@ -10,15 +10,21 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Image, Pressable, StyleSheet, View, type NativeScrollEvent } from "react-native";
+import {
+  Image,
+  Pressable,
+  StyleSheet,
+  View,
+  type NativeScrollEvent,
+} from "react-native";
 import { ChromeText as Text } from "../../../components/ui/ChromeText";
 import { ReadingAnchor } from "../../../../modules/reading-end-anchor";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { useSharedValue, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-import { ReadingWordWiseContext } from "@lumoralingo/shared";
-import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
+import { ReadingWordWiseContext } from "@noquitlingo/shared";
+import { isOriginalImageDeliveryCandidate } from "@noquitlingo/shared/client-cache";
 import { useToolbarScrollsToTop } from "../../../lib/mobileWindowInsets";
 import { buildReadingAssetUrl } from "../readingAssetUrl";
 import { rgbaToken } from "../../../styles";
@@ -800,8 +806,10 @@ export const NativePageReadingRenderer = forwardRef<
       // drag, a passive clamp is not a new page (especially not completion).
       // Back/background must flush the last user position, not a mixed frame.
       if (holdPageRef.current) {
-        return options.forcePublish === true &&
-          publishDensePageIndex(currentDensePageIndexRef.current, options);
+        return (
+          options.forcePublish === true &&
+          publishDensePageIndex(currentDensePageIndexRef.current, options)
+        );
       }
       const densePageIndex = getCurrentDensePageIndex({
         allowCurrentFallback: options.forcePublish === true,
@@ -1125,7 +1133,7 @@ export const NativePageReadingRenderer = forwardRef<
     holdPageRef.current = true;
     setPinEnd(
       contentSize.height > layoutMeasurement.height + 1 &&
-      contentOffset.y + layoutMeasurement.height >= contentSize.height - 2,
+        contentOffset.y + layoutMeasurement.height >= contentSize.height - 2,
     );
   };
 
@@ -1184,12 +1192,14 @@ export const NativePageReadingRenderer = forwardRef<
           initialScrollIndex={initialScrollIndex}
           recycleItems
           maintainVisibleContentPosition={!pinEnd}
-          ListFooterComponent={pinEnd && ReadingAnchor ? (
-            <ReadingAnchor
-              pointerEvents="none"
-              style={{ position: "absolute", width: 1, height: 1 }}
-            />
-          ) : null}
+          ListFooterComponent={
+            pinEnd && ReadingAnchor ? (
+              <ReadingAnchor
+                pointerEvents="none"
+                style={{ position: "absolute", width: 1, height: 1 }}
+              />
+            ) : null
+          }
           drawDistance={PAGE_READING_DRAW_DISTANCE}
           estimatedItemSize={PAGE_READING_ESTIMATED_ITEM_SIZE}
           getItemType={getPageReadingItemType}

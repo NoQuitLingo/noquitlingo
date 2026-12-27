@@ -57,7 +57,7 @@ export default createFixtureActivityScenario({
       },
       async waitUntil({ page, waitForPrimary }) {
         await page.waitForURL((url) => url.pathname === "/register");
-        await page.getByRole("heading", { name: /Join LumoraLingo/ }).waitFor();
+        await page.getByRole("heading", { name: /Join NoQuitLingo/ }).waitFor();
         await waitForPrimary({
           sourceId: "web:product-journey",
           domain: "account",

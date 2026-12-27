@@ -1,7 +1,7 @@
 import {
   CacheReadError,
   type ChapterDeliveryTransport,
-} from "@lumoralingo/shared/client-cache";
+} from "@noquitlingo/shared/client-cache";
 
 /** The loader supplies its original runtime/route owner, never a fresh scope. */
 export function createWebChapterDelivery(
@@ -13,7 +13,7 @@ export function createWebChapterDelivery(
         throw new CacheReadError("obsolete");
       const supplied = new Headers(init.headers);
       const headers = new Headers();
-      for (const name of ["Accept", "X-Lumora-Delivery-Capability"]) {
+      for (const name of ["Accept", "X-NoQuitLingo-Delivery-Capability"]) {
         const value = supplied.get(name);
         if (value !== null) headers.set(name, value);
       }

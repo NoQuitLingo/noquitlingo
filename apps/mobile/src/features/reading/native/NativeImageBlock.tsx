@@ -2,9 +2,12 @@ import React from "react";
 import { Image, Modal, Pressable, ScrollView, Text, View } from "react-native";
 import { Image as ExpoImage } from "expo-image";
 import { focusManager } from "@tanstack/react-query";
-import { useI18n } from "@lumoralingo/i18n/react";
-import { isOriginalImageDeliveryCandidate } from "@lumoralingo/shared/client-cache";
-import { modalSupportedOrientations, useModalInsets } from "../../../components/ui/modalLayout";
+import { useI18n } from "@noquitlingo/i18n/react";
+import { isOriginalImageDeliveryCandidate } from "@noquitlingo/shared/client-cache";
+import {
+  modalSupportedOrientations,
+  useModalInsets,
+} from "../../../components/ui/modalLayout";
 import { useMobileCachedImage } from "../../../hooks/useMobileCachedImage";
 import type { NativeImageNode } from "./types";
 
