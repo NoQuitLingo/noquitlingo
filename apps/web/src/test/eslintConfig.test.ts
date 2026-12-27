@@ -43,6 +43,24 @@ describe("ESLint 10 Web configuration", () => {
     ).toBe(true);
   });
 
+  it("directs destructive dialog buttons to the shared confirmation", async () => {
+    const result = await lintJsx(`
+      import { DialogButton, ConfirmDialog } from "./components/ui/Dialog";
+      export default function Example({ busy }) {
+        return <>
+          <DialogButton variant="secondary">Close</DialogButton>
+          <DialogButton variant={busy ? "secondary" : "danger"}>Remove</DialogButton>
+          <ConfirmDialog confirmVariant="danger" />
+        </>;
+      }
+    `);
+    const violations = result.messages.filter(
+      (m) => m.ruleId === "no-restricted-syntax",
+    );
+    expect(violations).toHaveLength(1);
+    expect(violations[0].message).toContain("ConfirmDialog");
+  });
+
   it("does not confuse custom actions or text with browser dialogs", async () => {
     const result = await lintJsx(`
       const actions = { confirm: () => undefined };

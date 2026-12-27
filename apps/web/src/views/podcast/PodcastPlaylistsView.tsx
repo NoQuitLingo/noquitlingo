@@ -24,6 +24,7 @@ import {
   buildPodcastPlaylistCoverMap,
   getPodcastPlaylistCoverEpisodeIds,
 } from "../../utils/podcastPlaylistCovers";
+import { ConfirmDialog } from "../../components/ui/Dialog";
 import { Dialog, DialogButton, Input, useToast } from "../../components/ui";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { useDelayedLoading } from "../../hooks/useDelayedLoading";
@@ -46,6 +47,10 @@ export default function PodcastPlaylistsView() {
   >({});
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [newPlaylistName, setNewPlaylistName] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<{
+    playlist: PodcastPlaylist;
+    isCurrent: () => boolean;
+  } | null>(null);
   const [deletingPlaylistId, setDeletingPlaylistId] = useState<string | null>(
     null,
   );
@@ -92,6 +97,7 @@ export default function PodcastPlaylistsView() {
         hasFetchedOnce.current = false;
         setLoading(true);
         setPlaylists([]);
+        setDeleteTarget(null);
         setPlaylistCoverUrls({});
       },
     );
@@ -155,17 +161,29 @@ export default function PodcastPlaylistsView() {
     }
   }
 
-  async function handleDeleteConfirmed(playlist: PodcastPlaylist) {
-    if (deletingPlaylistId) return;
+  async function handleDeleteConfirmed() {
+    if (deletingPlaylistId || !deleteTarget) return;
+    const { playlist, isCurrent } = deleteTarget;
+    if (
+      !isCurrent() ||
+      !playlists.some(
+        (item) => item.id === playlist.id && item.name === playlist.name,
+      )
+    ) {
+      setDeleteTarget(null);
+      return;
+    }
 
     try {
       setDeletingPlaylistId(playlist.id);
       await deletePlaylist(playlist.id, playlist.name);
+      if (!isCurrent()) return;
       setPlaylists((current) =>
         current.filter((item) => item.id !== playlist.id),
       );
       addToast(t("podcast:playlists.deleted"), "info");
     } catch (error: unknown) {
+      if (!isCurrent()) return;
       addToast(
         getErrorMessage(
           error,
@@ -176,6 +194,7 @@ export default function PodcastPlaylistsView() {
       );
     } finally {
       setDeletingPlaylistId(null);
+      setDeleteTarget(null);
     }
   }
 
@@ -334,10 +353,30 @@ export default function PodcastPlaylistsView() {
               }
               onPlayFromTop={(item) => void handlePlayFromTop(item)}
               onRenamePlaylist={handleRenamePlaylist}
-              onDeletePlaylist={(item) => void handleDeleteConfirmed(item)}
+              onDeletePlaylist={(playlist) =>
+                setDeleteTarget({
+                  playlist,
+                  isCurrent: authService.captureRuntimeGuard(),
+                })
+              }
             />
           ))}
         </div>
+      )}
+
+      {deleteTarget && (
+        <ConfirmDialog
+          isOpen
+          title={t("podcast:playlists.deleteConfirmTitle", {
+            name: deleteTarget.playlist.name,
+          })}
+          message={t("podcast:playlists.deleteConfirmMessage")}
+          confirmText={t("common:actions.delete")}
+          confirmVariant="danger"
+          confirmDisabled={deletingPlaylistId !== null}
+          onClose={() => setDeleteTarget(null)}
+          onConfirm={handleDeleteConfirmed}
+        />
       )}
 
       <Dialog

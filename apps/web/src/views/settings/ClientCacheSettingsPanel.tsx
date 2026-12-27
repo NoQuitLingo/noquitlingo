@@ -147,6 +147,7 @@ export function ClientCacheSettingsPanelView({
           category,
         })}
         confirmText={t("common:actions.clear")}
+        confirmVariant="danger"
         onClose={onCancelConfirmation}
         onConfirm={onConfirm}
       />

@@ -56,7 +56,13 @@ import {
   getPodcastFavoriteEpisodeIds,
   removePodcastFavoriteEpisode,
 } from "../../utils/podcastFavorites";
-import { useToast, Dialog, DialogButton } from "../../components/ui";
+import { useToast } from "../../components/ui";
+import {
+  ConfirmDialog,
+  Dialog,
+  DialogButton,
+} from "../../components/ui/Dialog";
+import { usePodcastEpisodeConfirmation } from "./usePodcastEpisodeConfirmation";
 import {
   getTranscriptDesktopButtonClass,
   canShowPodcastTranscriptAction,
@@ -88,10 +94,7 @@ import {
   useSavedPodcastJobCheck,
 } from "./usePodcastTranscripts";
 import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
-import {
-  createTranscriptActionController,
-  type TranscriptConfirmRequest,
-} from "./transcriptActionBehavior";
+import { createTranscriptActionController } from "./transcriptActionBehavior";
 import { resolvePodcastEpisodePlayAction } from "./podcastPlaybackAction";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { formatDuration, getErrorMessage } from "./podcastFeedFormat";
@@ -135,13 +138,11 @@ interface EpisodeBatchItem {
 
 const TRANSCRIPTION_STATUS_POLL_INTERVAL_MS = 5000;
 
-interface ConfirmAction {
-  onRemove?: () => void;
-  title: string;
-  message: string;
-  confirmText: string;
-  isDanger: boolean;
-  onConfirm: () => Promise<void> | void;
+interface PrivateTranscriptAction {
+  episode: PodcastEpisode;
+  scope: string;
+  isCurrent: () => boolean;
+  step: "manage" | "remove";
 }
 
 export default function PodcastDownloadsView() {
@@ -189,9 +190,18 @@ export default function PodcastDownloadsView() {
   const metadataScopeRef = useRef<string | null>(null);
   // storageInfo is now from context
   const [deleting, setDeleting] = useState<Record<number, boolean>>({});
-  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
-    null,
-  );
+  const [privateAction, setPrivateAction] =
+    useState<PrivateTranscriptAction | null>(null);
+  const { confirmation, openTranscriptConfirmAction, confirmDownloadRemoval } =
+    usePodcastEpisodeConfirmation(
+      ({ id, audio_url }) =>
+        offlineEpisodes.has(id) &&
+        downloadState[id]?.status !== "downloading" &&
+        episodes.some(
+          ({ episode }) => episode.id === id && episode.audio_url === audio_url,
+        ),
+      capturePageGuard,
+    );
   const [favoriteEpisodeIds, setFavoriteEpisodeIds] = useState<Set<number>>(
     new Set(),
   );
@@ -262,25 +272,6 @@ export default function PodcastDownloadsView() {
         : null,
     [episodes, playlistDialogEpisode],
   );
-  const openTranscriptConfirmAction = useCallback(
-    (request: TranscriptConfirmRequest) => {
-      setConfirmAction({
-        title: formatMessage(request.title),
-        message: formatMessage(request.message),
-        confirmText: formatMessage(request.confirmText),
-        isDanger: false,
-        onConfirm: async () => {
-          try {
-            await request.onConfirm();
-          } finally {
-            setConfirmAction(null);
-          }
-        },
-      });
-    },
-    [formatMessage],
-  );
-
   const loadFavoriteIds = useCallback(async () => {
     try {
       const result = await getPodcastFavoriteEpisodeIds();
@@ -304,6 +295,7 @@ export default function PodcastDownloadsView() {
       if (metadataScopeRef.current !== scope) {
         metadataScopeRef.current = scope;
         setEpisodes([]);
+        setPrivateAction(null);
         resetTranscriptStatus();
       }
       const allIds = episodeMetadataIdsKey
@@ -572,7 +564,7 @@ export default function PodcastDownloadsView() {
     }
   };
 
-  const handleDelete = async (item: EpisodeBatchItem) => {
+  const handleDelete = (item: EpisodeBatchItem) => {
     const episodeId = item.episode.id;
 
     // If it's downloading, cancel it
@@ -583,38 +575,23 @@ export default function PodcastDownloadsView() {
       return;
     }
 
-    setDeleting((prev) => ({ ...prev, [episodeId]: true }));
-
-    try {
-      const success = await removeDownload(episodeId, item.episode.audio_url);
-      if (success) {
-        // List update is handled by useEffect on offlineEpisodes change
-        // but we can optimistically filter locally to avoid flicker
-        setEpisodes((prev) => prev.filter((ep) => ep.episode.id !== episodeId));
-        setSwipedEpisodeId(null);
-        addToast(t("podcast:downloads.episodeRemoved"), "success");
-      } else {
-        addToast(
-          getErrorMessage(
-            { code: "podcast_download_remove_failed" },
-            describeMessage("podcast:downloads.removeFailed"),
-            "podcast.download.remove",
-          ),
-          "error",
-        );
+    confirmDownloadRemoval(item.episode, async (isCurrent) => {
+      setDeleting((prev) => ({ ...prev, [episodeId]: true }));
+      try {
+        const removed = await removeDownload(episodeId, item.episode.audio_url);
+        if (removed && isCurrent()) {
+          setEpisodes((prev) =>
+            prev.filter((ep) => ep.episode.id !== episodeId),
+          );
+          setSwipedEpisodeId(null);
+          addToast(t("podcast:downloads.episodeRemoved"), "success");
+        }
+        return removed;
+      } finally {
+        if (isCurrent())
+          setDeleting((prev) => ({ ...prev, [episodeId]: false }));
       }
-    } catch (e: unknown) {
-      addToast(
-        getErrorMessage(
-          e,
-          describeMessage("podcast:downloads.removeFailed"),
-          "podcast.download.remove",
-        ),
-        "error",
-      );
-    } finally {
-      setDeleting((prev) => ({ ...prev, [episodeId]: false }));
-    }
+    });
   };
 
   const cancelTranscription = async (requestId: string) => {
@@ -626,25 +603,18 @@ export default function PodcastDownloadsView() {
     }
   };
 
-  const confirmRemoveTranscript = (episode: PodcastEpisode) => {
-    if (!transcriptScope) return;
-    const current = capturePageGuard();
-    setConfirmAction({
-      title: t("podcast:device.removeTranscript"),
-      message: episode.title,
-      confirmText: t("podcast:feed.download.removeAction"),
-      isDanger: true,
-      onConfirm: async () => {
-        if (!current()) return;
-        setConfirmAction(null);
-        try {
-          await removePrivatePodcastTranscript(transcriptScope, episode.id);
-          if (current()) addToast(t("podcast:device.removed"), "success");
-        } catch {
-          if (current()) addToast(t("podcast:errors.actionMessage"), "error");
-        }
-      },
-    });
+  const closePrivateAction = () => setPrivateAction(null);
+  const removeTranscript = async () => {
+    if (!privateAction) return;
+    const { scope, episode, isCurrent } = privateAction;
+    closePrivateAction();
+    if (!isCurrent()) return;
+    try {
+      await removePrivatePodcastTranscript(scope, episode.id);
+      if (isCurrent()) addToast(t("podcast:device.removed"), "success");
+    } catch {
+      if (isCurrent()) addToast(t("podcast:errors.actionMessage"), "error");
+    }
   };
 
   const taskItems = episodes
@@ -911,24 +881,20 @@ export default function PodcastDownloadsView() {
   // Keep the same single Intensive Listening action on desktop and in the
   // swipe rail. A provider change must not turn a private retry into a Cloud job.
   const openPrivateTranscriptActions = (episode: PodcastEpisode) => {
-    if (!device || !canTranscribe) {
-      confirmRemoveTranscript(episode);
-      return;
-    }
-    const current = capturePageGuard();
-    setConfirmAction({
-      title: t("podcast:transcription.action.label"),
-      message: episode.title,
-      onRemove: () => {
-        if (current()) confirmRemoveTranscript(episode);
-      },
-      confirmText: t("podcast:feed.transcript.confirmRegenerateAction"),
-      isDanger: false,
-      onConfirm: () => {
-        setConfirmAction(null);
-        if (current()) void handleIntensiveListening(episode, true);
-      },
+    if (!transcriptScope) return;
+    setPrivateAction({
+      episode,
+      scope: transcriptScope,
+      isCurrent: capturePageGuard(),
+      step: device && canTranscribe ? "manage" : "remove",
     });
+  };
+
+  const retranscribe = () => {
+    closePrivateAction();
+    if (privateAction?.isCurrent() && device && canTranscribe) {
+      void handleIntensiveListening(privateAction.episode, true);
+    }
   };
 
   const createTranscriptPressHandlers = (
@@ -1516,39 +1482,48 @@ export default function PodcastDownloadsView() {
           </div>
         )}
 
-        <Dialog
-          isOpen={Boolean(confirmAction)}
-          onClose={() => setConfirmAction(null)}
-          title={confirmAction?.title}
-          footer={
-            <div className="flex w-full flex-wrap justify-end gap-3">
-              {confirmAction?.onRemove && (
+        {confirmation}
+        {privateAction?.step === "manage" && (
+          <Dialog
+            isOpen
+            presentation="compact"
+            onClose={closePrivateAction}
+            title={t("podcast:transcription.action.label")}
+            footer={
+              <>
                 <div className="me-auto">
                   <DialogButton
-                    variant="danger"
-                    onClick={confirmAction.onRemove}
+                    variant="secondary"
+                    onClick={() =>
+                      setPrivateAction({ ...privateAction, step: "remove" })
+                    }
                   >
                     {t("podcast:feed.download.removeAction")}
                   </DialogButton>
                 </div>
-              )}
-              <DialogButton
-                variant="ghost"
-                onClick={() => setConfirmAction(null)}
-              >
-                {t("common:actions.cancel")}
-              </DialogButton>
-              <DialogButton
-                variant={confirmAction?.isDanger ? "danger" : "primary"}
-                onClick={confirmAction?.onConfirm}
-              >
-                {confirmAction?.confirmText || t("common:actions.confirm")}
-              </DialogButton>
-            </div>
-          }
-        >
-          <p>{confirmAction?.message}</p>
-        </Dialog>
+                <DialogButton variant="ghost" onClick={closePrivateAction}>
+                  {t("common:actions.cancel")}
+                </DialogButton>
+                <DialogButton onClick={retranscribe}>
+                  {t("podcast:feed.transcript.confirmRegenerateAction")}
+                </DialogButton>
+              </>
+            }
+          >
+            {privateAction.episode.title}
+          </Dialog>
+        )}
+        {privateAction?.step === "remove" && (
+          <ConfirmDialog
+            isOpen
+            title={t("podcast:device.removeTranscript")}
+            message={privateAction.episode.title}
+            confirmText={t("podcast:feed.download.removeAction")}
+            confirmVariant="danger"
+            onClose={closePrivateAction}
+            onConfirm={removeTranscript}
+          />
+        )}
 
         <PlaylistPickerDialog
           isOpen={playlistDialogEpisode !== null}

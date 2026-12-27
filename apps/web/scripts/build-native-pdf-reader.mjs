@@ -114,14 +114,28 @@ async function bundle(entry, setup) {
     outfile: "reader.js",
     plugins: [{ name: "native-pdf", setup }],
   });
+  // Component CSS belongs in the reader's inline stylesheet. The worker
+  // must still be JS only, and neither bundle may reference other files.
+  const script = outputFiles.find(
+    (file) => file.path === path.join(root, "reader.js"),
+  );
+  const css =
+    entry === "bundledPdfEntry.tsx"
+      ? outputFiles.find((file) => file.path === path.join(root, "reader.css"))
+      : undefined;
   if (
-    outputFiles.length !== 1 ||
+    !script ||
+    outputFiles.length !== (css ? 2 : 1) ||
     Object.values(metafile.outputs).some((row) => row.imports.length)
   )
     throw new Error(
       `Native PDF ${entry} must be a single, self-contained module`,
     );
-  return { code: outputFiles[0].text, inputs: Object.keys(metafile.inputs) };
+  return {
+    code: script.text,
+    css: css?.text ?? "",
+    inputs: Object.keys(metafile.inputs),
+  };
 }
 const worker = await bundle("pdfWorkerCompat.mjs", (plugin) => {
   plugin.onLoad({ filter: /[/\\]pdf\.worker\.mjs$/ }, async ({ path }) => ({
@@ -190,7 +204,7 @@ const {
   minify: true,
 });
 const css = (
-  await transform(`${tokens.text}\n${styles.css}`, {
+  await transform(`${tokens.text}\n${styles.css}\n${reader.css}`, {
     loader: "css",
     minify: true,
   })

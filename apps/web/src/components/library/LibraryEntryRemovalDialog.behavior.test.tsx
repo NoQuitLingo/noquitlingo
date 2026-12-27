@@ -53,11 +53,10 @@ it("contains focus, restores the trigger, and cancels by Escape or Cancel withou
     name: t()("content:libraryRemoval.title"),
   });
   expect(within(dialog).getByText(target.title)).toBeVisible();
-  expect(
-    within(dialog).getByText(
-      t()("content:libraryRemoval.message", { title: target.title }),
-    ),
-  ).toBeVisible();
+  expect(dialog).toHaveTextContent(
+    t()("content:libraryRemoval.message", { title: target.title }),
+  );
+  expect(dialog.textContent?.match(/My book/g)).toHaveLength(1);
   expect(screen.getByRole("button", { name: "Close dialog" })).toHaveFocus();
   await user.tab({ shift: true });
   expect(

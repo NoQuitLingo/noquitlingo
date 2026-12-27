@@ -134,6 +134,20 @@ it("waits for a safe stop, holds the cross-tab lock through the choice, and does
   expect(h.loadAdapter).not.toHaveBeenCalled();
 });
 
+it("releases the invitation lock on Escape without recording a decline", async () => {
+  const h = await setup();
+  act(() => {
+    releases.push(webUsageActivity.beginStoppingPoint(() => true));
+  });
+  await screen.findByRole("dialog", { name: "Help improve NoQuitLingo" });
+  await userEvent.keyboard("{Escape}");
+
+  expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  await waitFor(() => expect(h.held()).toBe(false));
+  expect(h.runtime.consent.snapshot().decision).toBe("unset");
+  expect(h.loadAdapter).not.toHaveBeenCalled();
+});
+
 it("does not interrupt playback and closes a pending popup on an account change", async () => {
   const h = await setup();
   const audio = webUsageActivity.observeAudio(

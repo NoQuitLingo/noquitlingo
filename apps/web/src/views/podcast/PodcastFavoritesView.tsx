@@ -59,7 +59,8 @@ import {
 } from "../../utils/podcastFavorites";
 import { usePodcast } from "../../context/PodcastContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
-import { Dialog, DialogButton, useToast } from "../../components/ui";
+import { useToast } from "../../components/ui";
+import { usePodcastEpisodeConfirmation } from "./usePodcastEpisodeConfirmation";
 import {
   getTranscriptDesktopButtonClass,
   canShowPodcastTranscriptAction,
@@ -75,10 +76,7 @@ import {
   useSavedPodcastJobCheck,
 } from "./usePodcastTranscripts";
 import { resolveLocalOnlyTranscriptStatus } from "./podcastTranscriptionJobs";
-import {
-  createTranscriptActionController,
-  type TranscriptConfirmRequest,
-} from "./transcriptActionBehavior";
+import { createTranscriptActionController } from "./transcriptActionBehavior";
 import { resolveEpisodeProgressSnapshot } from "./podcastFeedProgressFilter";
 import { getErrorMessage } from "./podcastFeedFormat";
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
@@ -119,15 +117,6 @@ interface FavoriteItem {
     } | null;
   };
   favorited_at?: string;
-}
-
-interface ConfirmAction {
-  isOpen: boolean;
-  title: string;
-  message: string;
-  confirmText: string;
-  isDanger: boolean;
-  onConfirm: () => Promise<void> | void;
 }
 
 type FavoriteSortMode = PodcastFavoriteSortMode;
@@ -306,9 +295,15 @@ export default function PodcastFavoritesView() {
     number | string | null
   >(null);
   const [showSwipeHint, setShowSwipeHint] = useState(shouldShowSwipeHint);
-  const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
-    null,
-  );
+  const { confirmation, openTranscriptConfirmAction, confirmDownloadRemoval } =
+    usePodcastEpisodeConfirmation(
+      ({ id, audio_url }) =>
+        offlineEpisodes.has(id) &&
+        downloadState[id]?.status !== "downloading" &&
+        items.some(
+          ({ episode }) => episode.id === id && episode.audio_url === audio_url,
+        ),
+    );
   const [selectedSortMode, setSelectedSortMode] =
     useState<FavoriteSortMode>("favorite-time");
   const [renderSortMode, setRenderSortMode] =
@@ -340,26 +335,6 @@ export default function PodcastFavoritesView() {
         : null,
     [items, playlistDialogEpisode],
   );
-  const openTranscriptConfirmAction = useCallback(
-    (request: TranscriptConfirmRequest) => {
-      setConfirmAction({
-        isOpen: true,
-        title: formatMessage(request.title),
-        message: formatMessage(request.message),
-        confirmText: formatMessage(request.confirmText),
-        isDanger: false,
-        onConfirm: async () => {
-          try {
-            await request.onConfirm();
-          } finally {
-            setConfirmAction(null);
-          }
-        },
-      });
-    },
-    [formatMessage],
-  );
-
   const favoritesByTime = useMemo(() => {
     return [...items].sort((a, b) => {
       const left = a.favorited_at ? Date.parse(a.favorited_at) : 0;
@@ -613,20 +588,17 @@ export default function PodcastFavoritesView() {
     async (item: FavoriteItem) => {
       const episodeId = item.episode.id;
       if (offlineEpisodes.has(episodeId)) {
-        const removed = await removeDownload(episodeId, item.episode.audio_url);
-        if (removed) {
-          addToast(t("podcast:feed.download.removed"), "info");
-        } else {
-          addToast(
-            getErrorMessage(
-              { code: "podcast_download_remove_failed" },
-              describeMessage("podcast:downloads.removeFailed"),
-              "podcast.download.remove",
-            ),
-            "error",
+        confirmDownloadRemoval(item.episode, async (isCurrent) => {
+          const removed = await removeDownload(
+            episodeId,
+            item.episode.audio_url,
           );
-        }
-        setSwipedEpisodeId(null);
+          if (isCurrent()) {
+            if (removed) addToast(t("podcast:feed.download.removed"), "info");
+            setSwipedEpisodeId(null);
+          }
+          return removed;
+        });
         return;
       }
 
@@ -643,6 +615,7 @@ export default function PodcastFavoritesView() {
     },
     [
       offlineEpisodes,
+      confirmDownloadRemoval,
       removeDownload,
       downloadState,
       cancelDownload,
@@ -1308,29 +1281,7 @@ export default function PodcastFavoritesView() {
         </div>
       )}
 
-      <Dialog
-        isOpen={Boolean(confirmAction?.isOpen)}
-        onClose={() => setConfirmAction(null)}
-        title={confirmAction?.title}
-        footer={
-          <>
-            <DialogButton
-              variant="ghost"
-              onClick={() => setConfirmAction(null)}
-            >
-              {t("common:actions.cancel")}
-            </DialogButton>
-            <DialogButton
-              variant={confirmAction?.isDanger ? "danger" : "primary"}
-              onClick={confirmAction?.onConfirm}
-            >
-              {confirmAction?.confirmText || t("common:actions.confirm")}
-            </DialogButton>
-          </>
-        }
-      >
-        <p>{confirmAction?.message}</p>
-      </Dialog>
+      {confirmation}
 
       <PlaylistPickerDialog
         isOpen={playlistDialogEpisode !== null}

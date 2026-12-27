@@ -1,0 +1,115 @@
+.compact-dialog-backdrop {
+  background: rgb(var(--color-overlay-scrim-rgb) / 0.39);
+}
+
+[data-theme="dark"] .compact-dialog-backdrop {
+  background: var(--color-overlay-strong);
+}
+
+.compact-dialog-panel {
+  border-radius: var(--radius-xl);
+  box-shadow:
+    0 0 0 1px rgb(var(--color-text-primary-rgb) / 0.1),
+    0 2px 4px rgb(var(--color-overlay-scrim-rgb) / 0.06),
+    0 10px 24px -8px rgb(var(--color-overlay-scrim-rgb) / 0.13),
+    var(--shadow-float);
+}
+
+.compact-dialog-copy {
+  color: color-mix(
+    in srgb,
+    var(--color-text-secondary) 80%,
+    var(--color-text-primary)
+  );
+}
+
+.compact-dialog-actions button {
+  min-height: 2.25rem;
+  height: auto;
+  max-width: 100%;
+  justify-content: center;
+  padding-inline: 0.875rem;
+  border-radius: 9px;
+  font-weight: 600;
+  line-height: 1.125rem;
+  text-wrap: balance;
+}
+
+/* Size both actions to the longer translation, but wrap within the panel. */
+.compact-dialog-pair {
+  --action-width: 5.5rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  width: max-content;
+  min-width: min(100%, calc(2 * var(--action-width) + 0.5rem));
+  max-width: 100%;
+}
+
+.compact-dialog-pair button:focus-visible {
+  outline: 2px solid var(--color-action-primary-bg);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+@media (width < 640px) {
+  .compact-dialog-pair {
+    --action-width: 6rem;
+  }
+
+  .compact-dialog-pair button {
+    min-height: 2.75rem;
+  }
+}
+
+/* When the actions wrap in a short window, let the whole card scroll. */
+@media (max-height: 320px) {
+  .compact-dialog-panel {
+    display: block;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .compact-dialog-panel,
+  .compact-dialog-backdrop,
+  .compact-dialog-panel button {
+    transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .compact-dialog-panel,
+  .compact-dialog-backdrop {
+    transition-property: opacity, transform;
+    transition-duration: var(--motion-duration-standard);
+    transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  @starting-style {
+    .compact-dialog-panel,
+    .compact-dialog-backdrop {
+      opacity: 0;
+    }
+
+    .compact-dialog-panel {
+      transform: scale(0.96);
+    }
+  }
+
+  .compact-dialog-panel:has(:focus-visible),
+  .compact-dialog-backdrop:has(+ .compact-dialog-panel :focus-visible) {
+    transition: none;
+  }
+
+  .compact-dialog-actions button {
+    transition:
+      background-color 140ms ease,
+      transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+
+  .compact-dialog-actions button:enabled:active:not(:focus-visible) {
+    transform: scale(0.97);
+  }
+}

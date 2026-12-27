@@ -84,7 +84,7 @@ describe("PodcastPlaylistRailRow", () => {
     expect(props.onOpenPlaylist).toHaveBeenCalledTimes(3);
   });
 
-  it("requires inline confirmation inside the cover menu before deleting", async () => {
+  it("closes the cover menu and asks the owner to confirm deletion on the first click", async () => {
     const user = userEvent.setup();
     const { props } = renderRow();
     const options = screen.getByRole("button", {
@@ -98,47 +98,25 @@ describe("PodcastPlaylistRailRow", () => {
         name: "Delete playlist Daily Shadowing",
       }),
     );
-    expect(props.onDeletePlaylist).not.toHaveBeenCalled();
-
-    await user.click(
-      coverMenu.getByRole("button", {
-        name: "Confirm delete playlist Daily Shadowing",
-      }),
-    );
-
-    expect(props.onDeletePlaylist).toHaveBeenCalledWith(playlist);
+    expect(props.onDeletePlaylist).toHaveBeenCalledExactlyOnceWith(playlist);
+    expect(options).toHaveAttribute("aria-expanded", "false");
     expect(props.onOpenPlaylist).not.toHaveBeenCalled();
   });
 
-  it("cancels a pending deletion when clicking elsewhere instead of confirming", async () => {
+  it("dismisses the cover menu on outside click or Escape without requesting deletion", async () => {
     const user = userEvent.setup();
     const { props } = renderRow();
     const options = screen.getByRole("button", {
       name: "More options for Daily Shadowing",
     });
-    const coverMenu = within(options.parentElement!);
+    await user.click(options);
+    await user.click(document.body);
+    expect(options).toHaveAttribute("aria-expanded", "false");
 
-    const selectDelete = async () => {
-      await user.click(options);
-      await user.click(
-        coverMenu.getByRole("button", {
-          name: "Delete playlist Daily Shadowing",
-        }),
-      );
-    };
-    for (const target of [
-      screen.getByText("2"),
-      screen.getByRole("button", { name: "Open playlist Daily Shadowing" }),
-      document.body,
-    ]) {
-      await selectDelete();
-      await user.click(target);
-      expect(options).toHaveAttribute("aria-expanded", "false");
-    }
-
-    await selectDelete();
+    await user.click(options);
     await user.keyboard("{Escape}");
     expect(options).toHaveAttribute("aria-expanded", "false");
+    expect(options).toHaveFocus();
     expect(props.onOpenPlaylist).not.toHaveBeenCalled();
     expect(props.onDeletePlaylist).not.toHaveBeenCalled();
   });
