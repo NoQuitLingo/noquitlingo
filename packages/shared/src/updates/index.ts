@@ -1,6 +1,12 @@
-import { compatibility, sanitizeContext, validateDecision } from "./catalog";
+import {
+  compatibility,
+  sameRelease,
+  sanitizeContext,
+  validateDecision,
+} from "./catalog";
 import type {
   UpdateCheckRequest,
+  UpdateCheckResponse,
   UpdateCommand,
   UpdateContext,
   UpdateController,
@@ -14,13 +20,31 @@ export type * from "./types";
 export { sanitizeContext };
 
 const HOUR = 60 * 60 * 1000;
+const CHECK_URL = "https://updates.noquitlingo.com/api/updates/check";
+// This anonymous POST must never inherit an account, backend address or headers.
+const CHECK_FIELDS: (keyof UpdateCheckRequest)[] = [
+  "platform",
+  "arch",
+  "distribution",
+  "channel",
+  "installed_version",
+  "installed_build",
+  "deployment",
+  "backend_version",
+  "minimum_client_version",
+  "minimum_server_version",
+];
 
 function readPreferences(raw: unknown): UpdatePreferences {
   const saved = raw as Partial<UpdatePreferences> | null;
+  const { highestRevision = 0 } = saved ?? {};
+  if (!Number.isSafeInteger(highestRevision) || highestRevision < 0)
+    throw new Error("Invalid saved update revision");
   return {
     automatic: saved?.automatic !== false,
     channel: saved?.channel === "preview" ? "preview" : "stable",
     lastCheck: typeof saved?.lastCheck === "number" ? saved.lastCheck : 0,
+    highestRevision,
     laterVersion:
       typeof saved?.laterVersion === "string" ? saved.laterVersion : null,
     laterUntil: typeof saved?.laterUntil === "number" ? saved.laterUntil : 0,
@@ -72,15 +96,18 @@ export function createUpdateController(
   }
 
   // Serialize writes so a slow storage adapter cannot resurrect older settings.
-  let writes = Promise.resolve();
+  let writes = Promise.resolve(true);
   function save(change: Partial<UpdatePreferences>) {
     const next = { ...prefs, ...change };
     prefs = next;
     writes = writes
-      .then(() => options.savePreferences(next))
+      .then(async () => {
+        await options.savePreferences(next);
+        return true;
+      })
       .catch(() => {
-        if (!disposed && prefs === next)
-          emit({ phase: "error", prompt: false });
+        if (!disposed && prefs === next) emit({ ...empty, phase: "error" });
+        return false;
       });
     return writes;
   }
@@ -90,6 +117,55 @@ export function createUpdateController(
     active = undefined;
     checking = undefined;
     offer = null;
+  }
+
+  async function discover(
+    input: UpdateCheckRequest,
+    operation: AbortController,
+  ) {
+    const lastCheck = Date.now();
+    const { signal } = operation;
+    const timeout = setTimeout(() => operation.abort(), 12_000);
+    let result: UpdateCheckResponse;
+    let proof;
+    try {
+      const response = await options.fetch(CHECK_URL, {
+        method: "POST",
+        credentials: "omit",
+        redirect: "error",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          "Cache-Control": "no-store",
+        },
+        body: JSON.stringify(input, CHECK_FIELDS),
+        signal,
+      });
+      if (!response.ok || response.redirected || response.url !== CHECK_URL)
+        throw new Error("Update check failed");
+      result = await response.json();
+      proof = await validateDecision(input, result);
+      if (signal.aborted || (proof && proof.revision < prefs.highestRevision))
+        throw new Error("Stale update decision");
+    } catch (error) {
+      if (active === operation) await save({ lastCheck });
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    // Persist the installation-wide high-water mark before exposing any offer.
+    const saved = await save({
+      lastCheck,
+      highestRevision: proof?.revision ?? prefs.highestRevision,
+    });
+    if (
+      !saved ||
+      signal.aborted ||
+      (proof && proof.expiresAt <= Date.now() / 1000)
+    )
+      throw new Error("Update decision unavailable");
+    return { result, proof };
   }
 
   function check(fromUser: boolean): Promise<UpdateState> {
@@ -110,12 +186,10 @@ export function createUpdateController(
     active = operation;
     offer = null;
     manual = fromUser;
-    const timeout = setTimeout(() => operation.abort(), 12_000);
     checking = Promise.resolve().then(async () => {
       try {
-        const result = await options.check(input, operation.signal);
+        const { result, proof } = await discover(input, operation);
         if (active !== operation) return state;
-        validateDecision(input, result);
         offer = result.recommended;
         const delay = prefs.laterUntil - start;
         const suppressed =
@@ -133,18 +207,16 @@ export function createUpdateController(
           mandatory: result.mandatory,
           prompt: !!offer && (manual || result.mandatory || !suppressed),
           channels: result.enabled_channels,
-          notes: result.notes,
+          notes: proof?.notes ?? [],
           latestVersion: result.latest_version,
           latestMinimumServerVersion: result.latest_minimum_server_version,
         });
       } catch {
         if (active === operation) emit({ phase: manual ? "error" : "idle" });
       } finally {
-        clearTimeout(timeout);
         if (active === operation) {
           active = undefined;
           checking = undefined;
-          await save({ lastCheck: start });
         }
       }
       return state;
@@ -156,12 +228,33 @@ export function createUpdateController(
   async function install(version: string) {
     if (!offer || version !== offer.version || state.phase !== "available")
       return state;
+    const approved = offer;
     const operation = new AbortController();
     active = operation;
     emit({ phase: "downloading", prompt: false });
+    const recheck = async () => {
+      const { result, proof } = await discover(request(), operation);
+      if (
+        active !== operation ||
+        !proof ||
+        !result.recommended ||
+        !sameRelease(approved, result.recommended)
+      )
+        throw new Error("Update no longer available");
+      return proof.expiresAt;
+    };
     try {
-      await options.install(offer, operation.signal, () => {
-        if (active === operation) emit({ phase: "installing" });
+      // A prompt may be old, and a release may be withdrawn during a long
+      // download. Recheck both before transfer and before native handoff.
+      await recheck();
+      if (active !== operation) return state;
+      await options.install(approved, operation.signal, async () => {
+        const expiresAt = await recheck();
+        return () => {
+          if (active !== operation || expiresAt <= Date.now() / 1000)
+            throw new Error("Update authorization expired");
+          emit({ phase: "installing" });
+        };
       });
       // Android may return here after opening the system confirmation UI.
       if (active === operation) emit({ phase: "available" });

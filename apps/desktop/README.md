@@ -332,7 +332,7 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 - Workflow: `.github/workflows/desktop-release.yml`
 - Push a new `desktop-vX.Y.Z` (Stable) or `desktop-vX.Y.Z-beta.N` (Preview) tag on a merged commit matching the package version and bundled release notes. This builds Windows x64, macOS Apple Silicon and Linux amd64. Approve macOS signing and notarization in the protected environment.
 - After all three builds pass, the workflow creates **one draft** with the unsigned `.exe`, notarized `.dmg`, `.deb`, their checksums and the Windows blockmap and `latest.yml`. Do not pre-create the release. Review it and publish manually. See [macOS direct downloads](../../docs/playbooks/desktop-runtime-release.md#macos-direct-downloads) for signing and verification.
-- The Windows update bundle retains `update-manifest.json` in Actions. Publishing a draft does not activate an update. A manual Desktop Release run builds only the selected Windows or Linux rehearsal without creating a draft.
+- The draft includes `update-manifest.json` for the Windows installer and its companion files. Publishing a draft does not activate an update. A manual Desktop Release run builds only the selected Windows or Linux rehearsal without creating a draft.
 - Required Linux repository variable:
   - `LUMORALINGO_DESKTOP_LINUX_MAINTAINER`: `Name <email@example.com>`
 - Linux release artifacts: verified `.deb`, `*.deb.sha256`, and `latest-linux.yml`
@@ -341,7 +341,7 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 
 Run `.github/workflows/desktop-build.yml` manually for Windows checks and packaging, a verified Linux `.deb`, and an ad-hoc Apple Silicon DMG. Leave Windows-only beta publication off for the full rehearsal. The ad-hoc DMG is not notarized and is not for public distribution.
 
-After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The checksums verify content, not publisher identity. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
+After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The client verifies signed release metadata and the downloaded files. This does not replace Windows code signing. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
 
 Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
 checksum-identified `.deb` in clean VMs for all three releases and verify

@@ -337,6 +337,11 @@ jobs:
           (cd linux && sha256sum "$deb" | cmp - "$deb.sha256")
           (
             cd windows
+            jq -e --arg version "$version" --arg exe "$exe" --arg commit "$GITHUB_SHA" '
+              .platform == "windows" and .arch == "x64" and .distribution == "nsis" and
+              .commit == $commit and .version == $version and .installer.name == $exe and
+              (.assets | map(.name) | sort) == (["latest.yml", ($exe + ".blockmap")] | sort)
+            ' update-manifest.json >/dev/null
             for file in "$exe" "$exe.blockmap" latest.yml; do
               expected=$(jq -er --arg sha "$GITHUB_SHA" --arg file "$file" '
                 select(.commit == $sha) | (.installer, .assets[]) | select(.name == $file) | .sha256
@@ -352,7 +357,7 @@ jobs:
           fi
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
           printf 'version=%s\nexe=%s\ndmg=%s\ndeb=%s\n' "$version" "$exe" "$dmg" "$deb" >> "$GITHUB_ENV"
-          digest=$(sha256sum "windows/$exe.sha256" "macos/$dmg.sha256" "linux/$deb.sha256" | sha256sum)
+          digest=$(sha256sum windows/update-manifest.json "windows/$exe.sha256" "macos/$dmg.sha256" "linux/$deb.sha256" | sha256sum)
           echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
 
       - name: Attest Windows, stapled macOS and Linux installers
@@ -383,7 +388,7 @@ jobs:
           flags=(--draft --verify-tag --latest=false)
           if [[ "$version" == *-beta.* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
-            "windows/$exe" "windows/$exe.sha256" "windows/$exe.blockmap" windows/latest.yml \
+            "windows/$exe" "windows/$exe.sha256" "windows/$exe.blockmap" windows/latest.yml windows/update-manifest.json \
             "macos/$dmg" "macos/$dmg.sha256" "linux/$deb" "linux/$deb.sha256" \
             --title "NoQuitLingo Desktop $version" \
             --notes "Windows x64 (unsigned), macOS Apple Silicon (Developer ID signed and notarized), Linux amd64 (.deb). Source: $GITHUB_SHA."

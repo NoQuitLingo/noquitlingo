@@ -17,22 +17,92 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
-import sys
 import tempfile
+from typing import Annotated, Literal, Self
 
-from pydantic import TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
-# Use the wire contract without importing the backend ORM via app.models.
-sys.path.insert(0, str(ROOT / "app/models/core"))
-from update_schemas import (  # noqa: E402
-    Highlights,
-    UpdateFile,
-    UpdateManifest,
-    Version,
-    release_tag,
-)
+
+Channel = Literal["stable", "preview"]
+Platform = Literal["windows", "android"]
+Version = Annotated[
+    str,
+    Field(
+        max_length=80,
+        pattern=r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$",
+    ),
+]
+Build = Annotated[int, Field(strict=True, ge=1, le=2100000000)]
+Highlights = dict[
+    Annotated[str, Field(pattern=r"^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$", max_length=24)],
+    Annotated[
+        list[Annotated[str, Field(min_length=1, max_length=1000)]], Field(max_length=20)
+    ],
+]
+
+
+class UpdateFile(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$")
+    size: int = Field(strict=True, gt=0, le=2147483647)
+    sha256: str = Field(pattern=r"^[a-f0-9]{64}$")
+    sha512: str = Field(pattern=r"^[A-Za-z0-9+/]{86}==$", description="Base64 SHA-512")
+
+
+def release_tag(platform: Platform, version: str) -> str:
+    family = "desktop" if platform == "windows" else "mobile"
+    return f"{family}-v{version}"
+
+
+class UpdateManifest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    platform: Platform
+    arch: Literal["x64", "universal"]
+    distribution: Literal["nsis", "apk"]
+    version: Version
+    build: Build | None = None
+    channel: Channel
+    minimum_server_version: Version | None = None
+    commit: str = Field(pattern=r"^[0-9a-f]{40}$")
+    highlights: Highlights = Field(max_length=32)
+    installer: UpdateFile
+    assets: list[UpdateFile] = Field(max_length=4)
+
+    @property
+    def tag(self) -> str:
+        return release_tag(self.platform, self.version)
+
+    @model_validator(mode="after")
+    def supported_target(self) -> Self:
+        expected = (
+            ("x64", "nsis") if self.platform == "windows" else ("universal", "apk")
+        )
+        if (self.arch, self.distribution) != expected:
+            raise ValueError("Unsupported update target")
+        return self
+
+    @model_validator(mode="after")
+    def verify_assets(self) -> Self:
+        if (self.channel == "preview") != ("-beta." in self.version):
+            raise ValueError("Version and release channel disagree")
+        if (self.platform == "android") != (self.build is not None):
+            raise ValueError("Only Android requires a build number")
+        names = {f.name for f in self.assets}
+        if len(names) != len(self.assets) or self.installer.name in names:
+            raise ValueError("Duplicate release files")
+        if self.platform == "windows":
+            installer = f"noquitlingo-desktop-{self.version}-win-x64.exe"
+            required = {installer + ".blockmap", "latest.yml"}
+        else:
+            installer = f"noquitlingo-android-v{self.version}-{self.build}.apk"
+            required = {installer + ".sha256"}
+        if self.installer.name != installer or names != required:
+            raise ValueError("Unexpected release files")
+        return self
 
 
 def read_json(path: str):

@@ -1,7 +1,10 @@
+import { fromByteArray, toByteArray } from "base64-js";
+import { UPDATE_PUBLIC_KEY } from "./releaseKey";
 import type {
   UpdateCheckRequest,
   UpdateCheckResponse,
   UpdateContext,
+  UpdateManifest,
   UpdateOffer,
   UpdateState,
 } from "./types";
@@ -88,6 +91,7 @@ function validateOffer(input: UpdateCheckRequest, offer: UpdateOffer) {
       ? !Number.isSafeInteger(offer.build) ||
         !offer.build ||
         !input.installed_build ||
+        offer.build > 2_100_000_000 ||
         offer.build <= input.installed_build
       : offer.build !== null) ||
     (input.minimum_client_version &&
@@ -128,14 +132,137 @@ function validateOffer(input: UpdateCheckRequest, offer: UpdateOffer) {
       !Number.isSafeInteger(file.size) ||
       file.size <= 0 ||
       file.size > 2147483647 ||
+      typeof file.sha256 !== "string" ||
       !/^[a-f0-9]{64}$/.test(file.sha256) ||
+      typeof file.sha512 !== "string" ||
       !/^[A-Za-z0-9+/]{86}==$/.test(file.sha512)
     )
       invalid();
   }
 }
 
-export function validateDecision(
+function validHighlights(value: UpdateManifest["highlights"]) {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.keys(value).length <= 32 &&
+    Object.entries(value).every(
+      ([locale, lines]) =>
+        locale.length <= 24 &&
+        /^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$/.test(locale) &&
+        Array.isArray(lines) &&
+        lines.length <= 20 &&
+        lines.every(
+          (line) =>
+            typeof line === "string" &&
+            line.length > 0 &&
+            line.length <= 2000 &&
+            [...line].length <= 1000,
+        ),
+    )
+  );
+}
+
+type File = UpdateManifest["installer"];
+
+function sameFile(a: File, b: File) {
+  return (
+    a.name === b.name &&
+    a.size === b.size &&
+    a.sha256 === b.sha256 &&
+    a.sha512 === b.sha512
+  );
+}
+
+// validateOffer has already required distinct, platform-specific names and
+// pinned both URLs. The signed inventory contains metadata, not locations.
+export function sameRelease(
+  expected: UpdateManifest | UpdateOffer,
+  offer: UpdateOffer,
+) {
+  return (
+    expected.version === offer.version &&
+    expected.channel === offer.channel &&
+    expected.build === offer.build &&
+    expected.minimum_server_version === offer.minimum_server_version &&
+    sameFile(expected.installer, offer.installer) &&
+    Array.isArray(expected.assets) &&
+    expected.assets.length === offer.assets.length &&
+    offer.assets.every((file) =>
+      expected.assets.some((asset) => sameFile(asset, file)),
+    )
+  );
+}
+
+function decodeBase64(value: string, size: number) {
+  if (typeof value !== "string" || value.length !== Math.ceil(size / 3) * 4)
+    invalid();
+  const bytes = toByteArray(value);
+  // base64-js also decodes URL-safe input. Require canonical padded base64.
+  if (bytes.length !== size || fromByteArray(bytes) !== value) invalid();
+  return bytes;
+}
+
+async function verifyProof(
+  input: UpdateCheckRequest,
+  offer: UpdateOffer,
+  proof: UpdateCheckResponse["proof"],
+) {
+  if (
+    !proof ||
+    Object.keys(proof).length !== 2 ||
+    typeof proof.payload !== "string"
+  )
+    invalid();
+  // Keep the verifier off startup paths, including builds that never check.
+  const { ed25519 } = await import("@noble/curves/ed25519.js");
+  if (
+    !ed25519.verify(
+      decodeBase64(proof.signature, 64),
+      new TextEncoder().encode(proof.payload),
+      decodeBase64(UPDATE_PUBLIC_KEY, 32),
+      { zip215: false },
+    )
+  )
+    invalid();
+
+  // Parse only after verifying the original bytes, never a reserialized object.
+  const release: {
+    schema: string;
+    revision: number;
+    expires_at: number;
+    manifest: UpdateManifest;
+  } = JSON.parse(proof.payload);
+  const { manifest, revision, expires_at } = release;
+  if (
+    Object.keys(release).length !== 4 ||
+    release.schema !== "noquitlingo.release.v1" ||
+    !Number.isSafeInteger(revision) ||
+    revision < 1 ||
+    !Number.isSafeInteger(expires_at) ||
+    expires_at <= Date.now() / 1000 ||
+    Object.keys(manifest).length !== 11 ||
+    manifest.platform !== input.platform ||
+    manifest.arch !== input.arch ||
+    manifest.distribution !== input.distribution ||
+    typeof manifest.commit !== "string" ||
+    !/^[0-9a-f]{40}$/.test(manifest.commit) ||
+    !validHighlights(manifest.highlights) ||
+    !sameRelease(manifest, offer) ||
+    [manifest.installer, ...manifest.assets].some(
+      (file) => Object.keys(file).length !== 4,
+    )
+  )
+    invalid();
+  // Only the signed release can supply UI copy. The catalog's notes may be
+  // missing, altered or contain older versions without independent proofs.
+  const { version, highlights } = manifest;
+  const notes = Object.keys(highlights).length ? [{ version, highlights }] : [];
+  return { revision, expiresAt: expires_at, notes };
+}
+
+export async function validateDecision(
   input: UpdateCheckRequest,
   result: UpdateCheckResponse,
 ) {
@@ -165,18 +292,13 @@ export function validateDecision(
     (result.latest_version !== null && !isRelease(result.latest_version)) ||
     (result.latest_minimum_server_version !== null &&
       !isRelease(result.latest_minimum_server_version)) ||
-    !Array.isArray(result.notes) ||
-    !result.notes.every(
-      (entry) =>
-        isRelease(entry.version) &&
-        entry.highlights &&
-        Object.values(entry.highlights).every(
-          (lines) =>
-            Array.isArray(lines) &&
-            lines.every((line) => typeof line === "string"),
-        ),
-    )
+    !Array.isArray(result.notes)
   )
     invalid();
-  if (result.recommended) validateOffer(input, result.recommended);
+  if (result.recommended === null) {
+    if (result.proof !== null) invalid();
+    return null;
+  }
+  validateOffer(input, result.recommended);
+  return verifyProof(input, result.recommended, result.proof);
 }

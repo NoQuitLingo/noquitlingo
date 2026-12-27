@@ -676,23 +676,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/updates/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Check For Update */
-        post: operations["check_for_update_api_updates_check_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/readyz": {
         parameters: {
             query?: never;
@@ -14958,83 +14941,6 @@ export interface components {
              */
             max_simplify_stage: number;
         };
-        /** UpdateArtifact */
-        UpdateArtifact: {
-            /** Name */
-            name: string;
-            /** Size */
-            size: number;
-            /** Sha256 */
-            sha256: string;
-            /**
-             * Sha512
-             * @description Base64 SHA-512
-             */
-            sha512: string;
-            /** Url */
-            url: string;
-            /** Fallback Url */
-            fallback_url: string;
-        };
-        /** UpdateCheckRequest */
-        UpdateCheckRequest: {
-            /**
-             * Platform
-             * @enum {string}
-             */
-            platform: "windows" | "android";
-            /**
-             * Arch
-             * @enum {string}
-             */
-            arch: "x64" | "universal";
-            /**
-             * Distribution
-             * @enum {string}
-             */
-            distribution: "nsis" | "apk";
-            /** Channel */
-            channel?: ("stable" | "preview") | null;
-            /** Installed Version */
-            installed_version: string;
-            /** Installed Build */
-            installed_build?: number | null;
-            /**
-             * Deployment
-             * @enum {string}
-             */
-            deployment: "hosted" | "self_hosted" | "local";
-            /** Backend Version */
-            backend_version?: string | null;
-            /** Minimum Client Version */
-            minimum_client_version?: string | null;
-            /** Minimum Server Version */
-            minimum_server_version?: string | null;
-        };
-        /** UpdateCheckResponse */
-        UpdateCheckResponse: {
-            /**
-             * Channel
-             * @enum {string}
-             */
-            channel: "stable" | "preview";
-            /** Enabled Channels */
-            enabled_channels: ("stable" | "preview")[];
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "available" | "up_to_date" | "server_too_old" | "client_too_old" | "unknown";
-            /** Mandatory */
-            mandatory: boolean;
-            /** Latest Version */
-            latest_version: string | null;
-            /** Latest Minimum Server Version */
-            latest_minimum_server_version: string | null;
-            recommended: components["schemas"]["UpdateOffer"] | null;
-            /** Notes */
-            notes: components["schemas"]["UpdateNotes"][];
-        };
         /** UpdateContentReviewProgressRequest */
         UpdateContentReviewProgressRequest: {
             progress_state: components["schemas"]["PodcastReviewProgressState"];
@@ -15056,32 +14962,6 @@ export interface components {
              * @default default_user
              */
             user_id: string;
-        };
-        /** UpdateNotes */
-        UpdateNotes: {
-            /** Version */
-            version: string;
-            /** Highlights */
-            highlights: {
-                [key: string]: string[];
-            };
-        };
-        /** UpdateOffer */
-        UpdateOffer: {
-            /** Version */
-            version: string;
-            /** Build */
-            build: number | null;
-            /**
-             * Channel
-             * @enum {string}
-             */
-            channel: "stable" | "preview";
-            /** Minimum Server Version */
-            minimum_server_version: string | null;
-            installer: components["schemas"]["UpdateArtifact"];
-            /** Assets */
-            assets: components["schemas"]["UpdateArtifact"][];
         };
         /** UsageOperationAttemptSchema */
         UsageOperationAttemptSchema: {
@@ -17025,39 +16905,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientCapabilitiesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    check_for_update_api_updates_check_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateCheckResponse"];
                 };
             };
             /** @description Validation Error */

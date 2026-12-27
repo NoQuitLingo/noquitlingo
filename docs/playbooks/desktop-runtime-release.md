@@ -187,7 +187,10 @@ clearing are separate operations.
   ID signatures and Gatekeeper and run the packaged probes before hashing.
 - **Publication:** only the final DMG and SHA-256 leave the signing job. The
   draft also includes the unsigned Windows installer, its blockmap and
-  `latest.yml`, and the Linux `.deb`, with checksums for all three installers.
+  `latest.yml`, the Windows `update-manifest.json`, and the Linux `.deb`, with
+  checksums for all three installers. Preserve the manifest with the published
+  assets: it binds the Windows target, source commit, compatibility and file
+  digests without depending on temporary Actions artifacts.
   The write job refuses to replace a draft or published release. Do not
   pre-create the release, include pre-stapling blockmaps or put the DMG in the
   Windows update manifest. Download and verify the DMG from the draft with
@@ -203,10 +206,17 @@ The updater trusts the main frame only while Electron owns the packaged renderer
 Preview also sees compatible Stable upgrades. Changing channels never downgrades
 an installation. Automatic checks use a six-hour cooldown; manual checks bypass it.
 
-The Electron main process checks the official catalog independently of the
-learning server. The latter supplies compatibility information only. Never pass
-its URL, credentials or account data to the catalog. A transient download failure
-may retry the same verified release on GitHub, never a different latest release.
+The Electron main process checks `https://updates.noquitlingo.com/api/updates/check`
+independently of the learning server. The latter supplies compatibility information
+only. Never pass its URL, credentials or account data to the catalog. The direct
+Android APK uses the same check with the `mobile-v*` release family and its own
+`update-manifest.json`. Enable GitHub release immutability **before publishing**
+either draft. A published release is not an update offer: activation is separate.
+
+Clients verify the signed release proof against the installer and companion files.
+They recheck the offer before downloading and again before handing it to the OS.
+A transient download failure may retry the same verified release on GitHub,
+never a different latest release.
 A digest or policy failure stops installation. **Update** approves the download,
 verified shutdown and restart; Windows may still show a security prompt. Content
 digests do not establish an Authenticode publisher identity.

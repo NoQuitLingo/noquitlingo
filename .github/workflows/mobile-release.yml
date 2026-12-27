@@ -307,7 +307,19 @@ jobs:
           version=${GITHUB_REF_NAME#mobile-v}
           apk="noquitlingo-android-v$version-$APK_BUILD.apk"
           ipa="noquitlingo-ios-v$version-unsigned.ipa"
-          (cd android && sha256sum "$apk" | cmp - "$apk.sha256")
+          (
+            cd android
+            sha256sum "$apk" | cmp - "$apk.sha256"
+            jq -e --arg commit "$GITHUB_SHA" --arg version "$version" --arg build "$APK_BUILD" \
+              --arg apk "$apk" --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" \
+              --arg sidecar "$(sha256sum "$apk.sha256" | cut -d' ' -f1)" '
+              .platform == "android" and .arch == "universal" and .distribution == "apk" and
+              .commit == $commit and .version == $version and (.build | tostring) == $build and
+              .installer.name == $apk and .installer.sha256 == $sha and
+              (.assets | length) == 1 and .assets[0].name == ($apk + ".sha256") and
+              .assets[0].sha256 == $sidecar
+            ' update-manifest.json >/dev/null
+          )
           (cd ios && sha256sum "$ipa" | cmp - "$ipa.sha256")
           printf '%s  %s\n' "$ATTESTED_IPA" "$ipa" | cmp - "ios/$ipa.sha256"
           tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
@@ -317,6 +329,6 @@ jobs:
           fi
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --latest=false \
-            "android/$apk" "android/$apk.sha256" "ios/$ipa" "ios/$ipa.sha256" \
+            "android/$apk" "android/$apk.sha256" android/update-manifest.json "ios/$ipa" "ios/$ipa.sha256" \
             --title "NoQuitLingo Mobile $version" \
             --notes "Android: signed APK. iOS: unsigned IPA, not an App Store or TestFlight build. Verify the checksums. Sign the iOS app and its Share extension with compatible provisioning profiles before installation. Source: $GITHUB_SHA."

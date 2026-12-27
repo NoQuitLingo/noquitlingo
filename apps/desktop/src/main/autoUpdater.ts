@@ -16,8 +16,6 @@ import {
 import { join } from "node:path";
 import {
   createUpdateController,
-  type UpdateCheckRequest,
-  type UpdateCheckResponse,
   type UpdateCommand,
   type UpdateController,
   type UpdatePreferences,
@@ -28,28 +26,6 @@ import { translateDesktopMessage } from "./i18n";
 import { isUpdateVersion, prepareWindowsUpdate } from "./windowsReleaseCheck";
 
 declare const __NOQUITLINGO_OFFICIAL_UPDATES__: boolean;
-
-const CHECK_URL = "https://api.noquitlingo.net/api/updates/check";
-
-/** Deliberately separate from the account API, interceptor chain and user-selected origin. */
-async function checkWindowsUpdate(
-  input: UpdateCheckRequest,
-  signal: AbortSignal,
-): Promise<UpdateCheckResponse> {
-  const response = await fetch(CHECK_URL, {
-    method: "POST",
-    credentials: "omit",
-    redirect: "error",
-    cache: "no-store",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-    signal,
-  });
-  if (!response.ok || response.redirected || response.url !== CHECK_URL) {
-    throw new Error("Update check failed");
-  }
-  return response.json();
-}
 
 function record(value: unknown): value is Record<string, unknown> {
   return (
@@ -99,10 +75,11 @@ function readPreferences(path: string): unknown {
   try {
     if (statSync(path).size <= 4096)
       return JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    // A missing or damaged optional preference file must not block startup.
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
   }
-  return null;
+  // An unreadable revision must disable discovery, not reset rollback protection.
+  throw new Error("Desktop update preferences unavailable");
 }
 
 function savePreferences(path: string, preferences: UpdatePreferences) {
@@ -179,15 +156,17 @@ export function createDesktopAutoUpdater(options: {
         installed_build: null,
         minimum_server_version: noquitlingo.minimumServerVersion,
       },
-      check: checkWindowsUpdate,
+      fetch,
       preferences: readPreferences(path),
       savePreferences: (preferences) => savePreferences(path, preferences),
-      async install(offer, signal, installing) {
+      async install(offer, signal, authorize) {
         // A retired controller may still be releasing electron-updater's cache.
         if (preparing) throw new Error("Update in progress");
         preparing = true;
         try {
           const apply = await prepareWindowsUpdate(offer, signal);
+          signal.throwIfAborted();
+          const installing = await authorize();
           signal.throwIfAborted();
           if (!trustedFrame() || !options.canUpdate())
             throw new Error("Update unavailable");
