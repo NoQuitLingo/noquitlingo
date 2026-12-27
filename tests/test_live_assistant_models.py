@@ -73,6 +73,70 @@ def test_surface_and_model_choices_follow_server_configuration(configured, monke
     assert assistant_capability("7", fixture=False) is None
 
 
+def test_duplex_and_gemini_4_are_independent_offers_with_the_same_grant(
+    configured, monkeypatch
+):
+    duplex = "gemini-live-duplex-1"
+    monkeypatch.setattr(
+        settings, "LIVE_ASSISTANT_ENABLED_MODELS", ["gemini-4-live", duplex]
+    )
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    assert assistant_capability("7", fixture=False) is None
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "synthetic")
+    monkeypatch.setattr(settings, "GEMINI_VOICE_MODEL_NAME", "gemini-4-live")
+    monkeypatch.setattr(settings, "GEMINI_CONVERSATION_VOICE_NAME", "Puck")
+    models = assistant_capability("7", fixture=False).models
+    assert [(m.id, m.provider, m.supports_text) for m in models] == [
+        ("gemini-4-live", "gemini", True),
+        (duplex, "gemini", False),
+    ]
+    monkeypatch.setattr(settings, "GEMINI_CONVERSATION_VOICE_NAME", "")
+    assert assistant_capability("7", fixture=False).models == [models[1]]
+
+    app = FastAPI()
+    app.include_router(live_assistant.router)
+    monkeypatch.setattr(
+        live_assistant, "require_websocket_auth", AsyncMock(return_value="7")
+    )
+    provider = FixtureSession()
+    provider.send_text = AsyncMock()
+    monkeypatch.setattr(
+        live_assistant, "open_live_session", AsyncMock(return_value=provider)
+    )
+    envelope = dict(protocol_version=2, generation=1, session_id="voice")
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/api/assistant/v2/ws") as ws,
+    ):
+        ws.send_json(
+            dict(
+                **envelope,
+                type="session.start",
+                event_id="init",
+                model_id=duplex,
+                provider="gemini",
+                permission="allow_google_live_for_session",
+                platform="web",
+                capabilities=[],
+                camera_version=2,
+                resume=False,
+            )
+        )
+        ready = ws.receive_json()
+        profile = ready["profile"]
+        assert profile["conversation_mode"] == "full_duplex"
+        assert profile["playback_mode"] == profile["camera_mode"] == "continuous"
+        assert (
+            profile["supports_text"] is False
+            and ready["camera"]["min_interval_ms"] == 1000
+        )
+        ws.send_json(dict(**envelope, type="input.text", event_id="msg", text="hello"))
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 1008
+        provider.send_text.assert_not_awaited()
+
+
 def test_fixture_http_requires_auth_and_renews_only_attached_sessions(
     configured, monkeypatch
 ):

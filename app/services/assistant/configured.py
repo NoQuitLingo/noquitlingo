@@ -24,28 +24,43 @@ class AssistantModels:
         return MODEL_PROFILES[self.voice].provider
 
 
-PROFILES: dict[ProviderId, SessionProfile] = {
-    "gemini": SessionProfile(
+_REALTIME = SessionProfile(
+    conversation_mode="turn_based",
+    tool_mode="native",
+    playback_mode="tracked_items",
+    supports_camera=True,
+    supports_recovery=True,
+)
+_LIVE = SessionProfile(
+    conversation_mode="full_duplex",
+    tool_mode="delegated",
+    playback_mode="continuous",
+    supports_camera=True,
+    supports_recovery=False,
+)
+
+# Consent follows the recipient; media and input capabilities follow the model.
+PROFILES: dict[AssistantModelId, SessionProfile] = {
+    "gemini-4-live": SessionProfile(
         conversation_mode="turn_based",
         tool_mode="native",
         playback_mode="stream",
         supports_camera=True,
         supports_recovery=False,
     ),
-    "openai": SessionProfile(
-        conversation_mode="turn_based",
-        tool_mode="native",
-        playback_mode="tracked_items",
-        supports_camera=True,
-        supports_recovery=True,
-    ),
-    "openai_live": SessionProfile(
+    "gemini-live-duplex-1": SessionProfile(
         conversation_mode="full_duplex",
-        tool_mode="delegated",
+        tool_mode="native",
         playback_mode="continuous",
         supports_camera=True,
         supports_recovery=False,
+        supports_text=False,
+        camera_mode="continuous",
     ),
+    "gpt-realtime-2.1-mini": _REALTIME,
+    "gpt-realtime-2.1": _REALTIME,
+    "gpt-live-1.1": _LIVE,
+    "gpt-live-1.2": _LIVE,
 }
 
 
@@ -65,9 +80,10 @@ def configured_models() -> dict[AssistantModelId, AssistantModels]:
         provider = MODEL_PROFILES[model_id].provider
         delegate = None
         if provider == "gemini":
-            if not (
-                settings.GEMINI_API_KEY.strip()
-                and settings.GEMINI_CONVERSATION_VOICE_NAME.strip()
+            if not settings.GEMINI_API_KEY.strip():
+                continue
+            if model_id == "gemini-4-live" and not (
+                settings.GEMINI_CONVERSATION_VOICE_NAME.strip()
                 and settings.GEMINI_VOICE_MODEL_NAME.strip() == model_id
             ):
                 continue
@@ -104,6 +120,7 @@ def assistant_capability(
                 id=model_id,
                 provider=choice.provider,
                 name=MODEL_PROFILES[model_id].name,
+                supports_text=PROFILES[model_id].supports_text,
             )
             for model_id, choice in models.items()
         ],
@@ -132,6 +149,12 @@ async def open_live_session(
         )
 
         return await AssistantOpenAISession.open(models, tools)
+    if models.voice == "gemini-live-duplex-1":
+        from app.services.voice.realtime_conversation.assistant_duplex import (
+            AssistantDuplexSession,
+        )
+
+        return await AssistantDuplexSession.open(user_id, models, tools)
     if name == "gemini":
         from app.services.voice.realtime_conversation.assistant_gemini import (
             AssistantGeminiSession,

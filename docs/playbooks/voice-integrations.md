@@ -376,11 +376,11 @@ the fixture uses Lab renewal; it rejects product queries and sockets.
 Discovery does not contact providers. Every `session.start`, including a
 reattachment, must pair the exact `model_id` with its `provider` and `permission`:
 
-| Provider      | Service                            | Session permission                  |
-| ------------- | ---------------------------------- | ----------------------------------- |
-| `gemini`      | Gemini Live                        | `allow_google_live_for_session`     |
-| `openai`      | OpenAI Realtime                    | `allow_openai_realtime_for_session` |
-| `openai_live` | GPT-Live with Responses delegation | `allow_openai_live_for_session`     |
+| Provider      | Service                               | Session permission                  |
+| ------------- | ------------------------------------- | ----------------------------------- |
+| `gemini`      | Gemini 4 Live or Gemini Live Duplex 1 | `allow_google_live_for_session`     |
+| `openai`      | OpenAI Realtime                       | `allow_openai_realtime_for_session` |
+| `openai_live` | GPT-Live with Responses delegation    | `allow_openai_live_for_session`     |
 
 The socket checks the allowlist, model selection and grant before sending
 selected context or tool results. The two OpenAI services share a backend key,
@@ -468,8 +468,8 @@ the route without starting an engine. The first reply or microphone request
 starts I/O. During capture, one voice-processing engine handles both the input
 and the assistant's PCM player. Show the mic as on only after the first
 processed frame. Never send raw mic input if Voice I/O stops or is bypassed.
-A failed capture leaves the call open for typing and mic retry if output is
-available. Revoking microphone permission still ends the conversation.
+A failed capture leaves the call open for mic retry and, when supported,
+typing if output is available. Revoking microphone permission still ends the conversation.
 Interrupt and drain reports count played buffers, not scheduled bytes.
 During processed loudspeaker capture, `CallPlayback` suspends automatic mic
 gain only while its player is running. It restores gain on drain, interruption,
@@ -513,8 +513,8 @@ still interrupt it.
 
 The fixture allows one session per user and four per process, including calls
 still opening. Live sessions expire after ten minutes **without conversation
-activity**, not ten minutes after connecting. For GPT-Live, typed input,
-captions and tool requests count; continuous PCM alone does not. Raw microphone
+activity**, not ten minutes after connecting. For full-duplex sessions, captions,
+tool requests and supported typed input count; continuous PCM alone does not. Raw microphone
 or camera samples alone do not renew the session. If Gemini omits an optional
 token breakdown, the live fixture keeps the reply and skips the incomplete
 usage receipt. Hosted metering is unchanged.
@@ -582,11 +582,35 @@ socket uses synthetic records.
   distinguish switching servers with the same login from switching two distinct
   authenticated learners on one server. Hold a read during the switch and check
   both the old result channel and the new learner's screen.
-- The live lab accepts microphone audio and optional camera images in one conversation. iOS plays 24 kHz mono PCM directly. Android turn-based sessions target 600 ms WAV segments. OpenAI Realtime starts with the first segment; Gemini waits for 1,200 ms of audio. End-of-speech releases shorter replies. Mobile GPT-Live targets 320 ms of startup audio (160 ms WAV segments on Android) and drains short tails on gaps. Web and connected Electron schedule continuous PCM with up to 80 ms of startup lead. Both clients discard excessive backlog rather than replay stale speech. Earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
+- The live lab accepts microphone audio and optional camera images in one conversation. iOS plays 24 kHz mono PCM directly. Android turn-based sessions target 600 ms WAV segments. OpenAI Realtime starts with the first segment; Gemini 4 Live waits for 1,200 ms of audio. End-of-speech releases shorter replies. Mobile full-duplex playback targets 320 ms of startup audio (160 ms WAV segments on Android) and drains short tails on gaps. Web and connected Electron schedule continuous PCM with up to 80 ms of startup lead. Both clients discard excessive backlog rather than replay stale speech. Earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
   output, use paced synthetic frames and a physical normal/reverse acoustic pair;
   do not substitute one large WAV, combine passing clips from different runs, or
   infer audibility from PCM counts. An OS permission-withdrawal check requires an
   actual grant change; track termination and backgrounding are separate checks.
+
+### Gemini Live Duplex 1
+
+`gemini-live-duplex-1` uses [Live Interactions over WebSocket](https://aistudio.google.com/docs/live-api/duplex#websocket-keepalive),
+not the Gemini 4 Live turn-based protocol. Both share the Google grant. The
+model offer and ready profile set `supports_text: false`: only offer Connect
+with mic, keep transcripts, output mute and mic retry, and reject `input.text`.
+Missing `supports_text` means typing is available. A muted mic sends no device
+samples; the adapter supplies 16 kHz silence in 100 ms packets. Muting does
+not stop duration billing. Hang up to end the interaction.
+
+The profile uses `full_duplex`, `native` tools, `continuous` playback and
+`camera_mode: continuous`. No microphone or camera is opened on reattachment.
+After an explicit camera grant, check that an unchanged scene is sampled even
+in silence and that stopping releases capture. Test overlapping captions by
+speaking during a reply. Do not interrupt playback on local speech or wait for
+turn terminals. A visual observation never authorizes an action.
+
+The backend maintains page state and updates the permitted functions. Duplex
+cannot accept mid-call text context: it must request `read_context` to inspect
+the current selection. Actions require the same confirmed receipts as other
+models. Only a provider drain notice allows a new connection to the **same**
+interaction, after rechecking access. An unexpected drop does not start a new
+interaction. Usage snapshots are cumulative; check final usage separately.
 
 ### GPT-Live (`openai_live`)
 
@@ -626,7 +650,7 @@ uv run python scripts/diagnose_live_assistant.py --model gpt-live-1.2 --send-syn
 
 Use `--model gpt-live-1.1` to check GPT-Live 1.1 on the same WebSocket path,
 `--model gpt-realtime-2.1-mini` or `--model gpt-realtime-2.1` for Realtime,
-or `--model gemini-4-live` for Gemini. The
+or `--model gemini-4-live` for Gemini 4 Live. The
 probe replaces `set_speed` with `read_context`, submits synthetic text and
 returns three random words only in the single matching tool result. It requires
 both the phrase in subsequent assistant captions and audio after the result.
@@ -646,7 +670,15 @@ playback, client behavior or cost reconciliation. Check catalog clearing
 applied it. Keep only the redacted summary, never transcripts, tool data,
 provider handles, credentials, raw audio or SDK frames.
 
-Gemini-only `--resume` requires a _post-tool idle checkpoint_ and recall of the
+For voice-only Duplex, supply `--model gemini-live-duplex-1 --send-synthetic`
+and `--synthetic-speech-wav prompt.wav` with a synthetic 16 kHz mono PCM16 WAV
+(up to 15 seconds and 512 KiB) saying “Call read context now, then say only
+the three words from the returned sentence in order.” Never supply learner
+audio. The probe declares `read_context` at startup instead of sending a text
+request. Check for a single tool call, the result in assistant captions,
+non-silent output and reported duration. It does not test camera recognition.
+
+Gemini 4 Live-only `--resume` requires a _post-tool idle checkpoint_ and recall of the
 prior tool result after rotation. A real transport close **before the first turn**
 can qualify renewal and fresh work on the replacement connection, but not retained
 memory. After a tool result, if no fresh idle checkpoint arrives, stop on
@@ -713,15 +745,17 @@ the Lab. A `requestVideoFrameCallback` can still present buffered
 video: accept only a finite `captureTime` after the request and no later than
 the callback. Missing timestamps or a one-second timeout stop sharing rather
 than falling back to a cached preview or a paint timestamp. This check does not
-establish the physical exposure start. In the floating **Gemini** call, an
+establish the physical exposure start. In the floating **Gemini 4 Live** call, an
 eligible provider speech edge starts the request immediately. The initial
 Share, cooldown and later samples still use the shared scheduler.
 
-With a rebuilt Mobile client, the floating **Gemini** call uses the optional
-`apps/mobile/modules/assistant-camera` preview. After a request, it waits for
+With a rebuilt Mobile client, floating Gemini calls and the standalone
+Gemini Live Duplex 1 Lab use the optional `apps/mobile/modules/assistant-camera`
+preview. After a request, it waits for
 a newer rear-camera frame rather than reading a cached preview or taking a
-full photo. When the upload slot is already free, this native preview starts
-the opening request on the provider speech event, before waiting for a UI timer.
+full photo. For Gemini 4 Live, when the upload slot is already free, this native
+preview starts the opening request on the provider speech event, before waiting
+for a UI timer.
 Only provider-driven previews may opt in: a local speech edge must never start
 image work on a microphone callback. Share, cooldowns and later samples still
 use the scheduler. Android compares CameraX timestamps with elapsed realtime on
@@ -748,17 +782,19 @@ deadline. This rules out known overlaps, not all possible overlap: presentation
 time is not a verified exposure-start timestamp. Neither implementation writes a
 file, opens an audio input or returns a frame after the one-second request deadline.
 
-Older clients, Android cameras without a comparable clock, the standalone Lab
-and other providers use the processed Expo photo path. The fallback is for
+Older clients, Android cameras without a comparable clock, non-Duplex sessions
+in the standalone Lab and other providers use the processed Expo photo path. The fallback is for
 capability, not a retry after a failed or revoked capture. Both paths retain the
 visible preview and system camera/microphone indicators. A JS reload alone
 cannot install or update the native view.
 
-The live lab negotiates camera revision 2: one JPEG after Share, permission and
-preview readiness; one fresh view at the first eligible slot on speech onset
+Camera revision 2 always requires Share, permission and preview readiness.
+Gemini Live Duplex 1 sends one JPEG on Share and then up to one per second,
+even during silence, with one outstanding upload and no thumbnail comparison.
+The other models use speech sampling (the default): one JPEG on Share; one fresh view at the first eligible slot on speech onset
 (including barge-in); then changed views only, at most **one upload per second**
 across triggers ([Gemini Live video](https://aistudio.google.com/docs/live-api/capabilities#send-video)).
-On every client, OpenAI Realtime and Gemini Live use provider speech events
+On every client, OpenAI Realtime and Gemini 4 Live use provider speech events
 for camera sampling and conversation history. Realtime supplies explicit speech
 edges; its Interrupt button is not speech. Gemini uses
 [`voiceActivity`](https://aistudio.google.com/api-reference/live#VoiceActivity)
@@ -773,7 +809,7 @@ no timer checks the silent scene, and assistant playback alone is not an image
 trigger. A fresh share during speech also satisfies the opening request. There is
 no motion sensor.
 
-The client compares a 16 × 12 thumbnail against the last **accepted** frame.
+In speech mode the client compares a 16 × 12 thumbnail against the last **accepted** frame.
 On Android's native path and the Web/Electron canvas path, only a mandatory
 speech opening defers making that thumbnail until immediately after enqueue.
 Generation is still synchronous:

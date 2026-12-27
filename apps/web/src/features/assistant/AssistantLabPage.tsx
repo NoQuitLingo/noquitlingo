@@ -435,6 +435,11 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
   const ready = state.state === "ready";
   const camera = ready ? state.camera : undefined;
   const call = labCallControls(state, canUseDevices, t);
+  const micRequired = connect.canConnect && !connect.supportsText;
+  const startWithMic = canUseDevices || micRequired;
+  const inputControls = ready && (
+    <AssistantMessageInput controller={controller} {...call.input} />
+  );
   const backToVoiceLab = t("settings:liveAssistant.lab.backToVoiceLab");
   return (
     <main
@@ -472,10 +477,8 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
         aria-label={t("player:session.controls")}
         className="flex shrink-0 flex-col items-center gap-2 border-t border-border-default bg-surface-card px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
       >
-        {ready && (
-          <AssistantMessageInput controller={controller} {...call.input} />
-        )}
-        {ready && !canUseDevices && (
+        {call.input.supportsText && inputControls}
+        {(ready || micRequired) && !canUseDevices && (
           <p className="text-center text-sm text-text-secondary">
             {state.profile?.supports_camera
               ? "Open the lab on localhost or HTTPS to use your microphone or camera."
@@ -487,14 +490,15 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
             <button
               type="button"
               className={`${callButton} ${callTone.primary} w-full max-w-sm px-4 text-sm font-semibold`}
-              disabled={connect.disabled}
-              onClick={() => connect.start(canUseDevices)}
+              disabled={connect.disabled || (micRequired && !canUseDevices)}
+              onClick={() => connect.start(startWithMic)}
             >
-              {connect.label(t, canUseDevices)}
+              {connect.label(t, startWithMic)}
             </button>
           )
         ) : (
           <div className="flex max-w-full flex-wrap items-center justify-center gap-4">
+            {!call.input.supportsText && inputControls}
             <CallButton
               {...call.mic}
               icon={call.mic.active ? Mic : MicOff}
@@ -521,7 +525,7 @@ function Session({ origin, desktop }: { origin: string; desktop: boolean }) {
             />
           </div>
         )}
-        {state.state === "idle" && canUseDevices && connect.canConnect && (
+        {canUseDevices && connect.canConnect && connect.supportsText && (
           <button
             className={button}
             type="button"
@@ -541,9 +545,18 @@ export function AssistantMessageInput({
   pending,
   canInterrupt,
   mute,
+  supportsText,
 }: AssistantMessageInputProps) {
   const { t } = useI18n();
   const [message, setMessage] = useState("");
+  const outputMute = mute && (
+    <CallButton
+      label={mute.label}
+      icon={mute.muted ? VolumeX : Volume2}
+      onClick={() => controller.toggleOutputMute()}
+    />
+  );
+  if (!supportsText) return outputMute;
   return (
     <form
       className="flex w-full max-w-lg gap-2"
@@ -560,13 +573,7 @@ export function AssistantMessageInput({
         onChange={(event) => setMessage(event.target.value)}
         placeholder={label}
       />
-      {mute && (
-        <CallButton
-          label={mute.label}
-          icon={mute.muted ? VolumeX : Volume2}
-          onClick={() => controller.toggleOutputMute()}
-        />
-      )}
+      {outputMute}
       {canInterrupt ? (
         <button
           type="button"

@@ -1,6 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 import * as api from "@noquitlingo/api";
-import { canUseLiveAssistant, createAssistantSession } from "./lab";
+import {
+  canUseLiveAssistant,
+  createAssistantSession,
+  labCallControls,
+} from "./lab";
+import type { MediaPort } from "./controller";
+import type { Outcome } from "./domain";
 import { AssistantLesson } from "./lesson";
 import {
   liveAssistantFeature,
@@ -12,6 +18,7 @@ function session(
   mode: "lab" | "product" = "lab",
   origin = "http://localhost",
   cameraAvailable = true,
+  media: Partial<MediaPort> = {},
 ) {
   vi.spyOn(api.authService, "getBaseUrl").mockReturnValue(origin);
   vi.spyOn(api.authService, "getSessionScope").mockReturnValue("profile");
@@ -33,6 +40,7 @@ function session(
       flush: vi.fn(),
       silence: vi.fn(),
       close: vi.fn(),
+      ...media,
     },
     notice: vi.fn(),
   });
@@ -75,6 +83,7 @@ it("rejects the entire offer instead of auto-selecting the remaining valid model
     { ...second, provider: "constructor" },
     { ...second, provider: "openai" },
     { ...second, id: "unapproved" },
+    { ...second, supports_text: "false" },
     { ...second, name: 1 },
     { ...second, name: " " },
   ]) {
@@ -197,43 +206,66 @@ it.each(["credentials", "open"] as const)(
   },
 );
 
+function mockSockets() {
+  vi.useFakeTimers();
+  const sockets: Socket[] = [];
+  class Socket extends EventTarget {
+    readyState = 1;
+    send = vi.fn();
+    close = vi.fn();
+    onopen!: () => void;
+    onmessage!: (event: { data: string | ArrayBuffer }) => void;
+    onclose!: (event: { code: number; reason: string }) => void;
+    constructor(
+      readonly url: string,
+      readonly protocols: string[],
+    ) {
+      super();
+      sockets.push(this);
+    }
+    open() {
+      this.onopen();
+      return JSON.parse(this.send.mock.calls[0][0]);
+    }
+    sent(type: string) {
+      return this.send.mock.calls
+        .map(([value]) => JSON.parse(value))
+        .filter((msg) => msg.type === type);
+    }
+    receive(message: Record<string, unknown>) {
+      const { session_id, generation } = this.sent("session.start")[0];
+      this.onmessage({
+        data: JSON.stringify({
+          protocol_version: 2,
+          session_id,
+          generation,
+          event_id: "server",
+          ...message,
+        }),
+      });
+    }
+    disconnect(code: number, reason = "") {
+      this.readyState = 3;
+      this.dispatchEvent(new Event("close"));
+      this.onclose({ code, reason });
+    }
+  }
+  vi.stubGlobal("WebSocket", Socket);
+  vi.spyOn(
+    api.authService,
+    "getStoredAccessTokenProjection",
+  ).mockImplementation(async () => ({
+    accessToken: "test",
+    expiresAt: Date.now() + 180_000,
+  }));
+  vi.spyOn(api.authService, "refreshAccessToken").mockResolvedValue(true);
+  return sockets;
+}
+
 it.each(["api", "fixture"] as const)(
   "pins the %s surface, model, provider grant and camera negotiation through reattachment",
   async (surface) => {
-    vi.useFakeTimers();
-    const sockets: Socket[] = [];
-    class Socket extends EventTarget {
-      readyState = 1;
-      send = vi.fn();
-      onopen!: () => void;
-      onmessage!: (event: { data: string }) => void;
-      onclose!: (event: { code: number; reason: string }) => void;
-      constructor(
-        readonly url: string,
-        readonly protocols: string[],
-      ) {
-        super();
-        sockets.push(this);
-      }
-      open() {
-        this.onopen();
-        return JSON.parse(this.send.mock.calls[0][0]);
-      }
-      disconnect(code: number, reason = "") {
-        this.readyState = 3;
-        this.dispatchEvent(new Event("close"));
-        this.onclose({ code, reason });
-      }
-    }
-    vi.stubGlobal("WebSocket", Socket);
-    vi.spyOn(
-      api.authService,
-      "getStoredAccessTokenProjection",
-    ).mockImplementation(async () => ({
-      accessToken: "test",
-      expiresAt: Date.now() + 180_000,
-    }));
-    vi.spyOn(api.authService, "refreshAccessToken").mockResolvedValue(true);
+    const sockets = mockSockets();
     const renew = vi
       .spyOn(api.liveAssistantApi, "renewLabAccess")
       .mockResolvedValue(180_000);
@@ -272,37 +304,31 @@ it.each(["api", "fixture"] as const)(
       resume: false,
     });
     expect(start.camera_version).toBe(fixture ? undefined : 2);
-    first.onmessage({
-      data: JSON.stringify({
-        type: "session.ready",
-        protocol_version: 2,
-        session_id: start.session_id,
-        generation: start.generation,
-        event_id: "ready",
-        profile: {
-          conversation_mode: "turn_based",
-          tool_mode: "native",
-          playback_mode: "tracked_items",
-          supports_camera: true,
-          supports_recovery: true,
-        },
-        reconcile: [],
-        camera: { max_edge: 640, max_bytes: 98304, min_interval_ms: 1000 },
-      }),
+    first.receive({
+      type: "session.ready",
+      profile: {
+        conversation_mode: "turn_based",
+        tool_mode: "native",
+        playback_mode: "tracked_items",
+        supports_camera: true,
+        supports_recovery: true,
+      },
+      reconcile: [],
+      camera: { max_edge: 640, max_bytes: 98304, min_interval_ms: 1000 },
     });
     expect(controller.get().state).toBe("ready");
+    expect(labCallControls(controller.get()).input.supportsText).toBe(true);
+    expect(controller.sendText("Hello")).toBe(true);
     expect(!!controller.get().cameraLimits).toBe(!fixture);
     expect(controller.get().camera).toBeNull();
-    const sent = () =>
-      first.send.mock.calls.map(([value]) => JSON.parse(value));
     controller.cameraOn();
-    expect(sent().some((msg) => msg.type === "camera.start")).toBe(false);
+    expect(first.sent("camera.start")).toHaveLength(0);
     if (fixture) {
       expect(controller.get().camera).toBeNull();
     } else {
       // Only the preview callback after explicit Share and device permission grants input.
       controller.get().camera!.attach(vi.fn());
-      expect(sent()).toContainEqual(
+      expect(first.sent("camera.start")).toContainEqual(
         expect.objectContaining({
           type: "camera.start",
           permission: "share_camera_with_openai_realtime_for_session",
@@ -326,3 +352,174 @@ it.each(["api", "fixture"] as const)(
     expect(sockets).toHaveLength(2);
   },
 );
+
+const duplexReady = {
+  type: "session.ready",
+  profile: {
+    conversation_mode: "full_duplex",
+    tool_mode: "native",
+    playback_mode: "continuous",
+    supports_text: false,
+    camera_mode: "continuous",
+    supports_camera: true,
+    supports_recovery: false,
+  },
+  reconcile: [],
+  camera: { max_edge: 640, max_bytes: 98304, min_interval_ms: 1000 },
+};
+
+async function duplexSession() {
+  const sockets = mockSockets();
+  const output = vi.fn();
+  const controller = session("product", remote, true, { output });
+  await controller.start({
+    surface: "api",
+    modelId: "gemini-live-duplex-1",
+    provider: "gemini",
+    withMicrophone: true,
+  });
+  const first = sockets[0];
+  const start = first.open();
+  first.receive(duplexReady);
+  await vi.advanceTimersByTimeAsync(0);
+  return { controller, first, sockets, start, output };
+}
+
+it("keeps overlapping Duplex captions and reconciles a pending native tool without replaying it or reopening the mic", async () => {
+  const pending = Promise.withResolvers<Outcome>();
+  const execute = vi
+    .spyOn(AssistantLesson.prototype, "executeTool")
+    .mockReturnValue(pending.promise);
+  const { controller, first, sockets, start, output } = await duplexSession();
+  expect(start).toMatchObject({
+    model_id: "gemini-live-duplex-1",
+    provider: "gemini",
+    permission: "allow_google_live_for_session",
+    resume: false,
+  });
+  expect(controller.get().mic).toBe(true);
+  expect(labCallControls(controller.get()).input).toMatchObject({
+    supportsText: false,
+    canInterrupt: false,
+    mute: { muted: false },
+  });
+  expect(controller.sendText("don't send")).toBe(false);
+  expect(first.sent("input.text")).toHaveLength(0);
+  const pcm = new ArrayBuffer(16);
+  first.onmessage({ data: pcm });
+  expect(output).toHaveBeenCalledWith(pcm, true);
+  controller.toggleOutputMute();
+  first.onmessage({ data: pcm });
+  expect(output).toHaveBeenCalledOnce();
+  const caption = {
+    type: "transcript.delta",
+    role: "assistant",
+    utterance_id: "one",
+  };
+  first.receive({ ...caption, text: "Looking" });
+  first.receive({ ...caption, role: "user", text: "When?" });
+  first.receive({
+    type: "tool.call",
+    call_id: "clock",
+    turn_id: "request",
+    tool_version: 1,
+    deadline_ms: Date.now() + 10000,
+    action: { name: "device_context" },
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  first.disconnect(1006);
+  await vi.advanceTimersByTimeAsync(0);
+  const resumed = sockets[1];
+  expect(resumed.open()).toEqual({
+    ...start,
+    resume: true,
+    event_id: expect.any(String),
+  });
+  resumed.receive({ ...duplexReady, reconcile: ["clock"] });
+  const result: Outcome = {
+    status: "succeeded",
+    data: {
+      name: "device_context",
+      platform: "web",
+      timezone: "UTC",
+      language: "en-US",
+      local_time: "12:00",
+    },
+  };
+  pending.resolve(result);
+  await vi.advanceTimersByTimeAsync(0);
+  resumed.receive({ ...caption, text: " now." });
+  expect(execute).toHaveBeenCalledOnce();
+  expect(resumed.sent("tool.result")).toMatchObject([
+    { call_id: "clock", result },
+  ]);
+  expect(controller.get()).toMatchObject({
+    state: "ready",
+    mic: false,
+    outputMuted: true,
+    textPending: false,
+    timeline: [
+      { kind: "message", role: "assistant", text: "Looking now." },
+      { kind: "message", role: "user", text: "When?" },
+      { kind: "tool", id: "clock", output: result },
+    ],
+  });
+  controller.stop();
+});
+
+it("sends unchanged camera frames during silence only after sharing, at most once a second and one receipt at a time", async () => {
+  const { controller, first, sockets } = await duplexSession();
+  controller.micOff();
+  expect(controller.get().camera).toBeNull();
+  controller.cameraOn();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(first.sent("camera.start")).toHaveLength(0);
+  const sample = vi.fn(async () => ({
+    capturedAt: performance.now(),
+    width: 640,
+    height: 480,
+    thumbnail: new Uint8Array(16 * 12 * 4),
+    jpeg: () => "YWJj",
+  }));
+  controller.get().camera!.attach(sample, { startOnProviderEdge: true });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(first.sent("camera.start")).toMatchObject([
+    { permission: "share_camera_with_google_for_session" },
+  ]);
+  const images = () => first.sent("input.image");
+  first.receive({
+    type: "camera.receipt",
+    frame_id: images()[0].event_id,
+    status: "accepted",
+  });
+  await vi.advanceTimersByTimeAsync(999);
+  expect(images()).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(images()).toHaveLength(2);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(sample).toHaveBeenCalledTimes(2);
+  first.receive({
+    type: "camera.receipt",
+    frame_id: images()[1].event_id,
+    status: "rate_limited",
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(images()).toHaveLength(3);
+  first.disconnect(1006);
+  await vi.advanceTimersByTimeAsync(0);
+  sockets[1].open();
+  sockets[1].receive(duplexReady);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect(controller.get()).toMatchObject({
+    state: "ready",
+    camera: null,
+    cameraSharing: false,
+  });
+  expect(sample).toHaveBeenCalledTimes(3);
+  expect(sockets[1].sent("camera.start")).toHaveLength(0);
+  const group = controller.get().timeline[0];
+  expect(
+    group.kind === "camera" && group.frames.every((frame) => !frame.preview),
+  ).toBe(true);
+  controller.stop();
+});

@@ -50,7 +50,9 @@ export function useAssistantConnect(
   } = useLiveAssistantModels(savedModel);
   // The standalone Lab can still run checks when the server hides Beta settings.
   const canChoose = models.length > 0 && pickerAvailable;
+  const supportsText = selectedModel?.supports_text !== false;
   return {
+    supportsText,
     status: enabled ? status : "idle",
     hasModels: models.length > 0,
     disabled: !enabled || (!selectedModel && !canChoose),
@@ -76,7 +78,8 @@ export function useAssistantConnect(
         if (canChoose) openSettings();
         return;
       }
-      if (!isSelectable(selectedModel.id)) return;
+      if ((!withMicrophone && !supportsText) || !isSelectable(selectedModel.id))
+        return;
       const { id: modelId, provider } = selectedModel;
       const { surface } = feature;
       const offered = (
@@ -86,7 +89,10 @@ export function useAssistantConnect(
         return (
           next?.surface === surface &&
           next.models.some(
-            (model) => model.id === modelId && model.provider === provider,
+            (model) =>
+              model.id === modelId &&
+              model.provider === provider &&
+              (withMicrophone || model.supports_text !== false),
           )
         );
       };
@@ -113,6 +119,7 @@ export function labCallControls(
   const name = assistantName(view.provider);
   return {
     input: {
+      supportsText: view.profile?.supports_text !== false,
       label:
         t?.("settings:liveAssistant.lab.message", { provider: name }) ??
         `Message ${name}`,

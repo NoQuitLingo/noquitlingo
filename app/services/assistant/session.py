@@ -170,7 +170,7 @@ def negotiate_camera(start: m.Start, scope: str) -> m.CameraLimits | None:
         return None
     if scope == "lab-chat":
         raise ValueError("text_only")
-    if not PROFILES[start.provider].supports_camera:
+    if not PROFILES[start.model_id].supports_camera:
         return None
     if start.camera_version == 2 and scope in {"product", "lab-live"}:
         return m.SPEECH_CAMERA_LIMITS
@@ -202,7 +202,7 @@ class Conversation:
         self.start = start
         self.provider = provider
         self.models = models
-        self.profile = PROFILES[start.provider]
+        self.profile = PROFILES[start.model_id]
         self.duplex = self.profile.conversation_mode == "full_duplex"
         self.recovering = False
         self.playback: set[str] = set()
@@ -645,6 +645,8 @@ class Conversation:
                 )
             )
         elif isinstance(msg, m.Input):
+            if not self.profile.supports_text:
+                raise ValueError("voice_only")
             self.last_turn_activity = time.monotonic()
             if self.duplex:
                 # Typed corrections and speech can arrive while a tool is running.

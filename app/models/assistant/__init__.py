@@ -312,6 +312,8 @@ class LiveAssistantModel(Wire):
     id: AssistantModelId
     provider: ProviderId
     name: str
+    # Older servers omit this capability; their models all support typed input.
+    supports_text: bool = Field(default_factory=lambda: True)
 
 
 class LiveAssistantCapability(Wire):
@@ -385,6 +387,8 @@ class SessionProfile(Wire):
     playback_mode: Literal["stream", "tracked_items", "continuous"]
     supports_camera: bool
     supports_recovery: bool
+    supports_text: bool = True
+    camera_mode: Literal["speech", "continuous"] = "speech"
 
 
 class Ready(Envelope):

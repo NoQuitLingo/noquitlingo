@@ -140,14 +140,15 @@ async function captureJpeg(
 export function MobileCameraPreview({
   capture,
   label = "Live camera preview",
-  liveFrames = false,
+  liveFrameMode,
 }: {
   capture: CameraCapture;
   label?: string;
-  liveFrames?: boolean;
+  liveFrameMode?: "speech" | "continuous";
 }) {
   const [unsupportedClock, setUnsupportedClock] = useState(false);
-  const LiveView = liveFrames && !unsupportedClock ? AssistantCameraView : null;
+  const LiveView =
+    liveFrameMode && !unsupportedClock ? AssistantCameraView : null;
   const liveView = useRef<AssistantCameraHandle>(null);
   const view = useRef<CameraView>(null);
   const [approved, setApproved] = useState<CameraCapture | null>(null);
@@ -179,8 +180,8 @@ export function MobileCameraPreview({
 
   useEffect(() => {
     if (ready !== capture || capture.signal.aborted) return;
-    // The shared scheduler calls this only for Share or current speech. Do not
-    // take photos to discover whether something moved during silence.
+    // The shared scheduler owns both speech-triggered and continuous sampling.
+    const continuous = liveFrameMode === "continuous";
     let notReadyMisses = 0;
     return capture.attach(
       async (current) => {
@@ -225,8 +226,9 @@ export function MobileCameraPreview({
         if (Math.max(width, height) > capture.limits.max_edge)
           throw Error("unsupported_camera_resolution");
         if (!jpeg) throw Error("camera_encoding_failed");
+        // Continuous sharing never needs a scene-comparison thumbnail.
         const sample =
-          source && Platform.OS === "android"
+          continuous || (source && Platform.OS === "android")
             ? () => thumbnail(jpeg)
             : thumbnail(jpeg);
         return {
@@ -237,9 +239,9 @@ export function MobileCameraPreview({
           jpeg: () => jpeg,
         };
       },
-      { startOnProviderEdge: !!LiveView },
+      { startOnProviderEdge: !!LiveView && !continuous },
     );
-  }, [ready, capture, LiveView]);
+  }, [ready, capture, LiveView, liveFrameMode]);
 
   if (approved !== capture || capture.signal.aborted) return null;
   if (LiveView)

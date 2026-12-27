@@ -302,7 +302,7 @@ async def serve_socket(
             or start.permission != grant[start.provider]
         ):
             raise ValueError("wrong_recipient")
-        if scope in {"lab-chat", "lab-scripted"} and start.provider != "gemini":
+        if scope in {"lab-chat", "lab-scripted"} and start.model_id != "gemini-4-live":
             raise ValueError("wrong_mode")
         camera_limits = negotiate_camera(start, scope)
         models = None

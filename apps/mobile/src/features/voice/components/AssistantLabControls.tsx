@@ -393,9 +393,24 @@ function HistoryPane({
   );
 }
 
+function OutputMuteButton({
+  controller,
+  mute,
+}: Pick<AssistantMessageInputProps, "controller" | "mute">) {
+  if (!mute) return null;
+  return (
+    <CallButton
+      label={mute.label}
+      icon={mute.muted ? VolumeX : Volume1}
+      onPress={() => controller.toggleOutputMute()}
+    />
+  );
+}
+
 export function AssistantMessageInput({
   controller,
   label,
+  supportsText,
   pending,
   canInterrupt,
   mute,
@@ -403,6 +418,7 @@ export function AssistantMessageInput({
   const { t } = useI18n();
   const [message, setMessage] = useState("");
   const { colors, nativeWindFallbacks } = useMobileTheme();
+  if (supportsText === false) return null;
   const send = () => {
     if (controller.sendText(message)) setMessage("");
   };
@@ -420,13 +436,7 @@ export function AssistantMessageInput({
         returnKeyType="send"
         onSubmitEditing={send}
       />
-      {mute && (
-        <CallButton
-          label={mute.label}
-          icon={mute.muted ? VolumeX : Volume1}
-          onPress={() => controller.toggleOutputMute()}
-        />
-      )}
+      <OutputMuteButton controller={controller} mute={mute} />
       {canInterrupt ? (
         <SettingsActionButton
           size="sm"
@@ -532,13 +542,15 @@ export function AssistantLabControls({
         {ready && (
           <AssistantMessageInput controller={controller} {...call.input} />
         )}
-        {state.state === "idle" && connect.canConnect && (
-          <SettingsActionButton
-            size="sm"
-            label={connect.label(t, false)}
-            onPress={() => connect.start()}
-          />
-        )}
+        {state.state === "idle" &&
+          connect.canConnect &&
+          connect.supportsText !== false && (
+            <SettingsActionButton
+              size="sm"
+              label={connect.label(t, false)}
+              onPress={() => connect.start()}
+            />
+          )}
         {state.state === "idle" ? (
           connect.status === "ready" && (
             <SettingsActionButton
@@ -562,6 +574,12 @@ export function AssistantLabControls({
                 active={speakerActive === true}
                 disabled={!ready || speakerActive === null}
                 onPress={onToggleSpeaker}
+              />
+            )}
+            {call.input.supportsText === false && (
+              <OutputMuteButton
+                controller={controller}
+                mute={call.input.mute}
               />
             )}
             <CallButton

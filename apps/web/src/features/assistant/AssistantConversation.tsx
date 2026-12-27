@@ -83,6 +83,7 @@ function ToolReceipt({ tool }: { tool: ToolUse }) {
 export function AssistantConversation({
   controller,
   chat,
+  supportsText,
   report,
   status,
   close,
@@ -90,6 +91,7 @@ export function AssistantConversation({
 }: {
   controller: AssistantController;
   chat: boolean;
+  supportsText: boolean;
   report: StudyReport | null;
   status: string;
   close(): void;
@@ -104,9 +106,10 @@ export function AssistantConversation({
   const history = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const input = useRef<HTMLInputElement>(null);
+  const showComposer = chat && supportsText;
   useEffect(() => {
-    if (chat) input.current?.focus({ preventScroll: true });
-  }, [chat]);
+    if (showComposer) input.current?.focus({ preventScroll: true });
+  }, [showComposer]);
   useLayoutEffect(() => {
     const list = history.current;
     if (list && following.current) list.scrollTop = list.scrollHeight;
@@ -173,7 +176,7 @@ export function AssistantConversation({
             ) : null,
           )}
       </div>
-      {chat && (
+      {showComposer && (
         <form
           className="flex items-center gap-2"
           onSubmit={(event) => {

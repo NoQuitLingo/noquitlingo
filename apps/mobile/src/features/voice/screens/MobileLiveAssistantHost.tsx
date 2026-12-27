@@ -307,7 +307,7 @@ export function MobileLiveAssistantHost({
   // Space the visible plates, not Android's transparent swipe target.
   const playerClearance = playerVisible ? playerHeight + MINI_PLAYER_GUTTER : 0;
   const folded = !trigger && !active;
-  // Seven 48pt controls plus the pill's padding still fit on a 360pt phone.
+  // Leave room for seven 48pt controls on a 360pt phone; extra controls wrap.
   const sideGap = active ? 8 : 12;
   const pose = getMiniPlayerDockPose(
     width,
@@ -451,8 +451,9 @@ export function MobileLiveAssistantHost({
   ]);
   useEffect(controller.refreshScene, [controller, route]);
 
+  const canConnectWithoutMic = textChat && connect.supportsText !== false;
   const start = (withMicrophone: boolean) => {
-    if (!withMicrophone && !textChat) return;
+    if (!withMicrophone && !canConnectWithoutMic) return;
     if (
       AppState.currentState !== "active" ||
       controller.get().state !== "idle" ||
@@ -516,6 +517,7 @@ export function MobileLiveAssistantHost({
   const resumeLabel = t("settings:liveAssistant.resumeStatus", {
     status: ready ? micLabel : status,
   });
+  const call = active && ready ? labCallControls(state, true, t) : null;
   const discovering = trigger && connect.status === "loading";
   const talkLabel =
     connect.status === "ready" && !connect.canConnect
@@ -552,7 +554,7 @@ export function MobileLiveAssistantHost({
           },
         ]}
       >
-        {active && ready && messages && (
+        {call && messages && (
           <View
             style={[styles.messages, keyboardVisible && layout.editing]}
             testID="live-assistant-chat"
@@ -615,7 +617,7 @@ export function MobileLiveAssistantHost({
             {textChat ? (
               <AssistantMessageInput
                 controller={controller}
-                {...labCallControls(state, true, t).input}
+                {...call.input}
                 label={t("settings:liveAssistant.message")}
               />
             ) : (
@@ -645,6 +647,10 @@ export function MobileLiveAssistantHost({
               motion={motion}
               speaker={speaker}
               messages={messages}
+              outputMute={
+                call?.input.supportsText === false ? call.input.mute : null
+              }
+              onOutputMute={() => controller.toggleOutputMute()}
               onSpeaker={toggleSpeaker}
               onMic={toggleMic}
               onCamera={toggleCamera}
@@ -661,14 +667,16 @@ export function MobileLiveAssistantHost({
             />
           ) : (
             <>
-              {trigger && textChat && (discovering || connect.canConnect) && (
-                <SettingsActionButton
-                  busy={discovering}
-                  label={t("settings:liveAssistant.connectWithoutMic")}
-                  accessibilityLabel={connect.label(t, false)}
-                  onPress={() => start(false)}
-                />
-              )}
+              {trigger &&
+                canConnectWithoutMic &&
+                (discovering || connect.canConnect) && (
+                  <SettingsActionButton
+                    busy={discovering}
+                    label={t("settings:liveAssistant.connectWithoutMic")}
+                    accessibilityLabel={connect.label(t, false)}
+                    onPress={() => start(false)}
+                  />
+                )}
               <AssistantFloatingAction
                 key={surface}
                 mode={minimized ? "resume" : trigger ? "trigger" : "shortcut"}
@@ -738,7 +746,11 @@ export function MobileLiveAssistantHost({
           )}
           <Preview
             capture={state.camera}
-            liveFrames={state.provider === "gemini"}
+            liveFrameMode={
+              state.provider === "gemini"
+                ? (state.profile?.camera_mode ?? "speech")
+                : undefined
+            }
             label={t("settings:liveAssistant.cameraPreview")}
           />
         </View>

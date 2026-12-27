@@ -167,7 +167,16 @@ const LabSession = memo(function LabSession({
           : router.replace(tabNavigatorRoutes.stats)
       }
     >
-      {Preview && state.camera && <Preview capture={state.camera} />}
+      {Preview && state.camera && (
+        <Preview
+          capture={state.camera}
+          liveFrameMode={
+            state.profile?.camera_mode === "continuous"
+              ? "continuous"
+              : undefined
+          }
+        />
+      )}
     </AssistantLabControls>
   );
 });

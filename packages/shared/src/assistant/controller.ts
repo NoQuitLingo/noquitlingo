@@ -671,6 +671,7 @@ export class AssistantController {
     const turnBased = this.view.profile?.conversation_mode === "turn_based";
     if (
       this.view.state !== "ready" ||
+      this.view.profile?.supports_text === false ||
       (turnBased &&
         (this.view.textPending ||
           this.assistantResponding ||
@@ -749,7 +750,9 @@ export class AssistantController {
             ? (msg.camera ?? null)
             : null;
         const stream = msg.profile.playback_mode === "stream";
-        if ((stream || cameraLimits) && this.view.provider) {
+        const speechCamera =
+          cameraLimits && msg.profile.camera_mode !== "continuous";
+        if ((stream || speechCamera) && this.view.provider) {
           this.speech ??= new UserSpeechActivity(
             this.view.provider,
             (active) => {
@@ -834,7 +837,12 @@ export class AssistantController {
           });
           break;
         }
-        if (profile?.tool_mode === "native") this.modelOutput();
+        // Native tools in a duplex stream do not open a response turn.
+        if (
+          profile?.tool_mode === "native" &&
+          profile.conversation_mode === "turn_based"
+        )
+          this.modelOutput();
         this.recordTool(msg.call_id, msg.action);
         // Server-owned calls appear in the timeline but are never executed on the device.
         if (clientTools.includes(msg.action.name) && this.executor)
@@ -915,11 +923,13 @@ export class AssistantController {
     this.history.tool(id, action, output);
   }
   private report(id: string, promise: Promise<Outcome>, g: number) {
+    const socket = this.ws;
     void promise
       .then((result) => {
         if (!this.live(g)) return;
         this.recordTool(id, undefined, result);
-        if (this.view.state === "ready")
+        // A reattached socket reconciles the same pending receipt itself.
+        if (socket === this.ws && this.view.state === "ready")
           this.send({ type: "tool.result", call_id: id, result });
         // Do not append an extra context turn between a tool response and the model's continuation.
       })
@@ -980,6 +990,7 @@ export class AssistantController {
       this.view.state === "ready" &&
       this.view.camera === capture;
     const capture: CameraCapture = new CameraCapture(limits, this.frameSlot, {
+      mode: this.view.profile?.camera_mode,
       available,
       writable: () => (socket?.bufferedAmount ?? 0) <= 4096,
       start: () => {

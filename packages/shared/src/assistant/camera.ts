@@ -4,10 +4,6 @@ import { newLocalEvidenceId } from "../localData/identity";
 export type CameraLimits = components["schemas"]["CameraLimits"];
 export const cameraThumbnailSize = { width: 16, height: 12 } as const;
 type Thumbnail = Uint8Array | Uint8ClampedArray; // RGBA, local only
-interface FrameMark {
-  capturedAt: number;
-  thumbnail: Thumbnail;
-}
 export interface CameraSample {
   capturedAt: number;
   thumbnail: Thumbnail | (() => Thumbnail);
@@ -28,7 +24,8 @@ function readThumbnail(shot: CameraSample) {
 }
 type Sample = (current: () => boolean) => Promise<CameraSample | null>;
 
-interface CameraCallbacks {
+interface CameraOptions {
+  mode?: components["schemas"]["SessionProfile"]["camera_mode"];
   available(): boolean;
   writable(): boolean;
   start(): boolean;
@@ -82,7 +79,7 @@ export class CameraSlot {
   }
 }
 
-/** One explicit share, then speech-triggered snapshots. Never queue a picture for later. */
+/** One explicit share, sampled on speech or continuously. Never queue a picture for later. */
 export class CameraCapture {
   private readonly lifetime = new AbortController();
   readonly signal = this.lifetime.signal;
@@ -99,10 +96,10 @@ export class CameraCapture {
     if (timedOut && this.pending?.id === timedOut) this.failed();
     else this.schedule();
   };
-  private accepted?: FrameMark;
+  private accepted?: Thumbnail;
   private pending?: {
     id: string;
-    mark: FrameMark;
+    thumbnail?: Thumbnail;
     initial: boolean;
     turn?: number;
   };
@@ -112,7 +109,7 @@ export class CameraCapture {
   constructor(
     readonly limits: CameraLimits,
     private slot: CameraSlot,
-    private io: CameraCallbacks,
+    private io: CameraOptions,
   ) {
     this.deadline = setTimeout(() => this.failed(), 30000);
   }
@@ -142,7 +139,12 @@ export class CameraCapture {
   }
 
   setSpeaking(active: boolean) {
-    if (active === this.speaking || this.signal.aborted) return;
+    if (
+      this.io.mode === "continuous" ||
+      active === this.speaking ||
+      this.signal.aborted
+    )
+      return;
     this.speaking = this.opening = active;
     this.turn++;
     if (active) {
@@ -152,13 +154,17 @@ export class CameraCapture {
     this.schedule(active && !this.initial && this.startOnProviderEdge);
   }
 
+  private get wantsFrame() {
+    return this.initial || this.speaking || this.io.mode === "continuous";
+  }
+
   private schedule(immediate = false) {
     clearTimeout(this.wakeup);
     if (
       !this.sample ||
       this.slot.sampling ||
       this.slot.inFlight ||
-      (!this.initial && !this.speaking) ||
+      !this.wantsFrame ||
       !this.io.available()
     )
       return;
@@ -178,7 +184,7 @@ export class CameraCapture {
       !sample ||
       this.slot.inFlight ||
       this.slot.sampling ||
-      (!initial && !this.speaking) ||
+      !this.wantsFrame ||
       !this.io.available()
     )
       return;
@@ -196,9 +202,7 @@ export class CameraCapture {
       this.sample === sample &&
       !this.signal.aborted &&
       this.io.available() &&
-      (this.turn === turn
-        ? initial || this.speaking
-        : initial && this.speaking);
+      (this.turn === turn ? this.wantsFrame : initial && this.speaking);
     this.slot.sampling = true;
     this.nextProbeAt = now + this.limits.min_interval_ms;
     try {
@@ -210,18 +214,20 @@ export class CameraCapture {
       )
         return;
       this.nextProbeAt = shot.capturedAt + this.limits.min_interval_ms;
-      // An opening frame is sent even when the scene hasn't changed. For a
-      // native JPEG, sample it just after enqueue, not on the way to the wire.
-      // Still verify the first Share and compare every later probe before send.
+      // Continuous sharing needs no local comparison image. In speech mode,
+      // defer only a mandatory opening's thumbnail until just after enqueue.
       const defer =
         !initial && this.opening && typeof shot.thumbnail === "function";
-      const thumbnail = defer ? undefined : readThumbnail(shot);
+      const thumbnail =
+        this.io.mode === "continuous" || defer
+          ? undefined
+          : readThumbnail(shot);
       if (
         !initial &&
         !this.opening &&
         this.accepted &&
         thumbnail &&
-        !sceneChanged(this.accepted.thumbnail, thumbnail)
+        !sceneChanged(this.accepted, thumbnail)
       )
         return;
       if (!this.io.writable()) return;
@@ -231,14 +237,11 @@ export class CameraCapture {
       const id = newLocalEvidenceId();
       if (!this.io.frame(id, jpeg, shot.width, shot.height)) return;
       this.slot.sent(id, this.limits.min_interval_ms, jpeg.length);
-      // Keep only the tiny comparison image and its acquisition time, not the JPEG/encoder.
+      // Never retain the JPEG/encoder in the upload slot.
       this.pending = {
         id,
         initial,
-        mark: {
-          capturedAt: shot.capturedAt,
-          thumbnail: thumbnail ?? readThumbnail(shot),
-        },
+        thumbnail: defer ? readThumbnail(shot) : thumbnail,
         turn:
           this.speaking && shot.capturedAt >= this.turnStartedAt
             ? this.turn
@@ -260,7 +263,7 @@ export class CameraCapture {
     if (!sent || sent.id !== id) return;
     this.pending = undefined;
     if (status === "accepted") {
-      this.accepted = sent.mark;
+      this.accepted = sent.thumbnail;
       if (sent.initial) this.initial = false;
       if (sent.turn === this.turn) this.opening = false;
     }
