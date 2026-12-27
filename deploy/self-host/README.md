@@ -6,13 +6,35 @@ archive or a registry. PostgreSQL and protected data remain host-owned runtime
 state.
 
 Supported hosts are `linux/amd64` and `linux/arm64`. The host needs Bash, Docker
-Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, and `flock`.
+Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, `tar`, and `flock`.
 Backend blue/green deployment additionally requires Python 3.10 or newer on the
 host. Source code, Git, Node.js, `uv`, and pnpm are not needed on the host.
 
+## Build a local release
+
+The standalone installer is not publicly available. `install-public.sh` is a
+packaging template, not an installer. Start with a trusted Git checkout of this
+repository. On a build machine matching the server architecture, use PowerShell
+7.2 or newer, `uv`, and Docker with Buildx and Linux containers. From the
+repository root, build your first release:
+
+```powershell
+pwsh -File ./scripts/build-self-host-release.ps1 -Version v0.2.0 -Platform linux/amd64 -InitialBaseline
+```
+
+`v0.2.0` is an example local version, not a download. For ARM64, use
+`linux/arm64` in the command and `linux-arm64` in the paths below.
+Securely copy these two directories into a private working directory on the
+Linux host, naming the copies `runtime/` and `release/`:
+
+- `deploy/self-host/` → `runtime/` (include hidden files).
+- `dist/self-host/noquitlingo-self-host-v0.2.0-linux-amd64/` → `release/`.
+  Keep `release-manifest.json`, `release-bootstrap.env`, and `images/` together.
+
 ## Install Runtime
 
-Copy this Runtime directory to the host and install it:
+Review the copied Runtime files, then run these commands from the Runtime
+directory (`runtime/` in the example):
 
 ```bash
 sudo bash ./install-runtime.sh .
@@ -31,7 +53,13 @@ existing Runtime or data directories to force the install.
 
 ## First Install
 
-Once the Runtime is installed with a signed stable release source, run this in a
+**For a local build, follow the [manual install steps](#manual-offline-and-unattended-installs).**
+The source Runtime does not configure a signed release source. Without one,
+`install` and `update` both require a local release.
+
+### Guided install with a signed release source
+
+Only if your Runtime already has a signed stable release source, run this in a
 terminal on the Linux Docker host:
 
 ```bash
@@ -100,12 +128,17 @@ Regular updates do not prompt for credentials.
 Explicit `--env-file` and local Release installs skip the HTTPS wizard but still
 offer first-admin setup in a terminal. A non-interactive bare install of a
 signed Release retains the loopback-only HTTP configuration for automation.
-Prepare the operator-owned environment for a manual install:
+From the copied `runtime/` directory, prepare a private configuration file:
 
 ```bash
+umask 077
 cp .env.example noquitlingo.env
-# Replace DB_PASSWORD and SECRET_KEY and configure absolute data paths.
 ```
+
+Before installing, edit `noquitlingo.env`: replace `DB_PASSWORD` and `SECRET_KEY`
+with distinct random values and check the absolute data paths. For
+[manual HTTPS](#https), enter the certificate and origin settings here. The
+installer copies this file to `shared/.env`.
 
 Speech synthesis uses the zero-key Edge provider by default and therefore
 needs outbound internet access. Operators may select `deepgram`, an explicitly
@@ -117,12 +150,14 @@ For a new install or update, use a `single-host-v1` Release with a minimum
 NoQuitLingo Runtime version. Older descriptors are not install candidates.
 An explicit restore can still use the matching descriptor for its backup.
 
-Install a Release whose images were transferred locally:
+From the same `runtime/` directory, install the [local build](#build-a-local-release)
+and check its status:
 
 ```bash
-sudo noquitlingo install ./release-manifest.json \
-  --image-archive ./noquitlingo-images-v0.2.0-linux-amd64.tar.gz \
+sudo noquitlingo install ../release/release-manifest.json \
+  --image-archive ../release/images/noquitlingo-images-v0.2.0-linux-amd64.tar.gz \
   --env-file ./noquitlingo.env
+sudo noquitlingo status
 ```
 
 If all manifest image refs are available from a registry, omit
@@ -256,11 +291,17 @@ requires both Apps to share the same local persistent mounts. See
 [the release playbook](../../docs/playbooks/self-host-release.md#backend-bluegreen-updates)
 for recovery and compatibility constraints.
 
-With a local image archive:
+### Update from a local release
+
+Repeat the [build](#build-a-local-release) with a higher version (for example,
+`v0.3.0`) and replace `-InitialBaseline` with `-PreviousManifest` followed by the
+path to the currently installed release’s manifest. If `runtime-version` has
+increased, [install the new Runtime](#install-runtime) first. Transfer the new
+release directory and run this from inside it on the server:
 
 ```bash
 sudo noquitlingo update ./release-manifest.json \
-  --image-archive ./noquitlingo-images-v0.3.0-linux-amd64.tar.gz
+  --image-archive ./images/noquitlingo-images-v0.3.0-linux-amd64.tar.gz
 ```
 
 With registry images or already loaded images:
