@@ -886,7 +886,9 @@ it.each(["signup", "sign-in"])(
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.queryByText(/^Try again in /)).toBeNull();
     expect(
-      screen.getByRole("button", { name: "Create account" }),
+      screen.getByRole("button", {
+        name: step === "signup" ? "Create account" : "Sign in",
+      }),
     ).toBeDisabled();
     expect(screen.getByDisplayValue(newEmail)).toBeVisible();
     if (step === "signup") expect(mockBeginAccount).not.toHaveBeenCalled();

@@ -510,6 +510,7 @@ export const MESSAGE_KEYS = [
   "auth:login.subtitle.returning",
   "auth:login.title.addAccount",
   "auth:login.title.signIn",
+  "auth:register.accountCreated",
   "auth:register.actions.backToSignIn",
   "auth:register.actions.create",
   "auth:register.actions.creating",
