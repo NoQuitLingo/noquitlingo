@@ -117,7 +117,7 @@ function validateOffer(input: UpdateCheckRequest, offer: UpdateOffer) {
   )
     invalid();
 
-  const tag = `${android ? "android" : "desktop"}-v${offer.version}`;
+  const tag = `${android ? "mobile" : "desktop"}-v${offer.version}`;
   const folder = `${input.platform}/${input.arch}/${offer.channel}/${offer.version}`;
   const mirror = `https://github.com/NoQuitLingo/noquitlingo/releases/download/${tag}/`;
   for (const file of [offer.installer, ...offer.assets]) {

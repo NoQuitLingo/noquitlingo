@@ -140,11 +140,12 @@ clearing are separate operations.
   sidecars remain native, glibc-sensitive PyInstaller executables.
 - `.github/workflows/desktop-release.yml` validates a new `desktop-vX.Y.Z` or
   `desktop-vX.Y.Z-beta.N` tag against the default branch, source version and
-  release notes before Windows packaging and macOS approval. Windows stages
-  the unsigned x64 NSIS update bundle. The protected macOS job produces an
-  Apple Silicon DMG and checksum for a **draft** GitHub Release. Neither job
-  publishes a public release or activates an update. Manual Windows and Linux
-  runs only rehearse packaging. Linux retains its checksum and sandbox gates.
+  release notes before starting Windows x64, Linux amd64 and the protected
+  Apple Silicon build. Approve macOS signing in `macos-release`. After all
+  three builds pass, a separate job verifies the installers and creates one
+  **draft** GitHub Release. Review the draft and publish manually. A tag does
+  not publish a release or activate an update. Manual Windows or Linux runs
+  rehearse only the selected target and do not create a draft.
 - Linux CI requires repository variable
   `LUMORALINGO_DESKTOP_LINUX_MAINTAINER=Name <email@example.com>` and fails
   clearly when it is absent. Never commit a private developer email as a
@@ -182,10 +183,12 @@ clearing are separate operations.
   preserves both services and the signed dictionary host. Only the signed
   outer DMG goes to `notarytool`. Require `Accepted`, staple, check Developer
   ID signatures and Gatekeeper and run the packaged probes before hashing.
-- **Publication:** the separate write job creates a draft with the final DMG
-  and SHA-256 only. It refuses to replace a draft or published release. Do not
+- **Publication:** only the final DMG and SHA-256 leave the signing job. The
+  draft also includes the unsigned Windows installer, its blockmap and
+  `latest.yml`, and the Linux `.deb`, with checksums for all three installers.
+  The write job refuses to replace a draft or published release. Do not
   pre-create the release, include pre-stapling blockmaps or put the DMG in the
-  Windows update manifest. Download and verify the draft with
+  Windows update manifest. Download and verify the DMG from the draft with
   `shasum -a 256 -c <filename>.dmg.sha256` and check first launch from a fresh
   Mac download before separately approving publication. A signed app exposes
   the certificate's publisher identity. On failure, leave the draft unpublished;

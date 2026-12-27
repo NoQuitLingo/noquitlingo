@@ -30,7 +30,7 @@ function artifact(name: string, platform: "android" | "windows" = "android") {
     sha256: "a".repeat(64),
     sha512: "A".repeat(86) + "==",
     url: `https://downloads.noquitlingo.com/${windows ? "windows/x64" : "android/universal"}/stable/1.6.1/${name}`,
-    fallback_url: `https://github.com/NoQuitLingo/noquitlingo/releases/download/${windows ? "desktop" : "android"}-v1.6.1/${name}`,
+    fallback_url: `https://github.com/NoQuitLingo/noquitlingo/releases/download/${windows ? "desktop" : "mobile"}-v1.6.1/${name}`,
   };
 }
 const offer: UpdateOffer = {

@@ -26,7 +26,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 # Use the wire contract without importing the backend ORM via app.models.
 sys.path.insert(0, str(ROOT / "app/models/core"))
-from update_schemas import Highlights, UpdateFile, UpdateManifest, Version  # noqa: E402
+from update_schemas import (  # noqa: E402
+    Highlights,
+    UpdateFile,
+    UpdateManifest,
+    Version,
+    release_tag,
+)
 
 
 def read_json(path: str):
@@ -46,7 +52,7 @@ def release_inputs(client: str) -> tuple[str, dict]:
         target = dict(platform="android", arch="universal", distribution="apk")
 
     version = TypeAdapter(Version).validate_python(config["version"])
-    tag = f"{client}-v{version}"
+    tag = release_tag(target["platform"], version)
     official = os.getenv("GITHUB_EVENT_NAME") == "push"
     if official and os.environ["GITHUB_REF"] != f"refs/tags/{tag}":
         raise ValueError(f"Expected the exact source-version tag {tag}")

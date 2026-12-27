@@ -49,18 +49,29 @@ pnpm test:ci
 uv run pytest tests --ignore=tests/e2e -m "not external and not manual" -n auto --maxprocesses=4 --dist=loadfile
 ```
 
-## Unsigned iOS releases
+## Desktop and mobile releases
 
-Run [iOS Release](../../.github/workflows/ios-release.yml) manually to rehearse a
-Release build for physical iPhones and iPads. The seven-day Actions artifact
-contains the unsigned IPA and its SHA-256 checksum. Manual runs do not publish.
+Push a **new** tag on a commit merged into the default branch. Use the exact
+source version and matching [release notes](../../packages/shared/src/releaseNotes/releases.json).
 
-To publish, merge the mobile version in `apps/mobile/app.json` and its matching
-`ios` entry in [release notes](../../packages/shared/src/releaseNotes/releases.json)
-into the default branch. Push a **new** `ios-vX.Y.Z` tag at that commit. Let the
-workflow create the GitHub Release; do not create it first in the GitHub UI.
-It publishes only the IPA and checksum, without changing the latest release,
-Android or Windows updates, TestFlight, or the App Store.
+| Tag                                                           | Version source                           | One draft after all builds pass                                  |
+| ------------------------------------------------------------- | ---------------------------------------- | ---------------------------------------------------------------- |
+| [desktop-vX.Y.Z](../../.github/workflows/desktop-release.yml) | `apps/desktop/package.json`              | Windows EXE, Apple Silicon DMG (approval required) and Linux DEB |
+| [mobile-vX.Y.Z](../../.github/workflows/mobile-release.yml)   | `expo.version` in `apps/mobile/app.json` | Signed Android APK and unsigned iPhone/iPad IPA                  |
+
+Both mobile clients use the same numeric version. Include it once for each of
+`android` and `ios` in the release notes; they can share an entry. The APK's
+build number is assigned by Expo, not by the tag. Do not pre-create the
+release. Check the draft and its checksums, then publish manually. Neither tag
+activates an update or submits to an app store. See the [desktop guide](../../apps/desktop/README.md#signing-and-release-ci)
+for signing and desktop preview tags.
+
+To rehearse a single mobile build, run **Mobile Release** manually and choose
+`android` (default branch only) or `ios`. Manual runs keep Actions artifacts
+for seven days and create no release. Android rehearsals use the same signed
+Expo profile and consume a version code.
+
+### Unsigned iOS releases
 
 Verify the download with `shasum -a 256 -c noquitlingo-ios-vX.Y.Z-unsigned.ipa.sha256`
 before signing. The IPA is **not directly installable**. Sign embedded code and

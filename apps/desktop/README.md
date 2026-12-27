@@ -330,9 +330,9 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 ## Signing and Release CI
 
 - Workflow: `.github/workflows/desktop-release.yml`
-- Windows x64 releases are unsigned. Exact tags `desktop-vX.Y.Z` (Stable) and `desktop-vX.Y.Z-beta.N` (Preview) must match the package version and bundled release notes.
-- Windows stages the verified installer, blockmap, `latest.yml` and `update-manifest.json`. A manual run is for rehearsal only. Building does not publish or activate an update.
-- On a new matching desktop tag, the approved macOS job signs and notarizes the Apple Silicon DMG. A separate job creates a **draft** GitHub Release with the DMG and checksum. Do not pre-create the release. See [macOS direct downloads](../../docs/playbooks/desktop-runtime-release.md#macos-direct-downloads) for environment setup, verification and publication.
+- Push a new `desktop-vX.Y.Z` (Stable) or `desktop-vX.Y.Z-beta.N` (Preview) tag on a merged commit matching the package version and bundled release notes. This builds Windows x64, macOS Apple Silicon and Linux amd64. Approve macOS signing and notarization in the protected environment.
+- After all three builds pass, the workflow creates **one draft** with the unsigned `.exe`, notarized `.dmg`, `.deb`, their checksums and the Windows blockmap and `latest.yml`. Do not pre-create the release. Review it and publish manually. See [macOS direct downloads](../../docs/playbooks/desktop-runtime-release.md#macos-direct-downloads) for signing and verification.
+- The Windows update bundle retains `update-manifest.json` in Actions. Publishing a draft does not activate an update. A manual Desktop Release run builds only the selected Windows or Linux rehearsal without creating a draft.
 - Required Linux repository variable:
   - `LUMORALINGO_DESKTOP_LINUX_MAINTAINER`: `Name <email@example.com>`
 - Linux release artifacts: verified `.deb`, `*.deb.sha256`, and `latest-linux.yml`
