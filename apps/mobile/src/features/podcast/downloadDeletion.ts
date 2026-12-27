@@ -4,9 +4,11 @@ import { confirmNativeDialog } from "../../components/ui/nativeDialog";
 
 export async function confirmPodcastDownloadDeletion({
   episodeTitle,
+  coverUri,
   onConfirm,
 }: {
   episodeTitle: string;
+  coverUri?: string;
   onConfirm: () => void;
 }) {
   const confirmed = await confirmNativeDialog({
@@ -16,6 +18,7 @@ export async function confirmPodcastDownloadDeletion({
     }),
     confirmLabel: describeMessage("common:actions.delete"),
     role: "destructive",
+    coverUri,
   });
   if (confirmed) onConfirm();
 }

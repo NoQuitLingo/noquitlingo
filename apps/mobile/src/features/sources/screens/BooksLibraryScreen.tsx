@@ -57,6 +57,8 @@ import { MobileNavBackdrop } from "../../../components/nav/MobileNavBackdrop";
 import { LibraryCategoryNav } from "../../../components/library/LibraryCategoryNav";
 import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
 import { MobileLibraryToolbar } from "../../../components/library/MobileLibraryToolbar";
+import { buildSourceCoverImageSource } from "../sourceCoverImage";
+import { resolveSourceListCoverUrl } from "../sourceCoverUrl";
 import {
   showNativeNotice,
   showRefreshNotice,
@@ -1139,6 +1141,10 @@ export function BooksLibraryScreen({
     </>
   );
 
+  const removalId = removal.data.selection?.target.itemId;
+  const removalItem = removalId
+    ? filteredItems.find((item) => item.item_id === removalId)
+    : undefined;
   const shelfBlocked = Boolean(visibleSession || removal.data.selection);
   const content = (
     <View style={themedStyles.pageShell}>
@@ -1249,7 +1255,17 @@ export function BooksLibraryScreen({
             onBackground={handleOverlayBackground}
           />
         ) : (
-          <LibraryEntryRemovalSheet {...removal} />
+          <LibraryEntryRemovalSheet
+            {...removal}
+            cover={
+              removalItem &&
+              buildSourceCoverImageSource(
+                resolveSourceListCoverUrl(removalItem),
+                imageAuthToken,
+                { accessTokenQueryFallback: false },
+              )
+            }
+          />
         )}
       </View>
     </View>

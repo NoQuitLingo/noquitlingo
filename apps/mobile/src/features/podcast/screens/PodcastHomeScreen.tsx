@@ -1175,6 +1175,7 @@ function PodcastHomeContent() {
         }),
         confirmLabel: describeMessage("podcast:actions.unsubscribe"),
         role: "destructive",
+        coverUri: resolvePodcastArtworkImageUrl(feed, resolveAssetUrl),
       });
       if (!confirmed) return;
 
@@ -1229,9 +1230,10 @@ function PodcastHomeContent() {
   }, []);
 
   const handleConfirmDeleteDownload = useCallback(
-    (episodeId: number, episodeTitle: string) => {
+    (episodeId: number, episodeTitle: string, coverUri?: string) => {
       void confirmPodcastDownloadDeletion({
         episodeTitle,
+        coverUri,
         onConfirm: () => {
           void downloadService.deleteDownload(episodeId);
         },
@@ -2112,6 +2114,7 @@ function PodcastHomeContent() {
                     handleConfirmDeleteDownload(
                       item.episode.id,
                       item.episode.title,
+                      coverImageUrls[0],
                     )
                   }
                 />

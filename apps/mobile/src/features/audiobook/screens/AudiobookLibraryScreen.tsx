@@ -42,6 +42,7 @@ import { LibraryCollectionFilter } from "../../../components/library/LibraryColl
 import { LibraryEntryRemovalSheet } from "../../../components/library/LibraryEntryRemovalSheet";
 import { useMobileContentUploadActions } from "../../content-upload/MobileContentUploadProvider";
 import { LibraryCollectionOrganizer } from "../../sources/screens/LibraryCollectionOrganizer";
+import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
 import {
   AudiobookLibraryContent,
   AudiobookLibraryErrorState,
@@ -368,6 +369,7 @@ function AudiobookTabContent({
         confirmLabel: message("content:audiobook.confirmUnsubscribe"),
         cancelLabel: message("common:actions.cancel"),
         role: "destructive",
+        coverUri: resolveSourceListCoverUrl(book),
         dedupeKey: `audiobook-unsubscribe-${book.feed_id}`,
       });
       if (!confirmed || unsubscribeFlightRef.current) return;
@@ -409,6 +411,18 @@ function AudiobookTabContent({
     [actions],
   );
 
+  const removalId = removal.data.selection?.target.itemId;
+  const removalBook = removalId
+    ? books.find((book) => book.id === removalId)
+    : undefined;
+  const coverUri = removalBook && resolveSourceListCoverUrl(removalBook);
+  const removalSheet = (
+    <LibraryEntryRemovalSheet
+      {...removal}
+      cover={coverUri ? { uri: coverUri } : undefined}
+    />
+  );
+
   if (
     books.length === 0 &&
     ((data.isLoading && !data.hasContent) || downloads.isLoading)
@@ -418,7 +432,7 @@ function AudiobookTabContent({
         <AudiobookLibraryLoadingState
           embeddedInLibraryPager={embeddedInLibraryPager}
         />
-        <LibraryEntryRemovalSheet {...removal} />
+        {removalSheet}
       </>
     );
   }
@@ -432,7 +446,7 @@ function AudiobookTabContent({
           embeddedInLibraryPager={embeddedInLibraryPager}
           onRetry={() => void manualRefresh.refresh()}
         />
-        <LibraryEntryRemovalSheet {...removal} />
+        {removalSheet}
       </>
     );
   }
@@ -478,7 +492,7 @@ function AudiobookTabContent({
         searchQuery={librarySearchQuery}
         unfilteredBookCount={books.length}
       />
-      <LibraryEntryRemovalSheet {...removal} />
+      {removalSheet}
       <AudiobookAddSheet
         visible={addVisible}
         onAddFile={user ? () => chooseFiles("audiobook") : undefined}

@@ -111,6 +111,8 @@ import {
   getScopedPodcastDownload,
 } from "../../src/features/podcast/downloadScope";
 import { resolvePodcastPlayerDisplayEpisode } from "../../src/features/podcast/playerDisplayEpisode";
+import { resolvePodcastArtworkImageUrl } from "../../src/features/podcast/podcastHomeHelpers";
+import { resolveAssetUrl } from "../../src/utils/navHelpers";
 import { CurrentPodcastArtworkImage } from "../../src/features/podcast/CurrentPodcastArtwork";
 import {
   NowPlayingLayout,
@@ -1449,6 +1451,10 @@ function PodcastPlayerScreen() {
       const isRuntimeCurrent = authService.captureRuntimeGuard();
       void confirmPodcastDownloadDeletion({
         episodeTitle: download.episode.title,
+        coverUri: resolvePodcastArtworkImageUrl(
+          displayEpisode ?? download.episode,
+          resolveAssetUrl,
+        ),
         onConfirm: () => {
           if (isRuntimeCurrent()) void downloadService.deleteDownload(id);
         },

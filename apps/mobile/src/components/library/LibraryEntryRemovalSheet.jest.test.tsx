@@ -15,6 +15,11 @@ import {
 } from "@noquitlingo/shared/client-cache";
 import { LibraryEntryRemovalSheet } from "./LibraryEntryRemovalSheet";
 
+// Exercise the owner through the RN presenter; Expo's Jest views omit native text and actions.
+jest.mock("../ui/ConfirmationSheet", () =>
+  jest.requireActual("../ui/ConfirmationSheet.tsx"),
+);
+
 const mockRemove = jest.fn();
 let mockRuntime = 0;
 jest.mock("@noquitlingo/api", () => ({
@@ -76,7 +81,7 @@ it.each(["Cancel", "backdrop", "Android back"])(
     const user = userEvent.setup();
     render(<Harness />);
     await user.press(screen.getByRole("button", { name: "Select book" }));
-    expect(screen.getByText(/notes.*progress.*review/i)).toBeTruthy();
+    expect(screen.getByText(/Book One.*notes.*progress.*review/i)).toBeTruthy();
     expect(screen.getByText(/other accounts.*downloads/i)).toBeTruthy();
     if (method === "Cancel")
       await user.press(screen.getByRole("button", { name: "Cancel" }));

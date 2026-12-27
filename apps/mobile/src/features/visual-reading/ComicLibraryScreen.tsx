@@ -65,6 +65,8 @@ import {
 } from "../../utils/mobileActionFailure";
 import { useManualRefresh } from "../../hooks/useManualRefresh";
 import { LibraryCollectionOrganizer } from "../sources/screens/LibraryCollectionOrganizer";
+import { buildSourceCoverImageSource } from "../sources/sourceCoverImage";
+import { resolveSourceCoverUrl } from "../sources/sourceCoverUrl";
 import { useComicOcrItemJobs } from "../nav/useComicOcrItemJobs";
 import { ComicLibraryCard } from "./ComicLibraryParts";
 import {
@@ -227,6 +229,10 @@ function ComicLibraryContent({
     [collectionFilteredItems, librarySearchQuery, locale],
   );
   const paddingBottom = useTabScrollPadding(142);
+  const removalId = removal.data.selection?.target.itemId;
+  const removalItem = removalId
+    ? library.data.items.find((item) => item.id === removalId)
+    : undefined;
   const { listRef, columnCount, coverWidth, onLayout, scrollProps } =
     useLegendCoverGrid(visibleItems, {
       itemKey: "id",
@@ -567,7 +573,14 @@ function ComicLibraryContent({
           )
         }
       />
-      <LibraryEntryRemovalSheet {...removal} />
+      <LibraryEntryRemovalSheet
+        {...removal}
+        cover={buildSourceCoverImageSource(
+          resolveSourceCoverUrl(removalItem?.thumbnail_url),
+          imageAuthToken,
+          { accessTokenQueryFallback: false },
+        )}
+      />
     </>
   );
 

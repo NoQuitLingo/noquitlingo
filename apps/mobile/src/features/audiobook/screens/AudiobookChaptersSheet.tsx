@@ -22,6 +22,8 @@ import {
   useMobileWindowInsets,
 } from "../../../lib/mobileWindowInsets";
 import { confirmNativeDialog } from "../../../components/ui/nativeDialog";
+import { NativeDialogHost } from "../../../components/ui/NativeDialogHost";
+import { resolveSourceListCoverUrl } from "../../sources/sourceCoverUrl";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { reportMobileActionFailure } from "../../../utils/mobileActionFailure";
 import { StyledPressable } from "../../../components/ui/StyledPressable";
@@ -155,6 +157,7 @@ export function AudiobookChaptersSheet({
                 title: book.title,
               }),
               confirmLabel: t("content:audiobook.confirmRemoveDownloads"),
+              coverUri: resolveSourceListCoverUrl(book),
               role: "destructive",
             });
             if (!confirmed) return;
@@ -338,6 +341,7 @@ export function AudiobookChaptersSheet({
           );
         }}
       />
+      {visible && <NativeDialogHost modal />}
     </>
   );
   return (

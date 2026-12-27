@@ -31,6 +31,8 @@ export interface NativeDialogDetails {
 }
 
 export interface NativeConfirmOptions extends NativeDialogBaseOptions {
+  /** A single media item, using the same thumbnail as its row. */
+  coverUri?: string;
   scrollableDetails?: NativeAlertDetails;
   cancelLabel?: NativeDialogText;
   role?: NativeDialogRole;
@@ -57,6 +59,7 @@ export interface NativeDialogRequest {
   confirmLabel?: NativeDialogText;
   cancelLabel?: NativeDialogText;
   role: NativeDialogRole;
+  coverUri?: string;
   dedupeKey?: string;
   scrollableDetails?: NativeAlertDetails;
   iosDetails?: NativeDialogDetails;
@@ -142,6 +145,9 @@ const enqueueDialog = (
     message: options.message,
     confirmLabel: options.confirmLabel,
     cancelLabel: "cancelLabel" in options ? options.cancelLabel : undefined,
+    ...("coverUri" in options && options.coverUri
+      ? { coverUri: options.coverUri }
+      : {}),
     ...("inputLabel" in options && {
       input: { label: options.inputLabel, maxLength: options.maxLength },
     }),

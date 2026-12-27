@@ -17,6 +17,7 @@ describe("confirmPodcastDownloadDeletion", () => {
 
     await confirmPodcastDownloadDeletion({
       episodeTitle: "A useful episode",
+      coverUri: "file:///episode.jpg",
       onConfirm,
     });
 
@@ -28,6 +29,7 @@ describe("confirmPodcastDownloadDeletion", () => {
       },
       confirmLabel: { id: "common:actions.delete" },
       role: "destructive",
+      coverUri: "file:///episode.jpg",
     });
 
     expect(onConfirm).toHaveBeenCalledTimes(1);
