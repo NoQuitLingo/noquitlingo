@@ -39,7 +39,7 @@
     "dist:linux": "pnpm build && pnpm build:mdict && pnpm build:podcast-transcriber && pnpm build:sidecar:backend && node scripts/build-linux-package.mjs",
     "publish:win": "pnpm build:win && electron-builder --win --publish always --config.win.signExecutable=true",
     "preview": "pnpm run desktop:dev:preflight && electron-vite preview",
-    "test:runtime": "node --test scripts/windows-release-check.test.mjs scripts/desktop-settings.test.mjs && pnpm run desktop:runtime:ensure && pnpm build && node scripts/audio-network.e2e.mjs && node scripts/smoke-test.mjs",
+    "test:runtime": "node --test scripts/windows-release-check.test.mjs scripts/manual-release-check.test.mjs scripts/desktop-settings.test.mjs && pnpm run desktop:runtime:ensure && pnpm build && node scripts/audio-network.e2e.mjs && node scripts/smoke-test.mjs",
     "test:smoke": "pnpm run test:runtime",
     "test:e2e:local-recovery": "node scripts/local-recovery.e2e.mjs",
     "test:e2e:cache": "pnpm run desktop:runtime:ensure && pnpm --filter @noquitlingo/web build && pnpm build && node scripts/client-cache-first-paint.e2e.mjs",

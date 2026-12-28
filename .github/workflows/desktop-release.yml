@@ -151,6 +151,7 @@ jobs:
 
       - name: Prepare dependencies and build before importing the identity
         env:
+          NOQUITLINGO_OFFICIAL_UPDATES: "true"
           VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
         run: |
           [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo '::error::Checked out the wrong source revision'; exit 1; }
@@ -284,6 +285,7 @@ jobs:
 
       - name: Build and verify Linux .deb
         env:
+          NOQUITLINGO_OFFICIAL_UPDATES: "true"
           VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
         run: pnpm --filter @noquitlingo/desktop dist:linux
 

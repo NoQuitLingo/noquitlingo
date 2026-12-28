@@ -15,7 +15,7 @@ const RELEASE =
 const SERVER =
   /^v?((?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-(?:alpha|beta|native|rc)\.(?:0|[1-9]\d*))?)(?:\+[\w.-]+)?$/;
 
-function isRelease(value: unknown): value is string {
+export function isRelease(value: unknown): value is string {
   return typeof value === "string" && value.length <= 80 && RELEASE.test(value);
 }
 
@@ -41,7 +41,7 @@ export function sanitizeContext(context: UpdateContext): UpdateContext {
 }
 
 // Numeric identifiers compare by length first, avoiding precision loss on large builds.
-function compareVersion(left: string, right: string) {
+export function compareVersion(left: string, right: string) {
   const [a, b] = [left, right].map((v) => v.split(/[.-]/));
   for (const i of [0, 1, 2, 3, 4]) {
     if (a[i] === b[i]) continue;

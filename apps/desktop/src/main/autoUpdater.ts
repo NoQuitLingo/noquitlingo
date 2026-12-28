@@ -2,6 +2,7 @@ import {
   app,
   dialog,
   ipcMain,
+  shell,
   type BrowserWindow,
   type IpcMainInvokeEvent,
 } from "electron";
@@ -23,6 +24,7 @@ import {
 import { noquitlingo } from "../../package.json";
 import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
 import { translateDesktopMessage } from "./i18n";
+import { checkManualRelease, manualReleaseAsset } from "./manualReleaseCheck";
 import { isUpdateVersion, prepareWindowsUpdate } from "./windowsReleaseCheck";
 
 declare const __NOQUITLINGO_OFFICIAL_UPDATES__: boolean;
@@ -108,11 +110,12 @@ export function createDesktopAutoUpdater(options: {
   logDesktop: (message: string) => void;
 }) {
   const setting = process.env.NOQUITLINGO_DESKTOP_AUTO_UPDATE;
+  const manualAsset = manualReleaseAsset(process.platform, process.arch);
   const enabled =
     __NOQUITLINGO_OFFICIAL_UPDATES__ &&
     app.isPackaged &&
-    process.platform === "win32" &&
-    process.arch === "x64" &&
+    (manualAsset !== null ||
+      (process.platform === "win32" && process.arch === "x64")) &&
     (setting === undefined ||
       setting === "1" ||
       setting.toLowerCase() === "true") &&
@@ -143,6 +146,90 @@ export function createDesktopAutoUpdater(options: {
       options.canUpdate()
     );
   }
+
+  async function retryCheck() {
+    const choice = await dialog.showMessageBox({
+      type: "error",
+      title: translateDesktopMessage("desktop:updater.checkFailedTitle"),
+      message: translateDesktopMessage("desktop:updater.checkFailedMessage"),
+      detail: translateDesktopMessage("desktop:updater.checkFailedDetail"),
+      buttons: [
+        translateDesktopMessage("desktop:updater.actions.tryAgain"),
+        translateDesktopMessage("desktop:updater.actions.close"),
+      ],
+      cancelId: 1,
+      noLink: true,
+    });
+    return choice.response === 0;
+  }
+
+  async function checkRelease() {
+    if (!manualAsset || menuPending) return;
+    const frame = trustedFrame();
+    if (!frame) return;
+    menuPending = true;
+    try {
+      while (trustedFrame() === frame && options.canUpdate()) {
+        try {
+          const version = await checkManualRelease(
+            app.getVersion(),
+            manualAsset,
+          );
+          if (trustedFrame() !== frame || !options.canUpdate()) return;
+          const { response } = await dialog.showMessageBox({
+            type: "info",
+            title: translateDesktopMessage(
+              version
+                ? "desktop:updater.updateFoundTitle"
+                : "desktop:updater.upToDateTitle",
+            ),
+            message: version
+              ? translateDesktopMessage(
+                  "desktop:updater.releaseAvailableMessage",
+                  { version },
+                )
+              : translateDesktopMessage("desktop:updater.upToDateMessage"),
+            buttons: version
+              ? [
+                  translateDesktopMessage(
+                    "desktop:updater.actions.viewRelease",
+                  ),
+                  translateDesktopMessage("desktop:updater.actions.later"),
+                ]
+              : [translateDesktopMessage("desktop:updater.actions.ok")],
+            cancelId: version ? 1 : 0,
+            noLink: true,
+          });
+          if (
+            version &&
+            response === 0 &&
+            trustedFrame() === frame &&
+            options.canUpdate()
+          ) {
+            await shell.openExternal(
+              `https://github.com/NoQuitLingo/noquitlingo/releases/tag/desktop-v${version}`,
+            );
+          }
+          return;
+        } catch {
+          if (
+            trustedFrame() !== frame ||
+            !options.canUpdate() ||
+            !(await retryCheck())
+          )
+            return;
+        }
+      }
+    } finally {
+      menuPending = false;
+    }
+  }
+
+  ipcMain.handle(UPDATE_IPC_CHANNELS.checkRelease, (event, ...args) => {
+    if (!manualAsset || args.length || !admitted(event))
+      throw new Error("Release check unavailable");
+    return checkRelease();
+  });
 
   function connect(): UpdateController {
     if (controller) return controller;
@@ -189,13 +276,20 @@ export function createDesktopAutoUpdater(options: {
   }
 
   ipcMain.handle(UPDATE_IPC_CHANNELS.getState, (event, ...args) =>
-    args.length === 0 && admitted(event) ? connect().getState() : null,
+    !manualAsset && args.length === 0 && admitted(event)
+      ? connect().getState()
+      : null,
   );
   ipcMain.handle(
     UPDATE_IPC_CHANNELS.dispatch,
     async (event, ...args: unknown[]) => {
       const [command] = args;
-      if (args.length !== 1 || !admitted(event) || !validCommand(command))
+      if (
+        manualAsset ||
+        args.length !== 1 ||
+        !admitted(event) ||
+        !validCommand(command)
+      )
         return null;
       if (command.type === "startup" || command.type === "context")
         hasContext = true;
@@ -210,7 +304,11 @@ export function createDesktopAutoUpdater(options: {
 
   return {
     rendererArguments: enabled
-      ? [`--noquitlingo-update-origin=${options.rendererOrigin}`]
+      ? [
+          manualAsset
+            ? `--noquitlingo-release-origin=${options.rendererOrigin}`
+            : `--noquitlingo-update-origin=${options.rendererOrigin}`,
+        ]
       : [],
     disconnect() {
       const retired = controller;
@@ -220,6 +318,8 @@ export function createDesktopAutoUpdater(options: {
     },
     async checkForUpdatesFromMenu() {
       if (menuPending) return;
+      if (manualAsset && trustedFrame() && options.canUpdate())
+        return checkRelease();
       const current = controller;
       if (current && hasContext && trustedFrame() && options.canUpdate()) {
         menuPending = true;
@@ -255,25 +355,7 @@ export function createDesktopAutoUpdater(options: {
               });
             }
             if (state.phase !== "error") return;
-            const choice = await dialog.showMessageBox({
-              type: "error",
-              title: translateDesktopMessage(
-                "desktop:updater.checkFailedTitle",
-              ),
-              message: translateDesktopMessage(
-                "desktop:updater.checkFailedMessage",
-              ),
-              detail: translateDesktopMessage(
-                "desktop:updater.checkFailedDetail",
-              ),
-              buttons: [
-                translateDesktopMessage("desktop:updater.actions.tryAgain"),
-                translateDesktopMessage("desktop:updater.actions.close"),
-              ],
-              cancelId: 1,
-              noLink: true,
-            });
-            if (choice.response !== 0) return;
+            if (!(await retryCheck())) return;
           }
         } finally {
           menuPending = false;

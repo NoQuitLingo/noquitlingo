@@ -216,6 +216,10 @@ clearing are separate operations.
   the certificate's publisher identity. On failure, leave the draft unpublished;
   correct the source under a new version rather than moving a release tag.
 
+### macOS and Linux release checks
+
+Official Apple Silicon and Linux amd64 builds offer **Help → Check for Updates** and **Settings → About**. A user-initiated check reads public GitHub releases anonymously, not the learning server or Windows catalog. Match published `desktop-v` tags to the exact DMG or DEB asset; Preview installations can also see newer stable releases. Do not use GitHub's repository-wide “latest” alias: desktop releases use `--latest=false` and share a repository with other release families. **View release** opens the matching tag page in the browser. Installation is manual. There is no background download, installer IPC or server compatibility decision on these platforms.
+
 ### Windows release detection
 
 Official Windows x64 builds opt in at build time with `NOQUITLINGO_OFFICIAL_UPDATES=true`.

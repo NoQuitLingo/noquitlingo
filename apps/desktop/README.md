@@ -367,7 +367,9 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 
 Run `.github/workflows/desktop-build.yml` manually for Windows checks and packaging, a verified Linux `.deb`, and an ad-hoc Apple Silicon DMG. Leave Windows-only beta publication off for the full rehearsal. The ad-hoc DMG is not notarized and is not for public distribution.
 
-After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The client verifies signed release metadata and the downloaded files. This does not replace Windows code signing. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
+Official macOS (Apple Silicon) and Linux (amd64) packages check for published desktop releases on GitHub only when you choose **Settings → About → Check for updates** or use the Help menu. Choose **View release** and install the DMG or DEB manually.
+
+On official Windows x64 builds, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The client verifies signed release metadata and the downloaded files. This does not replace Windows code signing. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
 
 Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
 checksum-identified `.deb` in clean VMs for all three releases and verify

@@ -105,6 +105,14 @@ const podcastTranscription: NoQuitLingoDesktopApi["podcastTranscription"] =
 contextBridge.exposeInMainWorld("noQuitLingoDesktop", {
   ...(podcastTranscription ? { podcastTranscription } : {}),
   ...(updates ? { updates } : {}),
+  ...(process.isMainFrame &&
+  location.protocol === "http:" &&
+  process.argv.includes(`--noquitlingo-release-origin=${location.origin}`)
+    ? {
+        checkDesktopRelease: () =>
+          ipcRenderer.invoke(UPDATE_IPC_CHANNELS.checkRelease),
+      }
+    : {}),
   connectedOnly: process.argv.includes("--noquitlingo-connected-only"),
   bindBackend: process.isMainFrame
     ? (slot, origin) =>

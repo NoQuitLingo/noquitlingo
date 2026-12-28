@@ -1,9 +1,11 @@
-import { useContext } from "react";
+import { useContext, useState } from "react";
 import { CircleArrowUp } from "lucide-react";
 import { useI18n } from "@noquitlingo/i18n/react";
 import { LatestReleaseRequirement } from "../../components/desktop/DesktopUpdatePrompt";
 import { Button, Select } from "../../components/ui";
+import { useOptionalToast } from "../../components/ui/Toast";
 import { DesktopUpdates } from "../../context/desktopUpdates";
+import { getDesktopReleaseCheck } from "../../utils/desktopBridge";
 import { SettingsRow, Toggle } from "./SettingsControls";
 
 export function DesktopUpdateIndicator() {
@@ -29,6 +31,32 @@ export function DesktopUpdateIndicator() {
 export function DesktopUpdateSettings() {
   const { t } = useI18n();
   const updates = useContext(DesktopUpdates);
+  const checkRelease = getDesktopReleaseCheck();
+  const [checking, setChecking] = useState(false);
+  const toast = useOptionalToast();
+  if (checkRelease) {
+    return (
+      <Button
+        className="my-2 self-start"
+        type="button"
+        variant="outline"
+        disabled={checking}
+        isLoading={checking}
+        onClick={async () => {
+          setChecking(true);
+          try {
+            await checkRelease();
+          } catch {
+            toast?.addToast(t("desktop:updater.checkFailedMessage"), "error");
+          } finally {
+            setChecking(false);
+          }
+        }}
+      >
+        {t(checking ? "settings:updates.checking" : "settings:updates.check")}
+      </Button>
+    );
+  }
   if (!updates) return null;
   const { state, run, review } = updates;
   const { phase, version, compatibility } = state;

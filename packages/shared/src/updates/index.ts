@@ -18,6 +18,7 @@ import type {
 
 export type * from "./types";
 export { sanitizeContext };
+export { compareVersion, isRelease } from "./catalog";
 
 const HOUR = 60 * 60 * 1000;
 const CHECK_URL = "https://updates.noquitlingo.com/api/updates/check";

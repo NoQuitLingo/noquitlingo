@@ -2355,13 +2355,18 @@ const podcastTranscription = podcastTranscriberDirectory
   : undefined;
 const desktopAutoUpdater = createDesktopAutoUpdater({
   rendererOrigin:
-    connectedOnly && !allowMultiInstance && getSmokeExitDelayMs() === null
-      ? PACKAGED_WEB_ORIGIN
+    !allowMultiInstance &&
+    getSmokeExitDelayMs() === null &&
+    (connectedOnly ||
+      (rendererOrigin === PROD_URL &&
+        managedBackendController.getBackendMode() === "sidecar" &&
+        managedBackendController.getBackendBaseUrl() === PROD_URL))
+      ? rendererOrigin
       : null,
   getMainWindow: () => mainWindow,
   isTrustedSender: isTrustedIpcSender,
   canUpdate: () =>
-    !isQuitting && !localRecoveryInstalling && packagedWeb?.listening === true,
+    !isQuitting && !localRecoveryInstalling && bundledServicesReady(),
   install: installWindowsUpdate,
   logDesktop,
 });
