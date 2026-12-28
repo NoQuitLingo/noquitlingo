@@ -435,9 +435,18 @@ pub fn logical_resource_path(path: &str) -> Result<String> {
     }
     Ok(path.into())
 }
-/// Companion access for the trusted desktop harness only, never a renderer API.
+/// Original files selected by the host are filesystem names, not MDD resource
+/// URLs. Keep the folder grant and traversal checks independent of URL syntax.
 pub fn open_scoped(root: &Path, logical: &str) -> Result<File> {
-    let logical = logical_resource_path(logical)?;
+    if logical.len() > MAX_RESOURCE_PATH_BYTES
+        || logical.contains(['\0', '\\'])
+        || (cfg!(windows) && logical.contains([':', '?']))
+        || logical
+            .split('/')
+            .any(|part| matches!(part, "" | "." | ".."))
+    {
+        return Err(error("invalid-resource", "invalid relative file name"));
+    }
     let root = root.canonicalize()?;
     let target: PathBuf = root.join(logical).canonicalize()?;
     if !target.starts_with(&root) {
@@ -595,6 +604,25 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn original_filenames_are_not_resource_urls() {
+        let root = tempfile::tempdir().unwrap();
+        let name = if cfg!(windows) {
+            "C#.mdx"
+        } else {
+            "C#: why?.mdx"
+        };
+        File::create(root.path().join(name)).unwrap();
+        open_scoped(root.path(), name).unwrap();
+        assert!(logical_resource_path(name).is_err());
+        for path in ["../a", "/a", r"\\host\share", "a/../b", "a//b", ""] {
+            assert_eq!(
+                open_scoped(root.path(), path).unwrap_err().code,
+                "invalid-resource"
+            );
+        }
+    }
+
     #[test]
     fn stylesheet_triplets_are_bounded_and_substituted() {
         let styles = parse_styles(Some("1\n<b>\n</b>\n2\n<i>\n</i>")).unwrap();

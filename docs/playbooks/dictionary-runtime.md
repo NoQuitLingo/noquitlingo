@@ -89,6 +89,7 @@ product default, not release qualification: catalogs remain `qualified: false`. 
   `NOQUITLINGO_LINKED_DICTIONARIES_ENABLED=0` to opt out, or explicitly pass
   `-PnoQuitLingoLinkedDictionaries=false` to Gradle. Acceptance identity selectors
   remain independent of capability availability.
+- Treat host-discovered MDX/MDD filenames as relative filesystem paths inside the linked folder. Do not parse them as URLs; keep the stricter logical-resource checks for keys inside archives.
 - Desktop defaults both existing `NOQUITLINGO_LINKED_DICTIONARIES_EXPERIMENTAL`
   and `NOQUITLINGO_DICTIONARY_RUNTIME_EXPERIMENTAL` gates on when unset. Set
   either to `0` to disable its capability. MAS remains unsupported; presentation
