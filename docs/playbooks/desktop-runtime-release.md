@@ -275,7 +275,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
 - Runtime options:
   - updates: `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false` disables the updater for isolated runs. A runtime flag cannot opt a community build in or select an alternate feed.
   - deep links: `noquitlingo://`
-  - auto launch: `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`
+  - auto launch: `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`. Leave unset to preserve the OS preference. Packaged Linux uses the user's XDG `autostart/noquitlingo-autostart.desktop` under Electron's appData directory; an appData override isolates this file during checks.
   - tray mode: `NOQUITLINGO_DESKTOP_TRAY=false` disables close-to-tray
 
 ## Preload IPC Contract

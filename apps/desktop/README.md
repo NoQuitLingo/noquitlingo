@@ -104,7 +104,7 @@ pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 - `NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
 - `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the official packaged Windows x64 updater
 - `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
-- `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
+- `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`: set launch at login on Windows, macOS and packaged Linux (XDG Autostart). Leave unset to preserve the current setting.
 - `NOQUITLINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
 - `NOQUITLINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
 - `NOQUITLINGO_DESKTOP_USER_DATA_DIR`: optional Chromium profile override, primarily for automation

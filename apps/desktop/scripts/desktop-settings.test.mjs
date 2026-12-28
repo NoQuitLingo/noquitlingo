@@ -22,6 +22,31 @@ const { buildManagedBackendContentEnv } = loadDesktopTs(
   },
 );
 
+test("Linux login startup updates and removes only its own XDG entry", (t) => {
+  const { setLinuxAutoLaunch } = loadDesktopTs(
+    "main/linuxAutoLaunch.ts",
+    { "node:fs": fs, "node:path": path },
+    { process },
+  );
+  const home = fs.mkdtempSync(path.join(tmpdir(), "nql-autostart-"));
+  t.after(() => fs.rmSync(home, { recursive: true, force: true }));
+  const dir = path.join(home, "autostart");
+  const entry = path.join(dir, "noquitlingo-autostart.desktop");
+  setLinuxAutoLaunch(home, "/opt/No Quit/100%/noquitlingo", true);
+  assert.match(
+    fs.readFileSync(entry, "utf8"),
+    /^Exec=\/usr\/bin\/env "\/opt\/No Quit\/100%%\/noquitlingo"$/m,
+  );
+  fs.writeFileSync(path.join(dir, "other.desktop"), "");
+  setLinuxAutoLaunch(home, "/opt/NoQuitLingo/noquitlingo", true);
+  assert.match(
+    fs.readFileSync(entry, "utf8"),
+    /^Exec=\/usr\/bin\/env "\/opt\/NoQuitLingo\/noquitlingo"$/m,
+  );
+  setLinuxAutoLaunch(home, "", false);
+  assert.deepEqual(fs.readdirSync(dir), ["other.desktop"]);
+});
+
 test("startup tray permits quitting without starting a second window or runtime", () => {
   const { buildTrayMenuTemplate } = loadDesktopTs("main/trayMenu.ts");
   let quit = false;

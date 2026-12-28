@@ -49,6 +49,7 @@ import {
   resolvePreloadPath,
 } from "./paths";
 import { isDesktopPathAllowed, normalizeFsPath } from "./pathSecurity";
+import { setLinuxAutoLaunch } from "./linuxAutoLaunch";
 import { applyDesktopRendererPolish } from "./rendererPolish";
 import {
   applyNativeRoundedShape,
@@ -607,22 +608,22 @@ function shouldEnableTray(): boolean {
 }
 
 function applyAutoLaunchSetting(): void {
-  if (process.platform !== "win32" && process.platform !== "darwin") {
-    return;
-  }
+  const setting = process.env.NOQUITLINGO_DESKTOP_AUTO_LAUNCH;
+  if (!setting) return;
 
-  if (
-    !Object.prototype.hasOwnProperty.call(
-      process.env,
-      "NOQUITLINGO_DESKTOP_AUTO_LAUNCH",
-    )
-  ) {
-    return;
+  const openAtLogin = parseBool(setting);
+  try {
+    if (process.platform === "linux" && app.isPackaged) {
+      setLinuxAutoLaunch(app.getPath("appData"), process.execPath, openAtLogin);
+    } else if (process.platform === "win32" || process.platform === "darwin") {
+      app.setLoginItemSettings({ openAtLogin });
+    } else {
+      return;
+    }
+    logDesktop(`Auto-launch setting applied: ${openAtLogin}`);
+  } catch {
+    logDesktop("Could not change launch at login.");
   }
-
-  const openAtLogin = parseBool(process.env.NOQUITLINGO_DESKTOP_AUTO_LAUNCH);
-  app.setLoginItemSettings({ openAtLogin });
-  logDesktop(`Auto-launch setting applied: ${openAtLogin}`);
 }
 
 function logDesktop(message: string): void {
