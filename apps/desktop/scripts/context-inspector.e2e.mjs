@@ -18,7 +18,7 @@ import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 const HOST = "127.0.0.1";
 const PORT = 4178;
 const BASE_URL = `http://${HOST}:${PORT}`;
-const BASE_TIME = Date.now() - 20_000;
+let baseTime;
 const EXPECTED_COMPACT_SIZE = 92;
 const EXPECTED_NARRATION_HEIGHT = 220;
 const EXPECTED_EXPANDED_HEIGHT = 1_240;
@@ -49,7 +49,7 @@ function startFixtureServer() {
 }
 
 function iso(offsetMs) {
-  return new Date(BASE_TIME + offsetMs).toISOString();
+  return new Date(baseTime + offsetMs).toISOString();
 }
 
 function routeSource() {
@@ -206,6 +206,7 @@ async function run() {
     electronApp = await electron.launch({
       args: [
         ...getElectronTestSandboxArgs(),
+        ...(process.platform === "linux" ? ["--ozone-platform=x11"] : []),
         "--disable-dev-shm-usage",
         `--user-data-dir=${userDataDir}`,
         mainEntry,
@@ -505,6 +506,8 @@ async function run() {
       inspectorWindow.on("move", recordBoundsEvent);
       inspectorWindow.on("resize", recordBoundsEvent);
     });
+    const lumenBounds = await inspector.locator("#lumen").boundingBox();
+    assert(lumenBounds, "Lumen must have visible bounds for direct dragging");
     const controlledCursorStart = await electronApp.evaluate(({ screen }) => {
       globalThis.__contextInspectorOriginalCursorReader =
         screen.getCursorScreenPoint;
@@ -526,8 +529,37 @@ async function run() {
       );
     const directDragStartBounds = await readInspectorBounds();
     const directDragStartStageBounds = await readDragStageBounds();
-    const lumenBounds = await inspector.locator("#lumen").boundingBox();
-    assert(lumenBounds, "Lumen must have visible bounds for direct dragging");
+    if (process.platform === "win32" || process.platform === "linux") {
+      // CDP mouse events bypass native click-through. Move only the OS cursor
+      // reader, without a renderer pointerenter, before testing a drag.
+      await setControlledCursorOffset(
+        bounds.x - controlledCursorStart.x,
+        bounds.y - controlledCursorStart.y,
+      );
+      await inspector.waitForTimeout(100);
+      await setControlledCursorOffset(
+        bounds.x +
+          lumenBounds.x +
+          lumenBounds.width / 2 -
+          controlledCursorStart.x,
+        bounds.y +
+          lumenBounds.y +
+          lumenBounds.height / 2 -
+          controlledCursorStart.y,
+      );
+      await inspector.waitForTimeout(100);
+      assert.equal(
+        await electronApp.evaluate(
+          ({ BrowserWindow }) =>
+            BrowserWindow.getAllWindows()
+              .find((w) => w.webContents.getURL().includes("context-inspector"))
+              .__contextInspectorInputModes.at(-1)?.[0],
+        ),
+        false,
+        "the visible Lumen must accept the first native click",
+      );
+      await setControlledCursorOffset(0, 0);
+    }
     await inspector.mouse.move(
       lumenBounds.x + lumenBounds.width / 2,
       lumenBounds.y + lumenBounds.height / 2,
@@ -706,7 +738,7 @@ async function run() {
       "dragging and layout changes must produce zero native bounds events",
     );
 
-    if (process.platform === "win32") {
+    if (process.platform === "win32" || process.platform === "linux") {
       const input = await electronApp.evaluate(({ BrowserWindow }) => {
         const win = BrowserWindow.getAllWindows().find((w) =>
           w.webContents.getURL().includes("context-inspector"),
@@ -731,7 +763,7 @@ async function run() {
       );
       assert(
         input.modes.every((args) => args[1]?.forward !== true),
-        "Windows Inspector must not forward invisible hover to its renderer",
+        "Hit-tested overlays must not forward invisible hover to the renderer",
       );
     }
 
@@ -739,6 +771,8 @@ async function run() {
       main.evaluate((nextFrame) => {
         window.noQuitLingoDesktop.publishActivityFrame(nextFrame);
       }, payload);
+    // Anchor activity to the hub clock after startup and the drag audit.
+    baseTime = await electronApp.evaluate(() => Date.now() - 20_000);
     const route = routeSource();
     const media = mediaSource();
     const first = replayFact("replay-1", 0, "button");

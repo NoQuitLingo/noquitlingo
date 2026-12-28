@@ -30,8 +30,15 @@ contextBridge.exposeInMainWorld("noQuitLingoContextInspector", {
   setPointerMode: (mode: ContextInspectorPointerMode) => {
     ipcRenderer.send(IPC_CHANNELS.contextInspectorSetPointerMode, mode);
   },
-  setSurfaceRegions: (regions: ContextInspectorSurfaceRect[]) => {
-    ipcRenderer.send(IPC_CHANNELS.contextInspectorSetSurfaceRegions, regions);
+  setSurfaceRegions: (
+    regions: ContextInspectorSurfaceRect[],
+    layout: string,
+  ) => {
+    ipcRenderer.send(
+      IPC_CHANNELS.contextInspectorSetSurfaceRegions,
+      regions,
+      layout,
+    );
   },
   getCursorScreenPoint: () =>
     ipcRenderer.invoke(

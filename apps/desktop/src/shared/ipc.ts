@@ -66,7 +66,10 @@ export type NoQuitLingoContextInspectorApi = {
     listener: (state: CurrentActivityInspectorStateV1) => void,
   ) => () => void;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
-  setSurfaceRegions: (regions: ContextInspectorSurfaceRect[]) => void;
+  setSurfaceRegions: (
+    regions: ContextInspectorSurfaceRect[],
+    layout: string,
+  ) => void;
   getCursorScreenPoint: () => Promise<ContextInspectorCursorPoint>;
   ready: () => void;
   close: () => void;

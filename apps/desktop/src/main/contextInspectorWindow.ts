@@ -1,5 +1,11 @@
 import type { SupportedUiLocale } from "@noquitlingo/i18n";
-import { BrowserWindow, screen, type Display, type Rectangle } from "electron";
+import {
+  app,
+  BrowserWindow,
+  screen,
+  type Display,
+  type Rectangle,
+} from "electron";
 import type {
   ContextInspectorPointerMode,
   CurrentActivityHubStateV1,
@@ -32,7 +38,7 @@ export interface ContextInspectorWindowController {
   getWindow: () => BrowserWindow | null;
   getState: () => CurrentActivityInspectorStateV1;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
-  setSurfaceRegions: (regions: unknown) => void;
+  setSurfaceRegions: (regions: unknown, layout: unknown) => void;
   markRendererReady: () => void;
   reposition: () => void;
   dispose: () => void;
@@ -61,7 +67,17 @@ export function createContextInspectorWindowController({
   getUiLocale,
   logDesktop,
 }: ContextInspectorWindowControllerOptions): ContextInspectorWindowController {
-  const url = resolveContextInspectorUrl();
+  // Wayland doesn't expose global cursor coordinates or let clients position
+  // overlays. Let the compositor move a bounded, decorated window instead.
+  const ozone = app.commandLine.getSwitchValue("ozone-platform");
+  const windowed =
+    process.platform === "linux" &&
+    (ozone === "wayland" ||
+      (ozone !== "x11" &&
+        (process.env.XDG_SESSION_TYPE === "wayland" ||
+          !!process.env.WAYLAND_DISPLAY)));
+  const url = resolveContextInspectorUrl() + (windowed ? "#windowed" : "");
+  let currentLayout = "compact";
   let inspectorWindow: BrowserWindow | null = null;
   let attachedMainWindow: BrowserWindow | null = null;
   let displayListenersAttached = false;
@@ -73,6 +89,7 @@ export function createContextInspectorWindowController({
   const reposition = () => {
     const win = inspectorWindow;
     if (!win || win.isDestroyed()) return;
+    if (windowed) return;
     const nextBounds = getTargetDisplay(getMainWindow()).workArea;
     if (!boundsEqual(win.getBounds(), nextBounds)) {
       win.setBounds(nextBounds);
@@ -169,12 +186,21 @@ export function createContextInspectorWindowController({
     nativeReadyToShow = false;
     const initialBounds = getTargetDisplay(getMainWindow()).workArea;
     const win = new BrowserWindow({
-      ...initialBounds,
-      frame: false,
-      transparent: true,
-      backgroundColor: desktopColorTokens.transparentWindowBackground,
-      resizable: false,
-      movable: false,
+      ...(windowed
+        ? {
+            width: 124,
+            height: 124,
+            useContentSize: true,
+            autoHideMenuBar: true,
+          }
+        : initialBounds),
+      frame: windowed,
+      transparent: !windowed,
+      backgroundColor: windowed
+        ? desktopColorTokens.surfaceDesktopCanvas
+        : desktopColorTokens.transparentWindowBackground,
+      resizable: windowed,
+      movable: windowed,
       minimizable: false,
       maximizable: false,
       fullscreenable: false,
@@ -191,9 +217,12 @@ export function createContextInspectorWindowController({
     });
     inspectorWindow = win;
     win.setAlwaysOnTop(true, "floating");
-    pointer = createContextInspectorPointer(win, process.platform, () =>
-      screen.getCursorScreenPoint(),
-    );
+    currentLayout = "compact";
+    if (!windowed) {
+      pointer = createContextInspectorPointer(win, process.platform, () =>
+        screen.getCursorScreenPoint(),
+      );
+    }
     win.on("show", () => pointer?.setVisible(true));
     win.on("hide", () => pointer?.setVisible(false));
     win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -274,9 +303,26 @@ export function createContextInspectorWindowController({
       if (!win || win.isDestroyed()) return;
       pointer?.setMode(mode);
     },
-    setSurfaceRegions(regions) {
+    setSurfaceRegions(regions, layout) {
       if (!inspectorWindow || inspectorWindow.isDestroyed()) return;
-      pointer?.setRegions(regions);
+      if (!windowed) return pointer?.setRegions(regions);
+      if (
+        layout === currentLayout ||
+        (layout !== "compact" &&
+          layout !== "narration" &&
+          layout !== "expanded")
+      )
+        return;
+      currentLayout = layout;
+      // Include the stage margins. The expanded panel scrolls and can be resized.
+      const { width, height } = getTargetDisplay(getMainWindow()).workArea;
+      inspectorWindow.setContentSize(
+        Math.min(width, layout === "compact" ? 124 : 452),
+        Math.min(
+          Math.max(124, height - 64),
+          layout === "compact" ? 124 : layout === "narration" ? 252 : 640,
+        ),
+      );
     },
     markRendererReady,
     reposition,
