@@ -36,7 +36,21 @@ to check automatic selection including CPU retry. This copies the supplied
 model into the disposable profile; no model is downloaded.
 Without a model, passing the gate does not prove audio decoding or inference.
 
-## Packaged Windows acceptance
+## Packaged client acceptance
+
+On macOS and Linux, build a Cloud-enabled package, then run
+`pnpm --filter @noquitlingo/desktop exec node scripts/packaged-client.e2e.mjs`
+and [packaged recovery](local-recovery.md). Use `xvfb-run -a` on headless Linux.
+Pass `--official` for official release builds only. The connected flow checks
+the real sidecar-served renderer, Cloud selection, custom-server discovery,
+offline download and cache access, linked dictionary lookup, update capability,
+and retry after a conflicting listener. Leave ports 8000 and 8011 free.
+The Cloud check does not sign in. Release gates exercise the copy from the
+DMG or the extracted DEB; set `NOQUITLINGO_PACKAGED_TEST_EXECUTABLE` to run
+against such a copy locally. The recovery-only override takes precedence for
+that test. Keep the separate Linux sandbox check.
+
+### Packaged Windows acceptance
 
 After a [Cloud-enabled Windows build](../../apps/desktop/README.md#windows), run
 `pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs`.

@@ -93,4 +93,11 @@ const [, , resources, backendSidecar, dictionarySidecar] = process.argv;
 verifyPackagedTranscriber(resources, 'darwin', process.arch);
 await verifyPackagedSidecars({ backendSidecar, dictionarySidecar });
 JS
+export NOQUITLINGO_PACKAGED_TEST_EXECUTABLE="$app/Contents/MacOS/NoQuitLingo"
+if [[ "$1" == --release ]]; then
+  node scripts/packaged-client.e2e.mjs --official
+else
+  node scripts/packaged-client.e2e.mjs
+fi
+node scripts/local-recovery.e2e.mjs
 echo "Verified $dmg ($1)"

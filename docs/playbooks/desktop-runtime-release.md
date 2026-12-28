@@ -181,7 +181,8 @@ clearing are separate operations.
 - **Rehearsal:** run **Desktop Build** manually with Windows beta publication
   off. This uses ad-hoc signing, no Apple secrets, and no release upload. The
   Mac job verifies the mounted image, copied app, ARM64 executables, SQLite
-  runtime and both services. It does not establish Gatekeeper acceptance.
+  runtime and both services. It also runs the [packaged client and recovery checks](desktop-e2e-automation.md#packaged-client-acceptance)
+  against the copied app. It does not establish Gatekeeper acceptance.
 - **One-time setup:** restrict creation, update and deletion of `desktop-v*`
   tags to release admins. Configure the `macos-release` environment with a
   required reviewer, no admin bypass and only the `desktop-v*` **tag** pattern,

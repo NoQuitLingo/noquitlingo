@@ -298,8 +298,10 @@ and must never skip the positive control.
 - Linux runner: fixed `ubuntu-22.04`.
 - Required repository variable:
   `LUMORALINGO_DESKTOP_LINUX_MAINTAINER=Name <email@example.com>`.
-- Upload only after package verification, sidecar readiness, checksum check, and
-  required Chromium sandbox runtime verification pass.
+- Both workflows set `VITE_NOQUITLINGO_CLOUD_API_ORIGIN=https://api.noquitlingo.net` when building the frozen Web UI.
+- Upload only after package verification, sidecar readiness, checksum check,
+  required Chromium sandbox verification and [client and recovery checks](desktop-e2e-automation.md#packaged-client-acceptance)
+  on the extracted DEB pass.
 - Stage `.deb`, `.deb.sha256`, and `latest-linux.yml` in Actions. Only the
   package and checksum go into the shared desktop draft. Publishing requires
   manual review; do not publish an AppImage on the stable channel.

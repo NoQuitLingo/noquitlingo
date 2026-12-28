@@ -102,7 +102,7 @@ pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 - `NOQUITLINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
 - `NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
-- `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the official packaged Windows x64 updater
+- `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the Windows x64 updater and manual release checks on Apple Silicon and Linux amd64
 - `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
 - `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`: set launch at login on Windows, macOS and packaged Linux (XDG Autostart). Leave unset to preserve the current setting.
 - `NOQUITLINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)

@@ -162,8 +162,11 @@ pnpm --filter @noquitlingo/desktop test:e2e:local-recovery
 pnpm --filter @noquitlingo/desktop test:e2e:local-recovery --damaged-cache
 ```
 
-For packaged E2E, set `NOQUITLINGO_RECOVERY_TEST_EXECUTABLE` to a freshly built
-sidecar-capable executable, not the standard Windows package. Its
+Packaged E2E defaults to `release/linux-unpacked/noquitlingo` on Linux and
+the executable in `release/mac-arm64/NoQuitLingo.app` (`release/mac` on Intel).
+Set `NOQUITLINGO_RECOVERY_TEST_EXECUTABLE` to test a different sidecar build.
+There is no Windows default: the standard connected-only installer cannot
+restore a local profile. Both frozen helpers are required. The test's
 temporary profiles, backend homes and dynamic service ports are separate from
 real user data. It runs both frozen backend and dictionary owners and drives
 the actual settings UI, substitutes only native chooser/confirmation responses,

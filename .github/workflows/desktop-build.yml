@@ -271,6 +271,8 @@ jobs:
           pnpm --filter @noquitlingo/desktop typecheck
 
       - name: Build and verify Linux .deb
+        env:
+          VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
         run: pnpm --filter @noquitlingo/desktop dist:linux
 
       - name: Verify published checksum
@@ -279,6 +281,14 @@ jobs:
 
       - name: Verify packaged Chromium sandbox runtime
         run: xvfb-run -a pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required
+
+      - name: Verify connected and recovery flows from the DEB
+        working-directory: apps/desktop
+        run: |
+          dpkg-deb --extract release/noquitlingo-desktop-*.deb "$RUNNER_TEMP/linux-client"
+          export NOQUITLINGO_PACKAGED_TEST_EXECUTABLE="$RUNNER_TEMP/linux-client/opt/NoQuitLingo/noquitlingo"
+          xvfb-run -a node scripts/packaged-client.e2e.mjs
+          xvfb-run -a node scripts/local-recovery.e2e.mjs
 
       - name: Upload verified Linux artifacts
         uses: actions/upload-artifact@v4
