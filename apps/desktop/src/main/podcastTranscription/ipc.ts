@@ -56,6 +56,7 @@ function parseJob(input: unknown): PodcastDeviceJob {
 type Owner = { scope: string; controller: AbortController };
 
 export function registerPodcastTranscription(options: {
+  runtimeDirectory: string;
   assertTrusted(event: IpcMainInvokeEvent, channel: string): void;
   getStore(): Promise<DesktopLocalDataStore>;
   backend(): string | undefined;
@@ -120,6 +121,7 @@ export function registerPodcastTranscription(options: {
       const verified = await models.verifiedModel(model, signal);
       check();
       const transcript = await transcribe(
+        options.runtimeDirectory,
         file.path,
         verified,
         hardware,
@@ -187,7 +189,7 @@ export function registerPodcastTranscription(options: {
       case "models":
         return models.status();
       case "devices":
-        return listDevices(signal);
+        return listDevices(options.runtimeDirectory, signal);
       case "install":
       case "removeModel": {
         const id = modelId(arg);

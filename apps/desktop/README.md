@@ -21,6 +21,24 @@ This command starts:
 - web (`@noquitlingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
 - desktop shell (`@noquitlingo/desktop`)
 
+### On-device podcast transcription in Windows dev
+
+On Windows x64, stage the native engine once if it isn't already built, then
+start or restart desktop dev:
+
+```bash
+pnpm --filter @noquitlingo/desktop build:podcast-transcriber
+pnpm dev:desktop
+```
+
+The [native build prerequisites](../../docs/playbooks/desktop-runtime-release.md#runtime-modes--sidecar-build)
+are the same as for packaging. Dev uses the staged files under
+`apps/desktop/resources/podcast-transcriber/win32-x64`; it does not build the
+engine on startup and does not need an installer. In a signed-in dev session,
+go to **Settings → Content & Playback → Podcast transcription → On this
+device**, download a model, then transcribe a downloaded episode. Local-Only
+mode keeps its existing transcription path.
+
 ### Linux Chromium sandbox
 
 Maintainer runbook: `docs/playbooks/desktop-linux-sandbox-release.md`.

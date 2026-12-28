@@ -180,7 +180,8 @@ export function usePodcastTranscripts(
   } = useGlobalState();
   const { addToast } = useToast();
   const { t } = useI18n();
-  const { provider } = usePodcastDevicePreferences();
+  const { provider: connectedProvider } = usePodcastDevicePreferences();
+  const provider = localOnly ? "cloud" : connectedProvider;
   const device = provider === "device";
   const { scope, ready, checking } = usePrivatePodcastTranscripts(
     localOnly,

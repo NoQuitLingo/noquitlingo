@@ -2928,9 +2928,14 @@ const SettingsPage = () => {
                   </SettingsRow>
                 ) : null}
 
-                {podcastTranscription ? (
+                {podcastTranscription &&
+                !desktopRuntime?.loading &&
+                (desktopRuntime?.desktopRuntimeMode ??
+                  desktopInfo?.desktopRuntimeMode) !== "local-only" ? (
                   <PodcastTranscriptionSettings api={podcastTranscription} />
-                ) : !isConnectedOnlyDesktop() ? (
+                ) : null}
+
+                {!isConnectedOnlyDesktop() ? (
                   <SettingsRow
                     title={t("settings:web.podcast.transcriptionTitle")}
                     description={t(

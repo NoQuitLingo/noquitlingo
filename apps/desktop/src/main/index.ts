@@ -80,6 +80,7 @@ import {
 } from "./localDataStore";
 import { registerLocalDataIpcHandlers } from "./localDataIpc";
 import { registerPodcastTranscription } from "./podcastTranscription/ipc";
+import { resolvePodcastTranscriberDirectory } from "./podcastTranscription/engine";
 import { createDesktopMediaCacheStore } from "./mediaCacheStore";
 import { registerMediaCacheIpcHandlers } from "./mediaCacheIpc";
 import {
@@ -1601,6 +1602,9 @@ function createMainWindow(startupIssue?: StartupIssue) {
       additionalArguments: [
         ...desktopAutoUpdater.rendererArguments,
         ...(connectedOnly ? ["--noquitlingo-connected-only"] : []),
+        ...(podcastTranscription
+          ? [`--noquitlingo-podcast-device-origin=${rendererOrigin}`]
+          : []),
         ...(localDictionariesEnabled()
           ? [
               "--noquitlingo-linked-dictionaries=1",
@@ -2362,14 +2366,31 @@ const backendTransport = createBackendTransport(
       : mainWindow?.webContents,
   rendererOrigin,
 );
-const podcastTranscription =
-  connectedOnly && process.arch === "x64"
-    ? registerPodcastTranscription({
-        assertTrusted: assertTrustedIpcSender,
-        getStore: getDesktopLocalDataStore,
-        backend: backendTransport.getActiveBase,
-      })
+const podcastTranscriberDirectory =
+  app.isPackaged || isLoopbackHttpUrl(rendererOrigin)
+    ? resolvePodcastTranscriberDirectory(
+        app.isPackaged
+          ? process.resourcesPath
+          : join(__dirname, "../../resources"),
+        app.isPackaged,
+      )
     : undefined;
+const podcastTranscription = podcastTranscriberDirectory
+  ? registerPodcastTranscription({
+      runtimeDirectory: podcastTranscriberDirectory,
+      assertTrusted(event, channel) {
+        if (!event.senderFrame || event.sender !== mainWindow?.webContents)
+          throw new Error("Unauthorized IPC sender");
+        assertTrustedIpcSender(event, channel);
+      },
+      getStore: getDesktopLocalDataStore,
+      // Same-origin dev accounts use the renderer's API proxy rather than a
+      // native route. A packaged app still requires an active native binding.
+      backend: () =>
+        backendTransport.getActiveBase() ??
+        (app.isPackaged ? undefined : rendererOrigin),
+    })
+  : undefined;
 const desktopAutoUpdater = createDesktopAutoUpdater({
   rendererOrigin:
     connectedOnly && !allowMultiInstance && getSmokeExitDelayMs() === null

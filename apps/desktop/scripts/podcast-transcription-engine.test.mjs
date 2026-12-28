@@ -89,13 +89,49 @@ test("native clips preserve source offsets and mismatched recognizers fail befor
   );
 });
 
+test("dev needs a staged Windows x64 engine; the packaged resource path stays supported", () => {
+  const resources = path.join("desktop", "resources");
+  const runtime = path.join(resources, "podcast-transcriber", "win32-x64");
+  const files = new Set([path.join(runtime, "utility.mjs")]);
+  const resolveFor = (platform, arch) =>
+    loadDesktopTs(
+      "main/podcastTranscription/engine.ts",
+      {
+        electron: {},
+        "node:fs": { existsSync: (file) => files.has(file) },
+        "node:path": path,
+        "./timing": {},
+      },
+      { process: { platform, arch } },
+    ).resolvePodcastTranscriberDirectory;
+
+  const windows = resolveFor("win32", "x64");
+  assert.equal(windows(resources, false), undefined);
+  assert.equal(
+    windows("installed-resources", true),
+    path.join("installed-resources", "podcast-transcriber", "win32-x64"),
+  );
+  files.add(
+    path.join(
+      runtime,
+      "node_modules/@koromix/koffi-win32-x64/win32_x64/koffi.node",
+    ),
+  );
+  assert.equal(windows(resources, false), runtime);
+  assert.equal(resolveFor("win32", "arm64")(resources, false), undefined);
+  assert.equal(resolveFor("linux", "x64")(resources, false), undefined);
+});
+
 // A fresh process is required after a native crash; a manual GPU selection
 // must never be silently replaced by another device.
 function exercise(hardware, failure, id = "nano") {
+  const directory = path.resolve("staged-transcriber");
   const attempts = [];
   let running = false;
   const utilityProcess = {
-    fork() {
+    fork(entry, _, options) {
+      assert.equal(entry, path.join(directory, "utility.mjs"));
+      assert.equal(options.cwd, directory);
       assert.equal(running, false);
       running = true;
       const child = new EventEmitter();
@@ -122,11 +158,12 @@ function exercise(hardware, failure, id = "nano") {
     "main/podcastTranscription/engine.ts",
     {
       electron: { utilityProcess },
+      "node:fs": {},
       "node:path": path,
       "./timing": { toTimedTranscript: () => ({}) },
     },
     {
-      process: { env: {}, resourcesPath: "resources" },
+      process: { env: {} },
       setTimeout,
       clearTimeout,
     },
@@ -134,6 +171,7 @@ function exercise(hardware, failure, id = "nano") {
   return {
     attempts,
     result: transcribe(
+      directory,
       "audio",
       { id, modelPath: "model", dependencies: {} },
       hardware,

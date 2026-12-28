@@ -71,7 +71,9 @@ const podcastTranscription: NoQuitLingoDesktopApi["podcastTranscription"] =
   process.isMainFrame &&
   process.arch === "x64" &&
   process.platform === "win32" &&
-  process.argv.includes("--noquitlingo-connected-only")
+  process.argv.includes(
+    `--noquitlingo-podcast-device-origin=${location.origin}`,
+  )
     ? {
         setOwner: (scope) => podcastDevice("setOwner", scope),
         models: () => podcastDevice("models"),

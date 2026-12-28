@@ -79,7 +79,7 @@ afterEach(() => {
 
 describe("private on-device podcast transcription", () => {
   type Bridge = NonNullable<ReturnType<typeof getDesktopPodcastTranscription>>;
-  function prepare() {
+  function prepare(connectedOnly = true) {
     const job = Promise.withResolvers<void>();
     const unsubscribe = vi.fn();
     const device = {
@@ -92,7 +92,7 @@ describe("private on-device podcast transcription", () => {
     };
     vi.stubGlobal("window", {
       localStorage,
-      noQuitLingoDesktop: { connectedOnly: true, podcastTranscription: device },
+      noQuitLingoDesktop: { connectedOnly, podcastTranscription: device },
     });
     setPodcastDevicePreferences({
       provider: "device",
@@ -114,8 +114,8 @@ describe("private on-device podcast transcription", () => {
     return { device, request, job, owner, resolveAudio, unsubscribe };
   }
 
-  it("reuses verified audio offline, tracks only its native stages and never creates or publishes a server job", async () => {
-    const { device, request, job, unsubscribe } = prepare();
+  it("reuses verified audio in desktop dev and never creates or publishes a server job", async () => {
+    const { device, request, job, unsubscribe } = prepare(false);
     const callbacks = input();
     const result = runDesktopPodcastTranscription(callbacks);
     await vi.advanceTimersByTimeAsync(0);
@@ -198,6 +198,24 @@ describe("private on-device podcast transcription", () => {
     expect(device.models).not.toHaveBeenCalled();
     expect(ensure).not.toHaveBeenCalled();
     expect(request).not.toHaveBeenCalled();
+  });
+
+  it("keeps the dev Local-Only executor even with a connected-account device preference", async () => {
+    const { device, request } = prepare(false);
+    request.mockResolvedValueOnce(
+      Response.json({ status: "queued", job_id: "local-only-job" }),
+    );
+    await expect(
+      runDesktopPodcastTranscription({
+        ...input(true),
+        expectedProvider: "cloud",
+      }),
+    ).resolves.toBe(true);
+    expect(device.start).not.toHaveBeenCalled();
+    expect(ensure).not.toHaveBeenCalled();
+    expect(runPodcastLocalTranscriptionFlow).toHaveBeenCalledWith(
+      expect.objectContaining({ jobId: "local-only-job" }),
+    );
   });
 
   it("retires native progress and ignores late completion after A to B to A", async () => {

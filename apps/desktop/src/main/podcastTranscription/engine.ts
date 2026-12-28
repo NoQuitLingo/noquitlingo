@@ -1,4 +1,5 @@
 import { utilityProcess } from "electron";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { toTimedTranscript } from "./timing";
 import type { PodcastModels } from "./models";
@@ -22,20 +23,42 @@ type Reply =
     }
   | { type: "running"; device: string };
 
+export function resolvePodcastTranscriberDirectory(
+  resources: string,
+  packaged: boolean,
+): string | undefined {
+  if (process.platform !== "win32" || process.arch !== "x64") return;
+  const directory = join(resources, "podcast-transcriber", "win32-x64");
+  // The utility is copied before the DLLs are built. The Koffi binary is
+  // staged last; don't advertise a dev engine while only the scripts exist.
+  if (
+    !packaged &&
+    (!existsSync(join(directory, "utility.mjs")) ||
+      !existsSync(
+        join(
+          directory,
+          "node_modules",
+          "@koromix",
+          "koffi-win32-x64",
+          "win32_x64",
+          "koffi.node",
+        ),
+      ))
+  )
+    return;
+  return directory;
+}
+
 // A disposable, non-networked worker: no renderer credentials, inherited Node
 // options, provider overrides, or native stderr in the app logs. Wait for exit
 // before unlocking a memory-mapped model or starting a CPU retry.
 function invoke(
+  directory: string,
   request: Run | { type: "devices" },
   signal: AbortSignal,
   onRunning?: (device: string) => void,
 ) {
   signal.throwIfAborted();
-  const directory = join(
-    process.resourcesPath,
-    "podcast-transcriber",
-    "win32-x64",
-  );
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([name]) =>
       /^(SystemRoot|WINDIR|SystemDrive|TEMP|TMP|USERPROFILE|LOCALAPPDATA|APPDATA|ProgramData|NUMBER_OF_PROCESSORS)$/i.test(
@@ -82,14 +105,15 @@ function invoke(
   });
 }
 
-export async function listDevices(signal: AbortSignal) {
-  const reply = await invoke({ type: "devices" }, signal);
+export async function listDevices(directory: string, signal: AbortSignal) {
+  const reply = await invoke(directory, { type: "devices" }, signal);
   if (reply.type !== "devices")
     throw new Error("Transcription runtime unavailable");
   return reply.devices;
 }
 
 export async function transcribe(
+  directory: string,
   audioPath: string,
   model: Awaited<ReturnType<PodcastModels["verifiedModel"]>>,
   hardware: string,
@@ -113,14 +137,19 @@ export async function transcribe(
     actual = device;
     onRunning(device);
   };
-  let reply = await invoke(request, signal, running);
+  let reply = await invoke(directory, request, signal, running);
   if (
     hardware === "auto" &&
     actual?.toLowerCase() !== "cpu" &&
     reply.type === "error" &&
     ["device", "inference", "crash"].includes(reply.code)
   ) {
-    reply = await invoke({ ...request, hardware: "cpu" }, signal, running);
+    reply = await invoke(
+      directory,
+      { ...request, hardware: "cpu" },
+      signal,
+      running,
+    );
   }
   signal.throwIfAborted();
   if (reply.type !== "result") throw new Error("Device transcription failed");

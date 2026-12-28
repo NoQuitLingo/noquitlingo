@@ -62,6 +62,8 @@ which input Mobile sends or whether Desktop uses its own ASR.
 ## On-device transcription on Windows x64
 
 The [connected Windows app](../../apps/desktop/README.md#windows) offers a separate **On this device** choice for podcasts. This is not the Python `desktop_local` executor or a server profile. Cloud stays the default, and device, model and hardware choices are not synced. The device path requires an admitted account, respects explicit policy locks and does not need an available server executor.
+[Windows x64 desktop dev](../../apps/desktop/README.md#on-device-podcast-transcription-in-windows-dev)
+can use the same provider with a staged native engine and a loopback renderer.
 
 - Settings offers five transcription models. The forced aligner is a dependency, not a separate choice. Existing Nano and Full preferences retain their meanings. Only an explicit download fetches files. [The catalog](../../apps/desktop/src/main/podcastTranscription/models.ts) pins every required file by URL, revision, byte length and SHA-256. See [model notices](../../apps/desktop/src/main/podcastTranscription/MODEL-NOTICES.txt). Downloading a model or a missing episode needs connectivity; transcribing an already downloaded episode does not.
 - Cohere Transcribe 2.0 Nano and Full supply native **word** times. Faster Whisper large-v3 uses Systran's CTranslate2 checkpoint on CPU (beam 5, 128 mel bins). Silero v6.2 filters speech, not words. The native adapter projects cross-attention DTW jumps back through the retained audio regions.
