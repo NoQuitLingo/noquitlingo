@@ -52,8 +52,17 @@ for (const [service, factory] of [
     const owned = loadDesktopTs("main/ownedProcess.ts", {
       ...childDependencies,
       "node:child_process": {
-        spawn(_command, _args, options) {
+        spawn(command, _args, options) {
           label = options.env.NOQUITLINGO_DESKTOP_SIDECAR_ID;
+          if (label) {
+            assert.equal(options.shell, false);
+            assert.equal(
+              path.dirname(command),
+              path.join("fixture with spaces", "backend"),
+            );
+          } else {
+            assert.equal(options.shell, true);
+          }
           return Object.assign(new EventEmitter(), {
             exitCode: null,
             signalCode: null,
@@ -85,7 +94,11 @@ for (const [service, factory] of [
         },
       },
       {
-        process: { env, resourcesPath: "fixture" },
+        process: {
+          env,
+          platform: "darwin",
+          resourcesPath: "fixture with spaces",
+        },
         AbortSignal,
         fetch: async () =>
           new Response(null, {

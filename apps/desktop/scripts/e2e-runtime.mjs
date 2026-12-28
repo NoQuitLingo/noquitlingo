@@ -42,10 +42,6 @@ function startFixtureServer() {
   });
 }
 
-function delay(ms) {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 async function run() {
   const server = await startFixtureServer();
   const userDataDir = mkdtempSync(join(tmpdir(), "noquitlingo-desktop-e2e-"));
@@ -313,6 +309,18 @@ async function run() {
       "desktop file-system IPC should write and delete files",
     );
 
+    const main = await electronApp.browserWindow(window);
+    for (const event of ["activate", "second-instance"]) {
+      await main.evaluate((win) => win.close());
+      assert.equal(await main.evaluate((win) => win.isVisible()), false);
+      await electronApp.evaluate(
+        ({ app }, name) => app.emit(name, {}, []),
+        event,
+      );
+      assert(await main.evaluate((win) => win.isVisible()), event);
+    }
+
+    await main.evaluate((win) => win.close());
     await electronApp.evaluate(async ({ app }, deepLink) => {
       app.emit(
         "open-url",
@@ -323,7 +331,8 @@ async function run() {
       );
     }, "noquitlingo://player/podcast/123?from=e2e");
 
-    await delay(800);
+    await window.waitForURL(`${BASE_URL}/player/podcast/123?from=e2e`);
+    assert(await main.evaluate((win) => win.isVisible()));
     const currentUrl = await window.evaluate(() => window.location.href);
     assert(
       currentUrl.includes("/player/podcast/123?from=e2e"),

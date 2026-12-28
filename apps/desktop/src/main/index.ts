@@ -5,6 +5,7 @@ import {
   BrowserWindow,
   ipcMain,
   protocol,
+  session,
   nativeImage,
   nativeTheme,
   shell,
@@ -101,6 +102,7 @@ import {
   findDeepLinkFromArgs,
   handleDeepLink,
   registerProtocolClient,
+  revealWindow,
 } from "./deepLinkProtocol";
 import {
   createManagedBackendController,
@@ -1251,7 +1253,7 @@ async function retryDesktopRuntimeLoad(): Promise<void> {
       if (mainWindow) {
         await showStartupIssue(mainWindow, startupIssue);
       } else {
-        await createDiagnosticWindow(startupIssue);
+        createMainWindow(startupIssue);
       }
       return;
     }
@@ -1689,46 +1691,13 @@ function createMainWindow(startupIssue?: StartupIssue) {
   return win;
 }
 
-async function createDiagnosticWindow(issue: StartupIssue) {
-  // Retry must keep the regular window's preload arguments and origin guards.
-  if (connectedOnly || podcastTranscription) return createMainWindow(issue);
-  const styleOptions = getDesktopWindowStyleOptions();
-
-  const win = new BrowserWindow({
-    width: 920,
-    height: 640,
-    minWidth: 800,
-    minHeight: 560,
-    show: false,
-    autoHideMenuBar: true,
-    ...styleOptions,
-    webPreferences: {
-      preload: resolvePreloadPath(),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  });
-
-  if (process.platform === "win32") {
-    win.setHasShadow(true);
+function showMainWindow() {
+  if (openingFirstWindow || isQuitting || localRecoveryInstalling) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow();
+    return;
   }
-
-  win.once("ready-to-show", () => {
-    win.show();
-  });
-
-  applyNativeRoundedShape(win);
-  win.on("resize", () => {
-    applyNativeRoundedShape(win);
-  });
-
-  mainWindow = win;
-  win.on("closed", () => {
-    mainWindow = null;
-  });
-
-  await showStartupIssue(win, issue);
+  revealWindow(mainWindow);
 }
 
 const trayManager = createTrayManager({
@@ -1743,17 +1712,7 @@ const trayManager = createTrayManager({
     setEnabled: setContextInspectorEnabled,
     show: showContextInspector,
   },
-  showMainWindow: () => {
-    if (!mainWindow) {
-      createMainWindow();
-      return;
-    }
-    if (mainWindow.isMinimized()) {
-      mainWindow.restore();
-    }
-    mainWindow.show();
-    mainWindow.focus();
-  },
+  showMainWindow,
   openTaskCenter: () => {
     if (!bundledServicesReady()) return;
     if (!mainWindow) {
@@ -1763,8 +1722,7 @@ const trayManager = createTrayManager({
 
     const base = resolveAppUrl().replace(/\/$/, "");
     void mainWindow.loadURL(`${base}/podcast/downloads`);
-    mainWindow.show();
-    mainWindow.focus();
+    revealWindow(mainWindow);
   },
   retryLoad: () => {
     void retryDesktopRuntimeLoad();
@@ -2432,9 +2390,7 @@ if (startupDeepLink) deepLinks.dispatch(startupDeepLink);
 app.on("second-instance", (_event, argv) => {
   const deepLink = findDeepLinkFromArgs(argv);
   if (deepLink) return deepLinks.dispatch(deepLink);
-  if (!mainWindow) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.focus();
+  showMainWindow();
 });
 
 app.whenReady().then(async () => {
@@ -2517,6 +2473,15 @@ app.whenReady().then(async () => {
     });
   }
 
+  // Older sidecar packages installed the browser PWA. Its previous entry
+  // can otherwise intercept the very first navigation after an upgrade.
+  if (app.isPackaged && rendererOrigin === PROD_URL) {
+    await session.defaultSession.clearStorageData({
+      origin: PROD_URL,
+      storages: ["serviceworkers"],
+    });
+  }
+
   // protocol.handle uses defaultSession and is only valid after app readiness.
   localDictionaryCatalog = registerLocalDictionaryIpc({
     getMainWindow: () => mainWindow,
@@ -2547,8 +2512,7 @@ app.whenReady().then(async () => {
   desktopTaskStore.restore();
   refreshApplicationMenu = () => {
     setupDesktopApplicationMenu({
-      getMainWindow: () => mainWindow,
-      loadWindowUrl: connectedOnly ? retryDesktopRuntimeLoad : loadWindowUrl,
+      retryLoad: retryDesktopRuntimeLoad,
       sendRendererKey,
       getDesktopLogDir,
       getDesktopLogPath,
@@ -2560,11 +2524,7 @@ app.whenReady().then(async () => {
 
   const startupIssue = await startDesktopRuntime();
   if (!isQuitting && !localRecoveryInstalling) {
-    if (startupIssue) {
-      await createDiagnosticWindow(startupIssue);
-    } else {
-      createMainWindow();
-    }
+    createMainWindow(startupIssue);
   }
 
   // A cancelled shutdown must still leave Retry available after startup settles.
@@ -2573,9 +2533,7 @@ app.whenReady().then(async () => {
 
   app.on("activate", () => {
     if (localRecoveryInstalling || isQuitting) return;
-    if (!mainWindow || mainWindow.isDestroyed()) {
-      createMainWindow();
-    }
+    showMainWindow();
 
     const settings = readDesktopSettingsSnapshot();
     if (settings.uiLocalePreference === "system") {

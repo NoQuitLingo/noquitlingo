@@ -73,6 +73,7 @@ clearing are separate operations.
 - Desktop backend modes: `NOQUITLINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
 - Desktop dictionary modes: `NOQUITLINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
 - Bundled sidecars receive separate, fresh `NOQUITLINGO_DESKTOP_SIDECAR_ID` labels from Electron. A successful readiness response must return that child's `X-NoQuitLingo-Sidecar` value before Desktop opens the renderer. This prevents accidentally using another installation's listener without changing the packaged origin. The label is not an authentication credential. Do not set it in `.env`. External services and custom launch commands retain their own readiness contracts.
+- Spawn packaged POSIX executables directly, not as shell commands. Keep the script fallback as a separate argument to `/bin/sh`. The native menu and diagnostics retry both start missing owners before navigating.
 - The backend sidecar sets `NOQUITLINGO_EMBEDDED_BACKEND=true` before app imports.
   Backend Sentry is hard-off in embedded/frozen and Local-Only runtimes even if
   hosted reporting credentials were inherited. Ordinary managed development
@@ -442,6 +443,7 @@ independently administered; see
   a retired renderer must not delete a successor's same-identity file.
 - When local transcription detects decoder errors or a stale declared duration, the loopback backend stages and validates a repaired MP3 beside the download. Without a system FFmpeg, a full PyAV preflight lets healthy media continue but returns `ffmpeg_required_for_playback_repair` for affected media before ASR starts. Web switches the scoped Desktop audio record only after ASR succeeds, retains the original path for rollback, and removes both paths when the offline episode is deleted.
 - Desktop runtime stores the web settings snapshot in app userData. Renderer writers must send only changed fields through `patchSettingsSnapshot`; the main process is the sole read-modify-write authority so runtime, provider, dictionary-artifact, and unknown settings survive concurrent writers.
+- All packaged desktops load their bundled UI directly. Before first navigation, retire legacy service workers on the packaged sidecar origin only; do not delete Cache Storage, IndexedDB, or user downloads. Browser PWA registration is unchanged.
 - Tray task center persists to `desktop-tasks.json` via preload task APIs (`upsertTask`, `removeTask`, `listTasks`, `clearTasks`).
 - Quick action path: `/podcast/downloads`. Audiobook download management stays
   in the Book Details Chapters panel; do not add a separate audiobook Downloads

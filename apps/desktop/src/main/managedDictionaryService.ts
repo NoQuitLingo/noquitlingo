@@ -120,7 +120,9 @@ export function createManagedDictionaryServiceController({
 
     for (const candidate of candidates) {
       if (existsSync(candidate)) {
-        return { command: candidate, verifyLaunch: true };
+        return candidate.endsWith(".sh")
+          ? { command: "/bin/sh", args: [candidate], verifyLaunch: true }
+          : { command: candidate, verifyLaunch: true };
       }
     }
     return null;
@@ -220,18 +222,24 @@ export function createManagedDictionaryServiceController({
     requiresLaunchCheck = verifyLaunch;
     logDesktop(`Starting managed dictionary process: ${command}`);
     const spawnOptions = {
-      shell: true,
+      shell: !verifyLaunch || command.endsWith(".cmd"),
       detached: process.platform !== "win32",
       windowsHide: true,
       env: getManagedDictionaryEnv(),
     };
     managedDictionaryProcess =
       mode === "sidecar"
-        ? spawnOwnedSidecar(command, [], { ...spawnOptions, verifyLaunch })
+        ? spawnOwnedSidecar(command, launch.args ?? [], {
+            ...spawnOptions,
+            verifyLaunch,
+          })
         : spawn(command, spawnOptions);
     attachManagedDictionaryLogging(managedDictionaryProcess);
 
     const startedProcess = managedDictionaryProcess;
+    startedProcess.on("error", (error) => {
+      logDesktop(`Managed dictionary spawn error: ${error.message}`);
+    });
     startedProcess.on("exit", (code, signal) => {
       logDesktop(
         `Managed dictionary exited code=${code ?? "null"} signal=${signal ?? "null"}`,

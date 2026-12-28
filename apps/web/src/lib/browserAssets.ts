@@ -1,4 +1,4 @@
-import { isConnectedOnlyDesktop } from "../utils/desktopCapabilities";
+import { isDesktopRuntime } from "../utils/desktopBridge";
 
 /** Decorative Web fonts and PWA installation belong to the browser app, not
  * the native PDF shell. Neither is a prerequisite for rendering document bytes. */
@@ -12,10 +12,10 @@ export function initializeBrowserAssets(): void {
     document.head.append(stylesheet);
   }
 
-  // The installed Windows UI is already offline and updates with the binary.
+  // Desktop serves the UI from its installation, including sidecar packages.
   if (
     import.meta.env.PROD &&
-    !isConnectedOnlyDesktop() &&
+    !isDesktopRuntime() &&
     "serviceWorker" in navigator
   ) {
     const register = () => {
