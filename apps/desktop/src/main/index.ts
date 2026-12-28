@@ -1296,7 +1296,9 @@ function isLoopbackHttpUrl(rawUrl: string, allowHttps = false): boolean {
 
 function getEffectiveBackendBaseUrl(): string {
   // Native downloads follow the active account, not an in-progress sign-in.
-  if (connectedOnly) return backendTransport.getActiveBase() ?? "";
+  const active = backendTransport.getActiveBase();
+  if (active || connectedOnly) return active ?? "";
+  // Same-origin sidecar and Local-Only sessions have no remote binding.
   const snapshot = readDesktopSettingsSnapshot();
   const overrideEnabled = snapshot?.backendOverrideEnabled === true;
   const overrideBaseUrl =

@@ -354,6 +354,8 @@ TUN are trusted network infrastructure. TLS verification, credential isolation,
 per-hop URL checks and signed audiobook source approval remain required. Playback
 also retains its separate final-URL/ETag/length asset checks across ranges.
 
+For both connected and sidecar packages, an active remote account binding takes precedence over the settings snapshot for Podcast and Audiobook downloads. Never route downloads to a pending sign-in. Same-origin and Local-Only sessions retain the local fallback.
+
 Authenticated Podcast proxy downloads are a separate path. Main admits only the
 current backend's exact episode download endpoint and allowlisted authorization
 headers; Electron rejects redirects so credentials cannot follow a publisher URL.
