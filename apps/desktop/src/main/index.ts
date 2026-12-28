@@ -91,6 +91,7 @@ import {
   respondWithCachedCover,
 } from "./mediaCacheProtocol";
 import { createDesktopAutoUpdater } from "./autoUpdater";
+import type { DesktopHandoff } from "./desktopInstaller";
 import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
 import { createTrayManager } from "./trayManager";
 import { createDesktopActivityHub } from "./activityHub";
@@ -1683,6 +1684,10 @@ function createMainWindow(startupIssue?: StartupIssue) {
   });
 
   win.on("close", (event) => {
+    if (shutdownInProgress && !shutdownComplete) {
+      event.preventDefault();
+      return;
+    }
     if (shouldEnableTray() && !isQuitting) {
       event.preventDefault();
       win.hide();
@@ -2339,7 +2344,11 @@ const podcastTranscription = podcastTranscriberDirectory
   ? registerPodcastTranscription({
       runtimeDirectory: podcastTranscriberDirectory,
       assertTrusted(event, channel) {
-        if (!event.senderFrame || event.sender !== mainWindow?.webContents)
+        if (
+          ownersClosing ||
+          !event.senderFrame ||
+          event.sender !== mainWindow?.webContents
+        )
           throw new Error("Unauthorized IPC sender");
         assertTrustedIpcSender(event, channel);
       },
@@ -2359,15 +2368,19 @@ const desktopAutoUpdater = createDesktopAutoUpdater({
     getSmokeExitDelayMs() === null &&
     (connectedOnly ||
       (rendererOrigin === PROD_URL &&
+        !process.env.NOQUITLINGO_DESKTOP_WEB_URL &&
+        !process.env.NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD &&
+        !process.env.NOQUITLINGO_DESKTOP_BACKEND_CMD &&
         managedBackendController.getBackendMode() === "sidecar" &&
         managedBackendController.getBackendBaseUrl() === PROD_URL))
       ? rendererOrigin
       : null,
   getMainWindow: () => mainWindow,
+  showMainWindow,
   isTrustedSender: isTrustedIpcSender,
   canUpdate: () =>
     !isQuitting && !localRecoveryInstalling && bundledServicesReady(),
-  install: installWindowsUpdate,
+  install: installDesktopUpdate,
   logDesktop,
 });
 
@@ -2493,7 +2506,10 @@ app.whenReady().then(async () => {
   // protocol.handle uses defaultSession and is only valid after app readiness.
   localDictionaryCatalog = registerLocalDictionaryIpc({
     getMainWindow: () => mainWindow,
-    assertTrustedIpcSender,
+    assertTrustedIpcSender(event, channel) {
+      if (ownersClosing) throw new Error("Desktop is shutting down");
+      assertTrustedIpcSender(event, channel);
+    },
   });
   backendTransport.register();
   protocol.handle(PODCAST_MEDIA_SCHEME, (request) =>
@@ -2573,10 +2589,10 @@ app.on("window-all-closed", () => {
   }
 });
 
-async function installWindowsUpdate(
+async function installDesktopUpdate(
   signal: AbortSignal,
   installing: () => void,
-  quitAndInstall: () => void,
+  prepare: DesktopHandoff,
 ) {
   // Don't mark an already admitted restore as quitting: its confirmation and
   // installation have priority. On timeout leave the worker and owners alone.
@@ -2589,17 +2605,19 @@ async function installWindowsUpdate(
     localRecoveryController.isBusy()
   )
     throw new Error("Desktop unavailable for installation");
-  await shutdownDesktop({ signal, installing, quitAndInstall });
+  await shutdownDesktop({ signal, installing, prepare });
 }
 
 async function shutdownDesktop(update?: {
   signal: AbortSignal;
   installing: () => void;
-  quitAndInstall: () => void;
+  prepare: DesktopHandoff;
 }) {
   shutdownInProgress = true;
   isQuitting = true;
-  podcastTranscription?.disconnect();
+  // An update may be cancelled by the OS. Keep an idle renderer session
+  // attached, and refuse to interrupt work that started during the download.
+  if (!update) podcastTranscription?.disconnect();
   let shutdownPhase = "recovery";
   let releaseSettings: (() => void) | undefined;
   const services = [
@@ -2614,9 +2632,12 @@ async function shutdownDesktop(update?: {
     releaseSettings = await desktopSettingsStore?.freezeWrites();
     if (update) {
       update.signal.throwIfAborted();
-      if (desktopTaskStore.getSummary().running > 0 || localRecoveryInstalling)
+      if (
+        desktopTaskStore.getSummary().running > 0 ||
+        podcastTranscription?.isBusy() ||
+        localRecoveryInstalling
+      )
         throw new Error("Desktop is busy");
-      update.installing();
     }
     ownersClosing = true;
     syncContextInspectorRuntime();
@@ -2642,18 +2663,28 @@ async function shutdownDesktop(update?: {
     desktopMediaCacheStore = null;
     await localDictionaryCatalog?.close();
     shutdownPhase = "handoff";
-    // NSIS starts *before* electron-updater asks Electron to quit. A normal
-    // before-quit listener alone cannot delay the installer.
-    shutdownComplete = true;
+    // Only release the quit fence after the OS accepts the handoff. While
+    // PolicyKit or Squirrel is pending, a second Quit must not kill the owner.
     if (update) {
       if (desktopTaskStore.getSummary().running > 0)
         throw new Error("Desktop is busy");
-      update.quitAndInstall();
-    } else app.quit();
+      update.signal.throwIfAborted();
+      // Check the authorization expiry at the actual handoff, after draining.
+      update.installing();
+      const restart = await update.prepare();
+      shutdownComplete = true;
+      await restart();
+    } else {
+      shutdownComplete = true;
+      app.quit();
+    }
   } catch (error) {
     shutdownComplete = false;
     const resumeInspector = ownersClosing;
+    // Local-Only startup must be able to reopen its profile before relaunching
+    // the bundled backend. Keep settings, recovery and quit fenced until ready.
     ownersClosing = false;
+    let startupIssue: StartupIssue | undefined;
     logDesktop(
       `Desktop shutdown deferred: phase=${shutdownPhase} error=${error instanceof Error ? error.name : "unknown"}`,
     );
@@ -2661,17 +2692,23 @@ async function shutdownDesktop(update?: {
       // Never relaunch an unconfirmed owner. If only one stop succeeded, the
       // other service must still be usable after a failed installation.
       if (update) {
-        for (const service of stopped) await service.startIfNeeded();
+        for (const service of stopped) {
+          const issue = await service.startIfNeeded();
+          startupIssue ??= issue;
+        }
       }
     } finally {
       releaseSettings?.();
       shutdownInProgress = false;
       isQuitting = false;
       trayManager.rebuildTrayMenu();
+      localDictionaryCatalog?.resume();
       if (resumeInspector) syncContextInspectorRuntime();
     }
     if (update) {
-      deepLinks.flush();
+      if (startupIssue && mainWindow && !mainWindow.isDestroyed())
+        await showStartupIssue(mainWindow, startupIssue);
+      else deepLinks.flush();
       throw error;
     }
     // Stay alive on an unconfirmed stop. A second quit can retry; never open

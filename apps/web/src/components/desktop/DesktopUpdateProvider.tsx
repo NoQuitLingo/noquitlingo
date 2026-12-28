@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -19,6 +20,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import {
   DesktopUpdates,
+  isUpdating,
   UpdateBlockers,
   type UserUpdateCommand,
 } from "../../context/desktopUpdates";
@@ -45,7 +47,7 @@ function UpdateSession({
   api: NonNullable<DesktopApi["updates"]>;
   children: ReactNode;
 }) {
-  const { t } = useI18n();
+  const { formatter, t } = useI18n();
   const desktop = useDesktopRuntime();
   const auth = useAuth();
   const [state, setState] = useState<UpdateState | null>(null);
@@ -55,7 +57,11 @@ function UpdateSession({
     open: boolean;
   } | null>(null);
   const sequence = useRef(0);
-  const previousContext = useRef<UpdateContext | null>(null);
+  const previousContext = useRef<{
+    context: UpdateContext;
+    backend: string;
+    override: boolean;
+  } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -111,7 +117,12 @@ function UpdateSession({
     [deployment, backend, minimum],
   );
   const { showScopedToast, dismissScopedToast } = useScopedToast(
-    JSON.stringify([ready, context]),
+    JSON.stringify([
+      ready,
+      context,
+      desktop.settings.backendBaseUrl,
+      desktop.settings.backendOverrideEnabled,
+    ]),
   );
 
   const dispatch = useCallback(
@@ -129,41 +140,73 @@ function UpdateSession({
     [api],
   );
 
+  // Changing servers retires the native controller even if both servers report
+  // identical versions. This identity stays local; only `context` crosses IPC.
+  const owner = desktop.settings.backendBaseUrl;
+  const override = !!desktop.settings.backendOverrideEnabled;
   useEffect(() => {
-    if (!supported || context === previousContext.current) return;
-    if (!ready && !previousContext.current) return;
-    // Withdraw old offers even while the next admission is being resolved.
-    // Only the very first settled context can trigger release discovery.
-    const type = previousContext.current ? "context" : "startup";
-    previousContext.current = context;
+    const previous = previousContext.current;
+    if (!supported || (!ready && !previous)) return;
+    if (
+      previous?.context === context &&
+      previous.backend === owner &&
+      previous.override === override
+    )
+      return;
+    // Only the first settled context can trigger release discovery.
+    const type = previous ? "context" : "startup";
+    previousContext.current = { context, backend: owner, override };
     setChoice(null);
     void dispatch({ type, context }).catch(() => {});
-  }, [context, dispatch, ready, supported]);
+  }, [context, dispatch, owner, override, ready, supported]);
 
   function review(version: string) {
     setChoice({ version, open: true });
   }
 
-  function run(command: UserUpdateCommand) {
+  function run(command: UserUpdateCommand, fromMenu = false) {
     if (!ready || !state) return;
     const current = captureLocalAdmissionGuard();
     const checking = command.type === "check" || command.type === "channel";
     dismissScopedToast();
-    const failed = () => {
+    if (fromMenu)
+      showScopedToast(t("settings:updates.checking"), "info", 12_000);
+    const failed = (result?: UpdateState) => {
       if (!current()) return;
       if (command.type === "install")
         setChoice({ version: command.version, open: false });
-      const message = checking
-        ? t("desktop:updater.checkFailedTitle")
-        : command.type === "install"
-          ? t("settings:updates.failed")
-          : t("settings:updates.saveFailed");
+      if (result?.issue === "limited") {
+        const time = result.retryAt;
+        showScopedToast(
+          time && time > Date.now()
+            ? t("desktop:updater.limitedUntil", {
+                time: formatter.formatInstant(time, {
+                  dateStyle: "short",
+                  timeStyle: "medium",
+                }),
+              })
+            : t("desktop:updater.limited"),
+          "info",
+        );
+        return;
+      }
+      const message =
+        result?.issue === "preferences"
+          ? t("settings:updates.saveFailed")
+          : result?.issue === "network"
+            ? t("desktop:updater.network")
+            : result?.issue === "unavailable" || checking
+              ? t("desktop:updater.unconfirmed")
+              : command.type === "install"
+                ? t("desktop:updater.installFailed")
+                : t("settings:updates.saveFailed");
       // Retry discovery, never installation. A new offer needs explicit approval.
       showScopedToast(
         message,
         "error",
         undefined,
-        checking || command.type === "install"
+        result?.issue === "network" ||
+          (command.type === "install" && result?.issue !== "unavailable")
           ? {
               kind: "retry",
               autoDismiss: true,
@@ -178,13 +221,16 @@ function UpdateSession({
     void dispatch(command)
       .then((next) => {
         if (!current() || !next) return;
+        if (fromMenu) dismissScopedToast();
         if (
           next.phase === "error" &&
           (command.type !== "automatic" || state.phase !== "error")
         ) {
-          failed();
+          failed(next);
         } else if (checking && next.phase === "available" && next.version) {
           review(next.version);
+        } else if (checking && next.phase === "unpublished") {
+          showScopedToast(t("desktop:updater.unpublished"), "info");
         } else if (checking && next.phase === "current") {
           showScopedToast(
             t(checkResult[next.compatibility]),
@@ -192,13 +238,21 @@ function UpdateSession({
           );
         }
       })
-      .catch(failed);
+      .catch(() => failed());
   }
+
+  const requestCheck = useEffectEvent(() => {
+    if (!ready || !state) {
+      showScopedToast(t("desktop:updater.unavailableTitle"), "info");
+    } else if (!isUpdating(state.phase)) {
+      run({ type: "check" }, true);
+    }
+  });
+  useEffect(() => api.onCheckRequested?.(() => requestCheck()), [api]);
 
   const version = state?.version;
   const selection = choice?.version === version ? choice : null;
-  const installing =
-    state?.phase === "downloading" || state?.phase === "installing";
+  const installing = state && isUpdating(state.phase);
   const present =
     state?.phase === "available" && (selection?.open ?? state.prompt);
   return (

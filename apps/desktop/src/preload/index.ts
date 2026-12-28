@@ -48,6 +48,16 @@ const updates: NoQuitLingoDesktopApi["updates"] =
   process.argv.includes(`--noquitlingo-update-origin=${location.origin}`)
     ? {
         getState: () => ipcRenderer.invoke(UPDATE_IPC_CHANNELS.getState),
+        onCheckRequested: (listener) => {
+          const handler = () => listener();
+          ipcRenderer.on(UPDATE_IPC_CHANNELS.requestCheck, handler);
+          return () => {
+            ipcRenderer.removeListener(
+              UPDATE_IPC_CHANNELS.requestCheck,
+              handler,
+            );
+          };
+        },
         dispatch: (command) =>
           ipcRenderer.invoke(UPDATE_IPC_CHANNELS.dispatch, command),
         subscribe: (listener) => {
@@ -105,14 +115,6 @@ const podcastTranscription: NoQuitLingoDesktopApi["podcastTranscription"] =
 contextBridge.exposeInMainWorld("noQuitLingoDesktop", {
   ...(podcastTranscription ? { podcastTranscription } : {}),
   ...(updates ? { updates } : {}),
-  ...(process.isMainFrame &&
-  location.protocol === "http:" &&
-  process.argv.includes(`--noquitlingo-release-origin=${location.origin}`)
-    ? {
-        checkDesktopRelease: () =>
-          ipcRenderer.invoke(UPDATE_IPC_CHANNELS.checkRelease),
-      }
-    : {}),
   connectedOnly: process.argv.includes("--noquitlingo-connected-only"),
   bindBackend: process.isMainFrame
     ? (slot, origin) =>

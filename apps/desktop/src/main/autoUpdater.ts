@@ -1,8 +1,6 @@
 import {
   app,
-  dialog,
   ipcMain,
-  shell,
   type BrowserWindow,
   type IpcMainInvokeEvent,
 } from "electron";
@@ -23,11 +21,12 @@ import {
 } from "@noquitlingo/shared/updates";
 import { noquitlingo } from "../../package.json";
 import { UPDATE_IPC_CHANNELS } from "../shared/ipc";
-import { translateDesktopMessage } from "./i18n";
-import { checkManualRelease, manualReleaseAsset } from "./manualReleaseCheck";
-import { isUpdateVersion, prepareWindowsUpdate } from "./windowsReleaseCheck";
-
-declare const __NOQUITLINGO_OFFICIAL_UPDATES__: boolean;
+import {
+  desktopUpdateTarget,
+  withDesktopInstaller,
+  type DesktopHandoff,
+} from "./desktopInstaller";
+import { isUpdateVersion } from "./windowsReleaseCheck";
 
 function record(value: unknown): value is Record<string, unknown> {
   return (
@@ -52,19 +51,19 @@ function validCommand(value: unknown): value is UpdateCommand {
       return isUpdateVersion(value.version);
     case "context":
     case "startup": {
-      const context = value.context;
-      if (!record(context) || Object.keys(context).length !== 3) return false;
-      const { deployment, backend_version, minimum_client_version } = context;
+      const { context } = value;
       return (
-        (deployment === "hosted" ||
-          deployment === "self_hosted" ||
-          deployment === "local") &&
-        (backend_version === null ||
-          (typeof backend_version === "string" &&
-            backend_version.length <= 96 &&
-            /^[a-zA-Z0-9._+-]+$/.test(backend_version))) &&
-        (minimum_client_version === null ||
-          isUpdateVersion(minimum_client_version))
+        record(context) &&
+        Object.keys(context).length === 3 &&
+        (context.deployment === "hosted" ||
+          context.deployment === "self_hosted" ||
+          context.deployment === "local") &&
+        (context.backend_version === null ||
+          (typeof context.backend_version === "string" &&
+            context.backend_version.length <= 96 &&
+            /^[a-zA-Z0-9._+-]+$/.test(context.backend_version))) &&
+        (context.minimum_client_version === null ||
+          isUpdateVersion(context.minimum_client_version))
       );
     }
     default:
@@ -97,32 +96,34 @@ function savePreferences(path: string, preferences: UpdatePreferences) {
   }
 }
 
+declare const __NOQUITLINGO_OFFICIAL_UPDATES__: boolean;
+
 export function createDesktopAutoUpdater(options: {
   rendererOrigin: string | null;
   getMainWindow: () => BrowserWindow | null;
+  showMainWindow: () => void;
   isTrustedSender: (event: IpcMainInvokeEvent) => boolean;
   canUpdate: () => boolean;
   install: (
     signal: AbortSignal,
     installing: () => void,
-    quitAndInstall: () => void,
+    prepare: DesktopHandoff,
   ) => Promise<void>;
   logDesktop: (message: string) => void;
 }) {
   const setting = process.env.NOQUITLINGO_DESKTOP_AUTO_UPDATE;
-  const manualAsset = manualReleaseAsset(process.platform, process.arch);
+  const target = desktopUpdateTarget();
   const enabled =
     __NOQUITLINGO_OFFICIAL_UPDATES__ &&
     app.isPackaged &&
-    (manualAsset !== null ||
-      (process.platform === "win32" && process.arch === "x64")) &&
+    !!target &&
     (setting === undefined ||
       setting === "1" ||
       setting.toLowerCase() === "true") &&
     !!options.rendererOrigin;
   let controller: UpdateController | null = null;
-  let hasContext = false;
   let preparing = false;
+  let hasContext = false;
   let menuPending = false;
 
   function trustedFrame() {
@@ -132,9 +133,9 @@ export function createDesktopAutoUpdater(options: {
     const frame = win.webContents.mainFrame;
     if (frame.detached) return null;
     const url = URL.parse(frame.url);
-    if (url?.protocol !== "http:" || url.origin !== options.rendererOrigin)
-      return null;
-    return frame;
+    return url?.protocol === "http:" && url.origin === options.rendererOrigin
+      ? frame
+      : null;
   }
 
   function admitted(event: IpcMainInvokeEvent) {
@@ -147,98 +148,13 @@ export function createDesktopAutoUpdater(options: {
     );
   }
 
-  async function retryCheck() {
-    const choice = await dialog.showMessageBox({
-      type: "error",
-      title: translateDesktopMessage("desktop:updater.checkFailedTitle"),
-      message: translateDesktopMessage("desktop:updater.checkFailedMessage"),
-      detail: translateDesktopMessage("desktop:updater.checkFailedDetail"),
-      buttons: [
-        translateDesktopMessage("desktop:updater.actions.tryAgain"),
-        translateDesktopMessage("desktop:updater.actions.close"),
-      ],
-      cancelId: 1,
-      noLink: true,
-    });
-    return choice.response === 0;
-  }
-
-  async function checkRelease() {
-    if (!manualAsset || menuPending) return;
-    const frame = trustedFrame();
-    if (!frame) return;
-    menuPending = true;
-    try {
-      while (trustedFrame() === frame && options.canUpdate()) {
-        try {
-          const version = await checkManualRelease(
-            app.getVersion(),
-            manualAsset,
-          );
-          if (trustedFrame() !== frame || !options.canUpdate()) return;
-          const { response } = await dialog.showMessageBox({
-            type: "info",
-            title: translateDesktopMessage(
-              version
-                ? "desktop:updater.updateFoundTitle"
-                : "desktop:updater.upToDateTitle",
-            ),
-            message: version
-              ? translateDesktopMessage(
-                  "desktop:updater.releaseAvailableMessage",
-                  { version },
-                )
-              : translateDesktopMessage("desktop:updater.upToDateMessage"),
-            buttons: version
-              ? [
-                  translateDesktopMessage(
-                    "desktop:updater.actions.viewRelease",
-                  ),
-                  translateDesktopMessage("desktop:updater.actions.later"),
-                ]
-              : [translateDesktopMessage("desktop:updater.actions.ok")],
-            cancelId: version ? 1 : 0,
-            noLink: true,
-          });
-          if (
-            version &&
-            response === 0 &&
-            trustedFrame() === frame &&
-            options.canUpdate()
-          ) {
-            await shell.openExternal(
-              `https://github.com/NoQuitLingo/noquitlingo/releases/tag/desktop-v${version}`,
-            );
-          }
-          return;
-        } catch {
-          if (
-            trustedFrame() !== frame ||
-            !options.canUpdate() ||
-            !(await retryCheck())
-          )
-            return;
-        }
-      }
-    } finally {
-      menuPending = false;
-    }
-  }
-
-  ipcMain.handle(UPDATE_IPC_CHANNELS.checkRelease, (event, ...args) => {
-    if (!manualAsset || args.length || !admitted(event))
-      throw new Error("Release check unavailable");
-    return checkRelease();
-  });
-
   function connect(): UpdateController {
     if (controller) return controller;
+    if (!target) throw new Error("Unsupported update target");
     const path = join(app.getPath("userData"), "desktop-updates.json");
     const current = createUpdateController({
       target: {
-        platform: "windows",
-        distribution: "nsis",
-        arch: "x64",
+        ...target,
         installed_version: app.getVersion(),
         installed_build: null,
         minimum_server_version: noquitlingo.minimumServerVersion,
@@ -246,21 +162,34 @@ export function createDesktopAutoUpdater(options: {
       fetch,
       preferences: readPreferences(path),
       savePreferences: (preferences) => savePreferences(path, preferences),
-      async install(offer, signal, authorize) {
-        // A retired controller may still be releasing electron-updater's cache.
+      async install(offer, signal, authorize, progress) {
         if (preparing) throw new Error("Update in progress");
         preparing = true;
         try {
-          const apply = await prepareWindowsUpdate(offer, signal);
-          signal.throwIfAborted();
-          const installing = await authorize();
-          signal.throwIfAborted();
-          if (!trustedFrame() || !options.canUpdate())
-            throw new Error("Update unavailable");
-          await options.install(signal, installing, apply);
+          await withDesktopInstaller(
+            offer,
+            signal,
+            () => progress("verifying"),
+            async (prepare) => {
+              signal.throwIfAborted();
+              const installing = await authorize();
+              signal.throwIfAborted();
+              if (
+                controller !== current ||
+                !trustedFrame() ||
+                !options.canUpdate()
+              )
+                throw new Error("Update owner unavailable");
+              await options.install(signal, installing, async () => {
+                const restart = await prepare();
+                progress("restarting");
+                return restart;
+              });
+            },
+          );
         } catch (error) {
           if (!signal.aborted)
-            options.logDesktop("Desktop update installation deferred.");
+            options.logDesktop(`Desktop update deferred: ${target?.platform}`);
           throw error;
         } finally {
           preparing = false;
@@ -276,39 +205,35 @@ export function createDesktopAutoUpdater(options: {
   }
 
   ipcMain.handle(UPDATE_IPC_CHANNELS.getState, (event, ...args) =>
-    !manualAsset && args.length === 0 && admitted(event)
-      ? connect().getState()
-      : null,
+    args.length === 0 && admitted(event) ? connect().getState() : null,
   );
   ipcMain.handle(
     UPDATE_IPC_CHANNELS.dispatch,
     async (event, ...args: unknown[]) => {
       const [command] = args;
-      if (
-        manualAsset ||
-        args.length !== 1 ||
-        !admitted(event) ||
-        !validCommand(command)
-      )
+      if (args.length !== 1 || !admitted(event) || !validCommand(command))
         return null;
-      if (command.type === "startup" || command.type === "context")
+      const current = connect();
+      if (command.type === "context" || command.type === "startup")
         hasContext = true;
       if (!hasContext) return null;
-      const current = connect();
-      const state = await current.dispatch(command);
-      return controller === current && trustedFrame() === event.senderFrame
-        ? state
-        : null;
+      const frame = event.senderFrame;
+      const result = current.dispatch(command);
+      if (
+        menuPending &&
+        (command.type === "startup" || command.type === "context")
+      ) {
+        menuPending = false;
+        frame?.send(UPDATE_IPC_CHANNELS.requestCheck);
+      }
+      const state = await result;
+      return controller === current && trustedFrame() === frame ? state : null;
     },
   );
 
   return {
     rendererArguments: enabled
-      ? [
-          manualAsset
-            ? `--noquitlingo-release-origin=${options.rendererOrigin}`
-            : `--noquitlingo-update-origin=${options.rendererOrigin}`,
-        ]
+      ? [`--noquitlingo-update-origin=${options.rendererOrigin}`]
       : [],
     disconnect() {
       const retired = controller;
@@ -316,60 +241,18 @@ export function createDesktopAutoUpdater(options: {
       hasContext = false;
       retired?.dispose();
     },
-    async checkForUpdatesFromMenu() {
-      if (menuPending) return;
-      if (manualAsset && trustedFrame() && options.canUpdate())
-        return checkRelease();
-      const current = controller;
-      if (current && hasContext && trustedFrame() && options.canUpdate()) {
-        menuPending = true;
-        try {
-          // The web prompt is shared. Only the native menu needs its own
-          // feedback when there is no prompt to show.
-          while (
-            controller === current &&
-            trustedFrame() &&
-            options.canUpdate()
-          ) {
-            const state = await current.dispatch({ type: "check" });
-            if (
-              controller !== current ||
-              !trustedFrame() ||
-              !options.canUpdate()
-            )
-              return;
-            if (state.phase === "current") {
-              const message = {
-                compatible: "settings:updates.current",
-                unknown: "settings:updates.unknown",
-                client_too_old: "settings:updates.noUpgrade",
-                server_too_old: "settings:updates.serverTooOld",
-              } as const;
-              await dialog.showMessageBox({
-                type: "info",
-                title: translateDesktopMessage("desktop:menu.checkForUpdates"),
-                message: translateDesktopMessage(message[state.compatibility]),
-                buttons: [
-                  translateDesktopMessage("desktop:updater.actions.ok"),
-                ],
-              });
-            }
-            if (state.phase !== "error") return;
-            if (!(await retryCheck())) return;
-          }
-        } finally {
-          menuPending = false;
+    // The menu is another entry to the same renderer-owned manual check. It
+    // cannot approve an installer or introduce a second set of result dialogs.
+    checkForUpdatesFromMenu: enabled
+      ? () => {
+          if (!options.canUpdate()) return;
+          options.showMainWindow();
+          // On macOS the app menu outlives its last window. Deliver one request
+          // when a newly opened renderer is ready, not to an empty frame.
+          const frame = trustedFrame();
+          if (frame && controller) frame.send(UPDATE_IPC_CHANNELS.requestCheck);
+          else menuPending = true;
         }
-        return;
-      }
-      await dialog.showMessageBox({
-        type: "info",
-        title: translateDesktopMessage("desktop:updater.unavailableTitle"),
-        message: translateDesktopMessage("desktop:updater.unavailableMessage"),
-        detail: translateDesktopMessage("desktop:updater.unavailableDetail"),
-        buttons: [translateDesktopMessage("desktop:updater.actions.close")],
-        noLink: true,
-      });
-    },
+      : undefined,
   };
 }

@@ -107,12 +107,17 @@ function validateOffer(input: UpdateCheckRequest, offer: UpdateOffer) {
   )
     invalid();
 
-  const name = android
-    ? `noquitlingo-android-v${offer.version}-${offer.build}.apk`
-    : `noquitlingo-desktop-${offer.version}-win-x64.exe`;
+  const name = {
+    windows: `noquitlingo-desktop-${offer.version}-win-x64.exe`,
+    macos: `noquitlingo-desktop-${offer.version}-mac-arm64.zip`,
+    linux: `noquitlingo-desktop-${offer.version}-linux-amd64.deb`,
+    android: `noquitlingo-android-v${offer.version}-${offer.build}.apk`,
+  }[input.platform];
   const expected = android
     ? [`${name}.sha256`]
-    : ["latest.yml", `${name}.blockmap`];
+    : input.platform === "windows"
+      ? ["latest.yml", `${name}.blockmap`]
+      : [];
   if (
     offer.installer.name !== name ||
     !Array.isArray(offer.assets) ||
@@ -290,6 +295,16 @@ export async function validateDecision(
         compareVersion(input.installed_version, input.minimum_client_version) >=
           0)) ||
     (result.latest_version !== null && !isRelease(result.latest_version)) ||
+    (result.latest_version === null &&
+      (result.recommended !== null ||
+        result.latest_minimum_server_version !== null)) ||
+    (input.platform !== "android" &&
+      result.latest_version !== null &&
+      ((input.channel !== "preview" &&
+        result.latest_version.includes("-beta.")) ||
+        (result.status === "up_to_date" &&
+          compareVersion(result.latest_version, input.installed_version) >
+            0))) ||
     (result.latest_minimum_server_version !== null &&
       !isRelease(result.latest_minimum_server_version)) ||
     !Array.isArray(result.notes)
@@ -300,5 +315,11 @@ export async function validateDecision(
     return null;
   }
   validateOffer(input, result.recommended);
+  if (
+    input.platform !== "android" &&
+    (!result.latest_version ||
+      compareVersion(result.latest_version, result.recommended.version) < 0)
+  )
+    invalid();
   return verifyProof(input, result.recommended, result.proof);
 }

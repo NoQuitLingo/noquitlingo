@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "La recherche de mises à jour est temporairement limitée. Réessayez après {{time}}.",
+    "limited": "La recherche de mises à jour est temporairement limitée. Réessayez plus tard.",
+    "network": "Impossible de joindre le service de mise à jour. Vérifiez votre connexion ou réessayez plus tard.",
+    "unconfirmed": "Impossible de confirmer la dernière version. Réessayez plus tard.",
+    "unpublished": "Aucune version n’est encore disponible pour cet appareil sur le canal sélectionné.",
+    "installFailed": "La mise à jour n’a pas abouti. Relancez la recherche de mises à jour.",
+    "verifying": "Vérification de la mise à jour…",
+    "restarting": "Redémarrage de NoQuitLingo…",
     "unavailableTitle": "Mises à jour indisponibles",
     "unavailableMessage": "Cette installation ne peut pas rechercher automatiquement les mises à jour.",
     "unavailableDetail": "Installez la dernière version depuis le même emplacement que celui utilisé pour installer NoQuitLingo.",
@@ -66,7 +74,7 @@
       "close": "Fermer",
       "tryAgain": "Réessayer",
       "ok": "OK",
-      "viewRelease": "Voir la version",
+      "updateNow": "Mettre à jour maintenant",
       "restartNow": "Installer et redémarrer",
       "later": "Plus tard"
     }

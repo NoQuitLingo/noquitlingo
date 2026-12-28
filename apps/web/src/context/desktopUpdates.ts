@@ -2,6 +2,15 @@ import { createContext, useContext, useLayoutEffect } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { UpdateCommand, UpdateState } from "@noquitlingo/shared/updates";
 
+export function isUpdating(phase: UpdateState["phase"]) {
+  return (
+    phase === "downloading" ||
+    phase === "verifying" ||
+    phase === "installing" ||
+    phase === "restarting"
+  );
+}
+
 export type UserUpdateCommand = Exclude<
   UpdateCommand,
   { type: "startup" | "context" }

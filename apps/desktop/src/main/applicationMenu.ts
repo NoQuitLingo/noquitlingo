@@ -7,7 +7,7 @@ interface SetupApplicationMenuOptions {
   sendRendererKey: (keyCode: string) => void;
   getDesktopLogDir: () => string;
   getDesktopLogPath: () => string;
-  checkForUpdatesFromMenu: () => Promise<void>;
+  checkForUpdatesFromMenu?: () => void;
 }
 
 export function setupApplicationMenu({
@@ -99,9 +99,8 @@ export function setupApplicationMenu({
         },
         {
           label: translateDesktopMessage("desktop:menu.checkForUpdates"),
-          click: () => {
-            void checkForUpdatesFromMenu();
-          },
+          enabled: !!checkForUpdatesFromMenu,
+          click: () => checkForUpdatesFromMenu?.(),
         },
       ],
     },

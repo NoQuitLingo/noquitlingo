@@ -84,7 +84,7 @@ async function* download(
 ) {
   const signal = AbortSignal.any([
     parent,
-    AbortSignal.timeout(file.name.endsWith(".exe") ? 30 * 60_000 : 30_000),
+    AbortSignal.timeout(file.name === "latest.yml" ? 30_000 : 30 * 60_000),
   ]);
   const get = (url: string) =>
     transport(
@@ -237,6 +237,36 @@ async function withMirror<T>(
   }
 }
 
+// The shared verifier pins the exact target, both origins and both digests.
+// Only a transient network failure can restart a transfer from its mirror.
+export async function downloadApprovedInstaller(
+  installer: Artifact,
+  destination: string,
+  signal: AbortSignal,
+) {
+  await withMirror(signal, async (location) => {
+    if (location === "fallback_url") await unlink(destination);
+    await writeFile(
+      destination,
+      verified(installer, download(installer, location, signal)),
+      {
+        flag: "wx",
+        mode: 0o600,
+        signal,
+      },
+    );
+  });
+}
+
+export async function verifyInstallerBytes(
+  installer: Artifact,
+  stream: AsyncIterable<Uint8Array>,
+) {
+  for await (const _ of verified(installer, stream)) {
+    // Verify the staged file without buffering it in memory.
+  }
+}
+
 export function readWindowsReleaseFeed(
   offer: UpdateOffer,
   signal: AbortSignal,
@@ -250,6 +280,7 @@ export function readWindowsReleaseFeed(
 export async function prepareWindowsUpdate(
   offer: UpdateOffer,
   signal: AbortSignal,
+  verifying: () => void,
 ) {
   const { installer, version } = offer;
   const updater = new WindowsInstaller();
@@ -278,16 +309,7 @@ export async function prepareWindowsUpdate(
         this.executor.download = async (url, destination) => {
           if (url.href !== installer.url)
             throw new Error("Unexpected installer URL");
-          await withMirror(signal, async (location) => {
-            // writeFile opens exclusively before consuming the async iterator
-            // and closes the partial file before a transport error escapes.
-            if (location === "fallback_url") await unlink(destination);
-            const stream = download(installer, location, signal);
-            await writeFile(destination, verified(installer, stream), {
-              flag: "wx",
-              signal,
-            });
-          });
+          await downloadApprovedInstaller(installer, destination, signal);
           return destination;
         };
       }
@@ -308,6 +330,7 @@ export async function prepareWindowsUpdate(
   try {
     const paths = await updater.downloadUpdate(result.cancellationToken);
     signal.throwIfAborted();
+    verifying();
     return await updater.verifyFiles(paths, installer, signal);
   } finally {
     signal.removeEventListener("abort", cancel);

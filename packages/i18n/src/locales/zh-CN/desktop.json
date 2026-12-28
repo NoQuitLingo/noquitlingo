@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "更新检查暂时受限。请在 {{time}} 后再次检查。",
+    "limited": "更新检查暂时受限，请稍后再试。",
+    "network": "无法连接到更新服务。请检查网络连接或稍后再试。",
+    "unconfirmed": "暂时无法确认最新版本，请稍后再试。",
+    "unpublished": "当前更新渠道暂未发布适用于此设备的版本。",
+    "installFailed": "更新未完成。请重新检查更新后再试。",
+    "verifying": "正在验证更新…",
+    "restarting": "正在重启 NoQuitLingo…",
     "unavailableTitle": "无法检查更新",
     "unavailableMessage": "此安装版本无法自动检查更新。",
     "unavailableDetail": "请从安装 NoQuitLingo 的同一来源获取最新版本。",
@@ -66,7 +74,7 @@
       "close": "关闭",
       "tryAgain": "重试",
       "ok": "确定",
-      "viewRelease": "查看发布页",
+      "updateNow": "立即更新",
       "restartNow": "安装并重启",
       "later": "稍后"
     }

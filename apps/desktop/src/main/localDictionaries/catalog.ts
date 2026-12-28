@@ -1417,6 +1417,11 @@ export class DesktopDictionaryCatalog {
       fail("source-changed");
     return bytes ?? fail("resource-missing");
   }
+  resume() {
+    if (!this.closed) return;
+    this.closed = false;
+    if (this.schedulePreparations()) void this.persist().catch(() => undefined);
+  }
   async close() {
     this.closed = true;
     for (const c of this.jobs.values()) c.abort();

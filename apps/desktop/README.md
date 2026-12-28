@@ -102,7 +102,7 @@ pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 - `NOQUITLINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
 - `NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
-- `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the Windows x64 updater and manual release checks on Apple Silicon and Linux amd64
+- `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the Update Center on Windows x64, Apple Silicon and Linux amd64
 - `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
 - `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`: set launch at login on Windows, macOS and packaged Linux (XDG Autostart). Leave unset to preserve the current setting.
 - `NOQUITLINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
@@ -119,7 +119,7 @@ Renderer gets a scoped `window.noQuitLingoDesktop` API:
 - `openLogDir()`
 - `openExternal(url)` (http/https only)
 - `getRuntimeInfo()`
-- `updates.getState()` / `updates.subscribe(listener)` / `updates.dispatch(command)` on supported builds only; installer URLs stay in the main process
+- `updates.getState()` / `updates.subscribe(listener)` / `updates.onCheckRequested(listener)` / `updates.dispatch(command)` on supported builds only; installer URLs stay in the main process
 - `openFileDialog(request)`
 - `pickFileFromDialog(request)` (open + read file payload)
 - `saveFileToDialog(request)` (save binary payload via native dialog)
@@ -358,18 +358,16 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 - Workflow: `.github/workflows/desktop-release.yml`
 - Push a new `desktop-vX.Y.Z` (Stable) or `desktop-vX.Y.Z-beta.N` (Preview) tag on a merged commit matching the package version and bundled release notes. This builds Windows x64, macOS Apple Silicon and Linux amd64. Approve macOS signing and notarization in the protected environment.
 - After all three builds pass, the workflow creates **one draft** with the unsigned `.exe`, notarized `.dmg`, `.deb`, their checksums and the Windows blockmap and `latest.yml`. Do not pre-create the release. Review it and publish manually. See [macOS direct downloads](../../docs/playbooks/desktop-runtime-release.md#macos-direct-downloads) for signing and verification.
-- The draft includes `update-manifest.json` for the Windows installer and its companion files. Publishing a draft does not activate an update. A manual Desktop Release run builds only the selected Windows or Linux rehearsal without creating a draft.
+- The draft also includes a macOS updater ZIP and one `update-manifest.json` covering Windows NSIS and its companions, the Mac ZIP and the Linux DEB. The DMG is for first installs. Publishing a draft does not activate an update. A manual Desktop Release run builds only the selected Windows or Linux rehearsal without creating a draft.
 - Required Linux repository variable:
   - `LUMORALINGO_DESKTOP_LINUX_MAINTAINER`: `Name <email@example.com>`
-- Linux release artifacts: verified `.deb`, `*.deb.sha256`, and `latest-linux.yml`
+- Linux staging artifacts: verified `.deb`, `*.deb.sha256`, `latest-linux.yml` and target metadata for the combined manifest.
 - Linux builds run on the fixed `ubuntu-22.04` baseline to avoid accidentally
   raising the sidecars' glibc requirement through a floating runner image.
 
 Run `.github/workflows/desktop-build.yml` manually for Windows checks and packaging, a verified Linux `.deb`, and an ad-hoc Apple Silicon DMG. Leave Windows-only beta publication off for the full rehearsal. The ad-hoc DMG is not notarized and is not for public distribution.
 
-Official macOS (Apple Silicon) and Linux (amd64) packages check for published desktop releases on GitHub only when you choose **Settings → About → Check for updates** or use the Help menu. Choose **View release** and install the DMG or DEB manually.
-
-On official Windows x64 builds, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The client verifies signed release metadata and the downloaded files. This does not replace Windows code signing. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
+On official Windows x64, Apple Silicon and Linux amd64 builds, use **Settings → About** to check for updates, change channels or turn off startup checks. The Update Center selects a compatible version independently of the learning server. **Update now** downloads and verifies the selected release, installs it and restarts the app. The operating system may ask for permission. Linux requires the installed Debian package and a working PolicyKit agent. The release proof does not replace platform signing. See [Desktop Update Center](../../docs/playbooks/desktop-runtime-release.md#desktop-update-center).
 
 Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
 checksum-identified `.deb` in clean VMs for all three releases and verify

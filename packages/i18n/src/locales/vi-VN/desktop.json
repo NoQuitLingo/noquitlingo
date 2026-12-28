@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "Việc kiểm tra bản cập nhật tạm thời bị giới hạn. Hãy kiểm tra lại sau {{time}}.",
+    "limited": "Việc kiểm tra bản cập nhật tạm thời bị giới hạn. Vui lòng kiểm tra lại sau.",
+    "network": "Không thể kết nối với dịch vụ cập nhật. Hãy kiểm tra kết nối hoặc thử lại sau.",
+    "unconfirmed": "Không thể xác nhận phiên bản mới nhất. Vui lòng kiểm tra lại sau.",
+    "unpublished": "Kênh đã chọn chưa có bản phát hành nào cho thiết bị này.",
+    "installFailed": "Cập nhật chưa hoàn tất. Hãy kiểm tra lại bản cập nhật trước khi thử lại.",
+    "verifying": "Đang xác minh bản cập nhật…",
+    "restarting": "Đang khởi động lại NoQuitLingo…",
     "unavailableTitle": "Không thể cập nhật",
     "unavailableMessage": "Bản cài đặt này không thể tự động kiểm tra bản cập nhật.",
     "unavailableDetail": "Hãy cài phiên bản mới nhất từ cùng nơi bạn đã cài NoQuitLingo.",
@@ -66,7 +74,7 @@
       "close": "Đóng",
       "tryAgain": "Thử lại",
       "ok": "OK",
-      "viewRelease": "Xem bản phát hành",
+      "updateNow": "Cập nhật ngay",
       "restartNow": "Cài đặt và khởi động lại",
       "later": "Để sau"
     }

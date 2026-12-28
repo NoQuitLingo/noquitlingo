@@ -1,7 +1,9 @@
 // The release service is independent of the learning server's OpenAPI schema.
 export type UpdateChannel = "stable" | "preview";
-type UpdateTarget =
+export type UpdateTarget =
   | { platform: "windows"; arch: "x64"; distribution: "nsis" }
+  | { platform: "macos"; arch: "arm64"; distribution: "zip" }
+  | { platform: "linux"; arch: "x64"; distribution: "deb" }
   | { platform: "android"; arch: "universal"; distribution: "apk" };
 
 type Installation = UpdateTarget & {
@@ -87,9 +89,14 @@ export type UpdateState = {
     | "checking"
     | "available"
     | "downloading"
+    | "verifying"
     | "installing"
+    | "restarting"
+    | "unpublished"
     | "current"
     | "error";
+  issue?: "limited" | "network" | "unavailable" | "install" | "preferences";
+  retryAt?: number;
   compatibility: "compatible" | "unknown" | "server_too_old" | "client_too_old";
   version: string | null;
   mandatory: boolean;
@@ -126,6 +133,7 @@ export type UpdateControllerOptions = {
     offer: UpdateOffer,
     signal: AbortSignal,
     authorize: AuthorizeUpdateInstall,
+    progress: (phase: "verifying" | "restarting") => void,
   ) => Promise<void>;
   fetch: (url: string, init: RequestInit) => Promise<Response>;
 };

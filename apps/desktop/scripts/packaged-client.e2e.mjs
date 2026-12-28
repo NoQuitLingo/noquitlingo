@@ -96,14 +96,8 @@ async function checkUpdater(page) {
   const state = await page.evaluate(() =>
     window.noQuitLingoDesktop.updates?.getState(),
   );
-  assert.equal(Boolean(state), official && windows);
+  assert.equal(Boolean(state), official);
   if (state) assert.equal(state.automatic, false);
-  assert.equal(
-    await page.evaluate(
-      () => typeof window.noQuitLingoDesktop.checkDesktopRelease === "function",
-    ),
-    official && !windows,
-  );
 }
 
 const requests = [];

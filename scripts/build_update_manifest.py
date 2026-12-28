@@ -26,7 +26,12 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 
 Channel = Literal["stable", "preview"]
-Platform = Literal["windows", "android"]
+Platform = Literal["windows", "macos", "linux", "android"]
+DESKTOP_TARGETS = {
+    "windows": ("x64", "nsis", "win-x64.exe"),
+    "macos": ("arm64", "zip", "mac-arm64.zip"),
+    "linux": ("x64", "deb", "linux-amd64.deb"),
+}
 Version = Annotated[
     str,
     Field(
@@ -53,7 +58,7 @@ class UpdateFile(BaseModel):
 
 
 def release_tag(platform: Platform, version: str) -> str:
-    family = "desktop" if platform == "windows" else "mobile"
+    family = "mobile" if platform == "android" else "desktop"
     return f"{family}-v{version}"
 
 
@@ -61,8 +66,8 @@ class UpdateManifest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     platform: Platform
-    arch: Literal["x64", "universal"]
-    distribution: Literal["nsis", "apk"]
+    arch: Literal["x64", "arm64", "universal"]
+    distribution: Literal["nsis", "zip", "deb", "apk"]
     version: Version
     build: Build | None = None
     channel: Channel
@@ -79,7 +84,9 @@ class UpdateManifest(BaseModel):
     @model_validator(mode="after")
     def supported_target(self) -> Self:
         expected = (
-            ("x64", "nsis") if self.platform == "windows" else ("universal", "apk")
+            ("universal", "apk")
+            if self.platform == "android"
+            else DESKTOP_TARGETS[self.platform][:2]
         )
         if (self.arch, self.distribution) != expected:
             raise ValueError("Unsupported update target")
@@ -94,9 +101,14 @@ class UpdateManifest(BaseModel):
         names = {f.name for f in self.assets}
         if len(names) != len(self.assets) or self.installer.name in names:
             raise ValueError("Duplicate release files")
-        if self.platform == "windows":
-            installer = f"noquitlingo-desktop-{self.version}-win-x64.exe"
-            required = {installer + ".blockmap", "latest.yml"}
+        if self.platform != "android":
+            suffix = DESKTOP_TARGETS[self.platform][2]
+            installer = f"noquitlingo-desktop-{self.version}-{suffix}"
+            required = (
+                {installer + ".blockmap", "latest.yml"}
+                if self.platform == "windows"
+                else set()
+            )
         else:
             installer = f"noquitlingo-android-v{self.version}-{self.build}.apk"
             required = {installer + ".sha256"}
@@ -109,11 +121,12 @@ def read_json(path: str):
     return json.loads((ROOT / path).read_text(encoding="utf-8"))
 
 
-def release_inputs(client: str) -> tuple[str, dict]:
+def release_inputs(client: str, platform: str = "windows") -> tuple[str, dict]:
     if client == "desktop":
         config = read_json("apps/desktop/package.json")
         minimum = config.get("noquitlingo", {}).get("minimumServerVersion")
-        target = dict(platform="windows", arch="x64", distribution="nsis")
+        arch, distribution, _ = DESKTOP_TARGETS[platform]
+        target = dict(platform=platform, arch=arch, distribution=distribution)
     else:
         config = read_json("apps/mobile/app.json")["expo"]
         if config["android"]["package"] != "com.noquitlingo.practice":
@@ -234,8 +247,11 @@ def main() -> None:
     mode.add_argument("--output", type=Path, help="New directory for this bundle only")
     parser.add_argument("--installer", type=Path)
     parser.add_argument("--build", type=int, help="Verified Android versionCode")
+    parser.add_argument("--platform", choices=DESKTOP_TARGETS)
     args = parser.parse_args()
-    tag, inputs = release_inputs(args.client)
+    if args.platform and args.client != "desktop":
+        parser.error("--platform is desktop-only")
+    tag, inputs = release_inputs(args.client, args.platform or "windows")
     version = inputs["version"]
     if args.check:
         print(f"{tag} ({inputs['channel']}) at {inputs['commit']}")
@@ -247,7 +263,7 @@ def main() -> None:
     if not args.installer or (args.client == "android") != (args.build is not None):
         parser.error("Staging requires --installer and, for Android only, --build")
     if args.client == "desktop":
-        name = f"noquitlingo-desktop-{version}-win-x64.exe"
+        name = f"noquitlingo-desktop-{version}-{DESKTOP_TARGETS[inputs['platform']][2]}"
         if args.installer.name != name:
             parser.error(f"Expected {name}")
     else:
@@ -259,8 +275,10 @@ def main() -> None:
         stage = Path(directory)
         shutil.copyfile(args.installer, stage / name)
         installer = describe(stage / name)
-        if args.client == "desktop":
+        if inputs["platform"] == "windows":
             assets = windows_assets(args.installer.parent, stage, installer, version)
+        elif args.client == "desktop":
+            assets = []
         else:
             checksum = stage / f"{name}.sha256"
             checksum.write_bytes(f"{installer.sha256}  {name}\n".encode("ascii"))

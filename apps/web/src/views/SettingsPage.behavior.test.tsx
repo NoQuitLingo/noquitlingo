@@ -1496,10 +1496,8 @@ describe("SettingsPage Storybook opener", () => {
 
     const originalBridge = window.noQuitLingoDesktop;
     const writeClipboardText = vi.fn().mockResolvedValue(true);
-    const checkDesktopRelease = vi.fn().mockResolvedValue(undefined);
     window.noQuitLingoDesktop = {
       writeClipboardText,
-      checkDesktopRelease,
     } as NonNullable<Window["noQuitLingoDesktop"]>;
     try {
       const { container } = renderSettingsPage();
@@ -1517,12 +1515,6 @@ describe("SettingsPage Storybook opener", () => {
       await user.click(navigation.getByRole("button", { name: "About" }));
       const about = sectionNamed("About");
       expect(await about.findByText("Version 1.2.3")).toBeInTheDocument();
-      expect(checkDesktopRelease).not.toHaveBeenCalled();
-      await user.click(
-        about.getByRole("button", { name: "Check for updates" }),
-      );
-      expect(checkDesktopRelease).toHaveBeenCalledOnce();
-      expect(about.queryByText("Check for updates automatically")).toBeNull();
       const copyVersion = about.getByRole("button", { name: "Copy version" });
       const notifications = within(
         screen.getByRole("region", { name: "Notifications" }),

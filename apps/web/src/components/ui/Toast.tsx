@@ -9,6 +9,7 @@ import React, {
   useState,
 } from "react";
 import type { ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@noquitlingo/i18n/react";
 import { ChevronRight, X } from "lucide-react";
 import { RetryIconButton } from "./RetryIconButton";
@@ -59,11 +60,19 @@ const DEFAULT_DURATION: Record<ToastType, number> = {
 };
 
 const ToastContext = React.createContext<ToastContextValue | null>(null);
+const NoticeHost = React.createContext<HTMLDivElement | null>(null);
+
+// Stateful notices share the normal stack, player clearance and RTL placement.
+export function CornerNotice({ children }: { children: ReactNode }) {
+  const host = React.useContext(NoticeHost);
+  return host ? createPortal(children, host) : null;
+}
 let nextToastId = 1;
 
 export const ToastProvider = ({ children }: ToastProviderProps) => {
   const { t } = useI18n();
   const [toasts, setToasts] = useState<ToastData[]>([]);
+  const [noticeHost, setNoticeHost] = useState<HTMLDivElement | null>(null);
 
   const addToast = useCallback(
     (
@@ -98,7 +107,7 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
 
   return (
     <ToastContext.Provider value={contextValue}>
-      {children}
+      <NoticeHost.Provider value={noticeHost}>{children}</NoticeHost.Provider>
       <div
         role="region"
         aria-label={t("common:a11y.notifications")}
@@ -108,11 +117,12 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
           const placedToasts = toasts.filter(
             (toast) => toast.placement === placement,
           );
-          if (placedToasts.length === 0) return null;
+          if (placement === "top" && placedToasts.length === 0) return null;
 
           return (
             <div
               key={placement}
+              ref={placement === "bottom" ? setNoticeHost : undefined}
               data-toast-placement={placement}
               className={`flex w-full flex-col items-center gap-2 lg:fixed lg:end-6 lg:z-[100] lg:w-auto lg:max-w-[calc(100vw-3rem)] lg:items-end ${placement === "top" ? "lg:top-[calc(1.5rem+env(safe-area-inset-top,0px)+var(--noquitlingo-titlebar-height,0px))]" : "lg:bottom-[calc(1.5rem+max(var(--app-player-notice-clearance,0px),var(--app-reader-notice-clearance,0px))+var(--app-upload-notice-clearance,0px))]"}`}
             >

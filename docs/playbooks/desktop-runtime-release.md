@@ -203,28 +203,29 @@ clearing are separate operations.
   preserves both services and the signed dictionary host. Only the signed
   outer DMG goes to `notarytool`. Require `Accepted`, staple, check Developer
   ID signatures and Gatekeeper and run the packaged probes before hashing.
-- **Publication:** only the final DMG and SHA-256 leave the signing job. The
-  draft also includes the unsigned Windows installer, its blockmap and
-  `latest.yml`, the Windows `update-manifest.json`, and the Linux `.deb`, with
-  checksums for all three installers. Preserve the manifest with the published
-  assets: it binds the Windows target, source commit, compatibility and file
-  digests without depending on temporary Actions artifacts.
+- **Publication:** keep the stapled DMG for first installs. The in-app updater
+  uses a ZIP made with `ditto` from the verified, stapled app copied out of that
+  DMG, before launch. The draft includes both Mac assets, the Windows installer,
+  its blockmap and `latest.yml`, the Linux `.deb` and `update-manifest.json`.
+  The `noquitlingo.desktop.v1` bundle binds all three update targets to one
+  commit, version and approval. Each target gets its own signed release proof.
   The write job refuses to replace a draft or published release. Do not
   pre-create the release, include pre-stapling blockmaps or put the DMG in the
-  Windows update manifest. Download and verify the DMG from the draft with
+  in-app update manifest. Download and verify the DMG from the draft with
   `shasum -a 256 -c <filename>.dmg.sha256` and check first launch from a fresh
   Mac download before separately approving publication. A signed app exposes
   the certificate's publisher identity. On failure, leave the draft unpublished;
   correct the source under a new version rather than moving a release tag.
 
-### macOS and Linux release checks
+### Desktop Update Center
 
-Official Apple Silicon and Linux amd64 builds offer **Help → Check for Updates** and **Settings → About**. A user-initiated check reads public GitHub releases anonymously, not the learning server or Windows catalog. Match published `desktop-v` tags to the exact DMG or DEB asset; Preview installations can also see newer stable releases. Do not use GitHub's repository-wide “latest” alias: desktop releases use `--latest=false` and share a repository with other release families. **View release** opens the matching tag page in the browser. Installation is manual. There is no background download, installer IPC or server compatibility decision on these platforms.
+Official Windows x64, macOS arm64 and Linux amd64 builds opt in at build time with `NOQUITLINGO_OFFICIAL_UPDATES=true`. **Help → Check for Updates** and **Settings → About** use the same controller and corner notices. An empty channel is not proof of currency. A retry time must come from the server. Never query the GitHub release list from the app.
 
-### Windows release detection
+Deploy the multi-target Update Center Worker before activating a bundled desktop release. Use the matching publisher for sync, activation, withdrawal and renewal. Review the digest of the complete bundle. One tag is activated or withdrawn atomically; GitHub publication alone never enables updates. Legacy Windows-only releases remain Windows-only.
 
-Official Windows x64 builds opt in at build time with `NOQUITLINGO_OFFICIAL_UPDATES=true`.
-The updater trusts the main frame only while Electron owns the packaged renderer listener. Signing does not enable the updater. The trusted bundled renderer exposes **Settings → About**. Stable is the default;
+After explicit approval, revalidate the signed offer before transfer and before handing off. Stop both sidecars and close databases before installation. Windows uses NSIS; macOS uses the native signed-app updater with a private loopback feed of the verified ZIP; Linux requires the installed DEB, `pkexec` authorization and `dpkg`. Never substitute a shell command, arbitrary download URL or unattended privilege elevation. Before activation, qualify signed upgrades, declined authorization, interrupted transfers and recovery on each real platform.
+
+Only the packaged main frame is trusted: the Electron-owned listener on Windows or the verified bundled sidecar on macOS and Linux. Operator-provided renderers and sidecar commands cannot opt into the updater. Signing alone does not enable it. Stable is the default;
 Preview also sees compatible Stable upgrades. Changing channels never downgrades
 an installation. Automatic checks use a six-hour cooldown; manual checks bypass it.
 
@@ -239,7 +240,7 @@ Clients verify the signed release proof against the installer and companion file
 They recheck the offer before downloading and again before handing it to the OS.
 A transient download failure may retry the same verified release on GitHub,
 never a different latest release.
-A digest or policy failure stops installation. **Update** approves the download,
+A digest or policy failure stops installation. **Update now** approves the download,
 verified shutdown and restart; Windows may still show a security prompt. Content
 digests do not establish an Authenticode publisher identity.
 

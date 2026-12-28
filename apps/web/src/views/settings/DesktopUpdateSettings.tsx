@@ -1,11 +1,9 @@
-import { useContext, useState } from "react";
+import { useContext } from "react";
 import { CircleArrowUp } from "lucide-react";
 import { useI18n } from "@noquitlingo/i18n/react";
 import { LatestReleaseRequirement } from "../../components/desktop/DesktopUpdatePrompt";
 import { Button, Select } from "../../components/ui";
-import { useOptionalToast } from "../../components/ui/Toast";
-import { DesktopUpdates } from "../../context/desktopUpdates";
-import { getDesktopReleaseCheck } from "../../utils/desktopBridge";
+import { DesktopUpdates, isUpdating } from "../../context/desktopUpdates";
 import { SettingsRow, Toggle } from "./SettingsControls";
 
 export function DesktopUpdateIndicator() {
@@ -31,48 +29,18 @@ export function DesktopUpdateIndicator() {
 export function DesktopUpdateSettings() {
   const { t } = useI18n();
   const updates = useContext(DesktopUpdates);
-  const checkRelease = getDesktopReleaseCheck();
-  const [checking, setChecking] = useState(false);
-  const toast = useOptionalToast();
-  if (checkRelease) {
-    return (
-      <Button
-        className="my-2 self-start"
-        type="button"
-        variant="outline"
-        disabled={checking}
-        isLoading={checking}
-        onClick={async () => {
-          setChecking(true);
-          try {
-            await checkRelease();
-          } catch {
-            toast?.addToast(t("desktop:updater.checkFailedMessage"), "error");
-          } finally {
-            setChecking(false);
-          }
-        }}
-      >
-        {t(checking ? "settings:updates.checking" : "settings:updates.check")}
-      </Button>
-    );
-  }
   if (!updates) return null;
   const { state, run, review } = updates;
   const { phase, version, compatibility } = state;
-  const busy =
-    phase === "checking" || phase === "downloading" || phase === "installing";
+  const busy = phase === "checking" || isUpdating(phase);
   const automatic = t("settings:updates.automatic");
   const channelTitle = t("settings:updates.channel");
   return (
     <section
       aria-label={t("settings:updates.title")}
-      className="my-2 space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-4"
+      className="my-2 space-y-3"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-base font-semibold text-text-primary">
-          {t("settings:updates.title")}
-        </h3>
+      <div className="flex flex-wrap items-center gap-3">
         <Button
           type="button"
           variant="outline"
@@ -80,7 +48,13 @@ export function DesktopUpdateSettings() {
           isLoading={busy}
           onClick={() => run({ type: "check" })}
         >
-          {busy ? t(`settings:updates.${phase}`) : t("settings:updates.check")}
+          {phase === "verifying" || phase === "restarting"
+            ? t(`desktop:updater.${phase}`)
+            : phase === "checking" ||
+                phase === "downloading" ||
+                phase === "installing"
+              ? t(`settings:updates.${phase}`)
+              : t("settings:updates.check")}
         </Button>
       </div>
       {phase === "available" && version && (

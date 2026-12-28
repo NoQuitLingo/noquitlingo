@@ -312,5 +312,8 @@ export function registerPodcastTranscription(options: {
       throw new Error("podcast_device_unavailable");
     }
   });
-  return { disconnect };
+  return {
+    disconnect,
+    isBusy: () => !!active || changes.size > 0 || removals.size > 0,
+  };
 }

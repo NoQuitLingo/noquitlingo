@@ -165,7 +165,6 @@ type NativePathName =
 export type DesktopApi = {
   connectedOnly?: boolean;
   updates?: NoQuitLingoDesktopApi["updates"];
-  checkDesktopRelease?: NoQuitLingoDesktopApi["checkDesktopRelease"];
   bindBackend?: NoQuitLingoDesktopApi["bindBackend"];
   localDictionaries?: NoQuitLingoDesktopApi["localDictionaries"];
   mediaCache?: NoQuitLingoDesktopApi["mediaCache"];
@@ -344,10 +343,6 @@ export function isDesktopRuntime(): boolean {
 
 export function getDesktopPodcastTranscription() {
   return getDesktopApi()?.podcastTranscription;
-}
-
-export function getDesktopReleaseCheck() {
-  return getDesktopApi()?.checkDesktopRelease;
 }
 
 export function getDesktopUpdates() {

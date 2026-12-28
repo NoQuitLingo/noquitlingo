@@ -302,9 +302,15 @@ and must never skip the positive control.
 - Upload only after package verification, sidecar readiness, checksum check,
   required Chromium sandbox verification and [client and recovery checks](desktop-e2e-automation.md#packaged-client-acceptance)
   on the extracted DEB pass.
-- Stage `.deb`, `.deb.sha256`, and `latest-linux.yml` in Actions. Only the
-  package and checksum go into the shared desktop draft. Publishing requires
-  manual review; do not publish an AppImage on the stable channel.
+- Stage `.deb`, `.deb.sha256`, and `latest-linux.yml` in Actions. The release
+  workflow also stages `linux/x64/deb` metadata for the combined desktop
+  `update-manifest.json`. Publish the DEB and checksum, not the Linux feed.
+  Publishing and [Update Center activation](desktop-runtime-release.md#desktop-update-center)
+  are separate approvals. Do not publish an AppImage on the stable channel.
+- Qualify in-app upgrades from the installed DEB with an interactive PolicyKit
+  agent. Check authorization refusal, service recovery, successful package
+  replacement, restart and Chromium sandbox evidence. Extraction alone cannot
+  qualify an upgrade; first installs still use `apt` to resolve dependencies.
 
 ## Clean VM Qualification Matrix
 

@@ -82,7 +82,13 @@ if [[ "$1" == --release ]]; then
     [[ $(/usr/libexec/PlistBuddy -c "Print :com.apple.security.device.$device" "$tmp/entitlements.plist") == true ]]
   done
   for helper in "${helpers[@]}"; do verify_signer "$helper"; done
+  # Squirrel.Mac consumes a ZIP, not the DMG. Archive the signed copy before
+  # any probes launch it, with the notarization ticket for offline installs.
+  xcrun stapler staple "$app"
+  xcrun stapler validate "$app"
+  verify_signer "$app"
   spctl --assess --type execute "$app"
+  ditto -c -k --sequesterRsrc --keepParent "$app" "${dmg%.dmg}.zip"
 fi
 
 "${helpers[0]}" --sqlite-runtime-probe

@@ -30,7 +30,7 @@ export type DesktopNetworkSettings = {
 };
 
 export const UPDATE_IPC_CHANNELS = {
-  checkRelease: "desktop:updates:check-release",
+  requestCheck: "desktop:updates:request-check",
   getState: "desktop:updates:get-state",
   dispatch: "desktop:updates:dispatch",
   changed: "desktop:updates:changed",
@@ -386,8 +386,8 @@ export type DesktopDirectoryPage =
 export type NoQuitLingoDesktopApi = {
   connectedOnly: boolean;
   podcastTranscription?: import("./podcastTranscription").PodcastTranscriptionApi;
-  checkDesktopRelease?: () => Promise<void>;
   updates?: {
+    onCheckRequested(listener: () => void): () => void;
     getState(): Promise<UpdateState | null>;
     dispatch(command: UpdateCommand): Promise<UpdateState | null>;
     subscribe(listener: (state: UpdateState) => void): () => void;
