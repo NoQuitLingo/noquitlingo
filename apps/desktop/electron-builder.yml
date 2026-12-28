@@ -71,6 +71,10 @@ win:
   target:
     - nsis
 mac:
+  entitlements: assets/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: NoQuitLingo uses the microphone for voice practice and dictation when you start recording.
+    NSCameraUsageDescription: NoQuitLingo uses the camera when you choose to share it with the live assistant.
   files: &sidecarFiles
     - out/**
     - package.json

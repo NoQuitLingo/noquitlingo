@@ -55,6 +55,9 @@ mounted=false
 plist="$app/Contents/Info.plist"
 [[ $(plutil -extract CFBundleIdentifier raw "$plist") == com.noquitlingo.desktop ]]
 [[ $(plutil -extract CFBundleShortVersionString raw "$plist") == "$version" ]]
+for purpose in NSMicrophoneUsageDescription NSCameraUsageDescription; do
+  [[ -n $(plutil -extract "$purpose" raw "$plist") ]]
+done
 resources="$app/Contents/Resources"
 helpers=("$resources/backend/noquitlingo-backend" "$resources/backend/noquitlingo-dictionary-service" "$resources/mdict/darwin/$arch/mdict-host")
 for executable in "$app/Contents/MacOS/NoQuitLingo" "${helpers[@]}"; do
@@ -74,6 +77,10 @@ done
 codesign --verify --deep --strict "$app"
 if [[ "$1" == --release ]]; then
   verify_signer "$app"
+  codesign --display --entitlements - --xml "$app" > "$tmp/entitlements.plist"
+  for device in audio-input camera; do
+    [[ $(/usr/libexec/PlistBuddy -c "Print :com.apple.security.device.$device" "$tmp/entitlements.plist") == true ]]
+  done
   for helper in "${helpers[@]}"; do verify_signer "$helper"; done
   spctl --assess --type execute "$app"
 fi

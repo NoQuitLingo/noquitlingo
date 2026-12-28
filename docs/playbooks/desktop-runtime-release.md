@@ -193,6 +193,7 @@ clearing are separate operations.
   - `APPLE_API_KEY_BASE64`: Base64 App Store Connect team API key (`.p8`) for
     notarization, plus `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A Sign in
     with Apple key is not a notarization credential.
+- **Media access:** keep the main app's Hardened Runtime audio-input and camera entitlements and both usage descriptions. The release check inspects the signature in the mounted app copy. Test user-approved dictation and camera sharing on a Mac separately; signature checks do not exercise privacy consent.
 - **Signing:** review the exact commit and workflow before approving the
   environment. Approval permits signing and submission to Apple, not public
   release. Import the identity before freezing the two PyInstaller `--onefile`
