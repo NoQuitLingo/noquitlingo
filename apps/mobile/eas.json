@@ -1,6 +1,6 @@
 {
   "cli": {
-    "version": ">= 12.0.0",
+    "version": ">= 15.0.0",
     "appVersionSource": "remote"
   },
   "build": {
@@ -41,20 +41,23 @@
         "EXPO_PUBLIC_OFFICIAL_APK_UPDATES": "false"
       },
       "android": {
-        "buildType": "app-bundle"
+        "buildType": "app-bundle",
+        "credentialsSource": "remote",
+        "keystoreName": "NoQuitLingo Android"
       }
     },
     "github-release": {
       "extends": "production",
       "environment": "production",
-      "credentialsSource": "remote",
       "env": {
         "EXPO_PUBLIC_OFFICIAL_APK_UPDATES": "true",
         "EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS": "false",
         "EXPO_PUBLIC_PREVIEW_DIAGNOSTICS": "false"
       },
       "android": {
-        "buildType": "apk"
+        "buildType": "apk",
+        "credentialsSource": "remote",
+        "keystoreName": "NoQuitLingo App Signing"
       }
     }
   }

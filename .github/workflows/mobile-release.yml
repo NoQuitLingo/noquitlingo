@@ -65,15 +65,18 @@ jobs:
               packages/shared/src/releaseNotes/releases.json
           fi
 
-      - name: Require the official auto-incrementing release profile
+      - name: Check Android signing profiles and automatic versioning
         if: github.event_name == 'push' || inputs.target == 'android'
         run: |
           jq -e '
             .cli.appVersionSource == "remote" and
+            .build.production.android.credentialsSource == "remote" and
+            .build.production.android.keystoreName == "NoQuitLingo Android" and
             .build["github-release"].extends == "production" and
             (.build.production * .build["github-release"] |
               .autoIncrement == true and .android.buildType == "apk" and
-              .credentialsSource == "remote" and
+              .android.credentialsSource == "remote" and
+              .android.keystoreName == "NoQuitLingo App Signing" and
               .env.EXPO_PUBLIC_OFFICIAL_APK_UPDATES == "true" and
               .env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS == "false" and
               .env.EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS == "false")
@@ -134,8 +137,8 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION: ${{ needs.mobile-source.outputs.version }}
-          # Public fingerprint of the existing Expo Android release certificate.
-          EXPECTED_CERT_SHA256: 0f1665ded7516261792c94ac7814065c318bf423d2ae61072bff76e9e41c94f8
+          # Play app signing certificate, not the AAB upload certificate.
+          EXPECTED_CERT_SHA256: 4825df4493a885f5f957b609bdcea97f64a51660fbef3088765ac4b7005dadae
           EXPECTED_PACKAGE: com.noquitlingo.practice
         run: |
           apk_url=$(jq -er --arg sha "$GITHUB_SHA" '

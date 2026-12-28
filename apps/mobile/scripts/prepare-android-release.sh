@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# EAS builds the direct APK on a fresh worker. Gradle compiles the dictionary
-# reader from source for each Expo ABI; the archive contains no host binaries.
+# Both the Play bundle and the direct APK compile the dictionary reader
+# from source for each Android ABI on a fresh EAS worker.
 set -euo pipefail
-if [[ ${EAS_BUILD_PLATFORM:-} != android || ${EAS_BUILD_PROFILE:-} != github-release ]]; then
-  exit 0
-fi
+case "${EAS_BUILD_PLATFORM:-}:${EAS_BUILD_PROFILE:-}" in
+  android:production|android:github-release) ;;
+  *) exit 0 ;;
+esac
 
 if ! command -v rustup >/dev/null; then
   # Bootstrap only on the official Linux x64 worker, from a pinned Rust release.
