@@ -13,6 +13,29 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 - `full page E2E`: serve the real Web production build from a local HTTP server, mock only backend API routes, then launch real Electron and navigate to the target route. Use this for release/nightly/manual gates when the feature needs a true desktop plus true Web page check.
 - `route performance probe`: launch real Electron against a controlled or remote route, then reuse a generic runner for auth injection, request timelines, repeated measurements, reports, and cleanup. Keep feature behavior in a small scenario module.
 
+## Native podcast transcription
+
+Run the focused tests from the repo root, then build the shell and
+[stage the target worker](../../apps/desktop/README.md#on-device-podcast-transcription-in-desktop-dev):
+
+```bash
+cargo +1.98.1 test --locked --manifest-path apps/desktop/src/main/podcastTranscription/native/decoder/Cargo.toml
+node --test apps/desktop/scripts/podcast-transcription-*.test.mjs
+pnpm --filter @noquitlingo/desktop build
+pnpm --filter @noquitlingo/desktop build:podcast-transcriber
+pnpm --filter @noquitlingo/desktop exec node scripts/podcast-transcription-dev.e2e.mjs
+```
+
+Use stock development Electron (on headless Linux, use Xvfb). The gate opens
+a disposable profile and checks recovery from a missing sidecar, the loopback
+bridge, account binding, the model catalog and native device enumeration.
+Append `--model=/absolute/path/to/full.gguf` or `--model=/absolute/path/to/nano.gguf`
+to exercise the decoder and CPU inference against the bundled narration.
+Add `--gpu` to require a listed accelerator and manual selection, or `--auto`
+to check automatic selection including CPU retry. This copies the supplied
+model into the disposable profile; no model is downloaded.
+Without a model, passing the gate does not prove audio decoding or inference.
+
 ## Packaged Windows acceptance
 
 After a [Cloud-enabled Windows build](../../apps/desktop/README.md#windows), run

@@ -69,8 +69,7 @@ function podcastDevice(action: string, ...args: unknown[]) {
 
 const podcastTranscription: NoQuitLingoDesktopApi["podcastTranscription"] =
   process.isMainFrame &&
-  process.arch === "x64" &&
-  process.platform === "win32" &&
+  (location.protocol === "http:" || location.protocol === "https:") &&
   process.argv.includes(
     `--noquitlingo-podcast-device-origin=${location.origin}`,
   )

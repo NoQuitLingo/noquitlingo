@@ -8,7 +8,9 @@ import { Readable } from "node:stream";
 import test from "node:test";
 import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
 
-async function fixture(t, fetch, statfs = files.statfs) {
+import { supportsModel } from "../src/main/podcastTranscription/native/platform.mjs";
+
+async function fixture(t, fetch, statfs = files.statfs, platform = "win32") {
   const directory = await files.mkdtemp(path.join(tmpdir(), "podcast-models-"));
   t.after(() => files.rm(directory, { recursive: true, force: true }));
   const { PodcastModels, modelCatalog, modelsOverlap } = loadDesktopTs(
@@ -18,8 +20,9 @@ async function fixture(t, fetch, statfs = files.statfs) {
       "node:fs": fs,
       "node:fs/promises": { ...files, statfs },
       "node:path": path,
+      "./native/platform.mjs": { supportsModel },
     },
-    { URL, fetch },
+    { URL, fetch, process: { platform } },
   );
   // Substitute the three bytes "abc" only in this test's isolated module.
   const tiny = {
@@ -39,6 +42,21 @@ async function fixture(t, fetch, statfs = files.statfs) {
 }
 
 const signal = new AbortController().signal;
+
+test("portable runtimes expose only Cohere and reject unsupported installs before transfer", async (t) => {
+  for (const platform of ["linux", "darwin"]) {
+    const { models } = await fixture(t, assert.fail, files.statfs, platform);
+    assert.deepEqual(
+      Array.from(await models.status(), (m) => m.id),
+      ["nano", "full"],
+    );
+    await assert.rejects(
+      models.install("fun-asr-nano-2512", signal, assert.fail),
+      /Invalid model ID/,
+    );
+    await models.remove("nano");
+  }
+});
 
 test("only explicit installs fetch, follow anonymous HF redirects and publish verified files", async (t) => {
   const cdn = "https://us.aws.cdn.hf.co/asset?signature=fixture";

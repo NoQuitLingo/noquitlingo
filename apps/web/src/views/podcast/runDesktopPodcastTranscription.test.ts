@@ -152,6 +152,17 @@ describe("private on-device podcast transcription", () => {
     expect(runPodcastLocalTranscriptionFlow).not.toHaveBeenCalled();
   });
 
+  it("keeps a saved device choice private when the shell restarts without its worker", async () => {
+    const { request } = prepare(false);
+    vi.stubGlobal("window", {
+      localStorage,
+      noQuitLingoDesktop: { connectedOnly: false },
+    });
+    await expect(runDesktopPodcastTranscription(input())).rejects.toThrow();
+    expect(ensure).not.toHaveBeenCalled();
+    expect(request).not.toHaveBeenCalled();
+  });
+
   it("does not use installed Full or Cloud when the selected local engine is missing", async () => {
     const { device, request, resolveAudio } = prepare();
     setPodcastDevicePreferences({ model: "qwen3-asr-1.7b" });

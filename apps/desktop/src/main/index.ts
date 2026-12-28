@@ -1275,12 +1275,13 @@ function resolveAppUrl() {
   return app.isPackaged ? PROD_URL : DEV_URL;
 }
 
-function isLoopbackHttpUrl(rawUrl: string): boolean {
+function isLoopbackHttpUrl(rawUrl: string, allowHttps = false): boolean {
   try {
     const parsed = new URL(rawUrl);
     const hostname = parsed.hostname.toLowerCase();
     return (
-      parsed.protocol === "http:" &&
+      (parsed.protocol === "http:" ||
+        (allowHttps && parsed.protocol === "https:")) &&
       (hostname === "localhost" ||
         hostname === "127.0.0.1" ||
         hostname === "::1" ||
@@ -1690,7 +1691,7 @@ function createMainWindow(startupIssue?: StartupIssue) {
 
 async function createDiagnosticWindow(issue: StartupIssue) {
   // Retry must keep the regular window's preload arguments and origin guards.
-  if (connectedOnly) return createMainWindow(issue);
+  if (connectedOnly || podcastTranscription) return createMainWindow(issue);
   const styleOptions = getDesktopWindowStyleOptions();
 
   const win = new BrowserWindow({
@@ -2366,15 +2367,13 @@ const backendTransport = createBackendTransport(
       : mainWindow?.webContents,
   rendererOrigin,
 );
-const podcastTranscriberDirectory =
-  app.isPackaged || isLoopbackHttpUrl(rendererOrigin)
-    ? resolvePodcastTranscriberDirectory(
-        app.isPackaged
-          ? process.resourcesPath
-          : join(__dirname, "../../resources"),
-        app.isPackaged,
-      )
-    : undefined;
+const podcastTranscriberDirectory = isLoopbackHttpUrl(rendererOrigin, true)
+  ? resolvePodcastTranscriberDirectory(
+      app.isPackaged
+        ? process.resourcesPath
+        : join(__dirname, "../../resources"),
+    )
+  : undefined;
 const podcastTranscription = podcastTranscriberDirectory
   ? registerPodcastTranscription({
       runtimeDirectory: podcastTranscriberDirectory,
@@ -2384,11 +2383,13 @@ const podcastTranscription = podcastTranscriberDirectory
         assertTrustedIpcSender(event, channel);
       },
       getStore: getDesktopLocalDataStore,
-      // Same-origin dev accounts use the renderer's API proxy rather than a
-      // native route. A packaged app still requires an active native binding.
-      backend: () =>
-        backendTransport.getActiveBase() ??
-        (app.isPackaged ? undefined : rendererOrigin),
+      isActiveBackend(base) {
+        const active = backendTransport.getActiveBase();
+        if (active || connectedOnly) return base === active;
+        // Vite and the macOS/Linux sidecar can serve the API on the renderer
+        // origin. Preserve each deployment prefix in the exact owner scope.
+        return new URL(base).origin === rendererOrigin;
+      },
     })
   : undefined;
 const desktopAutoUpdater = createDesktopAutoUpdater({

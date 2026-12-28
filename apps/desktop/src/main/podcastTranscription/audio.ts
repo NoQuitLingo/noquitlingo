@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
 import { lstat, readFile, realpath } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
+import { normalizeFsPath } from "../pathSecurity";
+import { isPodcastAudioPath } from "./native/platform.mjs";
 
 // Read only the completed, owner-bound download index from desktopAudioLibrary.
 // Neither a filename found by scanning Downloads nor a renderer path is a grant.
@@ -49,11 +51,9 @@ export async function resolveAudio(
     typeof row.updatedAt !== "string" ||
     !row.updatedAt ||
     typeof row.path !== "string" ||
-    !/^[a-z]:[\\/][^:\0]+\.(mp3|aac|m4a|mp4|wav|flac|ogg|opus|webm|mpeg|oga)$/i.test(
-      row.path,
-    ) ||
+    !isPodcastAudioPath(row.path) ||
     !allowed(row.path) ||
-    (await realpath(row.path)).toLowerCase() !== resolve(row.path).toLowerCase()
+    normalizeFsPath(await realpath(row.path)) !== normalizeFsPath(row.path)
   ) {
     throw new Error("Episode not downloaded");
   }

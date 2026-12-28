@@ -2,6 +2,7 @@ import { utilityProcess } from "electron";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { toTimedTranscript } from "./timing";
+import { transcriberTarget } from "./native/platform.mjs";
 import type { PodcastModels } from "./models";
 import type { PodcastDevice } from "../../shared/podcastTranscription";
 
@@ -25,25 +26,15 @@ type Reply =
 
 export function resolvePodcastTranscriberDirectory(
   resources: string,
-  packaged: boolean,
 ): string | undefined {
-  if (process.platform !== "win32" || process.arch !== "x64") return;
-  const directory = join(resources, "podcast-transcriber", "win32-x64");
-  // The utility is copied before the DLLs are built. The Koffi binary is
-  // staged last; don't advertise a dev engine while only the scripts exist.
+  const target = transcriberTarget(process.platform, process.arch);
+  if (!target) return;
+  const directory = join(resources, "podcast-transcriber", target.folder);
+  // The Koffi binary is staged last. Don't advertise a partial runtime.
   if (
-    !packaged &&
-    (!existsSync(join(directory, "utility.mjs")) ||
-      !existsSync(
-        join(
-          directory,
-          "node_modules",
-          "@koromix",
-          "koffi-win32-x64",
-          "win32_x64",
-          "koffi.node",
-        ),
-      ))
+    !existsSync(join(directory, "utility.mjs")) ||
+    !existsSync(join(directory, target.decoder)) ||
+    !existsSync(join(directory, "node_modules", target.koffi, target.binary))
   )
     return;
   return directory;

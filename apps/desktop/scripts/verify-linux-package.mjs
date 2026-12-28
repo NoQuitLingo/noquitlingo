@@ -19,6 +19,7 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
 import { verifyPackagedSidecars } from "./verify-packaged-sidecars.mjs";
+import { verifyPackagedTranscriber } from "./verify-packaged-transcriber.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const desktopRoot = join(scriptDir, "..");
@@ -217,6 +218,11 @@ export function verifyExtractedLinuxPackage({
   assertMode(backendSidecar, 0o755, "Backend sidecar");
   assertMode(dictionarySidecar, 0o755, "Dictionary sidecar");
   assert(statSync(appAsar).size > 0, "resources/app.asar must not be empty");
+  verifyPackagedTranscriber(
+    join(appRoot, "resources"),
+    "linux",
+    architecture === "amd64" ? "x64" : "arm64",
+  );
 
   const contents = parseDpkgContents(contentsText);
   assertRootOwnedExecutable(contents, "opt/NoQuitLingo/noquitlingo");

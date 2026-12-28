@@ -15,6 +15,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { extractFile, listPackage } from "@electron/asar";
 import { _electron as electron } from "playwright";
+import { verifyPackagedTranscriber } from "./verify-packaged-transcriber.mjs";
 
 const root = join(import.meta.dirname, "../release/win-unpacked");
 const resources = join(root, "resources");
@@ -25,18 +26,16 @@ assert(existsSync(join(resources, "mdict/win32/x64/mdict-host.exe")));
 
 // The native worker and its private node_modules must survive extraResources
 // intact outside app.asar. Model weights are downloaded only on request.
-const transcriber = "podcast-transcriber/win32-x64";
-const worker = join(resources, transcriber);
+const worker = verifyPackagedTranscriber(resources, "win32", "x64");
 const files = (dir) => readdirSync(dir, { recursive: true }).sort();
 assert.deepEqual(
   files(worker),
-  files(join(import.meta.dirname, "../resources", transcriber)),
+  files(
+    join(import.meta.dirname, "../resources/podcast-transcriber/win32-x64"),
+  ),
 );
 const provider = "node_modules/@transcribe-cpp/win32-x64-cpu-vulkan";
 for (const file of [
-  "utility.mjs",
-  "decode.mjs",
-  "inference.mjs",
   "alignment.mjs",
   "whisper.mjs",
   "funasr.mjs",
@@ -45,23 +44,13 @@ for (const file of [
   "podcast-whisper.dll",
   "node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime.dll",
   "node_modules/onnxruntime-node/bin/napi-v6/win32/x64/onnxruntime_binding.node",
-  "MODEL-NOTICES.txt",
-  "node_modules/@koromix/koffi-win32-x64/win32_x64/koffi.node",
-  `${provider}/transcribe.dll`,
   `${provider}/ggml-cpu-x64.dll`,
   `${provider}/ggml-vulkan.dll`,
 ]) {
   assert(existsSync(join(worker, file)), `Missing transcriber file: ${file}`);
 }
 assert(
-  !files(resources).some((file) =>
-    /\.(gguf|safetensors|tiktoken)$|large-v3\.model\.bin$/i.test(file),
-  ),
-);
-assert(
-  !files(worker).some((file) =>
-    /\.(onnx|pyd|py|whl)$|python.*\.dll$/i.test(file),
-  ),
+  !files(worker).some((file) => /\.(pyd|py|whl)$|python.*\.dll$/i.test(file)),
 );
 
 // Check the Windows filter against the installed updater graph, not a second
@@ -84,7 +73,6 @@ function checkRuntimePackages() {
   for (const entry of listPackage(archive)) {
     const path = entry.replaceAll("\\", "/");
     assert(!path.endsWith(".map"), `Unexpected source map: ${path}`);
-    assert(!/\.gguf$/i.test(path), `Unexpected bundled model: ${path}`);
     if (!/\/node_modules\/(?:@[^/]+\/)?[^/]+\/package\.json$/.test(path)) {
       continue;
     }

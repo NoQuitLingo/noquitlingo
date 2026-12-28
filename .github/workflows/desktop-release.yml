@@ -160,6 +160,7 @@ jobs:
           uv pip install pyinstaller==6.22.3
           pnpm --filter @noquitlingo/desktop build
           pnpm --filter @noquitlingo/desktop build:mdict
+          pnpm --filter @noquitlingo/desktop build:podcast-transcriber
           pnpm --filter @noquitlingo/web build
 
       - name: Import Developer ID into a temporary keychain

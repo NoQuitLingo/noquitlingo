@@ -1,16 +1,21 @@
 // Single-use Electron utility. Main owns paths, cancellation and process lifetime.
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
-import { join } from "node:path";
+import { join, sep } from "node:path";
+import {
+  hardwareId,
+  isLocalPath,
+  supportsModel,
+  transcriberDevices,
+  transcriberTarget,
+} from "./platform.mjs";
 import { fileURLToPath } from "node:url";
 import { recognizePodcast } from "./inference.mjs";
 import { whisper } from "./whisper.mjs";
 
 const port = process.parentPort;
 const isModelPath = (value) =>
-  typeof value === "string" &&
-  /^[a-z]:[\\/][^:\0]+\.(gguf|bin|json|safetensors|tiktoken|onnx)$/i.test(
-    value,
-  );
+  isLocalPath(value) &&
+  /\.(gguf|bin|json|safetensors|tiktoken|onnx)$/i.test(value);
 
 function prepareWindows(koffi, provider) {
   const kernel = koffi.load("kernel32.dll");
@@ -74,9 +79,9 @@ function prepareWindows(koffi, provider) {
 }
 
 async function loadEngine() {
+  const target = transcriberTarget(process.platform, process.arch);
   if (
-    process.platform !== "win32" ||
-    process.arch !== "x64" ||
+    !target ||
     process.env.TRANSCRIBE_LIBRARY ||
     process.env.GGML_BACKEND_PATH
   ) {
@@ -85,15 +90,21 @@ async function loadEngine() {
   const modules = join(import.meta.dirname, "node_modules");
   for (const name of ["transcribe-cpp", "koffi"]) {
     const entry = fileURLToPath(import.meta.resolve(name));
-    if (!realpathSync.native(entry).startsWith(join(modules, name) + "\\"))
+    if (!realpathSync.native(entry).startsWith(join(modules, name) + sep))
       throw new Error("Unexpected binding");
   }
-  for (const file of [
-    "qwen-aligner.dll",
-    "podcast-whisper.dll",
-    "node_modules/onnxruntime-node",
-    "node_modules/onnxruntime-common",
-  ]) {
+  const required = [
+    target.decoder,
+    join("node_modules", target.koffi, target.binary),
+  ];
+  if (process.platform === "win32")
+    required.push(
+      "qwen-aligner.dll",
+      "podcast-whisper.dll",
+      "node_modules/onnxruntime-node",
+      "node_modules/onnxruntime-common",
+    );
+  for (const file of required) {
     const local = join(import.meta.dirname, file);
     if (realpathSync.native(local) !== local)
       throw new Error("Redirected native dependency");
@@ -102,32 +113,26 @@ async function loadEngine() {
   // including kernel32 and the decoder. No ASR DLL loads until version() below.
   const engine = await import("transcribe-cpp");
   const { default: koffi } = await import("koffi");
-  const provider = join(modules, "@transcribe-cpp", "win32-x64-cpu-vulkan");
+  const provider = join(modules, target.provider);
   if (realpathSync.native(engine.artifactDir()) !== provider)
     throw new Error("Unexpected provider");
-  // ggml scans this folder. Refuse stale backend DLLs or redirected entries.
+  // ggml scans this folder. Refuse stale backend libraries or redirected entries.
   const { files } = JSON.parse(
     readFileSync(join(provider, "package.json"), "utf8"),
   );
   for (const entry of readdirSync(provider, { withFileTypes: true })) {
     if (
       entry.isSymbolicLink() ||
-      (/\.dll$/i.test(entry.name) && !files.includes(entry.name))
+      (/\.(?:dll|dylib|so(?:\.\d+)*)$/i.test(entry.name) &&
+        !files.includes(entry.name))
     )
       throw new Error("Unexpected native module");
   }
-  prepareWindows(koffi, provider);
+  if (process.platform === "win32") prepareWindows(koffi, provider);
   engine.setLogHandler(null);
   if (engine.version().version !== "0.6.0")
     throw new Error("Unexpected engine");
   return { engine, koffi };
-}
-
-function hardwareId(device) {
-  if (device.deviceType === "cpu") return "cpu";
-  if (device.deviceType === "gpu" || device.deviceType === "igpu") {
-    return device.deviceUuid || device.deviceId;
-  }
 }
 
 function deviceName(device) {
@@ -141,12 +146,7 @@ port.once("message", async ({ data }) => {
   try {
     const { engine, koffi } = await loadEngine();
     const devices = await engine.getAvailableBackendsAsync();
-    // A UUID is not guaranteed unique. Never bind an ambiguous or stale selection.
-    const exact = new Map();
-    for (const device of devices) {
-      const id = hardwareId(device);
-      if (id) exact.set(id, exact.has(id) ? null : device);
-    }
+    const { exact, auto } = transcriberDevices(process.platform, devices);
     if (data?.type === "devices") {
       const gpus = [];
       for (const [id, device] of exact) {
@@ -157,12 +157,14 @@ port.once("message", async ({ data }) => {
     }
     if (
       data?.type !== "transcribe" ||
+      !supportsModel(process.platform, data.id) ||
       !isModelPath(data.modelPath) ||
       !Object.values(data.dependencies).every(isModelPath)
     ) {
       throw new Error("Invalid job");
     }
-    const { hardware, audioPath, modelPath } = data;
+    const { audioPath, modelPath } = data;
+    const hardware = data.hardware === "auto" ? auto : data.hardware;
     const device = exact.get(hardware);
     if (hardware !== "auto" && !device) {
       port.postMessage({ type: "error", code: "device" });

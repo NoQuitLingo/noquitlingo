@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import * as path from "node:path";
 import test from "node:test";
 import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
+import * as runtimePlatform from "../src/main/podcastTranscription/native/platform.mjs";
 import {
   decodeAlignment,
   alignmentWords,
@@ -89,10 +90,9 @@ test("native clips preserve source offsets and mismatched recognizers fail befor
   );
 });
 
-test("dev needs a staged Windows x64 engine; the packaged resource path stays supported", () => {
+test("dev and packaged builds require the staged host worker, decoder and binding", () => {
   const resources = path.join("desktop", "resources");
-  const runtime = path.join(resources, "podcast-transcriber", "win32-x64");
-  const files = new Set([path.join(runtime, "utility.mjs")]);
+  const files = new Set();
   const resolveFor = (platform, arch) =>
     loadDesktopTs(
       "main/podcastTranscription/engine.ts",
@@ -101,25 +101,67 @@ test("dev needs a staged Windows x64 engine; the packaged resource path stays su
         "node:fs": { existsSync: (file) => files.has(file) },
         "node:path": path,
         "./timing": {},
+        "./native/platform.mjs": runtimePlatform,
       },
       { process: { platform, arch } },
     ).resolvePodcastTranscriberDirectory;
 
-  const windows = resolveFor("win32", "x64");
-  assert.equal(windows(resources, false), undefined);
+  for (const [platform, arch, decoder] of [
+    ["win32", "x64", "podcast_decoder.dll"],
+    ["darwin", "arm64", "libpodcast_decoder.dylib"],
+    ["darwin", "x64", "libpodcast_decoder.dylib"],
+    ["linux", "x64", "libpodcast_decoder.so"],
+    ["linux", "arm64", "libpodcast_decoder.so"],
+  ]) {
+    const resolve = resolveFor(platform, arch);
+    const folder = `${platform}-${arch}`;
+    const runtime = path.join(resources, "podcast-transcriber", folder);
+    files.add(path.join(runtime, "utility.mjs"));
+    assert.equal(resolve(resources), undefined);
+    files.add(
+      path.join(
+        runtime,
+        `node_modules/@koromix/koffi-${folder}/${platform}_${arch}/koffi.node`,
+      ),
+    );
+    assert.equal(resolve(resources), undefined);
+    files.add(path.join(runtime, decoder));
+    assert.equal(resolve(resources), runtime);
+  }
+  assert.equal(resolveFor("win32", "arm64")(resources), undefined);
+  assert.equal(resolveFor("linux", "ia32")(resources), undefined);
+});
+
+test("Linux excludes integrated Vulkan from manual selection and Auto, not Metal on macOS", () => {
+  const cpu = { deviceType: "cpu" };
+  const integrated = {
+    deviceType: "igpu",
+    kind: "vulkan",
+    deviceUuid: "intel",
+  };
+  const discrete = {
+    deviceType: "gpu",
+    kind: "vulkan",
+    deviceUuid: "discrete",
+  };
+  const mixed = runtimePlatform.transcriberDevices("linux", [
+    integrated,
+    cpu,
+    discrete,
+  ]);
+  assert.equal(mixed.exact.has("intel"), false);
+  assert.equal(mixed.exact.get(mixed.auto), discrete);
   assert.equal(
-    windows("installed-resources", true),
-    path.join("installed-resources", "podcast-transcriber", "win32-x64"),
+    runtimePlatform.transcriberDevices("linux", [integrated, cpu]).auto,
+    "cpu",
   );
-  files.add(
-    path.join(
-      runtime,
-      "node_modules/@koromix/koffi-win32-x64/win32_x64/koffi.node",
-    ),
+  const metal = { deviceType: "igpu", kind: "metal" };
+  assert.equal(
+    runtimePlatform
+      .transcriberDevices("darwin", [metal, cpu])
+      .exact.get("metal"),
+    metal,
   );
-  assert.equal(windows(resources, false), runtime);
-  assert.equal(resolveFor("win32", "arm64")(resources, false), undefined);
-  assert.equal(resolveFor("linux", "x64")(resources, false), undefined);
 });
 
 // A fresh process is required after a native crash; a manual GPU selection
@@ -161,6 +203,7 @@ function exercise(hardware, failure, id = "nano") {
       "node:fs": {},
       "node:path": path,
       "./timing": { toTimedTranscript: () => ({}) },
+      "./native/platform.mjs": runtimePlatform,
     },
     {
       process: { env: {} },

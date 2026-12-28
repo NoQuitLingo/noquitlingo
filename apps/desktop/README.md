@@ -21,23 +21,23 @@ This command starts:
 - web (`@noquitlingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
 - desktop shell (`@noquitlingo/desktop`)
 
-### On-device podcast transcription in Windows dev
+### On-device podcast transcription in desktop dev
 
-On Windows x64, stage the native engine once if it isn't already built, then
-start or restart desktop dev:
+On Windows x64, macOS or glibc Linux (arm64/x64), install the host's native
+build tools and the workspace's optional dependencies. Windows also requires
+[MSVC, CMake and Ninja](../../docs/playbooks/desktop-runtime-release.md#connected-only-windows-package).
+Stage the worker on the target machine, then start or restart Electron:
 
 ```bash
+rustup toolchain install 1.98.1 --profile minimal --no-self-update
 pnpm --filter @noquitlingo/desktop build:podcast-transcriber
 pnpm dev:desktop
 ```
 
-The [native build prerequisites](../../docs/playbooks/desktop-runtime-release.md#runtime-modes--sidecar-build)
-are the same as for packaging. Dev uses the staged files under
-`apps/desktop/resources/podcast-transcriber/win32-x64`; it does not build the
-engine on startup and does not need an installer. In a signed-in dev session,
-go to **Settings → Content & Playback → Podcast transcription → On this
-device**, download a model, then transcribe a downloaded episode. Local-Only
-mode keeps its existing transcription path.
+Dev uses the same native files as packaging, under
+`apps/desktop/resources/podcast-transcriber/<platform>-<arch>`. Rebuild after
+worker or decoder changes. Startup does not compile code or download models.
+Use a loopback renderer and follow the [private transcription steps](#private-podcast-transcription).
 
 ### Linux Chromium sandbox
 
@@ -246,20 +246,28 @@ The Podcast Downloads scenario runs with `pnpm --filter @noquitlingo/desktop dia
 
 ## Package Installer
 
-### Windows
+### Private podcast transcription
 
-Windows x64 ships the Web UI with Electron. It connects to NoQuitLingo Cloud or a self-hosted server. Neither Python service is built or shipped. Native linked dictionaries, downloads and client caches remain available. Local-Only profiles and their backup/restore tools still require a local backend and are not available in this package.
+Windows, macOS and Linux use a bundled Rust audio decoder. No separate
+FFmpeg installation is needed. Local-Only keeps its existing executor.
 
-For private podcast transcripts, open **Settings → Content & Playback → Podcast transcription → On this device**. Cloud remains the default. Select and download a model, then download an episode. Choosing a different model does not download it or change existing transcripts.
+In a signed-in session, open **Settings → Content & Playback → Podcast transcription → On this device**. Cloud remains the default. Select and download a model, then download an episode. Choosing a different model does not download it or change existing transcripts.
 
 - **Cohere Transcribe 2.0 Nano** (528 MB) and **Full** (2.35 GB) support word timing and optional spoken-word highlighting.
+
+Windows x64 also supports:
+
 - **Faster Whisper large-v3** (3.09 GB) runs on CPU. Its download includes speech detection; Whisper supplies word timing.
 - **Fun-ASR-Nano-2512** (1.16 GB) uses its own trained CTC head. Its highlights follow token emissions, which can be shorter than the spoken word.
 - **Qwen3-ASR 1.7B** (4.03 GB including **Qwen3 Forced Aligner 0.6B**) uses the aligner for word timing. The aligner and Fun-ASR timing run on CPU even when a GPU is selected for recognition.
 
 In **Podcast → Downloads**, click the Intensive Listening book to transcribe offline. Click the spinner to cancel, or click the finished book to listen. Right-click or hold the book to retranscribe or remove the private transcript. Removing a model keeps saved transcripts intact.
 
-The packaged Windows x64 engine uses Windows Media Foundation and requires the Microsoft Visual C++ x64 runtime 14.40 or later. Auto can use Vulkan or CPU; you can also pin CPU or a detected GPU. No CUDA installation is required. See [On-device podcast transcription](../../docs/playbooks/podcast-transcription-deployment-modes.md#on-device-transcription-on-windows-x64) for limits and privacy boundaries.
+Auto can use Metal on Apple silicon, Vulkan on Windows or a discrete Linux GPU, or CPU. You can also pin CPU or a listed GPU. No CUDA installation is required. See [On-device podcast transcription](../../docs/playbooks/podcast-transcription-deployment-modes.md#on-device-podcast-transcription) for limits and privacy boundaries.
+
+### Windows
+
+Windows x64 ships the Web UI with Electron. It connects to NoQuitLingo Cloud or a self-hosted server. Neither Python service is built or shipped. Native linked dictionaries, downloads and client caches remain available. Local-Only profiles and their backup/restore tools still require a local backend and are not available in this package. The native transcription engine requires the Microsoft Visual C++ x64 runtime 14.40 or later.
 
 For a Cloud-enabled unsigned build, install Visual Studio 2022 C++ x64 tools with CMake and Ninja, and the pinned Rust toolchain. The first build fetches pinned native sources and the Windows ONNX Runtime binding, not model weights. Run from the repository root:
 

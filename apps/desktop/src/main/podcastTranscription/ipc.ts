@@ -59,7 +59,7 @@ export function registerPodcastTranscription(options: {
   runtimeDirectory: string;
   assertTrusted(event: IpcMainInvokeEvent, channel: string): void;
   getStore(): Promise<DesktopLocalDataStore>;
-  backend(): string | undefined;
+  isActiveBackend(base: string): boolean;
 }) {
   const models = new PodcastModels(
     join(app.getPath("userData"), "podcast-models"),
@@ -81,7 +81,7 @@ export function registerPodcastTranscription(options: {
     if (
       !owner ||
       scope !== owner.scope ||
-      JSON.parse(owner.scope)[0] !== options.backend()
+      !options.isActiveBackend(JSON.parse(owner.scope)[0])
     )
       throw new Error("No active owner");
     return owner;
@@ -166,7 +166,7 @@ export function registerPodcastTranscription(options: {
       disconnect();
       if (arg !== null) {
         const scope = localScope(arg);
-        if (JSON.parse(scope)[0] !== options.backend())
+        if (!options.isActiveBackend(JSON.parse(scope)[0]))
           throw new Error("Inactive backend");
         owner = { scope, controller: new AbortController() };
       }
