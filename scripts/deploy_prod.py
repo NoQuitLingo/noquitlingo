@@ -86,7 +86,7 @@ MIGRATION_GATE_SCRIPT = REPO_ROOT / "scripts" / "self_host_migration_gate.py"
 LOCAL_CLEANUP_SCRIPT = REPO_ROOT / "scripts" / "cleanup_local_self_host_artifacts.py"
 LOCAL_BUILD_CACHE_MAX = "20GB"
 MAINTENANCE_CONFIRMATION_REQUIRED = 4
-MAINTENANCE_CONFIRMATION_RUNTIME = (2, 5, 11)
+PREVIEW_MAINTENANCE_CONFIRMATION_RUNTIME = (2, 5, 11)
 ONLINE_UPDATE_TIMEOUT = 3000
 SEMVER_RE = re.compile(
     r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
@@ -1239,14 +1239,20 @@ def build_release_descriptor(
     return descriptor
 
 
+def _source_runtime_version(source_root: Path) -> str:
+    path = source_root / RUNTIME_SOURCE / "runtime-version"
+    version = path.read_text(encoding="utf-8").strip()
+    if RUNTIME_VERSION_RE.fullmatch(version) is None:
+        raise DeployError("Invalid deploy/self-host/runtime-version in Release source.")
+    return version
+
+
 def _check_target_runtime(
     runner: CommandRunner, source_root: Path, *, target: DeploymentTarget
 ) -> None:
     """Detect a same-version content conflict without staging or installing anything."""
     source = source_root / RUNTIME_SOURCE
-    version = (source / "runtime-version").read_text(encoding="utf-8").strip()
-    if RUNTIME_VERSION_RE.fullmatch(version) is None:
-        raise DeployError("Invalid deploy/self-host/runtime-version in Release source.")
+    version = _source_runtime_version(source_root)
 
     # Match the installer's version selection and CRLF normalization. The
     # installer still checks again under its lifecycle lock after transfer.
@@ -1471,6 +1477,19 @@ class OperatorUpdate:
     verify: Callable[[], None]
 
 
+def _needs_early_maintenance_prompt(installed: object, supplied: str) -> bool:
+    if not isinstance(installed, str) or not RUNTIME_VERSION_RE.fullmatch(installed):
+        raise DeployError(
+            "The target did not report a valid installed Runtime version."
+        )
+
+    # The installer keeps the newer Runtime on a retry. Only old 2.x previews
+    # needed approval before strategy selection: public 1.x inherited exit 4
+    # from the final 2.5.13 preview, despite the lower version number.
+    selected = max(tuple(map(int, v.split("."))) for v in (installed, supplied))
+    return (2, 0, 0) <= selected < PREVIEW_MAINTENANCE_CONFIRMATION_RUNTIME
+
+
 def _confirm_maintenance(prompt: str, non_interactive: bool) -> None:
     if non_interactive:
         raise DeployError(
@@ -1554,7 +1573,7 @@ def deploy_release(
             )
         return current_status
 
-    current_status = verify_source()
+    verify_source()
     remote_manifest, remote_archive, remote_runtime = _stage_release(
         runner,
         descriptor,
@@ -1604,18 +1623,6 @@ def deploy_release(
         _confirm_maintenance(prompt, non_interactive)
         verify_source()
 
-    # The installer keeps a newer active Runtime when retrying an old manifest.
-    active_version = current_status.get("noquitlingo_version", "")
-    source_version = (
-        (source_root / RUNTIME_SOURCE / "runtime-version")
-        .read_text(encoding="utf-8")
-        .strip()
-    )
-    legacy_runtime = all(
-        RUNTIME_VERSION_RE.fullmatch(version)
-        and tuple(map(int, version.split("."))) < MAINTENANCE_CONFIRMATION_RUNTIME
-        for version in (active_version, source_version)
-    )
     try:
         if operator and operator.requires_maintenance:
             confirm_maintenance(
@@ -1633,7 +1640,10 @@ def deploy_release(
                 [*archive_option, "--keep-maintenance", "--defer-start", "--yes"]
             )
             _apply_operator_update(runner, target, operator)
-        elif legacy_runtime and not blue_green:
+        elif not blue_green and _needs_early_maintenance_prompt(
+            verify_source().get("noquitlingo_version"),
+            _source_runtime_version(source_root),
+        ):
             confirm_maintenance(
                 f"Update {target.name} to {descriptor.version}? This Runtime may enter maintenance and interrupt traffic."
             )

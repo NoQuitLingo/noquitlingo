@@ -323,8 +323,8 @@ the health checks pass. See the
 
 ### Keep Maintenance Until An Offline Migration Is Complete
 
-Runtime 2.4.4 or newer supports a stopped-writer handoff after Release selection
-and any required schema migration:
+Use both flags to keep ingress closed and managed writers stopped after Release
+selection and any required schema migration:
 
 ```bash
 sudo noquitlingo update ./release-manifest.json \
@@ -334,7 +334,7 @@ sudo noquitlingo update ./release-manifest.json \
 sudo noquitlingo resume
 ```
 
-`--keep-maintenance` alone (Runtime 2.1.9+) holds public ingress closed but still
+`--keep-maintenance` alone holds public ingress closed but still
 starts target services, verifies internal health and performs normal Release/image
 cleanup. Maintenance blocks public traffic, **not background writers**; stopping
 App afterward does not prevent its startup/background work.
@@ -375,15 +375,14 @@ It cannot repair a failed schema migration.
 
 ## Rollback, Backup, And Restore
 
-Runtime 2.4.0 also offers optional online PostgreSQL backup and time-target
-recovery exports through `noquitlingo pgbackrest`. See the
+`noquitlingo pgbackrest` offers optional online PostgreSQL backups and
+point-in-time recovery exports. See the
 [online backup runbook](../../docs/playbooks/postgres-online-backup.md) for image
 preparation, separate repository credentials, passphrase escrow, enablement and
 isolated replay. When enabled, the schedule uses online database-only backups;
 manual and lifecycle SQL/content safety backups remain available.
 
-Runtime 2.3.0 introduced complete SQL/content backups. By default, scheduled backups run through
-the host cron daemon and the same
+By default, host cron schedules complete SQL/content backups under the same
 exclusive lifecycle lock as manual `noquitlingo backup`. Keep host cron running.
 `BACKUP_SCHEDULE` uses host time and five numeric cron fields, defaults to
 `0 2 * * *`, and accepts `disabled`. The CLI maintains a root entry under
@@ -641,10 +640,9 @@ sudo noquitlingo status
 Require successful reconfiguration and dry-run, confirm the saved lineage uses
 `webroot` without the old stop/start hooks, and verify authenticated API/media
 requests. `reload-tls` validates Nginx configuration, reloads it gracefully and
-checks ingress. Runtime 2.5.3 also makes Gateway's startup dependency follow the
-active backend; this protects Gateway startup but does not make standalone
-renewal interruption-free. Install that Runtime through the normal installer,
-not by editing an installed immutable version.
+checks ingress. Gateway waits for the active backend on startup, but this
+does not make standalone renewal interruption-free. Use the Runtime installer
+for upgrades; never edit an installed version.
 
 If Gateway was already left stopped, first verify the selected backend and
 routing with `noquitlingo status` and inspect all backend containers. After confirming

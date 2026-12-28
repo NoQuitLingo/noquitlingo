@@ -230,7 +230,8 @@ Both are disabled by default. Activation requires hosted PostgreSQL; SQLite is
 not an operational exporter because native connection initialization cannot
 reliably cancel within this caller budget. Local-Only/profile/embedded/frozen
 backends force export off even with inherited credentials. Apply the additive operations
-migration before enabling it. The template belongs to runtime 2.1.14 or later.
+migration before enabling it. See the [self-host environment template](../../deploy/self-host/.env.example)
+for the required settings.
 
 Every process publishes a bounded 20-second heartbeat. Missing/stale/unexpected
 producer counts, clock gaps, lost writes and warm-up make `complete=false`; missing

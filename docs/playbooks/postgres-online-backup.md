@@ -1,6 +1,6 @@
 # Online PostgreSQL backups and physical recovery exports
 
-Runtime 2.4.0 adds an opt-in `noquitlingo pgbackrest` command family for PostgreSQL 17.
+`noquitlingo pgbackrest` provides optional physical backups for PostgreSQL 17.
 It uses pgBackRest 2.58.0, encrypted S3 storage, zstd compression, daily full
 backups and continuous WAL archiving. Routine backups keep App running. The
 existing `noquitlingo backup` and SQL/content restore commands retain their safety
@@ -96,7 +96,7 @@ repository cannot recover its own passphrase. Configure refuses to overwrite
 an existing configuration. Do not print these files, expanded Compose output or
 raw storage errors into shared logs or reports.
 
-## Protected B2 repositories (Runtime 2.5.2+)
+## Protected B2 repositories
 
 B2 backup keys scoped to `backups/` use a separate, installation-unique path:
 
@@ -136,7 +136,7 @@ workers without making postmaster reap unrelated orphan processes. Preserve
 replay containers too. Daily full backups and WAL uploads remain online; no
 incremental schedule or second media archive is introduced by this configuration.
 
-## Optional off-host expiration (Runtime 2.4.6+)
+## Optional off-host expiration
 
 ```mermaid
 flowchart LR
@@ -260,7 +260,7 @@ Only backups matching the live cluster system identifier and PostgreSQL major
 count toward health. `status --check` returns nonzero when no matching backup
 exists or its latest backup is older than 26 hours,
 archiving is disabled, recovery is active, pending WAL is older than 15 minutes,
-or the latest archive failure is newer than its success. Runtime 2.5.2 also
+or the latest archive failure is newer than its success. The check also
 reports free/total bytes for PGDATA and `pg_wal` (including a separate WAL
 filesystem), and fails health below 1 GiB free on either. A manual observation
 can override that threshold with `status --check --min-free-bytes <bytes>`;

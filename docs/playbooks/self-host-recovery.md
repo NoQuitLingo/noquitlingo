@@ -15,7 +15,7 @@ description: Recover a failed Self-host update, rollback, restore, or interrupte
 - Never edit `release-bootstrap.env` or `release-manifest.json`.
 - Use `noquitlingo compose`, not a bare Compose command.
 
-For optional Runtime 2.4.0 physical backups, use the
+For optional physical backups, use the
 [online PostgreSQL backup runbook](postgres-online-backup.md). Its restore command
 exports to a new isolated directory and requires separate replay and
 revision/content acceptance; it does not replace the live database or clear
@@ -61,9 +61,9 @@ unchanged original storage, see [Retained-content recovery](#retained-content-re
 
 ## Successful Deferred Update
 
-With Runtime 2.4.4+, `noquitlingo update <release-manifest.json> --keep-maintenance
---defer-start` deliberately succeeds with the target selected, any ordinary schema
-migration completed, maintenance enabled, and managed writers stopped. No target
+When `noquitlingo update <release-manifest.json> --keep-maintenance --defer-start`
+succeeds, the target is selected, any required schema migration is complete,
+maintenance is enabled, and managed writers are stopped. No target
 application startup, health checks, or Release/image cleanup have run. This is not
 a failed deployment to repair, nor proof of application health. `--keep-maintenance`
 alone instead starts services, checks internal health and performs normal cleanup.
@@ -92,8 +92,8 @@ recorded compatible App while preserving the expanded schema and data.
 
 ## Failed Update
 
-On Runtime 2.5.10+, `Automatically restored NoQuitLingo …` means the previous
-Release passed its health checks and is serving again.
+`Automatically restored NoQuitLingo …` means the previous Release passed its
+health checks and is serving again.
 The failed update still returns a nonzero exit status. Use `noquitlingo status` to
 confirm the selected Release and observed database revision before retrying.
 
@@ -140,18 +140,18 @@ newer safety backup.
 
 ## Complete content recovery gate
 
-Runtime 2.3.0 complete-recovery manifests bind the SQL hash/Release/revision to exact
+Complete (v3) recovery manifests bind the SQL hash/Release/revision to exact
 managed-object source receipts and verified destination bytes, plus the legacy
 content tree and upload staging. SQL/clip v1/v2 manifests remain partial inputs.
 They must not automatically reopen a database whose required content has not
 been restored and verified. An explicit `--database-only` restore permits
 forensic SQL/clip import while retaining maintenance and the incomplete marker.
-Runtime 2.4.3 adds a separate, explicit v2-only `--retain-content` attestation for
+`--retain-content` is a separate, explicit v2-only attestation for
 same-host recovery dependent on unchanged original storage; it is not complete
 content recovery.
 
 The complete backup destination must have capacity for the SQL and all required
-bytes and must be outside App's writable data mounts. Runtime 2.3.1 preflight
+bytes and must be outside App's writable data mounts. The preflight
 budgets twice the physical database size for SQL gzip, plus a separate clip
 archive allowance of twice the uncompressed clip bytes and 1 KiB per member.
 The content copy and 256 MiB headroom are additional. These are conservative
@@ -162,8 +162,7 @@ stage a multi-gigabyte archive on a root filesystem that lacks the space. App
 must not receive backup destination credentials or a writable destination mount.
 The CLI compares effective Compose mounts before capture or destructive restore:
 App, both content tools and the clip archiver must address the same storage.
-Runtime 2.3.2 explicitly includes all Compose profiles when resolving these
-mounts, so inactive tool services are still checked.
+The CLI checks all Compose profiles, including inactive tool services.
 A custom App volume with helpers still bound to another host directory is
 rejected; configure the tool mounts consistently before retrying.
 Configuration, dictionaries, TLS and other operator files have their own host
@@ -196,8 +195,7 @@ captures are not evidence of a coordinated live production snapshot.
 
 ## Retained-content recovery
 
-Runtime 2.4.3 supports an explicit same-host SQL/Clip restore when the original
-content has not changed:
+Use a same-host SQL/Clip restore only when the original content has not changed:
 
 ```bash
 sudo noquitlingo restore <verified-v2-sql-clip-backup.sql.gz> --retain-content --yes

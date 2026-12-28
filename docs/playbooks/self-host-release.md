@@ -70,11 +70,12 @@ checks again before activation. Runtime versions are stable numeric
 `MAJOR.MINOR.PATCH` values, and the installer never activates an older Runtime
 over a newer one.
 
-The first public Runtime baseline resets the unpublished version `2.5.13` to
-`1.0.0` for clean hosts. The staged check allows only that version-file change
-from the pre-public baseline. Existing preview hosts keep their installed
-Runtime; they are not in-place upgrade targets for the public baseline.
-Subsequent Runtime changes require an increase as usual.
+The first public Runtime (`1.0.0`) inherited the features of the final preview
+(`2.5.13`). Only the version marker changed in the installed files. The staged
+check allows that reset once; later changes must increase the version. The
+public baseline is for clean hosts, not in-place upgrades of preview hosts.
+Use `noquitlingo version` to check the active Runtime and the Release manifest
+for its minimum. The App and Runtime have separate version numbers.
 
 ## Deployment information privacy
 
@@ -153,13 +154,13 @@ migration. See the
 
 ## Backend blue/green updates
 
-Runtime 2.5.0 adds `noquitlingo update --blue-green` and
-`noquitlingo drain [--timeout SECONDS]`. This path requires deployment protocol 1
-in both App images, identical Gateway image IDs, and compatible persisted content
-formats. Runtime 2.5.11 supports both unchanged schemas and reviewed online
-Alembic expansions. The first protocol-aware
-Release must be installed through the existing maintenance path. Subsequent
-backend-only Releases use the tracked local helper with
+Use `noquitlingo update --blue-green` to require blue/green deployment and
+`noquitlingo drain [--timeout SECONDS]` to continue an unfinished deployment.
+This path requires deployment protocol 1 in both App images, identical Gateway
+image IDs, compatible persisted content formats, and either an unchanged schema
+or reviewed online Alembic expansions. Install the first protocol-aware Release
+through the existing maintenance path. For subsequent backend-only Releases,
+use the tracked local helper with
 [operator-owned target configuration](#deployment-targets):
 
 ```bash
@@ -191,8 +192,8 @@ while the old App serves. The candidate starts after PostgreSQL reports the
 target revision, then follows the normal readiness, cutover, and drain steps.
 Backups run independently of this deployment.
 
-Runtime 2.5.3 also selects Gateway's Compose dependency from the active backend
-slot. Starting Gateway after a blue/green cutover waits for that slot's health,
+The Runtime selects Gateway's Compose dependency from the active backend slot.
+Starting Gateway after a blue/green cutover waits for that slot's health,
 without starting the retired `app` service. Operator Compose overrides remain
 last and must not restore a dependency on a retired slot. Certificate renewal
 should use webroot validation and `noquitlingo reload-tls`, not stop/start hooks; see
@@ -221,10 +222,10 @@ recovery path. Do not remove lock files to resolve a live deployment.
 
 Blue/green requires Python 3.10 or newer (`python3`) on the host and additional free RAM. The default
 preflight requires 1024 MiB available; `BLUE_GREEN_MIN_AVAILABLE_MB` can set an
-operator-measured startup budget. Runtime 2.5.1 also accepts
-`--blue-green --min-available-mb <MiB>` on `noquitlingo update` and the local helper
-as a per-deployment override, without modifying host configuration. The memory
-check gates candidate startup. Gateway/Web changes and ineligible schema or
+operator-measured startup budget. For a single deployment, pass
+`--blue-green --min-available-mb <MiB>` to `noquitlingo update` or the local
+helper without modifying host configuration. The memory check gates candidate
+startup. Gateway/Web changes and ineligible schema or
 content changes use the maintenance flow. Rollback, restore, backup and ordinary
 lifecycle changes are blocked while a blue/green transaction is unfinished.
 
@@ -249,7 +250,7 @@ not prove long-connection drainage or host memory capacity.
 
 ## Database identities and service configuration
 
-Runtime 2.2.0 requires Docker Compose 2.30 or newer for literal generated
+The Runtime requires Docker Compose 2.30 or newer for literal generated
 `env_file` values. Compose resolves the operator-owned `.env` through a dedicated
 configuration input; the CLI then writes root-readable files under
 `shared/service-envs/`. It never sources `.env` as shell code. App receives only
@@ -271,7 +272,7 @@ separate purposes:
 | `lumora_migrator` | Owns inventoried application objects in `public`; creates schema objects, has database TEMP for migration scratch tables, and runs exact Alembic targets through a one-shot service | statement 15 min, lock 5 s, idle transaction 60 s |
 | `lumora_backup`   | Complete application table/sequence reads; BYPASSRLS only when the application schema actually has RLS tables                                                                       | statement 30 min, lock 5 s, idle transaction 60 s |
 
-Runtime 2.4.2 grants database TEMP only to the migrator: historical migrations
+Only the migrator receives database TEMP: historical migrations
 use temporary aggregation tables even during a fresh install. Runtime and backup
 roles retain no TEMP privilege; do not run migrations as the bootstrap
 administrator to work around a missing grant.
@@ -285,9 +286,9 @@ lock wait. It runs before backups/migrations and before application services
 start, including after SQL restore. A failed provision leaves maintenance in
 place for lifecycle commands that entered maintenance.
 
-To apply this Runtime to an already installed Release, install Runtime 2.2.0,
-enter maintenance, stop App and any operator-managed writers, then use
-`noquitlingo resume`. Service startup provisions the roles and recreates App with
+To apply these role settings to an existing supported Release, install a
+compatible Runtime, enter maintenance and stop App and any operator-managed
+writers. Run `noquitlingo resume` to provision the roles and recreate App with
 its generated environment. Preserve `shared/.env` and `shared/service-envs/` in
 host configuration backups. Restored SQL intentionally contains neither role
 passwords nor ownership/grants; provisioning reapplies them before App starts.
@@ -568,16 +569,18 @@ When exact images already exist or manifest refs are pullable, omit
 `--image-archive`. `noquitlingo` verifies image ID and platform, pulling a missing ref
 when possible.
 
-Updates accept only greater SemVer. Eligible updates use the
-[blue/green path](#backend-bluegreen-updates). Before a maintenance update
-interrupts traffic, the CLI asks for confirmation. The local deployment helper
-may build and stage the Release first, then prompts when the host reports that
-maintenance is required. Declining or closing stdin cancels the update.
-`--non-interactive` rejects maintenance updates in the helper. When both the
-active and supplied Runtimes predate 2.5.11, the helper confirms ordinary updates
-before invoking them, since the older CLI asks for confirmation before choosing
-a strategy. Direct `noquitlingo update --yes` records operator approval for scripts
-running on the host.
+The target Release must have a higher SemVer. For an ordinary update, the
+helper checks the active Runtime after installation. The public Runtime can
+choose [blue/green](#backend-bluegreen-updates) without interrupting traffic.
+The helper first runs `update` without `--yes`. If maintenance is needed, the
+CLI returns exit code `4` before interrupting traffic. Only after approval and
+a fresh check of the source Release, schema and PostgreSQL image does the helper
+retry with `--yes`. Declining, closing stdin or using `--non-interactive` stops
+that maintenance update. `--blue-green` never falls back to maintenance.
+
+Only legacy previews before `2.5.11` needed confirmation before choosing a
+strategy. That preview cutoff does not apply to the public `1.x` line. Direct
+`noquitlingo update --yes` records operator approval for scripts on the host.
 
 A same-schema maintenance update switches the descriptor and recreates
 application services, retires the old container scheduler, and refreshes host
@@ -588,9 +591,9 @@ The backup keeps the source Release and Alembic identity, while its manifest is
 validated by the target App image so a newly installed Runtime can introduce a
 backward-compatible backup-manifest schema during the same update.
 
-With Runtime 2.5.10+, an ordinary maintenance update that started with ingress
-open attempts to recover the source Release if the update fails before a
-schema-changing upgrade succeeds. Recovery verifies the source Alembic revision
+If an ordinary maintenance update began with ingress open and fails before a
+schema-changing upgrade succeeds, the Runtime tries to recover the source
+Release. Recovery verifies the source Alembic revision
 and, after a failed migration, checks that writer containers and database clients
 have stopped. It restores the Release links, starts the source services, and
 checks readiness, image identities, and ingress. The failed update still exits
@@ -605,8 +608,8 @@ first `current` Release. An existing installation must use `update`.
 
 ### Hold Ingress For An Offline Content Cutover
 
-With Runtime 2.4.4 or newer, hold both maintenance and stopped writers after
-Release selection and any required schema migration:
+To keep ingress closed and managed writers stopped after Release selection
+and any required schema migration, use both flags:
 
 ```bash
 sudo noquitlingo update ./release-manifest.json \
@@ -616,7 +619,7 @@ sudo noquitlingo update ./release-manifest.json \
 sudo noquitlingo resume
 ```
 
-`--keep-maintenance` alone (Runtime 2.1.9+) enables maintenance before switching
+`--keep-maintenance` alone enables maintenance before switching
 Releases, including same-revision updates. It still starts the target application
 services, checks internal health, and performs normal Release/image cleanup while
 keeping `shared/maintenance/enabled` present. It holds ingress, not background
@@ -679,20 +682,20 @@ sudo noquitlingo restore <backup.sql.gz> \
   --image-archive <images.tar.gz>
 ```
 
-Runtime 2.3.3 supports `BACKUP_INCLUDE_CONTENT=false` in the operator-owned
-`shared/.env`. This applies to update safety backups, manual backups and scheduled
-backups: capture and verify PostgreSQL SQL plus Podcast Clips, while leaving
-existing local books and S3 objects in place. It avoids downloading S3 books merely
-to update the application. This backup depends on the original content storage;
+Set `BACKUP_INCLUDE_CONTENT=false` in the operator-owned `shared/.env` to omit
+managed content from update safety backups, manual backups and scheduled
+backups. They still capture and verify PostgreSQL SQL and Podcast Clips, but
+leave local books and S3 objects in place. This avoids downloading S3 books
+just to update the application. This backup depends on the original content storage;
 it is not an independent offline recovery set. The default remains `true`.
 The newest verified complete backup is retained even when newer SQL/Clip-only
 backups exist. By default, SQL/Clip-only restore requires `--database-only` and
 leaves App blocked; it never silently claims that content has been restored.
 
-Runtime 2.4.3 adds explicit `noquitlingo restore <v2-backup.sql.gz> --retain-content`
-for same-host recovery. The option, including with `--yes`, attests that original
-local content, S3 objects and storage configuration/credentials remain available
-and unchanged. It depends on that external storage and access, does not verify
+For same-host recovery, `noquitlingo restore <v2-backup.sql.gz> --retain-content`
+attests that the original local content, S3 objects, storage configuration and
+credentials remain available and unchanged, even when used with `--yes`.
+This mode depends on that external storage and access, does not verify
 retained bytes or copy S3 files, and is not independent/offline recovery. It is
 v2-only, mutually exclusive with `--database-only`, and refuses an existing
 `shared/local-recovery` marker before destructive operations. It retains normal
@@ -709,8 +712,8 @@ without a local-recovery marker uses the normal forensic backup path; retry the
 original v2 input with `--retain-content`, not manual marker removal. See
 [Retained-content recovery](self-host-recovery.md#retained-content-recovery).
 
-With content included, Runtime 2.3.0 and newer backups include a PostgreSQL
-plain-SQL gzip, SQL manifest, clip archive and adjacent `.sql.gz.content/` directory. The version 3 manifest binds
+A complete backup includes a PostgreSQL plain-SQL gzip, SQL manifest, clip
+archive and adjacent `.sql.gz.content/` directory. The version 3 manifest binds
 SQL SHA-256, Release and revision to the content manifest, which records the full
 managed inventory, required object bytes and allowlisted legacy/upload files.
 Only a verified complete capture receives the completion marker. Source-path,
@@ -739,16 +742,16 @@ and continues recreating it from the verified restore input.
 Retry the verified input with its original restore mode. Restore does not upgrade
 to the newest Release.
 
-Runtime 2.4.0 adds opt-in [online PostgreSQL backup and physical recovery
-exports](postgres-online-backup.md). Enabling it changes the scheduled command to
+[Online PostgreSQL backup and physical recovery exports](postgres-online-backup.md)
+are optional. Enabling this mode changes the scheduled command to
 `noquitlingo pgbackrest backup --scheduled`, which keeps App running. It also adds a
 five-minute observational health check. The repository configuration is mounted
 only into PostgreSQL and offline tools. Manual SQL/content safety backups and
 existing recovery gates retain the behavior described below.
 
-By default, Runtime 2.2.1 and newer schedule backups through the host cron daemon, invoking the same
-`noquitlingo backup --scheduled` command and lifecycle lock as manual backup. The host
-must run cron. The CLI writes a root-owned entry under `/etc/cron.d` when starting
+By default, host cron runs `noquitlingo backup --scheduled` under the same
+lifecycle lock as manual backup. Keep cron running on the host.
+The CLI writes a root-owned entry under `/etc/cron.d` when starting
 application services; `BACKUP_SCHEDULE` defaults to `0 2 * * *` (host timezone),
 accepts five numeric cron fields, and may be `disabled`. Configure the host
 scheduler's timezone explicitly when UTC is required. `BACKUP_RETENTION_DAYS`
