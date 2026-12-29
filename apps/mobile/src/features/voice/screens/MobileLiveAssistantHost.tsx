@@ -731,11 +731,6 @@ export function MobileLiveAssistantHost({
           )}
           <Preview
             capture={state.camera}
-            liveFrameMode={
-              state.provider === "gemini"
-                ? (state.profile?.camera_mode ?? "speech")
-                : undefined
-            }
             label={t("settings:liveAssistant.cameraPreview")}
           />
         </View>

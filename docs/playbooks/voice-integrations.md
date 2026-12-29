@@ -541,6 +541,13 @@ contract and receipt journal. A client action reports success after its owning
 reader, player, or Study Basket confirms the effect. The separate scripted
 socket uses synthetic records.
 
+- The server selects each model’s session profile in
+  `app/services/assistant/configured.py`. On every `session.ready`, including
+  reattachment, `packages/shared/src/assistant/mediaCapabilities.ts` combines
+  that profile with the selected transport, device capabilities and provider
+  behavior. Both the floating panel and Lab use it. Keep model IDs out of
+  previews and audio callbacks. Continuous playback alone does **not** imply
+  that audio packets arrive during silence.
 - Android offers an optional `.ima` variant alongside each normal Assistant
   WebSocket subprotocol. Only an explicit server selection **and** a
   `continuous` profile change binary audio. Older peers and turn-based

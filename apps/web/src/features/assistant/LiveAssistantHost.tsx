@@ -542,13 +542,7 @@ function AssistantPanel({
             )}
             {state.camera && (
               <div className="relative aspect-video w-56 max-w-full overflow-hidden rounded-2xl border border-border-strong bg-surface-raised shadow-lg">
-                <WebCameraPreview
-                  capture={state.camera}
-                  startOnProviderEdge={
-                    state.provider === "gemini" &&
-                    state.profile?.camera_mode !== "continuous"
-                  }
-                />
+                <WebCameraPreview capture={state.camera} />
               </div>
             )}
             <div data-controls className={`${plate} flex-wrap`}>

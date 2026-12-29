@@ -18,6 +18,7 @@ import {
   type View,
 } from "./controller";
 import { assistantName, type ClientPorts, type Outcome } from "./domain";
+import { compactAudioSuffix } from "./mediaCapabilities";
 import {
   liveAssistantFeature,
   useLiveAssistantModels,
@@ -255,6 +256,7 @@ export function createAssistantSession(options: AssistantOptions) {
   return new AssistantController({
     platform: options.platform,
     followNavigation: mode === "product",
+    preferImmediateSpeechFrame: mode === "product",
     media: options.liveAudio,
     cameraCapable: () => options.cameraAvailable,
     readContext: lesson.readContext,
@@ -302,7 +304,7 @@ export function createAssistantSession(options: AssistantOptions) {
       // An older server can select the original PCM subprotocol instead.
       const socket = new WebSocket(url, [
         ...(options.liveAudio.compactAudio
-          ? protocols.map((p) => p + ".ima")
+          ? protocols.map((p) => p + compactAudioSuffix)
           : []),
         ...protocols,
         `bearer.${credential.accessToken}`,

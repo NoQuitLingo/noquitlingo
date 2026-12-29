@@ -20,7 +20,8 @@ import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPl
 import { compactAudio } from "../../../services/voice/compactAudio";
 
 // iOS supplies its own full-duplex adapter in MobileLabAudio.ios.ts.
-export const usesLabSpeakerphone = Platform.OS === "android";
+const isAndroid = Platform.OS === "android";
+export const usesLabSpeakerphone = isAndroid;
 
 const MAX_MIC_BACKLOG_MS = 600;
 const INPUT_BYTES_PER_MS =
@@ -39,7 +40,7 @@ function changeAudio(work: () => Promise<void>) {
 }
 
 export class MobileLabAudio implements MediaPort {
-  readonly compactAudio = usesLabSpeakerphone ? compactAudio : undefined;
+  readonly compactAudio = isAndroid ? compactAudio : undefined;
   speakerphone?: boolean;
   diagnostics?: LiveAssistantDiagnostics;
   private player?: MobilePcmStreamPlayer;
@@ -62,7 +63,7 @@ export class MobileLabAudio implements MediaPort {
     ? async () => {
         const permission = await requestRecordingPermissionsAsync();
         // Android pauses the host for its permission dialog. Never connect from the background.
-        if (Platform.OS === "android" && AppState.currentState !== "active")
+        if (isAndroid && AppState.currentState !== "active")
           throw Error("call_not_foreground");
         return permission.granted;
       }
@@ -76,26 +77,21 @@ export class MobileLabAudio implements MediaPort {
 
   prepare(onOutputError?: () => void) {
     // Keep the hold across mic mute, permission dialogs and socket reattachment.
-    if (usesLabSpeakerphone)
+    if (isAndroid)
       this.resumePreparation ??=
         getLocalDataRuntime()?.deferNetworkPreparation();
-    if (
-      usesLabSpeakerphone &&
-      process.env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS === "true"
-    ) {
+    if (isAndroid && process.env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS === "true") {
       const { LiveAssistantDiagnostics } =
         require("../liveAssistantDiagnostics") as typeof import("../liveAssistantDiagnostics");
       this.diagnostics = new LiveAssistantDiagnostics(!!this.resumePreparation);
     }
     const player: MobilePcmStreamPlayer = new MobilePcmStreamPlayer({
       diagnostics: this.diagnostics,
-      continuousPlayer: usesLabSpeakerphone
-        ? continuousPlaybackClass()
-        : undefined,
+      continuousPlayer: isAndroid ? continuousPlaybackClass() : undefined,
       duplex: usesLabSpeakerphone,
       preferEarpiece: usesLabSpeakerphone,
       segmentDurationMs: 600,
-      startupBufferMs: Platform.OS === "android" ? 1200 : 0,
+      startupBufferMs: isAndroid ? 1200 : 0,
       onError: () => {
         if (this.player === player) onOutputError?.();
       },

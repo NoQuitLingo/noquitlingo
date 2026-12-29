@@ -158,17 +158,18 @@ async function captureJpeg(
 export function MobileCameraPreview({
   capture,
   label = "Live camera preview",
-  liveFrameMode,
 }: {
   capture: CameraCapture;
   label?: string;
-  liveFrameMode?: "speech" | "continuous";
 }) {
   const [unsupportedClock, setUnsupportedClock] = useState(false);
   // The Android live view waits for STREAMING and a fresh exposure. Expo's
   // photo view reports OPEN, which can precede a usable still capture.
   const LiveView =
-    !unsupportedClock && (Platform.OS === "android" || liveFrameMode)
+    !unsupportedClock &&
+    (Platform.OS === "android" ||
+      capture.continuous ||
+      capture.immediateSpeechFrame)
       ? AssistantCameraView
       : null;
   const liveView = useRef<AssistantCameraHandle>(null);
@@ -196,8 +197,6 @@ export function MobileCameraPreview({
 
   useEffect(() => {
     if (ready !== capture || capture.signal.aborted) return;
-    // The shared scheduler owns both speech-triggered and continuous sampling.
-    const continuous = liveFrameMode === "continuous";
     capture.trace(LiveView ? "native_ready" : "photo_ready");
     let notReadyMisses = 0;
     let firstPhoto = true;
@@ -274,7 +273,7 @@ export function MobileCameraPreview({
         // Android defers comparison to the scheduler, which can skip it for
         // continuous sharing and distinguish thumbnail failures from capture.
         const sample =
-          continuous || Platform.OS === "android"
+          capture.continuous || Platform.OS === "android"
             ? () => thumbnail(jpeg)
             : thumbnail(jpeg);
         return {
@@ -285,10 +284,9 @@ export function MobileCameraPreview({
           jpeg: () => jpeg,
         };
       },
-      // GPT-Live detects speech on the mic callback. Never capture inline there.
-      { startOnProviderEdge: !!LiveView && liveFrameMode === "speech" },
+      { startOnProviderEdge: !!LiveView && capture.immediateSpeechFrame },
     );
-  }, [ready, capture, LiveView, liveFrameMode]);
+  }, [ready, capture, LiveView]);
 
   if (approved !== capture || capture.signal.aborted) return null;
   if (LiveView)

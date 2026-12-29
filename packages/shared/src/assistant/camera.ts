@@ -43,8 +43,8 @@ export type CameraDiagnostic =
   | "send_failed"
   | "receipt_timeout";
 
-/** GPT-Live sends audio even in silence. A burst of old packets after a gap
- * is not yet evidence that the connection can carry another picture. */
+/** Only for streams with packets during silence. A burst of old packets after
+ * a gap is not yet evidence that the connection can carry another picture. */
 export class CameraAudioClock {
   private lastPacket = performance.now();
   private lastGap = -Infinity;
@@ -70,7 +70,8 @@ export class CameraAudioClock {
 interface CameraOptions {
   clock?: CameraAudioClock;
   trace?(phase: CameraDiagnostic): void;
-  mode?: components["schemas"]["SessionProfile"]["camera_mode"];
+  continuous?: boolean;
+  immediateSpeechFrame?: boolean;
   available(): boolean;
   writable(): boolean;
   start(): boolean;
@@ -172,6 +173,14 @@ export class CameraCapture {
     this.deadline = setTimeout(() => this.failed(), 30000);
   }
 
+  get continuous() {
+    return this.io.continuous ?? false;
+  }
+
+  get immediateSpeechFrame() {
+    return this.io.immediateSpeechFrame ?? false;
+  }
+
   /** Called only after permission and preview readiness. Rebinding a view is not another Share. */
   attach(sample: Sample, { startOnProviderEdge = false } = {}) {
     if (!this.signal.aborted && this.io.available()) {
@@ -197,11 +206,7 @@ export class CameraCapture {
   }
 
   setSpeaking(active: boolean) {
-    if (
-      this.io.mode === "continuous" ||
-      active === this.speaking ||
-      this.signal.aborted
-    )
+    if (this.continuous || active === this.speaking || this.signal.aborted)
       return;
     this.speaking = this.opening = active;
     this.turn++;
@@ -226,7 +231,7 @@ export class CameraCapture {
   }
 
   private get wantsFrame() {
-    return this.initial || this.speaking || this.io.mode === "continuous";
+    return this.initial || this.speaking || this.continuous;
   }
 
   private schedule(immediate = false) {
@@ -292,9 +297,7 @@ export class CameraCapture {
         !initial && this.opening && typeof shot.thumbnail === "function";
       failure = "thumbnail_failed";
       const thumbnail =
-        this.io.mode === "continuous" || defer
-          ? undefined
-          : readThumbnail(shot);
+        this.continuous || defer ? undefined : readThumbnail(shot);
       if (
         !initial &&
         !this.opening &&
