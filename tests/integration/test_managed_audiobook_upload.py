@@ -46,6 +46,7 @@ from app.models.core.managed_storage_orm import (
     ManagedObjectPublication,
     ManagedObjectReference,
 )
+from app.models.core.preferences_orm import UserPreference
 from app.services.content.core.content_payloads import (
     get_source_item_content,
     source_unit_content_options,
@@ -96,6 +97,7 @@ async def audio(library_database, request, tmp_path, monkeypatch):
             SourceItemUnit,
             ContentIndexState,
             LibraryEntry,
+            UserPreference,
             ContentUploadAsset,
             ContentUploadClaim,
             ContentUploadSession,

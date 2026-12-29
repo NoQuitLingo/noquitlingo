@@ -7,6 +7,8 @@ import {
   readCommittedLocalData,
 } from "./helpers/retainedContent";
 import {
+  e2eAccessToken,
+  e2eUser,
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
@@ -17,10 +19,11 @@ test("review restores transcript context across reload before validation while s
   page,
 }) => {
   await page.clock.install();
-  await installAuthenticatedSession(page);
-  await page.addInitScript(() =>
-    localStorage.setItem("token_expiry", String(Date.now() + 6 * 3_600_000)),
-  );
+  await installAuthenticatedSession(page, {
+    email: e2eUser.email,
+    accessToken: e2eAccessToken,
+    expiresIn: 6 * 60 * 60,
+  });
   await installPodcastTestAudio(page);
   let phase = "warm";
   let release!: () => void;

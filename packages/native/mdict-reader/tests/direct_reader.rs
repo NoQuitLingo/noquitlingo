@@ -2,8 +2,8 @@ use std::fs::{self, File};
 use std::io::{Seek, SeekFrom};
 use std::sync::Arc;
 
-use noquitlingo_mdict_reader::{Dictionary, Resources, SourceControl, reader_options};
 use mdictlib::{MddBuilder, MdxBuilder, MdxFile, WriteCompression, WriteEncoding, WriteOptions};
+use noquitlingo_mdict_reader::{Dictionary, Resources, SourceControl, reader_options};
 use tempfile::TempDir;
 
 fn mdx_fixture(

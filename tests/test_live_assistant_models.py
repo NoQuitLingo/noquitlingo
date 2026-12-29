@@ -3,6 +3,7 @@
 import asyncio
 import base64
 import json
+from threading import Event
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -296,7 +297,10 @@ def test_gpt_live_stays_connected_after_delayed_mobile_audio(configured, monkeyp
     async def recv():
         return await asyncio.wait_for(replies.get(), 3)
 
-    upstream = SimpleNamespace(send=send, recv=recv, close=AsyncMock())
+    closed = Event()
+    upstream = SimpleNamespace(
+        send=send, recv=recv, close=AsyncMock(side_effect=closed.set)
+    )
     connect = AsyncMock(return_value=upstream)
     monkeypatch.setattr(llm_service, "open_assistant_socket", connect)
     with (
@@ -329,6 +333,9 @@ def test_gpt_live_stays_connected_after_delayed_mobile_audio(configured, monkeyp
         echoed = ws.receive_bytes() + ws.receive_bytes()
         assert b"\x00\x10" * 960 in echoed
         connect.assert_awaited_once()
+        # Let the provider drain final usage before TestClient cancels the ASGI task.
+        ws.close()
+        assert closed.wait(timeout=5)
 
 
 @pytest.mark.parametrize(

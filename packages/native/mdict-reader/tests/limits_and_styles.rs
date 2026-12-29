@@ -1,7 +1,7 @@
+use mdictlib::{MddBuilder, MdxBuilder, WriteEncoding, WriteOptions};
 use noquitlingo_mdict_reader::{
     Dictionary, MAX_DOCUMENT_BYTES, MAX_RESOURCE_BYTES, Resources, SourceControl,
 };
-use mdictlib::{MddBuilder, MdxBuilder, WriteEncoding, WriteOptions};
 use std::fs::{self, File};
 use std::sync::Arc;
 
