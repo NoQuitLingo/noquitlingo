@@ -12,29 +12,58 @@ The [NoQuitLingo Chrome extension](https://noquitlingo.com/extension) walkthroug
 
 ## Installation
 
+Already have a server address? [Choose a client](#choose-a-client).
+
 ### Run your own server
 
-The standalone installer is not publicly available. To install from source, you need a trusted Git checkout of this repository and a [clean Linux server](deploy/self-host/README.md) with Docker Engine and Docker Compose 2.30 or newer.
+Use a clean Linux server (x86-64 or ARM64) with `curl`, Docker Engine, and Docker Compose 2.30 or newer. [Check the HTTPS requirements](deploy/self-host/README.md#guided-install-with-a-signed-release-source).
 
-**1. [Build a local release](deploy/self-host/README.md#build-a-local-release).** Use PowerShell, `uv`, and Docker Buildx to build the images and release files for your server’s architecture.
+On the server, switch to a writable directory and download the installer:
 
-**2. [Install the Runtime](deploy/self-host/README.md#install-runtime).** Copy the complete `deploy/self-host/` directory and the release you built to the server. Review the Runtime files before installing the `noquitlingo` command.
+```bash
+curl --fail --output noquitlingo-install.sh \
+  https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads/install.sh
+```
 
-**3. [Install the local release](deploy/self-host/README.md#manual-offline-and-unattended-installs).** Prepare your configuration, then pass the release manifest, image archive, and configuration file to `noquitlingo install`. Local installs skip the HTTPS wizard, so [configure HTTPS manually](deploy/self-host/README.md#https) before connecting from other devices.
+After the download succeeds, review `noquitlingo-install.sh`. Then run the installer and start guided setup:
 
-**4. Create your admin account.** Enter your email and type your new password twice. Email verification is off by default, so you can sign in immediately. To skip, press Enter at the email prompt and run `sudo noquitlingo setup-admin` later.
+```bash
+sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
+```
+
+1. Follow the HTTPS prompts. If asked for a port, enter a free one or press Enter to let NoQuitLingo choose. Allow that port through your firewall.
+2. When you see `Server address:`, copy the full HTTPS address.
+3. To create the first admin account, enter your email and type a new password twice. If you skip this step, run `sudo noquitlingo setup-admin` later.
+
+### Choose a client
+
+Follow the link for your device, open the latest stable release on GitHub, and download the file listed below under **Assets**.
+
+| Platform                     | Client                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------- |
+| Browser                      | [Connect to your server](#connect-to-your-server) — no download needed                      |
+| Windows (x64)                | [Unsigned Windows installer (`.exe`)][desktop-releases]                                     |
+| macOS (Apple silicon)        | [Disk image (`.dmg`)][desktop-releases]                                                     |
+| Linux (Debian/Ubuntu, amd64) | [Debian package (`.deb`)][desktop-releases]                                                 |
+| Android                      | [Android app (`.apk`)][mobile-releases]                                                     |
+| iPhone or iPad               | [Unsigned `.ipa`][mobile-releases] — sign the app and its Share extension before installing |
+
+[desktop-releases]: https://github.com/NoQuitLingo/noquitlingo/releases?q=desktop
+[mobile-releases]: https://github.com/NoQuitLingo/noquitlingo/releases?q=mobile
 
 ### Connect to your server
 
-Use your HTTPS server address without `/api`. Sign in with the email and password you entered during setup.
+Use the full HTTPS address, for example `https://learn.example.com:23456`. Keep the port if shown and don't add `/api`.
 
-- **Browser:** Open the server address and choose **Sign in**.
-- **Desktop:** Choose **Connect to my server** during setup.
-- **Android or iPhone:** Choose **Sign-in options → Self-hosted server**, enter the address, and tap **Save server**.
+- **Browser:** Open the address and select **Sign in**.
+- **Desktop:** During setup, paste the address into **Server address** and select **Connect to my server**.
+- **Android, iPhone, or iPad:** Tap **Sign-in options → Self-hosted server**, paste the address, and tap **Save server**.
+
+Sign in with your account on that server. If you just installed the server, use the admin email and password from setup.
 
 ### Update your server
 
-Build a higher version using `-PreviousManifest` with the installed release’s `release-manifest.json` instead of `-InitialBaseline`. Follow the server guide to [apply the local update](deploy/self-host/README.md#update-from-a-local-release) or [back up and roll back](deploy/self-host/README.md#rollback-backup-and-restore).
+If you used the installer above, run `sudo noquitlingo update` on the server. For source builds, [update from a local release](deploy/self-host/README.md#update-from-a-local-release). See also [backups and rollback](deploy/self-host/README.md#rollback-backup-and-restore).
 
 ## What you can do
 

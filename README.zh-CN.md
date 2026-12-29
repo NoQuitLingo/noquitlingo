@@ -12,29 +12,58 @@ https://github.com/user-attachments/assets/c568cdc0-def6-45c3-8be7-404d5d4f50ee
 
 ## 安装
 
+已有服务器地址？[直接选择客户端](#选择客户端)。
+
 ### 搭建自己的服务器
 
-独立安装脚本暂未公开提供。从源码安装需要一份来源可信的本仓库 Git 工作副本，以及一台已安装 Docker Engine 和 Docker Compose 2.30 或更高版本的[全新 Linux 服务器](deploy/self-host/README.md)。
+准备一台全新的 Linux 服务器（x86-64 或 ARM64），安装好 `curl`、Docker Engine 和 Docker Compose 2.30 或更高版本。[查看 HTTPS 配置要求](deploy/self-host/README.md#guided-install-with-a-signed-release-source)。
 
-**1. [在本地构建安装包](deploy/self-host/README.md#build-a-local-release)。** 使用 PowerShell、`uv` 和 Docker Buildx，按服务器的处理器架构构建镜像并生成发布文件。
+在服务器上进入有写入权限的目录，下载安装脚本：
 
-**2. [安装运行时](deploy/self-host/README.md#install-runtime)。** 将完整的 `deploy/self-host/` 目录和构建好的安装包复制到服务器。检查运行时文件后，再安装 `noquitlingo` 命令。
+```bash
+curl --fail --output noquitlingo-install.sh \
+  https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads/install.sh
+```
 
-**3. [安装本地构建的版本](deploy/self-host/README.md#manual-offline-and-unattended-installs)。** 准备好配置文件后，运行 `noquitlingo install`，指定发布清单、镜像归档和配置文件的路径。本地安装会跳过 HTTPS 向导，请在其他设备连接前[手动配置 HTTPS](deploy/self-host/README.md#https)。
+下载成功后，先检查 `noquitlingo-install.sh` 的内容，然后运行安装脚本并启动配置向导：
 
-**4. 创建管理员账号。** 输入邮箱地址，再输入两次新密码。默认不需要验证邮箱，创建后即可登录。若要跳过这一步，在提示输入邮箱时直接按回车键，稍后再运行 `sudo noquitlingo setup-admin`。
+```bash
+sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
+```
+
+1. 按提示配置 HTTPS。如果需要指定端口，输入一个空闲端口，或直接按回车键让 NoQuitLingo 自动选择。请在防火墙中放行该端口。
+2. 复制 `Server address:` 后显示的完整 HTTPS 地址。
+3. 输入邮箱地址，再输入两次新密码，创建首个管理员账号。如果跳过这一步，稍后可运行 `sudo noquitlingo setup-admin`。
+
+### 选择客户端
+
+点击设备对应的链接，在 GitHub 上打开最新稳定版，然后在 **Assets** 中下载表中所列的文件。
+
+| 平台                          | 客户端                                                               |
+| ----------------------------- | -------------------------------------------------------------------- |
+| 浏览器                        | [直接连接服务器](#连接服务器)，无需下载                              |
+| Windows（x64）                | [未签名的 Windows 安装程序（`.exe`）][desktop-releases]              |
+| macOS（Apple 芯片）           | [磁盘映像（`.dmg`）][desktop-releases]                               |
+| Linux（Debian/Ubuntu，amd64） | [Debian 安装包（`.deb`）][desktop-releases]                          |
+| Android                       | [Android 安装包（`.apk`）][mobile-releases]                          |
+| iPhone 或 iPad                | [未签名的 `.ipa`][mobile-releases]，安装前需自行给应用和分享扩展签名 |
+
+[desktop-releases]: https://github.com/NoQuitLingo/noquitlingo/releases?q=desktop
+[mobile-releases]: https://github.com/NoQuitLingo/noquitlingo/releases?q=mobile
 
 ### 连接服务器
 
-使用服务器的 HTTPS 地址，末尾不要加 `/api`。用创建管理员账号时填写的邮箱和密码登录。
+使用完整的 HTTPS 地址，例如 `https://learn.example.com:23456`。请保留地址中的端口号（如有），末尾不要加 `/api`。
 
 - **浏览器**：打开服务器地址，选择「登录」。
-- **桌面端**：在初始设置中选择「连接我的服务器」。
-- **Android 或 iPhone**：选择「登录选项 → 自托管服务器」，输入地址，然后点按「保存服务器」。
+- **桌面端**：在初始设置中，将地址粘贴到「服务器地址」，选择「连接我的服务器」。
+- **Android、iPhone 或 iPad**：点按「登录选项 → 自托管服务器」，粘贴地址，然后点按「保存服务器」。
+
+使用该服务器上的账号登录。如果是自己搭建的服务器，使用刚创建的管理员邮箱和密码即可。
 
 ### 更新服务器
 
-构建更高版本时，将 `-InitialBaseline` 换成 `-PreviousManifest`，并指定当前已安装版本的 `release-manifest.json` 路径。参阅服务器指南，了解如何[用本地安装包更新](deploy/self-host/README.md#update-from-a-local-release)或[备份与回滚](deploy/self-host/README.md#rollback-backup-and-restore)。
+如果使用上面的安装脚本，请在服务器上运行 `sudo noquitlingo update`。如果从源码构建，请[使用本地安装包更新](deploy/self-host/README.md#update-from-a-local-release)。另请参阅[备份与回滚](deploy/self-host/README.md#rollback-backup-and-restore)。
 
 ## 主要功能
 
