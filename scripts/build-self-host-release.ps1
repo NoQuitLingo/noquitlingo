@@ -81,8 +81,8 @@ uv run --no-project python $dockerReadiness
 if ($LASTEXITCODE -ne 0) { throw "Local Docker readiness check failed; no images were built." }
 
 $postgresSourceImages = @{
-    "linux/amd64" = "postgres:17-alpine@sha256:7456ef82e5f5bc43d997f4781bbd7c0d6389bff397564649a356e206ba473aee"
-    "linux/arm64" = "postgres:17-alpine@sha256:dfc2780980fe6ca2d158bfe4342660db5e4c6431fb969088e543430d09f8d0f2"
+    "linux/amd64" = "postgres:17-alpine@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006"
+    "linux/arm64" = "postgres:17-alpine@sha256:9124959a4a853dcfc415b43f7f57ba1b40cb44358498014d61bcc5dfc44e0767"
 }
 $postgresRef = ""
 $postgresImageId = ""
