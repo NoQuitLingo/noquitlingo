@@ -341,8 +341,23 @@ for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await mockSettingsApis(page);
     await page.route("**/api/**", async (route) => {
-      if (await fulfillNavBootstrapRoute(route, new URL(route.request().url())))
-        return;
+      const url = new URL(route.request().url());
+      // An empty first visit replaces the tabs with the welcome tour.
+      if (
+        route.request().method() === "GET" &&
+        url.pathname === "/api/content/source-summary"
+      ) {
+        return fulfillJson(route, {
+          schema_version: "1.0",
+          collections: {
+            reading: { count: 1, previews: [] },
+            podcast: { count: 0, previews: [] },
+            audiobook: { count: 0, previews: [] },
+            "visual-reading": { count: 0, previews: [] },
+          },
+        });
+      }
+      if (await fulfillNavBootstrapRoute(route, url)) return;
       await route.fallback();
     });
     await page.goto("/settings");
