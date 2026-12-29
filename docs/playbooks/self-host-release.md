@@ -7,9 +7,10 @@ description: Build, transfer, install, update, roll back, restore, or operate th
 
 ## Contract
 
-The current Self-host flow is an internal single-machine Docker Compose runtime.
-It is not the future public image release pipeline and does not produce an
-offline all-in-one Bundle.
+There are two independent single-host installation methods. The
+[standalone Compose file](../../deploy/compose/compose.yml) uses the same App
+and Gateway images as the managed Runtime, without installing the host CLI.
+The rest of this playbook describes the managed Runtime unless noted otherwise.
 
 Each application Release consists of:
 
@@ -21,6 +22,21 @@ PostgreSQL is host runtime state. It is selected through
 `shared/runtime.env`, which persists both image ref and expected image ID. It is
 not included in normal image archives and is not restarted by ordinary App
 updates.
+
+## Standalone Compose
+
+Follow the [one-file installation](../../README.md#option-1-docker-compose).
+Keep the App and Gateway defaults in `deploy/compose/compose.yml` on the same
+published multi-platform version; `NOQUITLINGO_VERSION` selects both for local
+qualification. When cutting a release, verify both image tags before pointing
+the downloadable file at them. The signed installer channel is independent.
+
+The password job runs before PostgreSQL. The init job uses the packaged
+database helper to provision roles and migrate to the image's Alembic head
+before the App starts. Only the runtime credentials reach the App. The Gateway
+binds to loopback; the operator owns external TLS and backups. Keep all named
+volumes together. Do not attach the managed Runtime to these volumes or use
+its upgrade, backup, or recovery commands on this project.
 
 ## Runtime
 

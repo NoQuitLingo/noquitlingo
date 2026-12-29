@@ -18,6 +18,7 @@ Usage:
 
 import asyncio
 import getpass
+import os
 import sys
 import warnings
 from datetime import timedelta
@@ -87,9 +88,12 @@ async def _setup_admin():
             "Admin email (Enter to skip)", default="", show_default=False
         )
         if not raw.strip():
-            click.echo(
-                "Skipped admin setup. Run sudo noquitlingo setup-admin to finish later."
+            command = (
+                "docker compose exec app python scripts/user_admin.py setup-admin"
+                if os.getenv("NOQUITLINGO_STANDALONE") == "true"
+                else "sudo noquitlingo setup-admin"
             )
+            click.echo(f"Skipped admin setup. Run {command} to finish later.")
             return
         try:
             email = email_type.validate_python(raw.strip())

@@ -1,8 +1,14 @@
-# NoQuitLingo
+<div align="center">
 
-English · [简体中文](README.zh-CN.md)
+**English** · [简体中文](README.zh-CN.md) · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es-419.md) · [Português](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
-NoQuitLingo helps you learn English with your own books, podcasts, and audiobooks. Look up words as you read, study sentences in context, and review what you've learned.
+# <img src="apps/web/public/noquitlingo-icon-bubble.svg" alt="" width="56" height="56" align="middle" /> NoQuitLingo
+
+**Immerse yourself in what you love. Learn languages in context**
+
+[**Download**](#choose-a-client) · [Self-host](#run-your-own-server) · [Chrome extension](https://noquitlingo.com/extension) · [Website](https://noquitlingo.com/)
+
+</div>
 
 ## Demo
 
@@ -16,7 +22,32 @@ Already have a server address? [Choose a client](#choose-a-client).
 
 ### Run your own server
 
-Use a clean Linux server (x86-64 or ARM64) with `curl`, Docker Engine, and Docker Compose 2.30 or newer. [Check the HTTPS requirements](deploy/self-host/README.md#guided-install-with-a-signed-release-source).
+Use a Linux server (x86-64 or ARM64) with `curl`, Docker Engine, and Docker Compose 2.30 or newer. Other apps can run on the same server. **Choose one** of the following methods.
+
+#### Option 1: Docker Compose
+
+Choose this for local use or if you manage your own reverse proxy. Docker Engine 28 or newer keeps the published port private to the host.
+
+In an empty directory, download [compose.yml](deploy/compose/compose.yml), start the server, and create your admin account:
+
+```bash
+curl -fLo compose.yml https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/main/deploy/compose/compose.yml &&
+  docker compose up -d --wait &&
+  docker compose exec app python scripts/user_admin.py setup-admin
+```
+
+Open `http://127.0.0.1:8080` on the server and sign in. Only the gateway publishes a port. Public registration is off by default.
+
+Optional settings go in a `.env` file next to `compose.yml`:
+
+- **Change the port:** Set `NOQUITLINGO_PORT=8081` to use port 8081 instead.
+- **Connect from other devices:** Set `NOQUITLINGO_DOMAIN=learn.example.com` using your own domain. Configure Nginx or Caddy on the host to serve HTTPS, preserve the Host header, and forward all paths and WebSocket upgrades to `http://127.0.0.1:8080` (or your chosen port).
+
+Run `docker compose up -d --wait` again after changing `.env`.
+
+#### Option 2: Guided installer
+
+Use this if you want help setting up HTTPS, backups, and updates. [Check the HTTPS requirements](deploy/self-host/README.md#guided-install-with-a-signed-release-source).
 
 On the server, switch to a writable directory and download the installer:
 
@@ -37,19 +68,31 @@ sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
 
 ### Choose a client
 
-Follow the link for your device, open the latest stable release on GitHub, and download the file listed below under **Assets**.
+For GitHub downloads, open the latest stable release and find the file for your device under **Assets**.
 
-| Platform                     | Client                                                                                      |
-| ---------------------------- | ------------------------------------------------------------------------------------------- |
-| Browser                      | [Connect to your server](#connect-to-your-server) — no download needed                      |
-| Windows (x64)                | [Unsigned Windows installer (`.exe`)][desktop-releases]                                     |
-| macOS (Apple silicon)        | [Disk image (`.dmg`)][desktop-releases]                                                     |
-| Linux (Debian/Ubuntu, amd64) | [Debian package (`.deb`)][desktop-releases]                                                 |
-| Android                      | [Android app (`.apk`)][mobile-releases]                                                     |
-| iPhone or iPad               | [Unsigned `.ipa`][mobile-releases] — sign the app and its Share extension before installing |
+| Platform                     | Client                                                                                                      |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| iPhone or iPad               | [TestFlight](https://testflight.apple.com/join/xwaJBgDu) (Recommended) · [Unsigned `.ipa`][mobile-releases] |
+| Android                      | [Google Play Beta](#join-the-android-beta) · [Download APK][mobile-releases]                                |
+| Windows (x64)                | [Unsigned Windows installer (`.exe`)][desktop-releases]                                                     |
+| macOS (Apple silicon)        | [Disk image (`.dmg`)][desktop-releases]                                                                     |
+| Linux (Debian/Ubuntu, amd64) | [Debian package (`.deb`)][desktop-releases]                                                                 |
+| Browser                      | [Connect to your server](#connect-to-your-server) — no download needed                                      |
+
+> Before installing the `.ipa`, sign both the app and its Share extension.
 
 [desktop-releases]: https://github.com/NoQuitLingo/noquitlingo/releases?q=desktop
 [mobile-releases]: https://github.com/NoQuitLingo/noquitlingo/releases?q=mobile
+
+#### Join the Android beta
+
+On your Android device, open the first two links in Chrome. Sign in to Google with the same account you use in the Play Store.
+
+1. Open the [NoQuitLingo Beta group](https://groups.google.com/g/noquitlingo-beta/about) and tap **Join group**.
+2. Open the [test invitation](https://play.google.com/apps/testing/com.noquitlingo.practice) and tap **Become a tester**.
+3. Open [NoQuitLingo on Google Play](https://play.google.com/store/apps/details?id=com.noquitlingo.practice) and tap **Install**.
+
+> If you can’t find the app, check the active account in the Play Store and try again in a few hours.
 
 ### Connect to your server
 
@@ -63,7 +106,9 @@ Sign in with your account on that server. If you just installed the server, use 
 
 ### Update your server
 
-If you used the installer above, run `sudo noquitlingo update` on the server. For source builds, [update from a local release](deploy/self-host/README.md#update-from-a-local-release). See also [backups and rollback](deploy/self-host/README.md#rollback-backup-and-restore).
+- **Docker Compose:** Back up your volumes, then replace `compose.yml` with the [latest file](deploy/compose/compose.yml) in the same directory. Run `docker compose pull`, `docker compose down`, then `docker compose up -d --wait`. Never add `-v` to `down`: it deletes your data and credentials.
+- **Guided installer:** Run `sudo noquitlingo update`. See [backups and rollback](deploy/self-host/README.md#rollback-backup-and-restore).
+- **Source build:** [Update from a local release](deploy/self-host/README.md#update-from-a-local-release).
 
 ## What you can do
 
