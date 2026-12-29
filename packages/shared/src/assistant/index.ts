@@ -23,5 +23,6 @@ export { useAssistantHistoryScroll } from "../hooks/useAssistantHistoryScroll";
 export {
   cameraThumbnailSize,
   type CameraCapture,
+  type CameraDiagnostic,
   type CameraSample,
 } from "./camera";

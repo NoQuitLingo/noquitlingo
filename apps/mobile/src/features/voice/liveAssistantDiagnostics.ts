@@ -1,4 +1,5 @@
 import type { LiveAssistantModelId } from "@noquitlingo/api";
+import type { CameraDiagnostic } from "@noquitlingo/shared/assistant";
 import type { AudioPlaylistStatus } from "expo-audio";
 import type { ContinuousPlaybackStatus } from "../../../modules/assistant-audio";
 import {
@@ -24,6 +25,7 @@ function counters() {
     tx_ms: 0,
     tx_gap_ms: 0,
     tx_buffer_bytes: undefined as number | undefined,
+    tx_wire_bytes: 0,
     rx_packets: 0,
     rx_ms: 0,
     rx_gap_ms: 0,
@@ -60,6 +62,7 @@ export class LiveAssistantDiagnostics {
   private speaker?: boolean;
   private lastRoute?: string;
   private routeCount = 0;
+  private cameraEvents = 0;
   private handle?: PreviewDiagnosticsHandle;
   private timer?: ReturnType<typeof setInterval>;
   private network = "unknown";
@@ -124,6 +127,12 @@ export class LiveAssistantDiagnostics {
     }
   }
 
+  camera(phase: CameraDiagnostic) {
+    if (!this.handle || this.cameraEvents >= 16) return;
+    this.cameraEvents++;
+    this.handle.record("camera.state", { dimensions: { phase } });
+  }
+
   disconnected(code: number) {
     this.handle?.record("socket.closed", { measurements: { code } });
   }
@@ -170,9 +179,10 @@ export class LiveAssistantDiagnostics {
     this.speaker = undefined;
   }
 
-  sent(bytes: number, buffered?: number) {
+  sent(bytes: number, buffered?: number, wireBytes = bytes) {
     const now = performance.now();
     const s = this.stats;
+    s.tx_wire_bytes += wireBytes;
     s.tx_ms += bytes / 32; // 16 kHz mono s16le
     s.tx_gap_ms = Math.max(s.tx_gap_ms, gap(now, this.lastSent));
     this.lastSent = now;
@@ -283,6 +293,10 @@ export class LiveAssistantDiagnostics {
         mic_active: this.lastCallback !== undefined,
         speaker: this.speaker,
         // Swap rather than append fields: Preview allows 32 measurements.
+        tx_wire_bytes:
+          this.stats.tx_buffer_bytes === undefined
+            ? this.stats.tx_wire_bytes
+            : undefined,
         ...(this.pcm
           ? { ...this.pcm, max_tracks: undefined, wav_write_ms: undefined }
           : {

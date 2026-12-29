@@ -9,7 +9,13 @@ import {
   type components,
 } from "@noquitlingo/api/src/assistant-v2";
 import { newLocalEvidenceId } from "../localData/identity";
-import { CameraCapture, CameraSlot, type CameraLimits } from "./camera";
+import {
+  CameraAudioClock,
+  CameraCapture,
+  CameraSlot,
+  type CameraDiagnostic,
+  type CameraLimits,
+} from "./camera";
 import { UserSpeechActivity } from "./speechActivity";
 import { ConversationHistory, type TimelineEntry } from "./history";
 import {
@@ -28,15 +34,16 @@ import {
 export interface MediaPort {
   /** Optional packet-local IMA codec for continuous playback sessions. */
   readonly compactAudio?: {
-    encode(data: ArrayBuffer): ArrayBuffer;
+    encode(data: ArrayBuffer, packQuiet?: boolean): ArrayBuffer;
     decode(data: ArrayBuffer): ArrayBuffer;
   };
   /** Optional Preview counters. No media, wire messages or session identifiers. */
   readonly diagnostics?: {
     ready(model: LiveAssistantModelId, resumed: boolean): void;
-    sent(bytes: number, buffered?: number): void;
+    sent(bytes: number, buffered?: number, wireBytes?: number): void;
     received(bytes: number): void;
     disconnected(code: number): void;
+    camera?(phase: CameraDiagnostic): void;
   };
   /** If supplied, ask during the original Connect gesture, before opening the socket. */
   requestMicrophonePermission?(): Promise<boolean>;
@@ -244,6 +251,7 @@ export class AssistantController {
   );
   private speech?: UserSpeechActivity;
   private frameSlot = new CameraSlot();
+  private cameraClock?: CameraAudioClock;
   private localCheck: AbortController | null = null;
   private selected = [...allTools];
   private sessionTools: Name[] = [];
@@ -578,6 +586,8 @@ export class AssistantController {
         const continuous = profile?.playback_mode === "continuous";
         try {
           const pcm = this.compactAudio(ws)?.decode(event.data) ?? event.data;
+          // Count transport progress even when local playback is muted.
+          this.cameraClock?.received();
           this.ports.media.diagnostics?.received(pcm.byteLength);
           if (
             state !== "ready" ||
@@ -796,6 +806,15 @@ export class AssistantController {
           textPending: false,
           cameraLimits,
         });
+        // Android WebSocket doesn't report bufferedAmount. Only use the
+        // uninterrupted GPT-Live audio clock, never a turn-based reply stream.
+        this.cameraClock =
+          cameraLimits &&
+          this.view.provider === "openai_live" &&
+          this.ws &&
+          this.compactAudio(this.ws)
+            ? new CameraAudioClock()
+            : undefined;
         for (const id of msg.reconcile)
           this.report(
             id,
@@ -1017,6 +1036,8 @@ export class AssistantController {
       this.view.camera === capture;
     const capture: CameraCapture = new CameraCapture(limits, this.frameSlot, {
       mode: this.view.profile?.camera_mode,
+      clock: this.cameraClock,
+      trace: (phase) => this.ports.media.diagnostics?.camera?.(phase),
       available,
       writable: () => (socket?.bufferedAmount ?? 0) <= 4096,
       start: () => {
@@ -1123,10 +1144,16 @@ export class AssistantController {
             }
             const chunk =
               data.byteLength <= 32768 ? data : data.slice(pos, pos + 32768);
-            ws.send(this.compactAudio(ws)?.encode(chunk) ?? chunk);
+            const packet =
+              this.compactAudio(ws)?.encode(
+                chunk,
+                this.view.provider === "openai_live",
+              ) ?? chunk;
+            ws.send(packet);
             this.ports.media.diagnostics?.sent(
               chunk.byteLength,
               ws.bufferedAmount,
+              packet.byteLength,
             );
             this.micSent = true;
             this.speech?.pcm(
@@ -1224,6 +1251,7 @@ export class AssistantController {
     ws?.close(1000);
     this.session = "";
     this.speech = undefined;
+    this.cameraClock = undefined;
     this.assistantResponding = false;
     this.sessionTools = [];
     this.ports.onSessionEnd?.();

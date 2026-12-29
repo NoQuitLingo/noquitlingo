@@ -550,6 +550,10 @@ socket uses synthetic records.
   codes starting from sample two. Tag 254 carries raw PCM, tag 255 a
   little-endian uint16 count of digital-zero samples. No codec history spans
   packets. Mic limits charge expanded 16 kHz PCM, not compressed payload size.
+  On GPT-Live only, Android can send tag 255 for a whole mic block of at least
+  40 ms with absolute peak ≤32 and RMS ≤8 PCM counts. This replaces very low
+  noise with equal-duration silence. It does not skip packets, suppress speech
+  during playback or change the local speech detector's input.
 - Author wire models in `app/models/assistant/`. The API type generator also
   exports this WebSocket contract, builds a standalone runtime validator and
   derives public model-to-provider bindings from `app/assistant_config.py`. These
@@ -801,13 +805,14 @@ establish the physical exposure start. In the floating **Gemini 4 Live** call, a
 eligible provider speech edge starts the request immediately. The initial
 Share, cooldown and later samples still use the shared scheduler.
 
-With a rebuilt Mobile client, floating Gemini calls and the standalone
-Gemini Live Duplex 1 Lab use the optional `apps/mobile/modules/assistant-camera`
-preview. After a request, it waits for
+Android Assistant calls (floating and Lab) use the optional
+`apps/mobile/modules/assistant-camera` preview across models. On iOS it is
+used for floating Gemini calls and the standalone Gemini Live Duplex 1 Lab.
+After a request, it waits for
 a newer rear-camera frame rather than reading a cached preview or taking a
-full photo. For Gemini 4 Live, when the upload slot is already free, this native
-preview starts the opening request on the provider speech event, before waiting
-for a UI timer.
+full photo. For floating Gemini 4 Live calls, when the upload slot is already
+free, this native preview starts the opening request on the provider speech
+event, before waiting for a UI timer.
 Only provider-driven previews may opt in: a local speech edge must never start
 image work on a microphone callback. Share, cooldowns and later samples still
 use the scheduler. Android compares CameraX timestamps with elapsed realtime on
@@ -834,9 +839,13 @@ deadline. This rules out known overlaps, not all possible overlap: presentation
 time is not a verified exposure-start timestamp. Neither implementation writes a
 file, opens an audio input or returns a frame after the one-second request deadline.
 
-Older clients, Android cameras without a comparable clock, non-Duplex sessions
-in the standalone Lab and other providers use the processed Expo photo path. The fallback is for
-capability, not a retry after a failed or revoked capture. Both paths retain the
+Older clients, Android cameras without a comparable clock and other iOS
+sessions use the processed Expo photo path. Never switch paths after a failed
+or revoked capture. Expo Android can report an open camera before the still
+output is usable. Only an initial `ERR_IMAGE_CAPTURE_FAILED` can retry once
+on that same view at the next scheduled slot, with fresh permission and
+foreground checks. Resize oversized stills from the same exposure to fit
+both negotiated limits. Both paths retain the
 visible preview and system camera/microphone indicators. A JS reload alone
 cannot install or update the native view.
 
@@ -860,6 +869,17 @@ nor its captions open a camera turn. Once speech ends, the client stops sampling
 no timer checks the silent scene, and assistant playback alone is not an image
 trigger. A fresh share during speech also satisfies the opening request. There is
 no motion sensor.
+
+Android GPT-Live with negotiated `.ima` uses arriving audio (including silence,
+even with local playback muted) to protect the mic from large camera uploads.
+After a one-second gap, hold new samples and uploads until packets span a
+second without another such gap. Recheck before sending; never buffer a photo
+for later. A question that already ended does not trigger a catch-up image.
+For 15 seconds after a gap, try a 320 px edge on large frames and use it only
+when smaller. If audio is still stalled at the seven-second receipt deadline,
+keep the same upload pending for up to seven more seconds, without resending.
+An actual socket disconnect still ends sharing. Do not infer stalls this way
+for turn-based models or other streams that can go quiet by design.
 
 In speech mode the client compares a 16 × 12 thumbnail against the last **accepted** frame.
 On Android's native path and the Web/Electron canvas path, only a mandatory

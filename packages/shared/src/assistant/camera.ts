@@ -24,7 +24,52 @@ function readThumbnail(shot: CameraSample) {
 }
 type Sample = (current: () => boolean) => Promise<CameraSample | null>;
 
+/** Fixed phases only. Never pass device errors, image data or frame IDs. */
+export type CameraDiagnostic =
+  | "native_ready"
+  | "photo_ready"
+  | "clock_fallback"
+  | "photo_retry"
+  | "photo_resized"
+  | "network_hold"
+  | "network_resumed"
+  | "frame_reduced"
+  | "first_accepted"
+  | "preview_failed"
+  | "revoked"
+  | "capture_failed"
+  | "thumbnail_failed"
+  | "size_failed"
+  | "send_failed"
+  | "receipt_timeout";
+
+/** GPT-Live sends audio even in silence. A burst of old packets after a gap
+ * is not yet evidence that the connection can carry another picture. */
+export class CameraAudioClock {
+  private lastPacket = performance.now();
+  private lastGap = -Infinity;
+
+  received() {
+    const now = performance.now();
+    if (now - this.lastPacket >= 1000) this.lastGap = now;
+    this.lastPacket = now;
+  }
+
+  get stalled() {
+    return (
+      performance.now() - this.lastPacket >= 1000 ||
+      this.lastPacket - this.lastGap < 1000
+    );
+  }
+
+  get constrained() {
+    return performance.now() - this.lastGap < 15_000;
+  }
+}
+
 interface CameraOptions {
+  clock?: CameraAudioClock;
+  trace?(phase: CameraDiagnostic): void;
   mode?: components["schemas"]["SessionProfile"]["camera_mode"];
   available(): boolean;
   writable(): boolean;
@@ -58,13 +103,24 @@ export class CameraSlot {
   wake?: (timedOut?: string) => void;
   private deadline?: ReturnType<typeof setTimeout>;
 
-  sent(id: string, interval: number, base64Length: number) {
+  sent(
+    id: string,
+    interval: number,
+    base64Length: number,
+    clock?: CameraAudioClock,
+  ) {
     this.inFlight = id;
     this.imageWireBytes = base64Length + 1024; // leave the existing PCM queue budget available
     this.nextSendAt = performance.now() + interval;
-    this.deadline = setTimeout(() => {
+    const expire = () => {
       this.disconnect();
       this.wake?.(id);
+    };
+    this.deadline = setTimeout(() => {
+      // Keep the same single upload outstanding during a temporary outage.
+      // Never retransmit it or grant extra time on a healthy connection.
+      if (clock?.stalled) this.deadline = setTimeout(expire, 7000);
+      else expire();
     }, 7000);
   }
   receipt(id: string) {
@@ -92,8 +148,10 @@ export class CameraCapture {
   private turnStartedAt = 0;
   private opening = false;
   private nextProbeAt = 0;
+  private networkHold = false;
   private wake = (timedOut?: string) => {
-    if (timedOut && this.pending?.id === timedOut) this.failed();
+    if (timedOut && this.pending?.id === timedOut)
+      this.failed(false, "receipt_timeout");
     else this.schedule();
   };
   private accepted?: Thumbnail;
@@ -154,6 +212,19 @@ export class CameraCapture {
     this.schedule(active && !this.initial && this.startOnProviderEdge);
   }
 
+  get reduceFrame() {
+    return this.io.clock?.constrained ?? false;
+  }
+
+  private writable() {
+    const hold = this.io.clock?.stalled ?? false;
+    if (hold !== this.networkHold) {
+      this.networkHold = hold;
+      this.trace(hold ? "network_hold" : "network_resumed");
+    }
+    return !hold && this.io.writable();
+  }
+
   private get wantsFrame() {
     return this.initial || this.speaking || this.io.mode === "continuous";
   }
@@ -193,7 +264,7 @@ export class CameraCapture {
       this.schedule();
       return;
     }
-    if (!this.io.writable()) {
+    if (!this.writable()) {
       this.nextProbeAt = now + 200;
       this.schedule();
       return;
@@ -205,6 +276,7 @@ export class CameraCapture {
       (this.turn === turn ? this.wantsFrame : initial && this.speaking);
     this.slot.sampling = true;
     this.nextProbeAt = now + this.limits.min_interval_ms;
+    let failure: CameraDiagnostic = "capture_failed";
     try {
       const shot = await sample(current);
       if (
@@ -218,6 +290,7 @@ export class CameraCapture {
       // defer only a mandatory opening's thumbnail until just after enqueue.
       const defer =
         !initial && this.opening && typeof shot.thumbnail === "function";
+      failure = "thumbnail_failed";
       const thumbnail =
         this.io.mode === "continuous" || defer
           ? undefined
@@ -230,14 +303,22 @@ export class CameraCapture {
         !sceneChanged(this.accepted, thumbnail)
       )
         return;
-      if (!this.io.writable()) return;
+      if (!this.writable()) return;
+      failure = "size_failed";
       const jpeg = shot.jpeg();
       if (!jpeg || jpeg.length > 4 * Math.ceil(this.limits.max_bytes / 3))
         throw Error("invalid_camera_size");
+      failure = "send_failed";
       const id = newLocalEvidenceId();
       if (!this.io.frame(id, jpeg, shot.width, shot.height)) return;
-      this.slot.sent(id, this.limits.min_interval_ms, jpeg.length);
+      this.slot.sent(
+        id,
+        this.limits.min_interval_ms,
+        jpeg.length,
+        this.io.clock,
+      );
       // Never retain the JPEG/encoder in the upload slot.
+      failure = "thumbnail_failed";
       this.pending = {
         id,
         initial,
@@ -248,7 +329,7 @@ export class CameraCapture {
             : undefined,
       };
     } catch {
-      if (current()) this.failed();
+      if (current()) this.failed(false, failure);
     } finally {
       this.slot.sampling = false;
       this.slot.wake?.();
@@ -264,15 +345,29 @@ export class CameraCapture {
     this.pending = undefined;
     if (status === "accepted") {
       this.accepted = sent.thumbnail;
-      if (sent.initial) this.initial = false;
+      if (sent.initial) {
+        this.initial = false;
+        this.trace("first_accepted");
+      }
       if (sent.turn === this.turn) this.opening = false;
     }
     // A NACK does not move the baseline or the clock. The slot wakes the current
     // grant after either receipt; only a still-live demand can take a new photo.
   }
 
-  failed(revoked = false) {
-    if (!this.signal.aborted) this.io.failed(revoked);
+  trace(phase: CameraDiagnostic) {
+    if (this.signal.aborted) return;
+    try {
+      this.io.trace?.(phase);
+    } catch {
+      // Optional diagnostics must never prevent camera shutdown.
+    }
+  }
+
+  failed(revoked = false, phase: CameraDiagnostic = "preview_failed") {
+    if (this.signal.aborted) return;
+    this.trace(revoked ? "revoked" : phase);
+    this.io.failed(revoked);
   }
 
   release() {

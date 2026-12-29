@@ -48,7 +48,21 @@ class ImaBlock {
   }
 }
 
-function encode(data: ArrayBuffer): ArrayBuffer {
+// Android's processed mic can produce a few PCM counts of noise in a quiet
+// room. Use the existing duration-only packet only for a whole quiet block:
+// peak <= -60 dBFS and RMS <= -72 dBFS. Never trim samples or gate on VAD.
+function isSilence(samples: Int16Array, packQuiet: boolean) {
+  if (!packQuiet || samples.length < 640) return !samples.some(Boolean);
+  let energy = 0;
+  for (let i = 0; i < samples.length; i++) {
+    const sample = samples[i];
+    if (Math.abs(sample) > 32) return false;
+    energy += sample * sample;
+  }
+  return energy <= samples.length * 8 * 8;
+}
+
+function encode(data: ArrayBuffer, packQuiet = false): ArrayBuffer {
   const samples = new Int16Array(data);
   if (samples.length < 4 || samples.length % 2) {
     const raw = new Uint8Array(data.byteLength + 1);
@@ -56,7 +70,7 @@ function encode(data: ArrayBuffer): ArrayBuffer {
     raw.set(new Uint8Array(data), 1);
     return raw.buffer;
   }
-  if (!samples.some(Boolean)) {
+  if (isSilence(samples, packQuiet)) {
     return Uint8Array.of(SILENCE, samples.length & 255, samples.length >> 8)
       .buffer;
   }

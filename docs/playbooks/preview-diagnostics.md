@@ -19,8 +19,10 @@ roughly four seconds of native mic timestamps, JS delivery, local discards,
 WebSocket send/receive, playback queue and native position/buffering updates.
 Compare the windows with the backend's GPT-Live `assistant.live.activity` by
 elapsed time; device and server wall clocks can differ. A successful `send`
-means queued locally, not delivered. Positive native position is not proof of
-audible playback. On Android continuous PCM, look for `max_queue_ms` and
+means queued locally, not delivered. When the Android socket does not expose
+`tx_buffer_bytes`, `tx_wire_bytes` counts mic payload bytes queued before
+WebSocket framing. Compare with backend `mic_wire_bytes`, not the expanded
+PCM count. Positive native position is not proof of audible playback. On Android continuous PCM, look for `max_queue_ms` and
 `lead_ms` instead of WAV counts. Compare `played_ms` (native playback-head
 advance, including queued pauses) with `dropped_voice_ms` (overflow trimming
 of nonzero packets). Idle zeros need not play. `buffering_ms` includes the
@@ -35,6 +37,15 @@ requests separately: already-started batches and foreground actions can finish.
 No media, captions, wire IDs, device names or addresses belong in the events. Snapshot upload is
 deferred until hang-up or background so it does not compete with call audio;
 keep the Preview app online briefly after hang-up.
+
+Android Preview records up to 16 `camera.state` events per call. The fixed
+`phase` distinguishes the native and photo paths, clock fallback, initial
+photo retry, fitting, capture/thumbnail/send failures and receipt timeout.
+On Android GPT-Live, `network_hold` and `network_resumed` mark a camera
+request blocked or allowed again by the incoming audio clock. `frame_reduced`
+means the sample was downsized, not necessarily sent or received.
+`first_accepted` means the first upload was acknowledged, not that the model
+understood the image. Do not record images, paths, frame IDs or error strings.
 
 Cache-backed Mobile queries have a Preview-only, read-only observer at the root
 lifetime. A failure starts a `client_read_cache` snapshot with at most 16 preceding
