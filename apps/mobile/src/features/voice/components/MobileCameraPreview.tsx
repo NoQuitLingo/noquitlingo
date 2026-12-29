@@ -19,38 +19,15 @@ import {
   AssistantCameraView,
   type AssistantCameraHandle,
 } from "../../../../modules/assistant-camera";
+import { requestAssistantCameraPermission } from "../mobileAssistantAppState";
 
-function thumbnail(jpeg: string) {
-  const { width, height } = cameraThumbnailSize;
+function withJpeg<T>(jpeg: string, read: (image: SkImage) => T) {
   const data = Skia.Data.fromBase64(jpeg);
   try {
     const image = Skia.Image.MakeImageFromEncoded(data);
     if (!image) throw Error("camera_decode_failed");
     try {
-      const surface = Skia.Surface.Make(width, height);
-      if (!surface) throw Error("camera_sample_failed");
-      try {
-        const canvas = surface.getCanvas();
-        canvas.drawImageRectOptions(
-          image,
-          Skia.XYWHRect(0, 0, image.width(), image.height()),
-          Skia.XYWHRect(0, 0, width, height),
-          FilterMode.Linear,
-          MipmapMode.None,
-        );
-        surface.flush();
-        const pixels = canvas.readPixels(0, 0, {
-          width,
-          height,
-          colorType: ColorType.RGBA_8888,
-          alphaType: AlphaType.Unpremul,
-        });
-        if (!(pixels instanceof Uint8Array))
-          throw Error("camera_sample_failed");
-        return pixels;
-      } finally {
-        surface.dispose();
-      }
+      return read(image);
     } finally {
       image.dispose();
     }
@@ -59,12 +36,45 @@ function thumbnail(jpeg: string) {
   }
 }
 
-function fitIosJpeg(image: SkImage, limits: CameraCapture["limits"]) {
-  // The preview preset is not a bound on AVCapturePhotoOutput's actual still.
+function thumbnail(jpeg: string) {
+  const { width, height } = cameraThumbnailSize;
+  return withJpeg(jpeg, (image) => {
+    const surface = Skia.Surface.Make(width, height);
+    if (!surface) throw Error("camera_sample_failed");
+    try {
+      const canvas = surface.getCanvas();
+      canvas.drawImageRectOptions(
+        image,
+        Skia.XYWHRect(0, 0, image.width(), image.height()),
+        Skia.XYWHRect(0, 0, width, height),
+        FilterMode.Linear,
+        MipmapMode.None,
+      );
+      surface.flush();
+      const pixels = canvas.readPixels(0, 0, {
+        width,
+        height,
+        colorType: ColorType.RGBA_8888,
+        alphaType: AlphaType.Unpremul,
+      });
+      if (!(pixels instanceof Uint8Array)) throw Error("camera_sample_failed");
+      return pixels;
+    } finally {
+      surface.dispose();
+    }
+  });
+}
+
+function fitCameraJpeg(
+  image: SkImage,
+  limits: CameraCapture["limits"],
+  preferredEdge: number = limits.max_edge,
+) {
+  // A requested preview size doesn't bound the actual still or encoded bytes.
   const w = image.width(),
     h = image.height();
   const longest = Math.max(w, h);
-  const edge = Math.min(limits.max_edge, longest);
+  const edge = Math.min(preferredEdge, limits.max_edge, longest);
   const maxBase64 = 4 * Math.floor(limits.max_bytes / 3);
   for (const target of [edge, Math.max(1, Math.floor(edge / 2))]) {
     const width = Math.max(1, Math.round((w * target) / longest));
@@ -100,8 +110,9 @@ function fitIosJpeg(image: SkImage, limits: CameraCapture["limits"]) {
 async function captureJpeg(
   camera: CameraView,
   current: () => boolean,
-  limits: CameraCapture["limits"],
+  capture: CameraCapture,
 ) {
+  const { limits } = capture;
   const ios = Platform.OS === "ios";
   // Use the processed photo API: iOS PictureRef.savePictureAsync returns "url",
   // not the advertised "uri". Android's ref path also truncates quality 0.6 to 0.
@@ -115,16 +126,23 @@ async function captureJpeg(
   const file = new File(photo.uri);
   try {
     if (!current()) return null;
-    if (!ios)
+    if (
+      !ios &&
+      photo.base64 &&
+      Math.max(photo.width, photo.height) <= limits.max_edge &&
+      photo.base64.length <= 4 * Math.floor(limits.max_bytes / 3)
+    )
       return { width: photo.width, height: photo.height, jpeg: photo.base64 };
-    // Decode the local file natively; never bridge a full-size iOS still as base64.
+    // CameraX may select a larger supported size. Fit the same exposure rather
+    // than closing the share, taking a second photo or sending an oversized JPEG.
+    if (!ios) capture.trace("photo_resized");
     const data = await Skia.Data.fromURI(file.uri);
     try {
       if (!current()) return null;
       const image = Skia.Image.MakeImageFromEncoded(data);
       if (!image) throw Error("camera_decode_failed");
       try {
-        return fitIosJpeg(image, limits);
+        return fitCameraJpeg(image, limits);
       } finally {
         image.dispose();
       }
@@ -140,37 +158,37 @@ async function captureJpeg(
 export function MobileCameraPreview({
   capture,
   label = "Live camera preview",
-  liveFrames = false,
 }: {
   capture: CameraCapture;
   label?: string;
-  liveFrames?: boolean;
 }) {
   const [unsupportedClock, setUnsupportedClock] = useState(false);
-  const LiveView = liveFrames && !unsupportedClock ? AssistantCameraView : null;
+  // The Android live view waits for STREAMING and a fresh exposure. Expo's
+  // photo view reports OPEN, which can precede a usable still capture.
+  const LiveView =
+    !unsupportedClock &&
+    (Platform.OS === "android" ||
+      capture.continuous ||
+      capture.immediateSpeechFrame)
+      ? AssistantCameraView
+      : null;
   const liveView = useRef<AssistantCameraHandle>(null);
   const view = useRef<CameraView>(null);
   const [approved, setApproved] = useState<CameraCapture | null>(null);
   const [ready, setReady] = useState<CameraCapture | null>(null);
   useEffect(() => {
-    let live = true;
     if (capture.signal.aborted) return;
+    const cancelRequest = requestAssistantCameraPermission(
+      capture,
+      Camera,
+      () => setApproved(capture),
+    );
     const stop = () => {
-      live = false;
+      cancelRequest();
       void liveView.current?.stop().catch(() => {});
       void view.current?.pausePreview().catch(() => {});
     };
     capture.signal.addEventListener("abort", stop, { once: true });
-    void Camera.requestCameraPermissionsAsync().then(
-      (p) => {
-        if (!live) return;
-        if (p.granted) setApproved(capture);
-        else capture.failed();
-      },
-      () => {
-        if (live) capture.failed();
-      },
-    );
     return () => {
       stop();
       capture.signal.removeEventListener("abort", stop);
@@ -179,15 +197,16 @@ export function MobileCameraPreview({
 
   useEffect(() => {
     if (ready !== capture || capture.signal.aborted) return;
-    // The shared scheduler calls this only for Share or current speech. Do not
-    // take photos to discover whether something moved during silence.
+    capture.trace(LiveView ? "native_ready" : "photo_ready");
     let notReadyMisses = 0;
+    let firstPhoto = true;
     return capture.attach(
       async (current) => {
         const foreground = () =>
           current() && AppState.currentState === "active";
         if (!foreground()) return null;
         const source = liveView.current;
+        if (LiveView && !source) return null;
         // The live view checks native permission and foreground state both when
         // requesting the next frame and when delivering it. No cached preview.
         if (!source) {
@@ -202,31 +221,59 @@ export function MobileCameraPreview({
         const image = await (
           source
             ? source.captureNextFrame()
-            : captureJpeg(view.current!, foreground, capture.limits)
+            : captureJpeg(view.current!, foreground, capture)
         ).catch((error) => {
           if (error?.code === "ERR_CAMERA_REVOKED") {
             capture.failed(true);
             return null;
           }
-          // A mounted iOS preview may precede a ready photo output. Let the existing
-          // scheduler take a fresh shot at its next eligible slot, not on a new timer.
-          if (
+          // Only retry startup on the same photo view. The next scheduled
+          // request rechecks permission, visibility and the share lifetime.
+          const openingMiss =
+            Platform.OS === "android" &&
+            !source &&
+            firstPhoto &&
+            error?.code === "ERR_IMAGE_CAPTURE_FAILED";
+          const iosNotReady =
             Platform.OS === "ios" &&
             (error?.code === "ERR_CAMERA_NOT_READY" ||
-              error?.code === "ERR_CAMERA_OUTPUT_NOT_READY") &&
-            ++notReadyMisses <= 2
-          )
+              error?.code === "ERR_CAMERA_OUTPUT_NOT_READY");
+          if (
+            (openingMiss || iosNotReady) &&
+            foreground() &&
+            ++notReadyMisses <= (openingMiss ? 1 : 2)
+          ) {
+            capture.trace("photo_retry");
             return null;
+          }
           throw error;
         });
         if (!image || !foreground()) return null;
         notReadyMisses = 0;
-        const { width, height, jpeg } = image;
+        firstPhoto = false;
+        let { width, height, jpeg } = image;
         if (Math.max(width, height) > capture.limits.max_edge)
           throw Error("unsupported_camera_resolution");
         if (!jpeg) throw Error("camera_encoding_failed");
+        // A JPEG shares the ordered socket with the mic. After a gap, shrink
+        // large frames from this same exposure, never take another picture.
+        if (
+          capture.reduceFrame &&
+          Math.max(width, height) > 320 &&
+          jpeg.length > 12 * 1024
+        ) {
+          const reduced = withJpeg(jpeg, (source) =>
+            fitCameraJpeg(source, capture.limits, 320),
+          );
+          if (reduced.jpeg.length < jpeg.length) {
+            ({ width, height, jpeg } = reduced);
+            capture.trace("frame_reduced");
+          }
+        }
+        // Android defers comparison to the scheduler, which can skip it for
+        // continuous sharing and distinguish thumbnail failures from capture.
         const sample =
-          source && Platform.OS === "android"
+          capture.continuous || Platform.OS === "android"
             ? () => thumbnail(jpeg)
             : thumbnail(jpeg);
         return {
@@ -237,7 +284,7 @@ export function MobileCameraPreview({
           jpeg: () => jpeg,
         };
       },
-      { startOnProviderEdge: !!LiveView },
+      { startOnProviderEdge: !!LiveView && capture.immediateSpeechFrame },
     );
   }, [ready, capture, LiveView]);
 
@@ -250,7 +297,10 @@ export function MobileCameraPreview({
         style={{ flex: 1 }}
         onUnsupportedClock={
           Platform.OS === "android"
-            ? () => setUnsupportedClock(true)
+            ? () => {
+                capture.trace("clock_fallback");
+                setUnsupportedClock(true);
+              }
             : undefined
         }
         onCameraReady={() => setReady(capture)}

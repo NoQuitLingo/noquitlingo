@@ -214,7 +214,9 @@ class LLMService:
         return self.voice_client
 
     async def open_assistant_socket(
-        self, provider: Literal["openai", "openai_live"], models: AssistantModels
+        self,
+        provider: Literal["gemini", "openai", "openai_live"],
+        models: AssistantModels,
     ):
         """Use the selected voice protocol only, never the chat fallback chain."""
         from app.services.assistant.configured import configured_models
@@ -227,15 +229,24 @@ class LLMService:
             or models.provider != provider
         ):
             raise ValueError("provider_unavailable")
-        endpoint = {
-            "openai": f"wss://api.openai.com/v1/realtime?model={models.voice}",
-            "openai_live": "wss://api.openai.com/v1/live/sessions",
-        }[provider]
-        key = settings.OPENAI_API_KEY.get_secret_value().strip()
+        if provider == "gemini":
+            if models.voice != "gemini-live-duplex-1":
+                raise ValueError("provider_unavailable")
+            endpoint = (
+                "wss://generativelanguage.googleapis.com/v1beta/interactions/live"
+            )
+            headers = {"x-goog-api-key": settings.GEMINI_API_KEY.strip()}
+        else:
+            endpoint = {
+                "openai": f"wss://api.openai.com/v1/realtime?model={models.voice}",
+                "openai_live": "wss://api.openai.com/v1/live/sessions",
+            }[provider]
+            key = settings.OPENAI_API_KEY.get_secret_value().strip()
+            headers = {"Authorization": f"Bearer {key}"}
         # websockets debug logs include handshake headers and complete media frames.
         return await FixedEndpointConnect(
             endpoint,
-            additional_headers={"Authorization": f"Bearer {key}"},
+            additional_headers=headers,
             open_timeout=10,
             close_timeout=2,
             max_size=4 * 1024 * 1024,

@@ -31,13 +31,11 @@ let previous: string | null = null;
 let snapshot = defaults;
 
 export function getPodcastDevicePreferences(): PodcastDevicePreferences {
-  if (
-    typeof window === "undefined" ||
-    !window.noQuitLingoDesktop?.podcastTranscription
-  )
+  if (typeof window === "undefined" || !window.noQuitLingoDesktop)
     return defaults;
+  // A missing worker or bridge must not turn a saved device choice into Cloud.
   try {
-    const raw = window.localStorage.getItem(storageKey);
+    const raw = localStorage.getItem(storageKey);
     if (raw === previous) return snapshot;
     const value: PodcastDevicePreferences =
       raw === null ? defaults : JSON.parse(raw);

@@ -60,6 +60,8 @@ export interface BeginPreviewDiagnosticsOptions {
   subjectId: string;
   subjectType: string;
   observeApiRequests?: boolean;
+  /** Avoid competing with live media. Background and end still flush. */
+  deferUploadUntilEnd?: boolean;
 }
 
 export interface PreviewDiagnosticsHandle {
@@ -240,6 +242,7 @@ class PreviewDiagnosticsSession implements PreviewDiagnosticsHandle {
   private readonly startedAt = new Date();
   private readonly startedAtMs = Date.now();
   private readonly module: string;
+  private readonly deferUploadUntilEnd: boolean;
   private readonly subjectType: string;
   private readonly subjectHashPromise: Promise<string>;
   private readonly persistenceScopePromise = getActiveMobilePersistenceScope();
@@ -262,7 +265,9 @@ class PreviewDiagnosticsSession implements PreviewDiagnosticsHandle {
     subjectId,
     subjectType,
     observeApiRequests = false,
+    deferUploadUntilEnd = false,
   }: BeginPreviewDiagnosticsOptions) {
+    this.deferUploadUntilEnd = deferUploadUntilEnd;
     this.module = tokenValue(module, 40).toLowerCase();
     this.subjectType = tokenValue(subjectType, 32).toLowerCase();
     this.key = `${this.module}:${this.subjectType}:${subjectId}`;
@@ -288,7 +293,7 @@ class PreviewDiagnosticsSession implements PreviewDiagnosticsHandle {
         app_state: AppState.currentState,
       },
     });
-    void flushPendingPreviewDiagnostics();
+    if (!deferUploadUntilEnd) void flushPendingPreviewDiagnostics();
   }
 
   private recordRequest(observation: ApiRequestObservation) {
@@ -349,7 +354,8 @@ class PreviewDiagnosticsSession implements PreviewDiagnosticsHandle {
   }
 
   private scheduleUpload() {
-    if (this.uploadTimer || this.uploadPromise) return;
+    if (this.deferUploadUntilEnd || this.uploadTimer || this.uploadPromise)
+      return;
     this.uploadTimer = setTimeout(() => {
       this.uploadTimer = null;
       void this.flush();

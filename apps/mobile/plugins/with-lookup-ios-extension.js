@@ -2,6 +2,7 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const plist = require("@expo/plist").default;
 const {
+  IOSConfig,
   withDangerousMod,
   withEntitlementsPlist,
   withInfoPlist,
@@ -36,6 +37,16 @@ const RESOURCES = [
   "Inter_400Regular.ttf",
   "Inter_700Bold.ttf",
 ];
+// Both targets use fstat for files in the app or App Group container (C617.1)
+// and dictionaries in folders the user chose in the document picker (3B52.1).
+const lookupPrivacy = {
+  NSPrivacyAccessedAPITypes: [
+    {
+      NSPrivacyAccessedAPIType: "NSPrivacyAccessedAPICategoryFileTimestamp",
+      NSPrivacyAccessedAPITypeReasons: ["C617.1", "3B52.1"],
+    },
+  ],
+};
 const RUST = "../modules/local-dictionaries/build/MdictReader.xcframework";
 const NOTICES = "../modules/local-dictionaries/build/THIRD_PARTY_NOTICES.md";
 
@@ -60,6 +71,10 @@ module.exports = (config) => {
     { targetName: TARGET, bundleIdentifier, entitlements },
   ];
 
+  config.ios.privacyManifests = IOSConfig.PrivacyInfo.mergePrivacyInfo(
+    config.ios.privacyManifests ?? {},
+    lookupPrivacy,
+  );
   const probe = config.extra?.standaloneLookupFeasibility === true;
   config = withInfoPlist(config, (mod) => {
     mod.modResults.NoQuitLingoStandaloneLookupProbe = probe;
@@ -96,6 +111,10 @@ module.exports = (config) => {
         '#include "MdictReader.h"\n',
       );
       await writeResources(root, directory);
+      await fs.writeFile(
+        path.join(directory, "PrivacyInfo.xcprivacy"),
+        plist.build(lookupPrivacy),
+      );
       await fs.writeFile(
         path.join(directory, `${TARGET}.entitlements`),
         plist.build(entitlements),
@@ -198,6 +217,15 @@ module.exports = (config) => {
     for (const file of RESOURCES)
       if (!project.hasFile(file))
         project.addResourceFile(file, { target: targetId }, groupId);
+    // The app has a manifest with the same basename. Check for duplicates
+    // within the extension group, not across the entire Xcode project.
+    IOSConfig.XcodeUtils.addResourceFileToGroup({
+      filepath: "PrivacyInfo.xcprivacy",
+      groupName: TARGET,
+      isBuildFile: true,
+      project,
+      targetUuid: targetId,
+    });
     // The existing podspec builds both static Rust XCFramework slices before
     // Xcode runs. Link the SDK-selected archive below, not a PBX XCFramework
     // build file: ProcessXCFramework otherwise publishes a second MdictReader

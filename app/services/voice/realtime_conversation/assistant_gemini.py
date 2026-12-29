@@ -29,32 +29,35 @@ def _audio_offset_ms(duration):
     return None
 
 
+def function_parameters(tool: Tool) -> dict:
+    schema = tool.model.model_json_schema()
+    del schema["properties"]["name"]
+    schema["required"].remove("name")
+    # Inline references: function declarations don't share our wire schema registry.
+    defs = schema.pop("$defs", {})
+
+    def inline(value):
+        if isinstance(value, list):
+            return [inline(item) for item in value]
+        if not isinstance(value, dict):
+            return value
+        if "$ref" in value:
+            return inline(defs[value["$ref"].split("/")[-1]])
+        return {k: inline(v) for k, v in value.items() if k != "title"}
+
+    return inline(schema)
+
+
 def declarations(tools: Mapping[str, Tool]):
-    result = []
-    for tool in tools.values():
-        schema = tool.model.model_json_schema()
-        del schema["properties"]["name"]
-        schema["required"].remove("name")
-        # Inline references: function declarations don't share our wire schema registry.
-        defs = schema.pop("$defs", {})
-
-        def inline(value):
-            if isinstance(value, list):
-                return [inline(item) for item in value]
-            if not isinstance(value, dict):
-                return value
-            if "$ref" in value:
-                return inline(defs[value["$ref"].split("/")[-1]])
-            return {k: inline(v) for k, v in value.items() if k != "title"}
-
-        result.append(
-            types.FunctionDeclaration(
-                name=tool.name,
-                description=tool.description,
-                behavior="BLOCKING",
-                parameters_json_schema=inline(schema),
-            )
+    result = [
+        types.FunctionDeclaration(
+            name=tool.name,
+            description=tool.description,
+            behavior="BLOCKING",
+            parameters_json_schema=function_parameters(tool),
         )
+        for tool in tools.values()
+    ]
     return [types.Tool(function_declarations=result)] if result else []
 
 

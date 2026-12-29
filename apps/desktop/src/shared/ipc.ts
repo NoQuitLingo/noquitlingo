@@ -30,6 +30,7 @@ export type DesktopNetworkSettings = {
 };
 
 export const UPDATE_IPC_CHANNELS = {
+  requestCheck: "desktop:updates:request-check",
   getState: "desktop:updates:get-state",
   dispatch: "desktop:updates:dispatch",
   changed: "desktop:updates:changed",
@@ -66,7 +67,10 @@ export type NoQuitLingoContextInspectorApi = {
     listener: (state: CurrentActivityInspectorStateV1) => void,
   ) => () => void;
   setPointerMode: (mode: ContextInspectorPointerMode) => void;
-  setSurfaceRegions: (regions: ContextInspectorSurfaceRect[]) => void;
+  setSurfaceRegions: (
+    regions: ContextInspectorSurfaceRect[],
+    layout: string,
+  ) => void;
   getCursorScreenPoint: () => Promise<ContextInspectorCursorPoint>;
   ready: () => void;
   close: () => void;
@@ -383,6 +387,7 @@ export type NoQuitLingoDesktopApi = {
   connectedOnly: boolean;
   podcastTranscription?: import("./podcastTranscription").PodcastTranscriptionApi;
   updates?: {
+    onCheckRequested(listener: () => void): () => void;
     getState(): Promise<UpdateState | null>;
     dispatch(command: UpdateCommand): Promise<UpdateState | null>;
     subscribe(listener: (state: UpdateState) => void): () => void;

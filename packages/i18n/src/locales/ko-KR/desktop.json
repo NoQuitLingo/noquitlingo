@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "업데이트 확인이 일시적으로 제한되었습니다. {{time}} 이후에 다시 확인하세요.",
+    "limited": "업데이트 확인이 일시적으로 제한되었습니다. 잠시 후 다시 확인하세요.",
+    "network": "업데이트 서비스에 연결할 수 없습니다. 인터넷 연결을 확인하거나 잠시 후 다시 시도하세요.",
+    "unconfirmed": "최신 버전을 확인할 수 없습니다. 잠시 후 다시 확인하세요.",
+    "unpublished": "선택한 채널에 이 기기용 버전이 아직 출시되지 않았습니다.",
+    "installFailed": "업데이트가 완료되지 않았습니다. 업데이트를 다시 확인하세요.",
+    "verifying": "업데이트 검증 중…",
+    "restarting": "NoQuitLingo 다시 시작 중…",
     "unavailableTitle": "업데이트를 사용할 수 없음",
     "unavailableMessage": "이 설치에서는 업데이트를 자동으로 확인할 수 없습니다.",
     "unavailableDetail": "NoQuitLingo를 설치한 곳에서 최신 버전을 설치하세요.",
@@ -66,7 +74,8 @@
       "close": "닫기",
       "tryAgain": "다시 시도",
       "ok": "확인",
-      "viewRelease": "릴리스 보기",
+      "viewUpdate": "{{version}} 업데이트 보기",
+      "updateNow": "지금 업데이트",
       "restartNow": "설치 후 다시 시작",
       "later": "나중에"
     }

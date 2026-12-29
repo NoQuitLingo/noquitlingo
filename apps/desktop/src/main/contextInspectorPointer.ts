@@ -46,6 +46,9 @@ export function createContextInspectorPointer(
   platform: NodeJS.Platform,
   getCursorScreenPoint: () => Point,
 ) {
+  // Electron only forwards hover on macOS and Windows. On Windows it
+  // overwrites the underlying app's cursor. Wayland uses a normal window.
+  const hitTest = platform === "win32" || platform === "linux";
   let regions: Rectangle[] = [];
   let mode: ContextInspectorPointerMode = "passthrough";
   let visible = false;
@@ -54,7 +57,7 @@ export function createContextInspectorPointer(
 
   const apply = () => {
     let ignore = mode === "passthrough";
-    if (platform === "win32") {
+    if (hitTest) {
       let overSurface = false;
       if (visible && regions.length > 0 && mode !== "dragging") {
         const cursor = getCursorScreenPoint();
@@ -70,10 +73,7 @@ export function createContextInspectorPointer(
     }
     if (ignore === lastIgnore) return;
     lastIgnore = ignore;
-    // Windows forwarded mouse movement lets the invisible renderer overwrite
-    // the underlying app's cursor. Read the OS cursor instead. Never clip/shape
-    // this transparent window: input policy must not change sprite painting.
-    if (ignore && platform !== "win32") {
+    if (ignore && !hitTest) {
       win.setIgnoreMouseEvents(true, { forward: true });
     } else {
       win.setIgnoreMouseEvents(ignore);
@@ -107,7 +107,7 @@ export function createContextInspectorPointer(
       if (!next) mode = "passthrough";
       stop();
       apply();
-      if (next && platform === "win32") {
+      if (next && hitTest) {
         timer = setInterval(apply, POINTER_POLL_MS);
         timer.unref();
       }

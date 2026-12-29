@@ -238,10 +238,16 @@ async def test_email_signup_redeems_one_live_invite(
         assert rejected.status_code == 403 and rejected.json()["error"] == error
     assert await db_session.scalar(select(User.id)) is None
 
-    accepted = await db_only_client.post(
-        register, json={**body, "invitation_code": code}
-    )
+    check = "/api/auth/invitations/check"
+    invitation = {"invitation_code": code}
+    available = await db_only_client.post(check, json=invitation)
+    assert available.status_code == 204 and not available.content
+    assert "no-store" in available.headers["cache-control"]
+
+    accepted = await db_only_client.post(register, json={**body, **invitation})
     assert accepted.status_code == 201
+    spent = await db_only_client.post(check, json=invitation)
+    assert spent.status_code == 403 and spent.json()["error"] == "auth.invite.invalid"
     replay = await db_only_client.post(
         register, json={**body, "email": "other@example.com", "invitation_code": code}
     )

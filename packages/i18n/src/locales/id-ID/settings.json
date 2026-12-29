@@ -100,7 +100,7 @@
     "downloading": "Mengunduh pembaruan…",
     "installing": "Menginstal pembaruan…",
     "failed": "Pembaruan gagal. Versi saat ini tetap terinstal.",
-    "serverTooOld": "Minta administrator untuk memperbarui server.",
+    "serverTooOld": "Diperlukan versi server yang lebih baru.",
     "clientTooOld": "Server ini memerlukan versi aplikasi yang lebih baru.",
     "unknown": "Kompatibilitas dengan server ini belum dapat dipastikan.",
     "noUpgrade": "Tidak ada pembaruan yang kompatibel. Tanyakan kepada administrator versi aplikasi dan server yang dapat digunakan bersama.",

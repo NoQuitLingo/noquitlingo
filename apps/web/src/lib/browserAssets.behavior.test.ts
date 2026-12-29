@@ -33,6 +33,19 @@ describe("browser-only optional assets", () => {
     await Promise.resolve(); // A rejected optional registration is handled.
   });
 
+  it.each([true, false])(
+    "skips the worker on Desktop (connectedOnly=%s)",
+    (connectedOnly) => {
+      vi.stubEnv("PROD", true);
+      vi.spyOn(document, "readyState", "get").mockReturnValue("complete");
+      vi.stubGlobal("noQuitLingoDesktop", { connectedOnly });
+      const register = vi.fn();
+      vi.stubGlobal("navigator", { serviceWorker: { register } });
+      initializeBrowserAssets();
+      expect(register).not.toHaveBeenCalled();
+    },
+  );
+
   it("retains load-time registration when the browser is still loading", () => {
     vi.stubEnv("PROD", true);
     vi.stubEnv("BASE_URL", "/");

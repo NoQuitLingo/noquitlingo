@@ -74,6 +74,13 @@ export function createDeepLinkDispatcher(
   };
 }
 
+export function revealWindow(win: BrowserWindow) {
+  if (win.isMinimized()) win.restore();
+  // focus() alone does nothing for a window hidden by close-to-tray.
+  win.show();
+  win.focus();
+}
+
 export async function handleDeepLink(options: {
   rawDeepLink: string;
   resolveAppUrl: () => string;
@@ -99,9 +106,7 @@ export async function handleDeepLink(options: {
   ) {
     const existing = getMainWindow();
     if (!existing || existing.isDestroyed()) return;
-    if (existing.isMinimized()) existing.restore();
-    existing.show();
-    existing.focus();
+    revealWindow(existing);
     return;
   }
 
@@ -125,10 +130,7 @@ export async function handleDeepLink(options: {
     return;
   }
 
-  if (mainWindow.isMinimized()) {
-    mainWindow.restore();
-  }
-  mainWindow.focus();
+  revealWindow(mainWindow);
 
   await mainWindow.loadURL(targetUrl);
 }

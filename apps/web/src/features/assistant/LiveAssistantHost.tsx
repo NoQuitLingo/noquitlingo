@@ -383,7 +383,11 @@ function AssistantPanel({
       return;
     // Storage events from another tab may not have reached React yet.
     const grants = readAssistantSettings(scope);
-    if (!grants.enabled || (!mic && !grants.textChat)) return;
+    if (
+      !grants.enabled ||
+      (!mic && (!grants.textChat || !connect.supportsText))
+    )
+      return;
     if (!offered || !connect.hasModels) return;
     if (choose) return openSettings();
     if (mic && !devices) {
@@ -505,7 +509,7 @@ function AssistantPanel({
               />
               {talk}
             </button>
-            {textChat && connect.canConnect && (
+            {textChat && connect.canConnect && connect.supportsText && (
               <button
                 className="min-h-11 min-w-0 rounded-full px-1.5 text-sm font-medium [overflow-wrap:anywhere] hover:bg-action-secondary-bg sm:px-3"
                 type="button"
@@ -527,6 +531,7 @@ function AssistantPanel({
               <AssistantConversation
                 controller={controller}
                 chat={textChat}
+                supportsText={call.input.supportsText}
                 report={report}
                 status={call.status}
                 close={closeChat}
@@ -537,10 +542,7 @@ function AssistantPanel({
             )}
             {state.camera && (
               <div className="relative aspect-video w-56 max-w-full overflow-hidden rounded-2xl border border-border-strong bg-surface-raised shadow-lg">
-                <WebCameraPreview
-                  capture={state.camera}
-                  startOnProviderEdge={state.provider === "gemini"}
-                />
+                <WebCameraPreview capture={state.camera} />
               </div>
             )}
             <div data-controls className={`${plate} flex-wrap`}>

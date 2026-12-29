@@ -1,10 +1,69 @@
-import type { components } from "@noquitlingo/api";
+// The release service is independent of the learning server's OpenAPI schema.
+export type UpdateChannel = "stable" | "preview";
+export type UpdateTarget =
+  | { platform: "windows"; arch: "x64"; distribution: "nsis" }
+  | { platform: "macos"; arch: "arm64"; distribution: "zip" }
+  | { platform: "linux"; arch: "x64"; distribution: "deb" }
+  | { platform: "android"; arch: "universal"; distribution: "apk" };
 
-type Schemas = components["schemas"];
-export type UpdateCheckRequest = Schemas["UpdateCheckRequest"];
-export type UpdateCheckResponse = Schemas["UpdateCheckResponse"];
-export type UpdateOffer = Schemas["UpdateOffer"];
-export type UpdateChannel = UpdateCheckResponse["channel"];
+type Installation = UpdateTarget & {
+  installed_version: string;
+  installed_build?: number | null;
+  minimum_server_version?: string | null;
+};
+
+export type UpdateCheckRequest = Installation & {
+  channel?: UpdateChannel | null;
+  deployment: UpdateContext["deployment"];
+  backend_version?: string | null;
+  minimum_client_version?: string | null;
+};
+
+type UpdateFile = {
+  name: string;
+  size: number;
+  sha256: string;
+  sha512: string;
+};
+
+type Release<File> = {
+  version: string;
+  build: number | null;
+  channel: UpdateChannel;
+  minimum_server_version: string | null;
+  installer: File;
+  assets: File[];
+};
+
+export type UpdateOffer = Release<
+  UpdateFile & { url: string; fallback_url: string }
+>;
+
+type Highlights = Record<string, string[]>;
+
+export type UpdateManifest = UpdateTarget &
+  Release<UpdateFile> & {
+    commit: string;
+    highlights: Highlights;
+  };
+
+export type UpdateCheckResponse = {
+  channel: UpdateChannel;
+  enabled_channels: UpdateChannel[];
+  status:
+    | "available"
+    | "up_to_date"
+    | "server_too_old"
+    | "client_too_old"
+    | "unknown";
+  mandatory: boolean;
+  latest_version: string | null;
+  latest_minimum_server_version: string | null;
+  recommended: UpdateOffer | null;
+  proof: { payload: string; signature: string } | null;
+  notes: { version: string; highlights: Highlights }[];
+};
+
 export type UpdateContext = {
   deployment: "hosted" | "self_hosted" | "local";
   backend_version: string | null;
@@ -15,6 +74,7 @@ export type UpdatePreferences = {
   automatic: boolean;
   channel: UpdateChannel;
   lastCheck: number;
+  highestRevision: number;
   laterVersion: string | null;
   laterUntil: number;
 };
@@ -29,9 +89,14 @@ export type UpdateState = {
     | "checking"
     | "available"
     | "downloading"
+    | "verifying"
     | "installing"
+    | "restarting"
+    | "unpublished"
     | "current"
     | "error";
+  issue?: "limited" | "network" | "unavailable" | "install" | "preferences";
+  retryAt?: number;
   compatibility: "compatible" | "unknown" | "server_too_old" | "client_too_old";
   version: string | null;
   mandatory: boolean;
@@ -57,25 +122,18 @@ export type UpdateController = {
   dispose(): void;
 };
 
+/** Call after staging. Returns the synchronous guard for native handoff. */
+export type AuthorizeUpdateInstall = () => Promise<() => void>;
+
 export type UpdateControllerOptions = {
-  target: Pick<
-    UpdateCheckRequest,
-    | "platform"
-    | "arch"
-    | "distribution"
-    | "installed_version"
-    | "installed_build"
-    | "minimum_server_version"
-  >;
+  target: Installation;
   preferences: unknown;
   savePreferences: (preferences: UpdatePreferences) => void | Promise<void>;
   install: (
     offer: UpdateOffer,
     signal: AbortSignal,
-    installing: () => void,
+    authorize: AuthorizeUpdateInstall,
+    progress: (phase: "verifying" | "restarting") => void,
   ) => Promise<void>;
-  check: (
-    input: UpdateCheckRequest,
-    signal: AbortSignal,
-  ) => Promise<UpdateCheckResponse>;
+  fetch: (url: string, init: RequestInit) => Promise<Response>;
 };

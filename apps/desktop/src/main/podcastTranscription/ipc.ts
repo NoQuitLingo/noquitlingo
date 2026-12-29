@@ -56,9 +56,10 @@ function parseJob(input: unknown): PodcastDeviceJob {
 type Owner = { scope: string; controller: AbortController };
 
 export function registerPodcastTranscription(options: {
+  runtimeDirectory: string;
   assertTrusted(event: IpcMainInvokeEvent, channel: string): void;
   getStore(): Promise<DesktopLocalDataStore>;
-  backend(): string | undefined;
+  isActiveBackend(base: string): boolean;
 }) {
   const models = new PodcastModels(
     join(app.getPath("userData"), "podcast-models"),
@@ -80,7 +81,7 @@ export function registerPodcastTranscription(options: {
     if (
       !owner ||
       scope !== owner.scope ||
-      JSON.parse(owner.scope)[0] !== options.backend()
+      !options.isActiveBackend(JSON.parse(owner.scope)[0])
     )
       throw new Error("No active owner");
     return owner;
@@ -120,6 +121,7 @@ export function registerPodcastTranscription(options: {
       const verified = await models.verifiedModel(model, signal);
       check();
       const transcript = await transcribe(
+        options.runtimeDirectory,
         file.path,
         verified,
         hardware,
@@ -164,7 +166,7 @@ export function registerPodcastTranscription(options: {
       disconnect();
       if (arg !== null) {
         const scope = localScope(arg);
-        if (JSON.parse(scope)[0] !== options.backend())
+        if (!options.isActiveBackend(JSON.parse(scope)[0]))
           throw new Error("Inactive backend");
         owner = { scope, controller: new AbortController() };
       }
@@ -187,7 +189,7 @@ export function registerPodcastTranscription(options: {
       case "models":
         return models.status();
       case "devices":
-        return listDevices(signal);
+        return listDevices(options.runtimeDirectory, signal);
       case "install":
       case "removeModel": {
         const id = modelId(arg);
@@ -310,5 +312,8 @@ export function registerPodcastTranscription(options: {
       throw new Error("podcast_device_unavailable");
     }
   });
-  return { disconnect };
+  return {
+    disconnect,
+    isBusy: () => !!active || changes.size > 0 || removals.size > 0,
+  };
 }

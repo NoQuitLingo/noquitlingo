@@ -23,6 +23,7 @@ describe("synced preference primitives", () => {
     for (const liveAssistantModel of [
       null,
       "gemini-4-live",
+      "gemini-live-duplex-1",
       "gpt-realtime-2.1-mini",
       "gpt-realtime-2.1",
       "gpt-live-1.1",

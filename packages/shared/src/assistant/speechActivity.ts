@@ -1,4 +1,5 @@
 import type { LiveAssistantProviderId } from "@noquitlingo/api";
+import { providerMedia } from "./mediaCapabilities";
 
 // Camera and history hints only. These edges never control provider VAD,
 // microphone streaming or turn boundaries. Do not retain the PCM.
@@ -28,8 +29,7 @@ export class UserSpeechActivity {
     provider: LiveAssistantProviderId,
     private readonly changed: (active: boolean) => void,
   ) {
-    // Only GPT-Live needs local onset detection, regardless of the client.
-    this.providerOnly = provider !== "openai_live";
+    this.providerOnly = providerMedia[provider].speechSource === "provider";
   }
 
   pcm(data: ArrayBuffer, assistantResponding: boolean) {

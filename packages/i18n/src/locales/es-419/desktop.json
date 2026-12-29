@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "La búsqueda de actualizaciones está limitada temporalmente. Vuelve a buscar después de {{time}}.",
+    "limited": "La búsqueda de actualizaciones está limitada temporalmente. Inténtalo más tarde.",
+    "network": "No se pudo conectar al servicio de actualizaciones. Revisa tu conexión o inténtalo más tarde.",
+    "unconfirmed": "No se pudo confirmar la última versión. Vuelve a buscar más tarde.",
+    "unpublished": "Todavía no hay versiones para este dispositivo en el canal seleccionado.",
+    "installFailed": "La actualización no se completó. Vuelve a buscar actualizaciones.",
+    "verifying": "Verificando la actualización…",
+    "restarting": "Reiniciando NoQuitLingo…",
     "unavailableTitle": "Actualizaciones no disponibles",
     "unavailableMessage": "Esta instalación no puede buscar actualizaciones automáticamente.",
     "unavailableDetail": "Instala la versión más reciente desde el mismo lugar donde instalaste NoQuitLingo.",
@@ -66,7 +74,8 @@
       "close": "Cerrar",
       "tryAgain": "Intentar de nuevo",
       "ok": "Aceptar",
-      "viewRelease": "Ver versión",
+      "viewUpdate": "Ver actualización {{version}}",
+      "updateNow": "Actualizar ahora",
       "restartNow": "Instalar y reiniciar",
       "later": "Más tarde"
     }

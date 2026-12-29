@@ -1,5 +1,8 @@
 """No upstream calls: exercise the actual v2 start and admission boundary."""
 
+import asyncio
+import base64
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -13,6 +16,7 @@ from app.api.security import websocket_auth
 from app.config import Settings, settings
 from app.services.assistant.configured import assistant_capability
 from app.services.core import feature_access
+from app.services.core.llm import llm_service
 from scripts.serve_assistant_fixture import FixtureSession, mount_fixture
 
 MINI = "gpt-realtime-2.1-mini"
@@ -71,6 +75,70 @@ def test_surface_and_model_choices_follow_server_configuration(configured, monke
     assert [m.id for m in fixture.models] == [MINI, FULL]
     monkeypatch.setattr(settings, "OPENAI_API_KEY", SecretStr(""))
     assert assistant_capability("7", fixture=False) is None
+
+
+def test_duplex_and_gemini_4_are_independent_offers_with_the_same_grant(
+    configured, monkeypatch
+):
+    duplex = "gemini-live-duplex-1"
+    monkeypatch.setattr(
+        settings, "LIVE_ASSISTANT_ENABLED_MODELS", ["gemini-4-live", duplex]
+    )
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    assert assistant_capability("7", fixture=False) is None
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "synthetic")
+    monkeypatch.setattr(settings, "GEMINI_VOICE_MODEL_NAME", "gemini-4-live")
+    monkeypatch.setattr(settings, "GEMINI_CONVERSATION_VOICE_NAME", "Puck")
+    models = assistant_capability("7", fixture=False).models
+    assert [(m.id, m.provider, m.supports_text) for m in models] == [
+        ("gemini-4-live", "gemini", True),
+        (duplex, "gemini", False),
+    ]
+    monkeypatch.setattr(settings, "GEMINI_CONVERSATION_VOICE_NAME", "")
+    assert assistant_capability("7", fixture=False).models == [models[1]]
+
+    app = FastAPI()
+    app.include_router(live_assistant.router)
+    monkeypatch.setattr(
+        live_assistant, "require_websocket_auth", AsyncMock(return_value="7")
+    )
+    provider = FixtureSession()
+    provider.send_text = AsyncMock()
+    monkeypatch.setattr(
+        live_assistant, "open_live_session", AsyncMock(return_value=provider)
+    )
+    envelope = dict(protocol_version=2, generation=1, session_id="voice")
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/api/assistant/v2/ws") as ws,
+    ):
+        ws.send_json(
+            dict(
+                **envelope,
+                type="session.start",
+                event_id="init",
+                model_id=duplex,
+                provider="gemini",
+                permission="allow_google_live_for_session",
+                platform="web",
+                capabilities=[],
+                camera_version=2,
+                resume=False,
+            )
+        )
+        ready = ws.receive_json()
+        profile = ready["profile"]
+        assert profile["conversation_mode"] == "full_duplex"
+        assert profile["playback_mode"] == profile["camera_mode"] == "continuous"
+        assert (
+            profile["supports_text"] is False
+            and ready["camera"]["min_interval_ms"] == 1000
+        )
+        ws.send_json(dict(**envelope, type="input.text", event_id="msg", text="hello"))
+        with pytest.raises(WebSocketDisconnect) as closed:
+            ws.receive_json()
+        assert closed.value.code == 1008
+        provider.send_text.assert_not_awaited()
 
 
 def test_fixture_http_requires_auth_and_renews_only_attached_sessions(
@@ -194,6 +262,73 @@ async def test_gemini_checkpoint_cannot_restore_withdrawn_access(
     with pytest.raises(ValueError, match="provider_unavailable"):
         await session.renew_if_idle()
     client.aio.live.connect.assert_called_once()
+
+
+def test_gpt_live_stays_connected_after_delayed_mobile_audio(configured, monkeypatch):
+    app = FastAPI()
+    app.include_router(live_assistant.router)
+    monkeypatch.setattr(
+        live_assistant, "require_websocket_auth", AsyncMock(return_value="7")
+    )
+    replies = asyncio.Queue()
+
+    async def send(raw):
+        event = json.loads(raw)
+        if event["type"] == "session.start":
+            reply = {
+                "type": "session.started",
+                "session": {**event["session"], "id": "test"},
+            }
+        elif event["type"] == "session.close":
+            reply = {
+                "type": "session.closed",
+                "session": {"id": "test"},
+                "usage": {"seconds": 4},
+            }
+        else:
+            # Echo voiced frames only. Receiving the next marker proves the same
+            # paced upstream stream kept working, not just that the app sent bytes.
+            if not any(base64.b64decode(event["audio"])):
+                return
+            reply = {"type": "session.output_audio.delta", "delta": event["audio"]}
+        replies.put_nowait(json.dumps(reply))
+
+    async def recv():
+        return await asyncio.wait_for(replies.get(), 3)
+
+    upstream = SimpleNamespace(send=send, recv=recv, close=AsyncMock())
+    connect = AsyncMock(return_value=upstream)
+    monkeypatch.setattr(llm_service, "open_assistant_socket", connect)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/api/assistant/v2/ws") as ws,
+    ):
+        ws.send_json(
+            dict(
+                **LIVE,
+                protocol_version=2,
+                type="session.start",
+                generation=1,
+                session_id="voice",
+                event_id="init",
+                platform="mobile",
+                capabilities=[],
+                resume=False,
+            )
+        )
+        assert ws.receive_json()["type"] == "session.ready"
+        ws.send_bytes(b"\x01\0" * 640)
+        assert ws.receive_bytes() == b"\x01\0" * 960
+        # A stalled cellular uplink releases 2.2 s of 100 ms packets together,
+        # still within the socket's byte budget. A fresh word follows the gap.
+        for _ in range(22):
+            ws.send_bytes(bytes(3200))
+        ws.send_bytes(b"\x00\x10" * 1600)
+        # The marker can start partway through a paced 40 ms frame. Check a
+        # full frame's worth of consecutive samples across the boundary.
+        echoed = ws.receive_bytes() + ws.receive_bytes()
+        assert b"\x00\x10" * 960 in echoed
+        connect.assert_awaited_once()
 
 
 @pytest.mark.parametrize(

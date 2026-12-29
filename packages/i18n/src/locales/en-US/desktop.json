@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "Update checks are temporarily limited. Try again after {{time}}.",
+    "limited": "Update checks are temporarily limited. Try again later.",
+    "network": "Couldn’t reach the update service. Check your connection or try again later.",
+    "unconfirmed": "Couldn’t confirm the latest version. Please check again later.",
+    "unpublished": "This channel doesn’t have a release for your device yet.",
+    "installFailed": "The update didn’t finish. Check for updates to try again.",
+    "verifying": "Verifying update…",
+    "restarting": "Restarting NoQuitLingo…",
     "unavailableTitle": "Updates unavailable",
     "unavailableMessage": "This installation can't check for updates automatically.",
     "unavailableDetail": "Install the latest version from the same place you installed NoQuitLingo.",
@@ -66,7 +74,8 @@
       "close": "Close",
       "tryAgain": "Try again",
       "ok": "OK",
-      "viewRelease": "View release",
+      "viewUpdate": "View update {{version}}",
+      "updateNow": "Update now",
       "restartNow": "Install and restart",
       "later": "Later"
     }

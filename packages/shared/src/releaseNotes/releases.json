@@ -4,49 +4,49 @@
     "versions": { "desktop": "1.0.0" },
     "highlights": {
       "ar-SA": [
-        "في تطبيق Windows الرسمي، افتح «حول التطبيق» في الإعدادات للتحقق من التحديثات أو تجربة الإصدارات التجريبية."
+        "في تطبيق سطح المكتب الرسمي، افتح «حول التطبيق» في الإعدادات للبحث عن تحديثات. اختر «التحديث الآن» لتثبيت التحديث وإعادة تشغيل التطبيق، أو «لاحقًا» للمتابعة."
       ],
       "de-DE": [
-        "In der offiziellen Windows-App kannst du in den Einstellungen unter „Über die App“ nach Updates suchen oder Vorabversionen ausprobieren."
+        "In der offiziellen Desktop-App kannst du unter „Einstellungen → Über die App“ nach Updates suchen. Wähle „Jetzt aktualisieren“ für die Installation mit Neustart oder „Später“, um weiterzumachen."
       ],
       "en-US": [
-        "In the official Windows app, open Settings → About to check for updates or try Preview releases."
+        "In the official desktop app, check for updates in Settings → About. Choose Update now to install and restart, or Later to keep working."
       ],
       "es-419": [
-        "En la aplicación oficial de Windows, abre Configuración → Acerca de para buscar actualizaciones o probar versiones preliminares."
+        "En la aplicación oficial de escritorio, busca actualizaciones en Configuración → Acerca de. Elige Actualizar ahora para instalar y reiniciar, o Más tarde para continuar."
       ],
       "fr-FR": [
-        "Dans l’application officielle pour Windows, ouvrez Paramètres → À propos pour rechercher des mises à jour ou essayer les versions préliminaires."
+        "Dans l’application de bureau officielle, recherchez les mises à jour dans Paramètres → À propos. Choisissez « Mettre à jour maintenant » pour installer et redémarrer, ou « Plus tard » pour continuer."
       ],
       "hi-IN": [
-        "आधिकारिक Windows ऐप में अपडेट देखने या प्रीव्यू रिलीज़ आज़माने के लिए सेटिंग्स → परिचय खोलें।"
+        "आधिकारिक डेस्कटॉप ऐप में सेटिंग्स → परिचय से अपडेट जाँचें। इंस्टॉल करके ऐप फिर से शुरू करने के लिए “अभी अपडेट करें” या काम जारी रखने के लिए “बाद में” चुनें।"
       ],
       "id-ID": [
-        "Di aplikasi Windows resmi, buka Pengaturan → Tentang untuk memeriksa pembaruan atau mencoba versi pratinjau."
+        "Di aplikasi desktop resmi, periksa pembaruan di Pengaturan → Tentang. Pilih Perbarui sekarang untuk memasang pembaruan dan memulai ulang aplikasi, atau Nanti untuk melanjutkan."
       ],
       "ja-JP": [
-        "Windows 公式アプリの「設定」→「このアプリについて」から、更新を確認したりプレビュー版を試したりできます。"
+        "公式デスクトップアプリの「設定」→「このアプリについて」で更新を確認できます。「今すぐ更新」でインストールして再起動するか、「後で」で作業を続けられます。"
       ],
       "ko-KR": [
-        "공식 Windows 앱의 설정 → 앱 정보에서 업데이트를 확인하거나 미리 보기 버전을 사용해 보세요."
+        "공식 데스크톱 앱의 설정 → 앱 정보에서 업데이트를 확인하세요. ‘지금 업데이트’를 선택하면 설치 후 앱이 다시 시작됩니다. 계속 사용하려면 ‘나중에’를 선택하세요."
       ],
       "pt-BR": [
-        "No aplicativo oficial para Windows, abra Configurações → Sobre para verificar se há atualizações ou experimentar versões prévias."
+        "No aplicativo oficial para computador, procure atualizações em Configurações → Sobre. Escolha Atualizar agora para instalar e reiniciar ou Mais tarde para continuar."
       ],
       "ru-RU": [
-        "В официальном приложении для Windows откройте «Настройки» → «О приложении», чтобы проверить обновления или попробовать предварительные версии."
+        "В официальном приложении для компьютера проверьте обновления в разделе «Настройки» → «О приложении». Выберите «Обновить сейчас» для установки и перезапуска или «Позже», чтобы продолжить работу."
       ],
       "th-TH": [
-        "ในแอปทางการสำหรับ Windows ให้เปิดการตั้งค่า → เกี่ยวกับ เพื่อตรวจหาการอัปเดตหรือลองใช้เวอร์ชันตัวอย่าง"
+        "ในแอปเดสก์ท็อปทางการ ให้ไปที่การตั้งค่า → เกี่ยวกับ เพื่อตรวจสอบอัปเดต เลือก “อัปเดตตอนนี้” เพื่อติดตั้งและเริ่มแอปใหม่ หรือ “ภายหลัง” เพื่อใช้งานต่อ"
       ],
       "vi-VN": [
-        "Trong ứng dụng Windows chính thức, mở Cài đặt → Giới thiệu để kiểm tra bản cập nhật hoặc dùng thử bản xem trước."
+        "Trong ứng dụng chính thức dành cho máy tính, vào Cài đặt → Giới thiệu để kiểm tra bản cập nhật. Chọn Cập nhật ngay để cài đặt và khởi động lại, hoặc Để sau để tiếp tục."
       ],
       "zh-CN": [
-        "在 Windows 官方版中，打开「设置 → 关于」即可检查更新或试用预览版。"
+        "在官方桌面版中，打开「设置 → 关于」即可检查更新。选择「立即更新」会安装新版本并重启应用，选择「稍后」可继续使用。"
       ],
       "zh-TW": [
-        "在 Windows 官方版中，開啟「設定 → 關於」即可檢查更新或試用預覽版。"
+        "在官方桌面版中，開啟「設定 → 關於」即可檢查更新。選擇「立即更新」會安裝新版本並重新啟動應用程式，選擇「稍後」可繼續使用。"
       ]
     }
   },

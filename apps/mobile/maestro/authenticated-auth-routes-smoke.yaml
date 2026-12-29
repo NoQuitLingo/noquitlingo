@@ -40,4 +40,4 @@ appId: com.noquitlingo.practice
       id: "login-add-account-heading"
     timeout: 30000
 - assertVisible:
-    text: "Sign-in options"
+    text: "Open sign-in options\\..*"

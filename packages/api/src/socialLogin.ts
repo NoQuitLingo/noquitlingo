@@ -43,6 +43,7 @@ async function request<T>(
   payload?:
     | Schemas["SocialLoginStart"]
     | Schemas["SocialLoginFinish"]
+    | Schemas["SocialInviteSignup"]
     | Schemas["DesktopSocialLoginFinish"],
 ): Promise<T> {
   if (!socialOrigin(origin))
@@ -79,6 +80,7 @@ export type SocialSignInOptions = {
   providerRegistrationAllowed: boolean | null;
   emailInviteSignupAvailable?: boolean;
   providerInviteSignupAvailable?: boolean;
+  inviteContinuationAvailable?: boolean;
 };
 
 /** Discovery follows the chosen sign-in origin, not the active account. */
@@ -110,6 +112,7 @@ export async function getSocialSignInOptions(
     emailInviteSignupAvailable: result?.email_invite_signup_available === true,
     providerInviteSignupAvailable:
       result?.provider_invite_signup_available === true,
+    inviteContinuationAvailable: result?.invite_continuation_available === true,
   };
 }
 
@@ -166,6 +169,49 @@ export async function finishSocialLogin(
     payload,
   );
   return validateProviderSession(tokens, origin, payload.expected_user_id);
+}
+
+// Only an opted-in mobile client can receive a challenge instead of tokens.
+export async function finishSocialLoginWithInvitation(
+  origin: string,
+  provider: SocialProvider,
+  payload: Schemas["SocialLoginFinish"],
+  signal: AbortSignal,
+): Promise<ProviderSession | Schemas["SocialInviteChallenge"]> {
+  const result = await request<
+    Schemas["SocialLoginSession"] | Schemas["SocialInviteChallenge"]
+  >(origin, "finish", signal, {
+    ...payload,
+    allow_invitation_continuation: true,
+  });
+  if (!result || typeof result !== "object")
+    throw new ApiError(502, "Invalid provider session.");
+  if ("continuation_id" in result) {
+    if (
+      payload.expected_user_id ||
+      result.provider !== provider ||
+      !isSocialReceipt(result.continuation_id)
+    )
+      throw new ApiError(502, "Invalid invitation challenge.");
+    return { provider, continuation_id: result.continuation_id };
+  }
+  return validateProviderSession(result, origin, payload.expected_user_id);
+}
+
+export async function continueSocialSignup(
+  origin: string,
+  payload: Schemas["SocialInviteSignup"],
+  signal: AbortSignal,
+): Promise<ProviderSession> {
+  const tokens = await request<Schemas["SocialLoginSession"]>(
+    origin,
+    "continue-signup",
+    signal,
+    payload,
+  );
+  if (tokens?.account_created !== true)
+    throw new ApiError(502, "Invalid sign-up session.");
+  return validateProviderSession(tokens, origin, undefined);
 }
 
 export async function finishDesktopSocialLogin(

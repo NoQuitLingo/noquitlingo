@@ -1,5 +1,5 @@
 import { memo, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { AppState, Platform } from "react-native";
+import { Platform } from "react-native";
 import { requireOptionalNativeModule } from "expo";
 import { Redirect, useIsFocused, useRouter } from "expo-router";
 import { authService } from "@noquitlingo/api";
@@ -21,6 +21,7 @@ import { getApiBaseUrl } from "../../../lib/platform-init";
 import { tabNavigatorRoutes } from "../../../navigation/routes";
 import { showNativeNotice } from "../../../components/ui/nativeNotice";
 import { AssistantLabControls } from "../components/AssistantLabControls";
+import { subscribeAssistantAppState } from "../mobileAssistantAppState";
 import {
   MobileLabAudio,
   usesLabSpeakerphone,
@@ -84,27 +85,14 @@ function Session({ origin }: { origin: string }) {
     controller.get,
   );
   useEffect(() => {
-    const sub = AppState.addEventListener("change", (s) => {
-      if (s === "active") return;
-      const v = controller.get();
-      // Keep the conversation through an iOS permission sheet. Both inputs suppress
-      // frames while inactive; a real move to the background always retires the session.
-      if (s === "inactive" && (v.micStarting || (v.camera && !v.cameraSharing)))
-        return;
-      // Android's pre-connect permission Activity can pause the host. No socket or capture exists yet.
-      if (
-        Platform.OS === "android" &&
-        v.state === "connecting" &&
-        v.micStarting
-      )
-        return;
+    const end = () => {
       controller.stop();
       lesson.close();
-    });
+    };
+    const sub = subscribeAssistantAppState(controller, end);
     return () => {
       sub.remove();
-      controller.stop();
-      lesson.close();
+      end();
     };
   }, [controller, lesson]);
   return (

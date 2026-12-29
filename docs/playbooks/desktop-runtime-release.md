@@ -45,11 +45,26 @@ cross-platform desktop runtime contracts.
 - The pinned `app-builder-lib` patch uses solid 7z compression with a 64 MiB dictionary and the installer's supported BCJ filter for standard NSIS. The updater downloads full installers. Keep `differentialPackage` enabled: disabling it also removes the external blockmap and feed size required by `scripts/build_update_manifest.py`. After upgrading the builder, use a fresh frozen install, verify the feed and compare the extracted payload with `win-unpacked`.
 - Electron serves the bundled UI at `http://127.0.0.1:42853` to keep browser storage stable. Bind before loading the trusted window. A port conflict opens the file-based diagnostics screen; retry only after releasing the port. Do not fall back to a remote renderer or another process's listener.
 - Cloud and self-hosted connections use the native API transport. Downloads follow its active account, not the pending sign-in origin. The local renderer never proxies `/api`. Linked MDX/MDD dictionaries, native downloads and client caches do not require Python.
-- Local-Only and its recovery tools are unavailable. Cloud podcast transcription requires a server publisher URL offer. The separate [on-device provider](podcast-transcription-deployment-modes.md#on-device-transcription-on-windows-x64) uses downloaded audio, not a server job, upload or configurable ASR endpoint.
+- Local-Only and its recovery tools are unavailable. Cloud podcast transcription requires a server publisher URL offer. The separate [on-device provider](podcast-transcription-deployment-modes.md#on-device-podcast-transcription) uses downloaded audio, not a server job, upload or configurable ASR endpoint.
 - `build:podcast-transcriber` stages the pinned Windows x64 CPU/Vulkan libraries, Koffi, utility entry point and notices in `resources/podcast-transcriber/win32-x64`, outside ASAR. Keep the Windows optional packages installed at build time. Do not add model weights to the installer.
 - [Native adapter build](../../apps/desktop/scripts/build-podcast-engines.mjs): install MSVC x64 with CMake/Ninja and Rust 1.98.1. Pinned CTranslate2 CPU sources (including ruy) and Microsoft ONNX Runtime Node archives are cached by SHA-256 under `.tmp/podcast-native`. Only verified archives are reused. Build Whisper statically without MKL, CUDA or a Python wheel, and compile the Rust aligner as a separate DLL. Stage only ONNX Runtime's CPU binding and JavaScript; keep telemetry disabled before loading it. Run the [packaged gate](desktop-e2e-automation.md#packaged-windows-acceptance) after changes.
 
 ### Development and sidecar packages
+
+For [on-device podcast transcription](../../apps/desktop/README.md#on-device-podcast-transcription-in-desktop-dev),
+run `pnpm --filter @noquitlingo/desktop build:podcast-transcriber` on the
+target host before starting Electron. Keep optional dependencies installed.
+The same staging script runs for packaging. It builds the locked Rust decoder
+with toolchain 1.98.1, and copies the native binding, provider and licenses to
+`resources/podcast-transcriber/<platform>-<arch>` outside ASAR. Windows x64
+also builds its three extra adapters. macOS and glibc Linux (arm64/x64) keep
+their Python sidecars, but the private Cohere path uses neither Python nor a
+system FFmpeg. Do not pass renderer-selected paths, PATH, provider overrides
+or credentials to the utility.
+
+Run the [native gate](desktop-e2e-automation.md#native-podcast-transcription)
+after changing the decoder, worker or bridge. The packaging hook compares
+the target's installed files with staging. Never include model weights.
 
 Full Local-Only backup/restore boundaries are maintained in
 [Local Recovery](local-recovery.md); portable logical export and client-cache
@@ -58,6 +73,7 @@ clearing are separate operations.
 - Desktop backend modes: `NOQUITLINGO_DESKTOP_BACKEND_MODE=external|managed|sidecar|off` (packaged default: `sidecar`).
 - Desktop dictionary modes: `NOQUITLINGO_DESKTOP_DICTIONARY_MODE=external|managed|sidecar|off` (packaged default: `sidecar`, dev default: `off`).
 - Bundled sidecars receive separate, fresh `NOQUITLINGO_DESKTOP_SIDECAR_ID` labels from Electron. A successful readiness response must return that child's `X-NoQuitLingo-Sidecar` value before Desktop opens the renderer. This prevents accidentally using another installation's listener without changing the packaged origin. The label is not an authentication credential. Do not set it in `.env`. External services and custom launch commands retain their own readiness contracts.
+- Spawn packaged POSIX executables directly, not as shell commands. Keep the script fallback as a separate argument to `/bin/sh`. The native menu and diagnostics retry both start missing owners before navigating.
 - The backend sidecar sets `NOQUITLINGO_EMBEDDED_BACKEND=true` before app imports.
   Backend Sentry is hard-off in embedded/frozen and Local-Only runtimes even if
   hosted reporting credentials were inherited. Ordinary managed development
@@ -142,10 +158,12 @@ clearing are separate operations.
   `desktop-vX.Y.Z-beta.N` tag against the default branch, source version and
   release notes before starting Windows x64, Linux amd64 and the protected
   Apple Silicon build. Approve macOS signing in `macos-release`. After all
-  three builds pass, a separate job verifies the installers and creates one
-  **draft** GitHub Release. Review the draft and publish manually. A tag does
-  not publish a release or activate an update. Manual Windows or Linux runs
-  rehearse only the selected target and do not create a draft.
+  three builds pass, a separate job verifies and attests the EXE, stapled DMG
+  and DEB. The provenance record is public. Only the draft job can write a
+  release; it rechecks the installers against the attested checksums. Review
+  the **draft** and publish manually. A tag does not publish a release or
+  activate an update. Manual Windows or Linux runs rehearse only the selected
+  target and create neither attestations nor drafts.
 - Linux CI requires repository variable
   `LUMORALINGO_DESKTOP_LINUX_MAINTAINER=Name <email@example.com>` and fails
   clearly when it is absent. Never commit a private developer email as a
@@ -163,7 +181,8 @@ clearing are separate operations.
 - **Rehearsal:** run **Desktop Build** manually with Windows beta publication
   off. This uses ad-hoc signing, no Apple secrets, and no release upload. The
   Mac job verifies the mounted image, copied app, ARM64 executables, SQLite
-  runtime and both services. It does not establish Gatekeeper acceptance.
+  runtime and both services. It also runs the [packaged client and recovery checks](desktop-e2e-automation.md#packaged-client-acceptance)
+  against the copied app. It does not establish Gatekeeper acceptance.
 - **One-time setup:** restrict creation, update and deletion of `desktop-v*`
   tags to release admins. Configure the `macos-release` environment with a
   required reviewer, no admin bypass and only the `desktop-v*` **tag** pattern,
@@ -175,6 +194,7 @@ clearing are separate operations.
   - `APPLE_API_KEY_BASE64`: Base64 App Store Connect team API key (`.p8`) for
     notarization, plus `APPLE_API_KEY_ID` and `APPLE_API_ISSUER`. A Sign in
     with Apple key is not a notarization credential.
+- **Media access:** keep the main app's Hardened Runtime audio-input and camera entitlements and both usage descriptions. The release check inspects the signature in the mounted app copy. Test user-approved dictation and camera sharing on a Mac separately; signature checks do not exercise privacy consent.
 - **Signing:** review the exact commit and workflow before approving the
   environment. Approval permits signing and submission to Apple, not public
   release. Import the identity before freezing the two PyInstaller `--onefile`
@@ -183,29 +203,44 @@ clearing are separate operations.
   preserves both services and the signed dictionary host. Only the signed
   outer DMG goes to `notarytool`. Require `Accepted`, staple, check Developer
   ID signatures and Gatekeeper and run the packaged probes before hashing.
-- **Publication:** only the final DMG and SHA-256 leave the signing job. The
-  draft also includes the unsigned Windows installer, its blockmap and
-  `latest.yml`, and the Linux `.deb`, with checksums for all three installers.
+- **Publication:** keep the stapled DMG for first installs. The in-app updater
+  uses a ZIP made with `ditto` from the verified, stapled app copied out of that
+  DMG, before launch. The draft includes both Mac assets, the Windows installer,
+  its blockmap and `latest.yml`, the Linux `.deb` and `update-manifest.json`.
+  The `noquitlingo.desktop.v1` bundle binds all three update targets to one
+  commit, version and approval. Each target gets its own signed release proof.
   The write job refuses to replace a draft or published release. Do not
   pre-create the release, include pre-stapling blockmaps or put the DMG in the
-  Windows update manifest. Download and verify the DMG from the draft with
+  in-app update manifest. Download and verify the DMG from the draft with
   `shasum -a 256 -c <filename>.dmg.sha256` and check first launch from a fresh
   Mac download before separately approving publication. A signed app exposes
   the certificate's publisher identity. On failure, leave the draft unpublished;
   correct the source under a new version rather than moving a release tag.
 
-### Windows release detection
+### Desktop Update Center
 
-Official Windows x64 builds opt in at build time with `NOQUITLINGO_OFFICIAL_UPDATES=true`.
-The updater trusts the main frame only while Electron owns the packaged renderer listener. Signing does not enable the updater. The trusted bundled renderer exposes **Settings → About**. Stable is the default;
+Official Windows x64, macOS arm64 and Linux amd64 builds opt in at build time with `NOQUITLINGO_OFFICIAL_UPDATES=true`. **Help → Check for Updates** and **Settings → About** use the same controller and corner notices. An empty channel is not proof of currency. A retry time must come from the server. Never query the GitHub release list from the app.
+
+Deploy the multi-target Update Center Worker before activating a bundled desktop release. Use the matching publisher for sync, activation, withdrawal and renewal. Review the digest of the complete bundle. One tag is activated or withdrawn atomically; GitHub publication alone never enables updates. Legacy Windows-only releases remain Windows-only.
+
+After explicit approval, revalidate the signed offer before transfer and before handing off. Stop both sidecars and close databases before installation. Windows uses NSIS; macOS uses the native signed-app updater with a private loopback feed of the verified ZIP; Linux requires the installed DEB, `pkexec` authorization and `dpkg`. Never substitute a shell command, arbitrary download URL or unattended privilege elevation. Before activation, qualify signed upgrades, declined authorization, interrupted transfers and recovery on each real platform.
+
+Only the packaged main frame is trusted: the Electron-owned listener on Windows or the verified bundled sidecar on macOS and Linux. Operator-provided renderers and sidecar commands cannot opt into the updater. Signing alone does not enable it. Stable is the default;
 Preview also sees compatible Stable upgrades. Changing channels never downgrades
 an installation. Automatic checks use a six-hour cooldown; manual checks bypass it.
 
-The Electron main process checks the official catalog independently of the
-learning server. The latter supplies compatibility information only. Never pass
-its URL, credentials or account data to the catalog. A transient download failure
-may retry the same verified release on GitHub, never a different latest release.
-A digest or policy failure stops installation. **Update** approves the download,
+The Electron main process checks `https://updates.noquitlingo.com/api/updates/check`
+independently of the learning server. The latter supplies compatibility information
+only. Never pass its URL, credentials or account data to the catalog. The direct
+Android APK uses the same check with the `mobile-v*` release family and its own
+`update-manifest.json`. Enable GitHub release immutability **before publishing**
+either draft. A published release is not an update offer: activation is separate.
+
+Clients verify the signed release proof against the installer and companion files.
+They recheck the offer before downloading and again before handing it to the OS.
+A transient download failure may retry the same verified release on GitHub,
+never a different latest release.
+A digest or policy failure stops installation. **Update now** approves the download,
 verified shutdown and restart; Windows may still show a security prompt. Content
 digests do not establish an Authenticode publisher identity.
 
@@ -246,7 +281,7 @@ The Windows build runs its normal checks, confirms the installer is unsigned, an
 - Runtime options:
   - updates: `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false` disables the updater for isolated runs. A runtime flag cannot opt a community build in or select an alternate feed.
   - deep links: `noquitlingo://`
-  - auto launch: `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`
+  - auto launch: `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`. Leave unset to preserve the OS preference. Packaged Linux uses the user's XDG `autostart/noquitlingo-autostart.desktop` under Electron's appData directory; an appData override isolates this file during checks.
   - tray mode: `NOQUITLINGO_DESKTOP_TRAY=false` disables close-to-tray
 
 ## Preload IPC Contract
@@ -325,6 +360,8 @@ again, and proxies hide their final destination. The system resolver, proxy and
 TUN are trusted network infrastructure. TLS verification, credential isolation,
 per-hop URL checks and signed audiobook source approval remain required. Playback
 also retains its separate final-URL/ETag/length asset checks across ranges.
+
+For both connected and sidecar packages, an active remote account binding takes precedence over the settings snapshot for Podcast and Audiobook downloads. Never route downloads to a pending sign-in. Same-origin and Local-Only sessions retain the local fallback.
 
 Authenticated Podcast proxy downloads are a separate path. Main admits only the
 current backend's exact episode download endpoint and allowlisted authorization
@@ -415,6 +452,7 @@ independently administered; see
   a retired renderer must not delete a successor's same-identity file.
 - When local transcription detects decoder errors or a stale declared duration, the loopback backend stages and validates a repaired MP3 beside the download. Without a system FFmpeg, a full PyAV preflight lets healthy media continue but returns `ffmpeg_required_for_playback_repair` for affected media before ASR starts. Web switches the scoped Desktop audio record only after ASR succeeds, retains the original path for rollback, and removes both paths when the offline episode is deleted.
 - Desktop runtime stores the web settings snapshot in app userData. Renderer writers must send only changed fields through `patchSettingsSnapshot`; the main process is the sole read-modify-write authority so runtime, provider, dictionary-artifact, and unknown settings survive concurrent writers.
+- All packaged desktops load their bundled UI directly. Before first navigation, retire legacy service workers on the packaged sidecar origin only; do not delete Cache Storage, IndexedDB, or user downloads. Browser PWA registration is unchanged.
 - Tray task center persists to `desktop-tasks.json` via preload task APIs (`upsertTask`, `removeTask`, `listTasks`, `clearTasks`).
 - Quick action path: `/podcast/downloads`. Audiobook download management stays
   in the Book Details Chapters panel; do not add a separate audiobook Downloads
@@ -458,7 +496,7 @@ readiness probe or a larger test timeout.
 - Frameless rounded corners are reliable with native shaping (`BrowserWindow.setShape`), not CSS-only clip/radius.
 - Avoid `overflow: hidden` / `clip-path` on `html`/`body`/`#root` for shell effects; this can break embedded app route scroll.
 - Custom titlebar needs explicit drag region + no-drag buttons, and controls should route via preload window-control IPC.
-- The Windows Context Inspector must not forward mouse movement across its transparent work-area window: its renderer can overwrite the cursor of the underlying app. Main owns input using OS cursor hit tests against the renderer's visible surface rectangles, with no forwarding. Poll only while visible, deduplicate native input-mode changes, and retain input during a held drag. Do not use `setShape` to solve this: native clipping can make the sprite disappear. Keep painting and native bounds unchanged, validate surface IPC against the dedicated Inspector sender, refresh rectangles on layout/narration/drag/drop/display changes, and stop polling on hide/destroy. macOS/Linux retain their existing pointer-through policy. Compare Inspector shown/hidden when diagnosing cursor flicker; browser CSS and synthetic pointer movement alone cannot verify the native cursor.
+- The Windows Context Inspector must not forward mouse movement across its transparent work-area window: its renderer can overwrite the cursor of the underlying app. Main owns input using OS cursor hit tests against the renderer's visible surface rectangles, with no forwarding. Poll only while visible, deduplicate native input-mode changes, and retain input during a held drag. Do not use `setShape` to solve this: native clipping can make the sprite disappear. Keep painting and native bounds unchanged, validate surface IPC against the dedicated Inspector sender, refresh rectangles on layout/narration/drag/drop/display changes, and stop polling on hide/destroy. macOS uses forwarded hover events; X11 uses the same cursor hit tests as Windows because forwarding is unsupported. Native Wayland lacks global cursor coordinates: use a small compositor-managed window, not an input-blocking transparent work area. Compare Inspector shown/hidden when diagnosing cursor flicker; browser CSS and synthetic pointer movement alone cannot verify the native cursor.
 
 ### Frameless Titlebar Viewport Contract
 

@@ -1107,6 +1107,17 @@ export interface components {
             supports_camera: boolean;
             /** Supports Recovery */
             supports_recovery: boolean;
+            /**
+             * Supports Text
+             * @default true
+             */
+            supports_text?: boolean;
+            /**
+             * Camera Mode
+             * @default speech
+             * @enum {string}
+             */
+            camera_mode?: "speech" | "continuous";
         };
         /** SetSpeed */
         SetSpeed: {
@@ -1169,7 +1180,7 @@ export interface components {
              * Model Id
              * @enum {string}
              */
-            model_id: "gemini-4-live" | "gpt-realtime-2.1-mini" | "gpt-realtime-2.1" | "gpt-live-1.1" | "gpt-live-1.2";
+            model_id: "gemini-4-live" | "gemini-live-duplex-1" | "gpt-realtime-2.1-mini" | "gpt-realtime-2.1" | "gpt-live-1.1" | "gpt-live-1.2";
             /**
              * Provider
              * @enum {string}

@@ -122,14 +122,14 @@ export function registerActivityIpcHandlers({
 
   ipcMain.on(
     IPC_CHANNELS.contextInspectorSetSurfaceRegions,
-    (event, regions: unknown) => {
+    (event, regions: unknown, layout: unknown) => {
       if (!isCurrentInspectorSender(event)) {
         logDesktop(
           "Blocked Context Inspector surface request from unknown sender",
         );
         return;
       }
-      inspector.setSurfaceRegions(regions);
+      inspector.setSurfaceRegions(regions, layout);
     },
   );
 

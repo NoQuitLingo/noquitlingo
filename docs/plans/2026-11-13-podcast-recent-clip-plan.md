@@ -258,4 +258,4 @@ API schema 从 Pydantic 开始，执行 `pnpm turbo gen:types` 后客户端才�
 
 实施后的聚焦验证覆盖音频准备、新旧 API 契约、迁移、Clip 幂等及资产冲突、上传队列、共享状态、短音频互斥、播放器和 i18n；Mobile/Shared/Web 类型检查通过。实际验收中修复了 Android 暂停导致冻结捕获误失效、原生重播使用只读属性、首次音频上传冲突和窄屏面板被播放器浮层遮挡的问题。
 
-这些结果来自实际运行时交互与断言；未完成一套连续两轮通过的可复用全流程 E2E 测试。浏览器资格范围是可读取的代理/缓存/下载音源，直接跨域音源仍按能力返回不可捕获；iOS 需要含原生补丁的重建安装包。未执行生产部署。原始证据与失败尝试保留在本地忽略目录 `docs/reports/podcast-recent-clip-verification/implementation-acceptance.md`，不作为新克隆的维护依赖。
+这些结果来自实际运行时交互与断言；未完成一套连续两轮通过的可复用全流程 E2E 测试。浏览器资格范围是可读取的代理/缓存/下载音源，直接跨域音源仍按能力返回不可捕获；iOS 需要含原生补丁的重建安装包。未执行生产部署。原始证据与失败尝试保留在本地忽略目录 `docs/reports/2026-11-13-podcast-recent-clip-verification/implementation-acceptance.md`，不作为新克隆的维护依赖。

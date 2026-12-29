@@ -471,6 +471,48 @@ async def test_mobile_provider_creation_requires_an_invite_but_returning_login_d
 
 
 @pytest.mark.asyncio
+async def test_mobile_invitation_continuation_is_retryable_and_single_use(
+    db_only_client, db_session, provider_edge, monkeypatch
+):
+    monkeypatch.setattr(settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
+    client = db_only_client
+    started, proof = await start(client, "google", "android", terms_version=None)
+    receipt = await return_from_browser(client, "google", started, channel="android")
+    challenge = await finish(
+        client, proof, callback_receipt=receipt, allow_invitation_continuation=True
+    )
+    assert challenge.status_code == 200, challenge.text
+    assert set(challenge.json()) == {"continuation_id", "provider"}
+    assert challenge.json()["provider"] == "google"
+    assert await db_session.scalar(select(User.id)) is None
+
+    path = "/api/auth/social/continue-signup"
+    payload = {
+        "continuation_id": challenge.json()["continuation_id"],
+        "verifier": proof["verifier"],
+        "terms_version": "1.0",
+        "invitation_code": await issue_signup_invite(
+            db_session, valid_for=timedelta(hours=1)
+        ),
+    }
+    wrong = await client.post(path, json={**payload, "verifier": "0" * 64})
+    assert wrong.status_code == 400
+    rejected = await client.post(path, json={**payload, "invitation_code": "x" * 32})
+    assert (
+        rejected.status_code == 403
+        and rejected.json()["error"] == "auth.invite.invalid"
+    )
+    old_terms = await client.post(path, json={**payload, "terms_version": "0.9"})
+    assert old_terms.status_code == 409
+    assert await db_session.scalar(select(User.id)) is None
+
+    accepted = await client.post(path, json=payload)
+    assert accepted.status_code == 200 and accepted.json()["account_created"] is True
+    assert (await client.post(path, json=payload)).status_code == 400
+    assert provider_edge.exchanged == [("google", GOOGLE_CLIENT)]
+
+
+@pytest.mark.asyncio
 async def test_registration_policy_failure_rolls_back_signup_but_not_the_handoff(
     db_only_client, db_session, provider_edge, monkeypatch
 ):
@@ -542,6 +584,7 @@ async def test_discovery_advertises_email_and_provider_signup_separately(
         "provider_registration_allowed": True,
         "email_invite_signup_available": False,
         "provider_invite_signup_available": False,
+        "invite_continuation_available": False,
     }
 
     monkeypatch.setattr(settings, "ALLOW_REGISTRATION", False)
@@ -551,6 +594,7 @@ async def test_discovery_advertises_email_and_provider_signup_separately(
         "provider_registration_allowed": False,
         "email_invite_signup_available": False,
         "provider_invite_signup_available": False,
+        "invite_continuation_available": False,
     }
     assert (await db_only_client.get(path)).json() == closed
 
@@ -558,7 +602,10 @@ async def test_discovery_advertises_email_and_provider_signup_separately(
     assert (await db_only_client.get(path)).json() == {
         **closed,
         "provider_invite_signup_available": True,
+        "invite_continuation_available": True,
     }
+    web = await db_only_client.get("/api/auth/social/providers?channel=web")
+    assert web.json()["invite_continuation_available"] is False
 
 
 @pytest.mark.asyncio

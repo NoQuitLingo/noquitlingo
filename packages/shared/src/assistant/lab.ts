@@ -18,6 +18,7 @@ import {
   type View,
 } from "./controller";
 import { assistantName, type ClientPorts, type Outcome } from "./domain";
+import { compactAudioSuffix } from "./mediaCapabilities";
 import {
   liveAssistantFeature,
   useLiveAssistantModels,
@@ -50,7 +51,9 @@ export function useAssistantConnect(
   } = useLiveAssistantModels(savedModel);
   // The standalone Lab can still run checks when the server hides Beta settings.
   const canChoose = models.length > 0 && pickerAvailable;
+  const supportsText = selectedModel?.supports_text !== false;
   return {
+    supportsText,
     status: enabled ? status : "idle",
     hasModels: models.length > 0,
     disabled: !enabled || (!selectedModel && !canChoose),
@@ -76,7 +79,8 @@ export function useAssistantConnect(
         if (canChoose) openSettings();
         return;
       }
-      if (!isSelectable(selectedModel.id)) return;
+      if ((!withMicrophone && !supportsText) || !isSelectable(selectedModel.id))
+        return;
       const { id: modelId, provider } = selectedModel;
       const { surface } = feature;
       const offered = (
@@ -86,7 +90,10 @@ export function useAssistantConnect(
         return (
           next?.surface === surface &&
           next.models.some(
-            (model) => model.id === modelId && model.provider === provider,
+            (model) =>
+              model.id === modelId &&
+              model.provider === provider &&
+              (withMicrophone || model.supports_text !== false),
           )
         );
       };
@@ -113,6 +120,7 @@ export function labCallControls(
   const name = assistantName(view.provider);
   return {
     input: {
+      supportsText: view.profile?.supports_text !== false,
       label:
         t?.("settings:liveAssistant.lab.message", { provider: name }) ??
         `Message ${name}`,
@@ -248,6 +256,7 @@ export function createAssistantSession(options: AssistantOptions) {
   return new AssistantController({
     platform: options.platform,
     followNavigation: mode === "product",
+    preferImmediateSpeechFrame: mode === "product",
     media: options.liveAudio,
     cameraCapable: () => options.cameraAvailable,
     readContext: lesson.readContext,
@@ -288,9 +297,16 @@ export function createAssistantSession(options: AssistantOptions) {
           : "/api/assistant/v2/ws";
       const url = createBackendResolver(origin).resolveWsUrl(path);
       if (!canOpen()) return null;
-      const socket = new WebSocket(url, [
+      const protocols = [
         ...(surface === "fixture" ? ["noquitlingo-assistant-lab-v2"] : []),
         "noquitlingo-assistant-v2",
+      ];
+      // An older server can select the original PCM subprotocol instead.
+      const socket = new WebSocket(url, [
+        ...(options.liveAudio.compactAudio
+          ? protocols.map((p) => p + compactAudioSuffix)
+          : []),
+        ...protocols,
         `bearer.${credential.accessToken}`,
       ]);
       if (surface !== "fixture") return socket;

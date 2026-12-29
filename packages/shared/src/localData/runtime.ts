@@ -50,6 +50,7 @@ export class LocalDataRuntime {
   private recipes = new Map<string, PreparationRecipe>();
   private commands = new Map<string, LocalCommand>();
   private preparation = new Set<string>();
+  private networkPreparationHolds = new Set<symbol>();
   private recipeDue = new Map<string, number>();
   private enabled = true;
   private localPreparationEnabled = true;
@@ -177,6 +178,7 @@ export class LocalDataRuntime {
     this.epoch++;
     this.flights.clear();
     this.refreshes.clear();
+    this.networkPreparationHolds.clear();
     this.recipeDue.clear();
     this.featureRefreshRevisions.clear();
     this.targetRefreshRevisions.clear();
@@ -586,7 +588,21 @@ export class LocalDataRuntime {
     if (available || localPreparation) this.wakeSoon();
     if (changed) this.emit();
   }
+  /** Yield bandwidth without taking foreground reads or command replay offline.
+   * An already running batch owns its result. Each caller releases only its hold. */
+  deferNetworkPreparation() {
+    const hold = Symbol();
+    this.networkPreparationHolds.add(hold);
+    return () => {
+      if (
+        this.networkPreparationHolds.delete(hold) &&
+        !this.networkPreparationHolds.size
+      )
+        this.wakeSoon();
+    };
+  }
   private canPrepare(recipe: PreparationRecipe) {
+    if (this.networkPreparationHolds.size && !recipe.localOnly) return false;
     return this.enabled || (this.localPreparationEnabled && recipe.localOnly);
   }
   canSynchronize() {
@@ -634,7 +650,9 @@ export class LocalDataRuntime {
       this.recipes.set(recipe.id, recipe);
       void (async () => {
         try {
-          const more = await recipe.run(await this.context());
+          const context = await this.context();
+          if (epoch !== this.epoch || !this.canPrepare(recipe)) return;
+          const more = await recipe.run(context);
           if (epoch === this.epoch)
             this.recipeDue.set(
               recipe.id,

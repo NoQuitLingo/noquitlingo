@@ -28,9 +28,7 @@ import {
   type UpdateState,
 } from "@noquitlingo/shared/updates";
 import {
-  checkApkUpdate,
   installApk,
-  OFFICIAL_UPDATE_ORIGIN,
   readInstalledApk,
   type InstalledApk,
 } from "../../../modules/apk-updates";
@@ -43,19 +41,12 @@ import { mobileStorage } from "../../lib/mmkvStorage";
 import { mobileRoutes } from "../../navigation/routes";
 import { mobileAudioOwnership } from "../../services/MobileAudioOwnership";
 import { mobileUsageActivity } from "../../telemetry/invitationActivity";
+import { OFFICIAL_MOBILE_API_ORIGIN } from "../auth/signInServer";
 import { useMobileContentUploadSnapshot } from "../content-upload/MobileContentUploadProvider";
 import { useIsHomeSetupVisible } from "../nav/useHomeSetup";
 import { useMobileAssistantActive } from "../voice/mobileLiveAssistantEntry";
 
 const preferencesKey = "noquitlingo:apk-updates:v1";
-
-function readPreferences(): unknown {
-  try {
-    return JSON.parse(mobileStorage.getItem(preferencesKey) ?? "null");
-  } catch {
-    return null;
-  }
-}
 
 function createSession(installed: InstalledApk, started = false) {
   // Android can expose JSON null in Expo extras as an empty native object.
@@ -75,13 +66,15 @@ function createSession(installed: InstalledApk, started = false) {
         minimum_server_version:
           typeof minimumServer === "string" ? minimumServer : null,
       },
-      check: checkApkUpdate,
-      preferences: readPreferences(),
+      // RN's global XHR transport can follow redirects. Expo honors both
+      // redirect: "error" and credentials: "omit" on Android.
+      fetch: async (url, init) => (await import("expo/fetch")).fetch(url, init),
+      preferences: JSON.parse(mobileStorage.getItem(preferencesKey) ?? "null"),
       savePreferences: (next) =>
         mobileStorage.setItem(preferencesKey, JSON.stringify(next)),
-      install: (offer, signal, installing) => {
+      install: (offer, signal, authorize) => {
         const current = authService.captureRuntimeGuard();
-        return installApk(offer, signal, installing, () => {
+        return installApk(offer, signal, authorize, () => {
           if (!current()) return false;
           if (session.ready && activity() !== "busy") return true;
           showNativeNotice({ message: message("settings:updates.busy") });
@@ -111,8 +104,13 @@ export function ApkUpdateProvider({ children }: { children: ReactNode }) {
         // Withdraw stale offers and downloads without triggering another startup.
         const replace = () => {
           owner?.controller.dispose();
-          owner = createSession(installed, owner?.started);
-          setSession(owner);
+          try {
+            owner = createSession(installed, owner?.started);
+          } catch {
+            // A storage failure must not reset the installation's verified revision.
+            owner = undefined;
+          }
+          setSession(owner ?? null);
         };
         replace();
         retire = authService.subscribeRuntimeRetirement(replace);
@@ -271,7 +269,7 @@ function ActiveHost({ session }: { session: ApkUpdateSession }) {
   const connected = admitted && capabilities !== undefined;
   const backend = capabilities?.backend_version ?? null;
   const minimum = capabilities?.minimum_client_versions?.android ?? null;
-  const hosted = authService.getBaseUrl() === OFFICIAL_UPDATE_ORIGIN;
+  const hosted = authService.getBaseUrl() === OFFICIAL_MOBILE_API_ORIGIN;
   useLayoutEffect(() => {
     const startup = connected && !session.started;
     if (startup) session.started = true;

@@ -5,6 +5,9 @@ on:
     paths:
       - Dockerfile
       - .dockerignore
+      - deploy/compose/**
+      - deploy/self-host/scripts/database.py
+      - deploy/self-host/scripts/guided-gateway.sh
       - .github/workflows/docker-build.yml
   push:
     branches: [main]
@@ -37,12 +40,30 @@ jobs:
     if: ${{ !cancelled() }}
     runs-on: ${{ fromJSON(needs.select-runner.result == 'success' && needs.select-runner.outputs.labels || '["ubuntu-latest"]') }}
     timeout-minutes: 40
+    env:
+      NOQUITLINGO_VERSION: ci-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_PROJECT_NAME: nql-ci-${{ github.run_id }}-${{ github.run_attempt }}
+      COMPOSE_FILE: deploy/compose/compose.yml
+      NOQUITLINGO_PORT: "0" # Let Docker allocate a free loopback port.
     steps:
       - name: Checkout
         uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: Build the app image
-        run: docker build --target app .
+        run: docker build --target app -t "noquitlingo/app:$NOQUITLINGO_VERSION" .
       - name: Build the gateway image
-        run: docker build --target gateway .
+        run: docker build --target gateway -t "noquitlingo/gateway:$NOQUITLINGO_VERSION" .
+      - name: Verify standalone Compose startup and persistent credentials
+        run: |
+          docker compose up -d --wait --wait-timeout 240
+          docker compose port gateway 80 | grep -q '^127\.0\.0\.1:'
+          before=$(docker compose exec -T app sha256sum /app/.env)
+          docker compose down
+          docker compose up -d --wait --wait-timeout 240
+          test "$before" = "$(docker compose exec -T app sha256sum /app/.env)"
+      - name: Remove this run's test stack and image tags
+        if: always()
+        run: |
+          docker compose down --volumes
+          docker image rm "noquitlingo/app:$NOQUITLINGO_VERSION" "noquitlingo/gateway:$NOQUITLINGO_VERSION"

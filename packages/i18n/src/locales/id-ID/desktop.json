@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "Pemeriksaan pembaruan dibatasi sementara. Periksa lagi setelah {{time}}.",
+    "limited": "Pemeriksaan pembaruan dibatasi sementara. Periksa lagi nanti.",
+    "network": "Tidak dapat menjangkau layanan pembaruan. Periksa koneksi atau coba lagi nanti.",
+    "unconfirmed": "Versi terbaru tidak dapat dikonfirmasi. Periksa lagi nanti.",
+    "unpublished": "Belum ada rilis untuk perangkat ini di saluran yang dipilih.",
+    "installFailed": "Pembaruan belum selesai. Periksa pembaruan lagi sebelum mencoba ulang.",
+    "verifying": "Memverifikasi pembaruan…",
+    "restarting": "Memulai ulang NoQuitLingo…",
     "unavailableTitle": "Pembaruan tidak tersedia",
     "unavailableMessage": "Instalasi ini tidak dapat memeriksa pembaruan secara otomatis.",
     "unavailableDetail": "Instal versi terbaru dari tempat yang sama saat Anda menginstal NoQuitLingo.",
@@ -66,7 +74,8 @@
       "close": "Tutup",
       "tryAgain": "Coba lagi",
       "ok": "Oke",
-      "viewRelease": "Lihat rilis",
+      "viewUpdate": "Lihat pembaruan {{version}}",
+      "updateNow": "Perbarui sekarang",
       "restartNow": "Instal dan mulai ulang",
       "later": "Nanti"
     }

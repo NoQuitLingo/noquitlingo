@@ -48,6 +48,16 @@ const updates: NoQuitLingoDesktopApi["updates"] =
   process.argv.includes(`--noquitlingo-update-origin=${location.origin}`)
     ? {
         getState: () => ipcRenderer.invoke(UPDATE_IPC_CHANNELS.getState),
+        onCheckRequested: (listener) => {
+          const handler = () => listener();
+          ipcRenderer.on(UPDATE_IPC_CHANNELS.requestCheck, handler);
+          return () => {
+            ipcRenderer.removeListener(
+              UPDATE_IPC_CHANNELS.requestCheck,
+              handler,
+            );
+          };
+        },
         dispatch: (command) =>
           ipcRenderer.invoke(UPDATE_IPC_CHANNELS.dispatch, command),
         subscribe: (listener) => {
@@ -69,9 +79,10 @@ function podcastDevice(action: string, ...args: unknown[]) {
 
 const podcastTranscription: NoQuitLingoDesktopApi["podcastTranscription"] =
   process.isMainFrame &&
-  process.arch === "x64" &&
-  process.platform === "win32" &&
-  process.argv.includes("--noquitlingo-connected-only")
+  (location.protocol === "http:" || location.protocol === "https:") &&
+  process.argv.includes(
+    `--noquitlingo-podcast-device-origin=${location.origin}`,
+  )
     ? {
         setOwner: (scope) => podcastDevice("setOwner", scope),
         models: () => podcastDevice("models"),

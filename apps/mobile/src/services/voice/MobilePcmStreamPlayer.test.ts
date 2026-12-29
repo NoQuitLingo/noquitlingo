@@ -85,6 +85,20 @@ describe("MobilePcmStreamPlayer", () => {
     await player.close();
   });
 
+  it("starts continuous PCM without waiting for the turn-based lead or a finish marker", async () => {
+    const player = new MobilePcmStreamPlayer({
+      segmentDurationMs: 600,
+      startupBufferMs: 1200,
+    });
+    await player.prepare();
+    const speech = new Int16Array((24_000 * 160) / 1000).fill(1).buffer;
+    player.enqueue(speech, true);
+    expect(harness.playlist.play).not.toHaveBeenCalled();
+    player.enqueue(speech, true);
+    expect(harness.playlist.play).toHaveBeenCalledTimes(1);
+    await player.close();
+  });
+
   it("queues canonical WAV segments and restarts an ended native playlist", async () => {
     const player = new MobilePcmStreamPlayer({
       duplex: true,

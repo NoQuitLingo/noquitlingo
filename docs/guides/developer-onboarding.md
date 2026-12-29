@@ -66,6 +66,13 @@ release. Check the draft and its checksums, then publish manually. Neither tag
 activates an update or submits to an app store. See the [desktop guide](../../apps/desktop/README.md#signing-and-release-ci)
 for signing and desktop preview tags.
 
+On tag builds, GitHub attests the final EXE, DMG, DEB and unsigned IPA before
+creating the draft. These provenance records are **public** even while the
+release is a draft. The APK is built by Expo, not by the GitHub runner; the
+workflow checks its source revision, signing certificate and package metadata.
+Verify a download with `gh attestation verify FILE --repo NoQuitLingo/noquitlingo`
+and check the expected workflow and tag. Provenance does not replace code signing.
+
 To rehearse a single mobile build, run **Mobile Release** manually and choose
 `android` (default branch only) or `ios`. Manual runs keep Actions artifacts
 for seven days and create no release. Android rehearsals use the same signed

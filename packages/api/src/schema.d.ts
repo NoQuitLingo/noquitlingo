@@ -24,6 +24,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Invitation */
+        post: operations["check_invitation_api_auth_invitations_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/security-retry": {
         parameters: {
             query?: never;
@@ -367,6 +384,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/social/continue-signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue Signup */
+        post: operations["continue_signup_api_auth_social_continue_signup_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/social/desktop/finish": {
         parameters: {
             query?: never;
@@ -670,23 +704,6 @@ export interface paths {
         get: operations["get_client_capabilities_api_client_capabilities_get"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/updates/check": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Check For Update */
-        post: operations["check_for_update_api_updates_check_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -10156,7 +10173,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "gemini-4-live" | "gpt-realtime-2.1-mini" | "gpt-realtime-2.1" | "gpt-live-1.1" | "gpt-live-1.2";
+            id: "gemini-4-live" | "gemini-live-duplex-1" | "gpt-realtime-2.1-mini" | "gpt-realtime-2.1" | "gpt-live-1.1" | "gpt-live-1.2";
             /**
              * Provider
              * @enum {string}
@@ -10164,6 +10181,8 @@ export interface components {
             provider: "gemini" | "openai" | "openai_live";
             /** Name */
             name: string;
+            /** Supports Text */
+            supports_text?: boolean;
         };
         /** LocalAnnotationCreate */
         LocalAnnotationCreate: {
@@ -13894,6 +13913,11 @@ export interface components {
              */
             due_at: string;
         };
+        /** SignupInvitationCheck */
+        SignupInvitationCheck: {
+            /** Invitation Code */
+            invitation_code: string;
+        };
         /** SimplifyRequest */
         SimplifyRequest: {
             /**
@@ -13932,6 +13956,27 @@ export interface components {
             /** Next Sentence */
             next_sentence?: string | null;
         };
+        /** SocialInviteChallenge */
+        SocialInviteChallenge: {
+            /** Continuation Id */
+            continuation_id: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "google" | "apple";
+        };
+        /** SocialInviteSignup */
+        SocialInviteSignup: {
+            /** Continuation Id */
+            continuation_id: string;
+            /** Verifier */
+            verifier: string;
+            /** Invitation Code */
+            invitation_code: string;
+            /** Terms Version */
+            terms_version: string;
+        };
         /** SocialLoginFinish */
         SocialLoginFinish: {
             /** Attempt Id */
@@ -13940,6 +13985,8 @@ export interface components {
             verifier: string;
             /** Expected User Id */
             expected_user_id?: number | null;
+            /** Allow Invitation Continuation */
+            allow_invitation_continuation?: boolean;
             /** Invitation Code */
             invitation_code?: string | null;
             /** Native Code */
@@ -13965,6 +14012,11 @@ export interface components {
              * @default false
              */
             provider_invite_signup_available: boolean;
+            /**
+             * Invite Continuation Available
+             * @default false
+             */
+            invite_continuation_available: boolean;
         };
         /** SocialLoginSession */
         SocialLoginSession: {
@@ -14956,83 +15008,6 @@ export interface components {
              */
             max_simplify_stage: number;
         };
-        /** UpdateArtifact */
-        UpdateArtifact: {
-            /** Name */
-            name: string;
-            /** Size */
-            size: number;
-            /** Sha256 */
-            sha256: string;
-            /**
-             * Sha512
-             * @description Base64 SHA-512
-             */
-            sha512: string;
-            /** Url */
-            url: string;
-            /** Fallback Url */
-            fallback_url: string;
-        };
-        /** UpdateCheckRequest */
-        UpdateCheckRequest: {
-            /**
-             * Platform
-             * @enum {string}
-             */
-            platform: "windows" | "android";
-            /**
-             * Arch
-             * @enum {string}
-             */
-            arch: "x64" | "universal";
-            /**
-             * Distribution
-             * @enum {string}
-             */
-            distribution: "nsis" | "apk";
-            /** Channel */
-            channel?: ("stable" | "preview") | null;
-            /** Installed Version */
-            installed_version: string;
-            /** Installed Build */
-            installed_build?: number | null;
-            /**
-             * Deployment
-             * @enum {string}
-             */
-            deployment: "hosted" | "self_hosted" | "local";
-            /** Backend Version */
-            backend_version?: string | null;
-            /** Minimum Client Version */
-            minimum_client_version?: string | null;
-            /** Minimum Server Version */
-            minimum_server_version?: string | null;
-        };
-        /** UpdateCheckResponse */
-        UpdateCheckResponse: {
-            /**
-             * Channel
-             * @enum {string}
-             */
-            channel: "stable" | "preview";
-            /** Enabled Channels */
-            enabled_channels: ("stable" | "preview")[];
-            /**
-             * Status
-             * @enum {string}
-             */
-            status: "available" | "up_to_date" | "server_too_old" | "client_too_old" | "unknown";
-            /** Mandatory */
-            mandatory: boolean;
-            /** Latest Version */
-            latest_version: string | null;
-            /** Latest Minimum Server Version */
-            latest_minimum_server_version: string | null;
-            recommended: components["schemas"]["UpdateOffer"] | null;
-            /** Notes */
-            notes: components["schemas"]["UpdateNotes"][];
-        };
         /** UpdateContentReviewProgressRequest */
         UpdateContentReviewProgressRequest: {
             progress_state: components["schemas"]["PodcastReviewProgressState"];
@@ -15054,32 +15029,6 @@ export interface components {
              * @default default_user
              */
             user_id: string;
-        };
-        /** UpdateNotes */
-        UpdateNotes: {
-            /** Version */
-            version: string;
-            /** Highlights */
-            highlights: {
-                [key: string]: string[];
-            };
-        };
-        /** UpdateOffer */
-        UpdateOffer: {
-            /** Version */
-            version: string;
-            /** Build */
-            build: number | null;
-            /**
-             * Channel
-             * @enum {string}
-             */
-            channel: "stable" | "preview";
-            /** Minimum Server Version */
-            minimum_server_version: string | null;
-            installer: components["schemas"]["UpdateArtifact"];
-            /** Assets */
-            assets: components["schemas"]["UpdateArtifact"][];
         };
         /** UsageOperationAttemptSchema */
         UsageOperationAttemptSchema: {
@@ -15789,6 +15738,37 @@ export interface operations {
             };
         };
     };
+    check_invitation_api_auth_invitations_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupInvitationCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     security_retry_status_api_auth_security_retry_get: {
         parameters: {
             query?: never;
@@ -16361,6 +16341,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SocialLoginFinish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialLoginSession"] | components["schemas"]["SocialInviteChallenge"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_signup_api_auth_social_continue_signup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialInviteSignup"];
             };
         };
         responses: {
@@ -17023,39 +17036,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClientCapabilitiesResponse"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    check_for_update_api_updates_check_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["UpdateCheckRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["UpdateCheckResponse"];
                 };
             };
             /** @description Validation Error */

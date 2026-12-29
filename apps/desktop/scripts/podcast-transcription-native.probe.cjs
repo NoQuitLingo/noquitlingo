@@ -1,4 +1,4 @@
-// Run with a plain Windows x64 Electron runtime containing the staged
+// Run with an Electron runtime containing the staged
 // resources/podcast-transcriber tree, a disposable --user-data-dir, and
 // NOQUITLINGO_PODCAST_PROBE_MODEL pointing at an already verified Nano GGUF.
 const assert = require("node:assert/strict");
@@ -9,7 +9,11 @@ app.enableSandbox();
 app.disableHardwareAcceleration();
 app.commandLine.appendSwitch("disable-background-networking");
 app.commandLine.appendSwitch("host-resolver-rules", "MAP * ~NOTFOUND");
-const root = join(process.resourcesPath, "podcast-transcriber", "win32-x64");
+const root = join(
+  process.resourcesPath,
+  "podcast-transcriber",
+  `${process.platform}-${process.arch}`,
+);
 const audioPath = join(
   __dirname,
   "../../web/src/features/desktop-onboarding/artwork/rainy-morning.mp3",
@@ -58,7 +62,13 @@ app
     const gpu = list.devices[0];
     if (process.argv.includes("--require-gpu")) assert(gpu);
     phase = "rejection checks";
-    const job = { type: "transcribe", modelPath, audioPath };
+    const job = {
+      type: "transcribe",
+      id: "nano",
+      dependencies: {},
+      modelPath,
+      audioPath,
+    };
     assert.deepEqual(await request({ ...job, hardware: "unavailable" }), [
       { type: "error", code: "device" },
     ]);

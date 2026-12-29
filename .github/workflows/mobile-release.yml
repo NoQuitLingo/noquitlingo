@@ -65,15 +65,18 @@ jobs:
               packages/shared/src/releaseNotes/releases.json
           fi
 
-      - name: Require the official auto-incrementing release profile
+      - name: Check Android signing profiles and automatic versioning
         if: github.event_name == 'push' || inputs.target == 'android'
         run: |
           jq -e '
             .cli.appVersionSource == "remote" and
+            .build.production.android.credentialsSource == "remote" and
+            .build.production.android.keystoreName == "NoQuitLingo Android" and
             .build["github-release"].extends == "production" and
             (.build.production * .build["github-release"] |
               .autoIncrement == true and .android.buildType == "apk" and
-              .credentialsSource == "remote" and
+              .android.credentialsSource == "remote" and
+              .android.keystoreName == "NoQuitLingo App Signing" and
               .env.EXPO_PUBLIC_OFFICIAL_APK_UPDATES == "true" and
               .env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS == "false" and
               .env.EXPO_PUBLIC_READING_COLLOCATION_DIAGNOSTICS == "false")
@@ -134,8 +137,8 @@ jobs:
         shell: bash
         env:
           EXPECTED_VERSION: ${{ needs.mobile-source.outputs.version }}
-          # Public fingerprint of the existing Expo Android release certificate.
-          EXPECTED_CERT_SHA256: 0f1665ded7516261792c94ac7814065c318bf423d2ae61072bff76e9e41c94f8
+          # Play app signing certificate, not the AAB upload certificate.
+          EXPECTED_CERT_SHA256: 4825df4493a885f5f957b609bdcea97f64a51660fbef3088765ac4b7005dadae
           EXPECTED_PACKAGE: com.noquitlingo.practice
         run: |
           apk_url=$(jq -er --arg sha "$GITHUB_SHA" '
@@ -212,7 +215,7 @@ jobs:
 
       - name: Install dependencies and dictionary toolchain
         run: |
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo '::error::Checked out the wrong source revision'; exit 1; }
           rustup toolchain install 1.98.1 --profile minimal --no-self-update --target aarch64-apple-ios,aarch64-apple-ios-sim
           pnpm install --frozen-lockfile
 
@@ -252,8 +255,42 @@ jobs:
           compression-level: 0
           retention-days: 7
 
+  attest-ios:
+    needs: [mobile-source, build-apk, build-ipa]
+    if: github.event_name == 'push' && github.event.created
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - name: Verify the unsigned IPA before attestation
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IPA_ARTIFACT: ${{ needs.build-ipa.outputs.artifact }}
+          VERSION: ${{ needs.mobile-source.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$IPA_ARTIFACT" --dir ios
+          cd ios
+          ipa="noquitlingo-ios-v$VERSION-unsigned.ipa"
+          digest=$(sha256sum "$ipa")
+          printf '%s\n' "$digest" | cmp - "$ipa.sha256"
+          echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
+
+      # Expo EAS builds and signs the APK outside GitHub Actions.
+      - name: Attest the GitHub-built IPA only
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: ios/noquitlingo-ios-v${{ needs.mobile-source.outputs.version }}-unsigned.ipa
+
   draft-mobile-release:
-    needs: [build-apk, build-ipa]
+    needs: [build-apk, build-ipa, attest-ios]
     if: github.event_name == 'push' && github.event.created
     runs-on: ubuntu-24.04
     permissions:
@@ -264,6 +301,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           APK_BUILD: ${{ needs.build-apk.outputs.build }}
+          ATTESTED_IPA: ${{ needs.attest-ios.outputs.digest }}
           IPA_ARTIFACT: ${{ needs.build-ipa.outputs.artifact }}
         run: |
           set -euo pipefail
@@ -272,15 +310,28 @@ jobs:
           version=${GITHUB_REF_NAME#mobile-v}
           apk="noquitlingo-android-v$version-$APK_BUILD.apk"
           ipa="noquitlingo-ios-v$version-unsigned.ipa"
-          (cd android && sha256sum "$apk" | cmp - "$apk.sha256")
+          (
+            cd android
+            sha256sum "$apk" | cmp - "$apk.sha256"
+            jq -e --arg commit "$GITHUB_SHA" --arg version "$version" --arg build "$APK_BUILD" \
+              --arg apk "$apk" --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" \
+              --arg sidecar "$(sha256sum "$apk.sha256" | cut -d' ' -f1)" '
+              .platform == "android" and .arch == "universal" and .distribution == "apk" and
+              .commit == $commit and .version == $version and (.build | tostring) == $build and
+              .installer.name == $apk and .installer.sha256 == $sha and
+              (.assets | length) == 1 and .assets[0].name == ($apk + ".sha256") and
+              .assets[0].sha256 == $sidecar
+            ' update-manifest.json >/dev/null
+          )
           (cd ios && sha256sum "$ipa" | cmp - "$ipa.sha256")
+          printf '%s  %s\n' "$ATTESTED_IPA" "$ipa" | cmp - "ios/$ipa.sha256"
           tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
           if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
             echo '::error::A release or draft already exists for this tag. Nothing was replaced.'
             exit 1
           fi
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --latest=false \
-            "android/$apk" "android/$apk.sha256" "ios/$ipa" "ios/$ipa.sha256" \
+            "android/$apk" "android/$apk.sha256" android/update-manifest.json "ios/$ipa" "ios/$ipa.sha256" \
             --title "NoQuitLingo Mobile $version" \
             --notes "Android: signed APK. iOS: unsigned IPA, not an App Store or TestFlight build. Verify the checksums. Sign the iOS app and its Share extension with compatible provisioning profiles before installation. Source: $GITHUB_SHA."

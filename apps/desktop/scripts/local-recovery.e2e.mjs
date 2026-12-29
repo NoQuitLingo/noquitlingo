@@ -17,19 +17,13 @@ import { dirname, join, resolve, sep } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { _electron as electron } from "playwright";
-import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
+import { packagedExecutable } from "./test-helpers/packaged-executable.mjs";
 import { isolatedChildEnv } from "../src/main/isolatedChildEnv.mjs";
 
 // This gate deliberately launches the packaged app: both the running backend
 // and the short recovery worker must come from its frozen resources, not .venv.
 const desktopRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const executable =
-  process.env.NOQUITLINGO_RECOVERY_TEST_EXECUTABLE ||
-  join(desktopRoot, "release/win-unpacked/NoQuitLingo.exe");
-assert.ok(
-  existsSync(executable),
-  "Build an unpacked desktop with both sidecars first",
-);
+const executable = packagedExecutable({ recovery: true });
 const directory = mkdtempSync(join(tmpdir(), "noquitlingo-packaged-recovery-"));
 const archive = join(directory, "complete.noquitlingo-recovery");
 const marker = join(directory, "native-events.json");
@@ -168,11 +162,8 @@ async function start(userData) {
     executablePath: executable,
     cwd: directory,
     timeout: 90_000,
-    args: [
-      ...getElectronTestSandboxArgs(),
-      "--disable-gpu",
-      `--user-data-dir=${userData}`,
-    ],
+    chromiumSandbox: true,
+    args: ["--disable-gpu", `--user-data-dir=${userData}`],
     env: {
       ...environment,
       TEMP: sidecarTemporary,
@@ -290,7 +281,7 @@ async function uploadManagedBook(profile) {
     "uv",
     [
       "run",
-      "--no-sync",
+      "--no-project",
       "python",
       "-c",
       "from pathlib import Path; import sys; from scripts.seed_mobile_e2e_content import _write_epub; _write_epub(Path(sys.argv[1]), force=False)",

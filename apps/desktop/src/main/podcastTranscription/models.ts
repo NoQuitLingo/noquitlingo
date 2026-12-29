@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, type BigIntStats } from "node:fs";
 import { lstat, mkdir, open, rename, rm, statfs } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { supportsModel } from "./native/platform.mjs";
 import type {
   PodcastModelId,
   PodcastModelStatus,
@@ -188,7 +189,11 @@ export const modelCatalog = {
 export type ModelId = keyof typeof modelCatalog;
 
 export function modelId(value: unknown): ModelId {
-  if (typeof value !== "string" || !Object.hasOwn(modelCatalog, value))
+  if (
+    typeof value !== "string" ||
+    !Object.hasOwn(modelCatalog, value) ||
+    !supportsModel(process.platform, value)
+  )
     throw new Error("Invalid model ID");
   return value as ModelId;
 }
@@ -337,17 +342,19 @@ export class PodcastModels {
 
   async status(): Promise<PodcastModelStatus[]> {
     return Promise.all(
-      Object.values(modelCatalog).map(async ({ id }) => {
-        const files = await this.files(id);
-        const checks = await Promise.all(
-          files.map(({ model, path }) => this.verify(model, path)),
-        );
-        return {
-          id,
-          bytes: modelBytes(id),
-          installed: checks.every(Boolean),
-        };
-      }),
+      Object.values(modelCatalog)
+        .filter(({ id }) => supportsModel(process.platform, id))
+        .map(async ({ id }) => {
+          const files = await this.files(id);
+          const checks = await Promise.all(
+            files.map(({ model, path }) => this.verify(model, path)),
+          );
+          return {
+            id,
+            bytes: modelBytes(id),
+            installed: checks.every(Boolean),
+          };
+        }),
     );
   }
 
@@ -407,6 +414,7 @@ export class PodcastModels {
       for (const other of Object.values(modelCatalog)) {
         if (
           other.id !== id &&
+          supportsModel(process.platform, other.id) &&
           modelFiles(other.id).some((file) => file.name === model.name) &&
           (await inspect(join(this.directory, other.model.name)))?.isFile()
         ) {

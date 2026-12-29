@@ -242,6 +242,49 @@ try {
   const mounted = await bind("active", `${backend}/learn`);
   assert.equal(await read(`${mounted}/api/check`), "ok");
   assert.equal(requests.at(-1).path, "/learn/api/check");
+  // A saved account can switch the active server without changing the
+  // connection defaults. Neither those defaults nor a sign-in preview own media.
+  await page.evaluate(
+    (url) =>
+      window.noQuitLingoDesktop.patchSettingsSnapshot({
+        backendOverrideEnabled: true,
+        backendBaseUrl: url,
+      }),
+    other,
+  );
+  await bind("sign-in", other);
+  const base = `${backend}/learn`;
+  const download = await page.evaluate(
+    async ({ base, profile }) => {
+      const api = window.noQuitLingoDesktop;
+      const podcast = await api.downloadPodcastEpisodeToPath({
+        url: `${base}/api/podcast/episode/42/download`,
+        transferId: "switched",
+        directoryPath: profile,
+        fileName: "fixture.mp3",
+        headers: { Authorization: "Bearer switched" },
+      });
+      const ownerScope = JSON.stringify([base, "fixture"]);
+      await api.admitAudiobookDownloadOwner({ ownerScope });
+      await api.storeAudiobookDownload({
+        ownerScope,
+        bookId: "book",
+        trackId: "track",
+        sourceRevision: "a".repeat(64),
+        transferId: "chapter",
+        sourceUrl: `${base}/api/content/audiobook/books/book/chapters/track/download-source?media_token=fixture`,
+      });
+      return podcast;
+    },
+    { base, profile },
+  );
+  assert.equal(download.ok, true);
+  assert.equal(requests.at(-2).headers.authorization, "Bearer switched");
+  // The stub is not an audiobook publisher. Only the approval request should reach it.
+  assert.equal(
+    requests.at(-1).path,
+    "/learn/api/content/audiobook/books/book/chapters/track/download-source?media_token=fixture",
+  );
   await bind("active", null);
   await assert.rejects(read(`${mounted}/api/check`));
   console.log("Desktop backend transport E2E passed.");

@@ -7,16 +7,21 @@ import {
 } from "expo-audio";
 import { AppState, Platform } from "react-native";
 import type { MediaPort } from "@noquitlingo/shared/assistant";
+import { getLocalDataRuntime } from "@noquitlingo/shared/local-data";
+import { continuousPlaybackClass } from "../../../../modules/assistant-audio";
 import { AssistantPlaybackState } from "./AssistantPlaybackState";
+import type { LiveAssistantDiagnostics } from "../liveAssistantDiagnostics";
 import {
   CONVERSATION_INPUT_SAMPLE_RATE_HZ,
   normalizePcm16Mono,
   PCM16_BYTES_PER_SAMPLE,
 } from "../../../services/voice/pcmAudio";
 import { MobilePcmStreamPlayer } from "../../../services/voice/MobilePcmStreamPlayer";
+import { compactAudio } from "../../../services/voice/compactAudio";
 
 // iOS supplies its own full-duplex adapter in MobileLabAudio.ios.ts.
-export const usesLabSpeakerphone = Platform.OS === "android";
+const isAndroid = Platform.OS === "android";
+export const usesLabSpeakerphone = isAndroid;
 
 const MAX_MIC_BACKLOG_MS = 600;
 const INPUT_BYTES_PER_MS =
@@ -35,8 +40,11 @@ function changeAudio(work: () => Promise<void>) {
 }
 
 export class MobileLabAudio implements MediaPort {
+  readonly compactAudio = isAndroid ? compactAudio : undefined;
   speakerphone?: boolean;
+  diagnostics?: LiveAssistantDiagnostics;
   private player?: MobilePcmStreamPlayer;
+  private resumePreparation?: () => void;
   readonly playback = new AssistantPlaybackState();
   playing() {
     return this.playback.get();
@@ -55,7 +63,7 @@ export class MobileLabAudio implements MediaPort {
     ? async () => {
         const permission = await requestRecordingPermissionsAsync();
         // Android pauses the host for its permission dialog. Never connect from the background.
-        if (Platform.OS === "android" && AppState.currentState !== "active")
+        if (isAndroid && AppState.currentState !== "active")
           throw Error("call_not_foreground");
         return permission.granted;
       }
@@ -68,11 +76,22 @@ export class MobileLabAudio implements MediaPort {
   }
 
   prepare(onOutputError?: () => void) {
+    // Keep the hold across mic mute, permission dialogs and socket reattachment.
+    if (isAndroid)
+      this.resumePreparation ??=
+        getLocalDataRuntime()?.deferNetworkPreparation();
+    if (isAndroid && process.env.EXPO_PUBLIC_PREVIEW_DIAGNOSTICS === "true") {
+      const { LiveAssistantDiagnostics } =
+        require("../liveAssistantDiagnostics") as typeof import("../liveAssistantDiagnostics");
+      this.diagnostics = new LiveAssistantDiagnostics(!!this.resumePreparation);
+    }
     const player: MobilePcmStreamPlayer = new MobilePcmStreamPlayer({
+      diagnostics: this.diagnostics,
+      continuousPlayer: isAndroid ? continuousPlaybackClass() : undefined,
       duplex: usesLabSpeakerphone,
       preferEarpiece: usesLabSpeakerphone,
       segmentDurationMs: 600,
-      startupBufferMs: Platform.OS === "android" ? 1200 : 0,
+      startupBufferMs: isAndroid ? 1200 : 0,
       onError: () => {
         if (this.player === player) onOutputError?.();
       },
@@ -87,6 +106,11 @@ export class MobileLabAudio implements MediaPort {
     });
   }
   output(data: ArrayBuffer, continuous?: boolean) {
+    if (this.diagnostics && this.player) {
+      this.diagnostics.stats.player_ms += data.byteLength / 48;
+      if (new Uint8Array(data).some(Boolean))
+        this.diagnostics.stats.nonzero_packets++;
+    }
     this.player?.enqueue(data, continuous);
   }
   beginPlaybackItem(
@@ -139,7 +163,12 @@ export class MobileLabAudio implements MediaPort {
         const now = performance.now();
         const originMs = now - buffer.timestamp * 1_000;
         streamOriginMs = Math.min(streamOriginMs, originMs);
-        if (originMs - streamOriginMs > MAX_MIC_BACKLOG_MS) return;
+        const lag = originMs - streamOriginMs;
+        this.diagnostics?.capture(now, buffer.timestamp * 1_000, lag);
+        if (lag > MAX_MIC_BACKLOG_MS) {
+          if (this.diagnostics) this.diagnostics.stats.stale_drops++;
+          return;
+        }
 
         const pcm = normalizePcm16Mono(
           buffer.data,
@@ -150,7 +179,14 @@ export class MobileLabAudio implements MediaPort {
         // Bound the burst without queuing audio for replay after a stall or mute.
         const throughMs =
           Math.max(now, sentThroughMs) + pcm.byteLength / INPUT_BYTES_PER_MS;
-        if (!pcm.byteLength || throughMs - now > MAX_MIC_BACKLOG_MS) return;
+        if (!pcm.byteLength) return;
+        if (throughMs - now > MAX_MIC_BACKLOG_MS) {
+          if (this.diagnostics) this.diagnostics.stats.burst_drops++;
+          return;
+        }
+        if (this.diagnostics)
+          this.diagnostics.stats.offered_ms +=
+            pcm.byteLength / INPUT_BYTES_PER_MS;
         sentThroughMs = throughMs;
         send(pcm);
       });
@@ -166,6 +202,7 @@ export class MobileLabAudio implements MediaPort {
               : null;
           // Only a confirmed loudspeaker route should enable far-field filtering.
           this.speakerphone = speaker === true;
+          this.diagnostics?.route(speaker, status);
           this.onSpeakerChange(speaker);
         });
       } else {
@@ -193,6 +230,7 @@ export class MobileLabAudio implements MediaPort {
   }
 
   releaseCapture() {
+    this.diagnostics?.micOff();
     this.generation++;
     clearInterval(this.permissionTimer);
     this.buffers?.remove();
@@ -225,6 +263,10 @@ export class MobileLabAudio implements MediaPort {
     }).catch(() => {});
   }
   close() {
+    this.resumePreparation?.();
+    this.resumePreparation = undefined;
+    this.diagnostics?.end();
+    this.diagnostics = undefined;
     this.releaseCapture();
     const player = this.player;
     this.player = undefined;

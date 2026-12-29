@@ -1,8 +1,14 @@
-# NoQuitLingo
+<div align="center">
 
-[English](README.md) · 简体中文
+[English](README.md) · **简体中文** · [日本語](README.ja-JP.md) · [한국어](README.ko-KR.md) · [Español](README.es-419.md) · [Português](README.pt-BR.md) · [Русский](README.ru-RU.md)
 
-用自己喜欢的书、播客和有声书学英语。在 NoQuitLingo 里，你可以边读边查词，结合上下文读懂难句，再通过间隔复习巩固学过的内容。
+# <img src="apps/web/public/noquitlingo-icon-bubble.svg" alt="" width="56" height="56" align="middle" /> NoQuitLingo
+
+**沉浸于你喜欢的内容，在真实语境中习得语言**
+
+[**下载客户端**](#选择客户端) · [自托管](#搭建自己的服务端) · [Chrome 扩展](https://noquitlingo.com/extension) · [官网](https://noquitlingo.com/)
+
+</div>
 
 ## 产品演示
 
@@ -12,29 +18,97 @@ https://github.com/user-attachments/assets/c568cdc0-def6-45c3-8be7-404d5d4f50ee
 
 ## 安装
 
-### 搭建自己的服务器
+已有服务器地址？[直接选择客户端](#选择客户端)。
 
-独立安装脚本暂未公开提供。从源码安装需要一份来源可信的本仓库 Git 工作副本，以及一台已安装 Docker Engine 和 Docker Compose 2.30 或更高版本的[全新 Linux 服务器](deploy/self-host/README.md)。
+### 搭建自己的服务端
 
-**1. [在本地构建安装包](deploy/self-host/README.md#build-a-local-release)。** 使用 PowerShell、`uv` 和 Docker Buildx，按服务器的处理器架构构建镜像并生成发布文件。
+准备一台 Linux 服务器（x86-64 或 ARM64），安装好 `curl`、Docker Engine 和 Docker Compose 2.30 或更高版本。可以与其他应用共用服务器。以下两种安装方式**任选一种**即可。
 
-**2. [安装运行时](deploy/self-host/README.md#install-runtime)。** 将完整的 `deploy/self-host/` 目录和构建好的安装包复制到服务器。检查运行时文件后，再安装 `noquitlingo` 命令。
+#### 方式一：Docker Compose
 
-**3. [安装本地构建的版本](deploy/self-host/README.md#manual-offline-and-unattended-installs)。** 准备好配置文件后，运行 `noquitlingo install`，指定发布清单、镜像归档和配置文件的路径。本地安装会跳过 HTTPS 向导，请在其他设备连接前[手动配置 HTTPS](deploy/self-host/README.md#https)。
+适合自行管理反向代理或想在本机试用的用户。请使用 Docker Engine 28 或更高版本，确保映射的端口仅限本机访问。
 
-**4. 创建管理员账号。** 输入邮箱地址，再输入两次新密码。默认不需要验证邮箱，创建后即可登录。若要跳过这一步，在提示输入邮箱时直接按回车键，稍后再运行 `sudo noquitlingo setup-admin`。
+进入一个空目录，下载 [compose.yml](deploy/compose/compose.yml)，启动服务器并创建管理员账号：
+
+```bash
+curl -fLo compose.yml https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/main/deploy/compose/compose.yml &&
+  docker compose up -d --wait &&
+  docker compose exec app python scripts/user_admin.py setup-admin
+```
+
+在服务器本机打开 `http://127.0.0.1:8080` 并登录。只有网关会映射端口到宿主机，默认关闭公开注册。
+
+如需更改以下设置，在 `compose.yml` 所在目录创建 `.env` 文件：
+
+- **更换端口**：设置 `NOQUITLINGO_PORT=8081` 即可改用 8081 端口。
+- **从其他设备访问**：设置 `NOQUITLINGO_DOMAIN=learn.example.com`（替换为你的域名）。在宿主机上用 Nginx 或 Caddy 配置 HTTPS，保留 Host 请求头，将所有路径和 WebSocket 升级请求转发到 `http://127.0.0.1:8080`（或你设置的端口）。
+
+修改 `.env` 后，再运行一次 `docker compose up -d --wait`。
+
+#### 方式二：安装向导
+
+如果希望由安装工具协助配置 HTTPS、备份和更新，请选择此方式。[查看 HTTPS 配置要求](deploy/self-host/README.md#guided-install-with-a-signed-release-source)。
+
+在服务器上进入有写入权限的目录，下载安装脚本：
+
+```bash
+curl --fail --output noquitlingo-install.sh \
+  https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads/install.sh
+```
+
+下载成功后，先检查 `noquitlingo-install.sh` 的内容，然后运行安装脚本并启动配置向导：
+
+```bash
+sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
+```
+
+1. 按提示配置 HTTPS。如果需要指定端口，输入一个空闲端口，或直接按回车键让 NoQuitLingo 自动选择。请在防火墙中放行该端口。
+2. 复制 `Server address:` 后显示的完整 HTTPS 地址。
+3. 输入邮箱地址，再输入两次新密码，创建首个管理员账号。如果跳过这一步，稍后可运行 `sudo noquitlingo setup-admin`。
+
+### 选择客户端
+
+从 GitHub 下载时，请打开最新稳定版，在 **Assets** 中找到适合你设备的文件。
+
+| 平台                          | 客户端                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------- |
+| iPhone 或 iPad                | [TestFlight](https://testflight.apple.com/join/xwaJBgDu)（推荐） · [未签名的 `.ipa`][mobile-releases] |
+| Android                       | [Google Play 测试版](#加入-android-测试) · [下载 APK][mobile-releases]                                |
+| Windows（x64）                | [未签名的 Windows 安装程序（`.exe`）][desktop-releases]                                               |
+| macOS（Apple 芯片）           | [磁盘映像（`.dmg`）][desktop-releases]                                                                |
+| Linux（Debian/Ubuntu，amd64） | [Debian 安装包（`.deb`）][desktop-releases]                                                           |
+| 浏览器                        | [直接连接服务器](#连接服务器)，无需下载                                                               |
+
+> 安装 `.ipa` 前，请先给应用和分享扩展签名。
+
+[desktop-releases]: https://github.com/NoQuitLingo/noquitlingo/releases?q=desktop
+[mobile-releases]: https://github.com/NoQuitLingo/noquitlingo/releases?q=mobile
+
+#### 加入 Android 测试
+
+在 Android 设备上用 Chrome 打开前两个链接，并使用与 Play 商店相同的 Google 账号登录。
+
+1. 打开 [NoQuitLingo Beta 群组](https://groups.google.com/g/noquitlingo-beta/about)，点按「加入群组」。
+2. 打开[测试邀请](https://play.google.com/apps/testing/com.noquitlingo.practice)，确认成为测试员。
+3. 打开 [NoQuitLingo 的 Google Play 页面](https://play.google.com/store/apps/details?id=com.noquitlingo.practice)，点按「安装」。
+
+> 如果找不到应用，请确认 Play 商店当前使用的是同一个账号，几小时后再试。
 
 ### 连接服务器
 
-使用服务器的 HTTPS 地址，末尾不要加 `/api`。用创建管理员账号时填写的邮箱和密码登录。
+使用完整的 HTTPS 地址，例如 `https://learn.example.com:23456`。请保留地址中的端口号（如有），末尾不要加 `/api`。
 
 - **浏览器**：打开服务器地址，选择「登录」。
-- **桌面端**：在初始设置中选择「连接我的服务器」。
-- **Android 或 iPhone**：选择「登录选项 → 自托管服务器」，输入地址，然后点按「保存服务器」。
+- **桌面端**：在初始设置中，将地址粘贴到「服务器地址」，选择「连接我的服务器」。
+- **Android、iPhone 或 iPad**：点按「登录选项 → 自托管服务器」，粘贴地址，然后点按「保存服务器」。
+
+使用该服务器上的账号登录。如果是自己搭建的服务器，使用刚创建的管理员邮箱和密码即可。
 
 ### 更新服务器
 
-构建更高版本时，将 `-InitialBaseline` 换成 `-PreviousManifest`，并指定当前已安装版本的 `release-manifest.json` 路径。参阅服务器指南，了解如何[用本地安装包更新](deploy/self-host/README.md#update-from-a-local-release)或[备份与回滚](deploy/self-host/README.md#rollback-backup-and-restore)。
+- **Docker Compose**：先备份数据卷，在原目录中用[最新文件](deploy/compose/compose.yml)替换 `compose.yml`。依次运行 `docker compose pull`、`docker compose down` 和 `docker compose up -d --wait`。不要给 `down` 加 `-v`，否则会删除数据和凭据。
+- **安装向导**：运行 `sudo noquitlingo update`。另请参阅[备份与回滚](deploy/self-host/README.md#rollback-backup-and-restore)。
+- **源码构建**：[使用本地安装包更新](deploy/self-host/README.md#update-from-a-local-release)。
 
 ## 主要功能
 

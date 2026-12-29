@@ -43,6 +43,7 @@ COPY deploy/self-host/gateway/server-locations.conf /etc/nginx/includes/server-l
 COPY deploy/self-host/gateway/servers-http.conf /etc/nginx/templates/servers-http.conf
 COPY deploy/self-host/gateway/servers-https.conf.template /etc/nginx/templates/servers-https.conf.template
 COPY --chmod=755 deploy/self-host/gateway/entrypoint.sh /usr/local/bin/noquitlingo-gateway
+COPY deploy/self-host/scripts/guided-gateway.sh /usr/local/bin/noquitlingo-guided-gateway
 
 RUN mkdir -p /var/cache/nginx/podcast \
     /etc/nginx/includes \
@@ -271,6 +272,7 @@ COPY --from=python-deps /app/.venv /app/.venv
 COPY app ./app
 COPY apps/services/dictionary-service ./apps/services/dictionary-service
 COPY scripts ./scripts
+COPY deploy/self-host/scripts/database.py deploy/compose/bootstrap.py deploy/compose/start-app.sh /opt/noquitlingo/
 COPY alembic ./alembic
 COPY alembic.ini .
 

@@ -2351,11 +2351,11 @@ const SettingsPage = () => {
           }}
         />
 
-        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:max-w-7xl md:p-12 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-8 lg:gap-12 lg:px-8">
+        <div className="relative z-10 mx-auto max-w-3xl px-6 pt-6 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] md:max-w-7xl md:p-12 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-8 md:[--settings-pane-height:calc(100dvh-var(--noquitlingo-titlebar-height,0px)-9rem)] lg:gap-12 lg:px-8">
           {isDesktopSettingsLayout ? (
             <nav
               aria-label={t("settings:screen.title")}
-              className="sticky top-6 hidden max-h-[calc(100dvh-var(--noquitlingo-titlebar-height,0px)-9rem)] overflow-y-auto border-e border-border pe-3 md:block"
+              className="sticky top-6 hidden max-h-[var(--settings-pane-height)] overflow-y-auto border-e border-border pe-3 md:block"
             >
               <p className="mb-3 ps-3 text-xs font-semibold uppercase tracking-wider text-text-muted">
                 {t("settings:screen.title")}
@@ -2369,7 +2369,7 @@ const SettingsPage = () => {
                     aria-current={
                       activeDesktopSection === id ? "location" : undefined
                     }
-                    className={`block w-full rounded-e-md border-s-2 px-3 py-2 text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-e-md border-s-2 px-3 py-2 text-start text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring ${
                       id === "wordbooks" || id === "dictionaries" ? "ps-5" : ""
                     } ${
                       activeDesktopSection === id
@@ -2378,7 +2378,9 @@ const SettingsPage = () => {
                     }`}
                   >
                     {t(labelKey)}
-                    {id === "about" && <DesktopUpdateIndicator />}
+                    {id === "about" && activeDesktopSection !== id && (
+                      <DesktopUpdateIndicator />
+                    )}
                   </button>
                 ))}
               </div>
@@ -2928,9 +2930,14 @@ const SettingsPage = () => {
                   </SettingsRow>
                 ) : null}
 
-                {podcastTranscription ? (
+                {podcastTranscription &&
+                !desktopRuntime?.loading &&
+                (desktopRuntime?.desktopRuntimeMode ??
+                  desktopInfo?.desktopRuntimeMode) !== "local-only" ? (
                   <PodcastTranscriptionSettings api={podcastTranscription} />
-                ) : !isConnectedOnlyDesktop() ? (
+                ) : null}
+
+                {!isConnectedOnlyDesktop() ? (
                   <SettingsRow
                     title={t("settings:web.podcast.transcriptionTitle")}
                     description={t(
@@ -3366,32 +3373,39 @@ const SettingsPage = () => {
               </SettingsSection>
             ) : null}
             {isDesktopSettingsLayout ? (
-              <SettingsSection
-                navigationId="about"
-                title={t("settings:screen.categories.about")}
-                icon={Info}
-              >
-                <AboutSettingsContent
-                  desktop={isDesktopRuntime()}
-                  desktopVersion={desktopInfo?.appVersion}
-                  loadFeedback={hasReachedDesktopAbout}
-                  onOpenDetail={(event) => {
-                    if (
-                      event.button === 0 &&
-                      !event.defaultPrevented &&
-                      !event.altKey &&
-                      !event.ctrlKey &&
-                      !event.metaKey &&
-                      !event.shiftKey
-                    ) {
-                      inlineAboutReturnKey = historyKey;
-                    }
-                  }}
-                />
-              </SettingsSection>
+              // Leave enough scroll range for About to land below the header.
+              <div className="flex min-h-[var(--settings-pane-height)] flex-col gap-8">
+                <SettingsSection
+                  navigationId="about"
+                  title={t("settings:screen.categories.about")}
+                  icon={Info}
+                >
+                  <AboutSettingsContent
+                    desktop={isDesktopRuntime()}
+                    desktopVersion={desktopInfo?.appVersion}
+                    loadFeedback={hasReachedDesktopAbout}
+                    onOpenDetail={(event) => {
+                      if (
+                        event.button === 0 &&
+                        !event.defaultPrevented &&
+                        !event.altKey &&
+                        !event.ctrlKey &&
+                        !event.metaKey &&
+                        !event.shiftKey
+                      ) {
+                        inlineAboutReturnKey = historyKey;
+                      }
+                    }}
+                  />
+                </SettingsSection>
+                <div className="mt-auto space-y-8">
+                  <SettingsAccountDeletion />
+                  <AboutLegalFooter />
+                </div>
+              </div>
+            ) : showSettingsGroup("account") ? (
+              <SettingsAccountDeletion />
             ) : null}
-            {showSettingsGroup("account") ? <SettingsAccountDeletion /> : null}
-            {isDesktopSettingsLayout ? <AboutLegalFooter /> : null}
           </div>
         </div>
       </div>

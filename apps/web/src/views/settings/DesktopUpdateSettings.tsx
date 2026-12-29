@@ -1,19 +1,22 @@
-import { useContext } from "react";
-import { CircleArrowUp } from "lucide-react";
+import { useContext, useLayoutEffect, useRef, type ContextType } from "react";
+import { Copy } from "lucide-react";
 import { useI18n } from "@noquitlingo/i18n/react";
-import { LatestReleaseRequirement } from "../../components/desktop/DesktopUpdatePrompt";
 import { Button, Select } from "../../components/ui";
-import { DesktopUpdates } from "../../context/desktopUpdates";
+import {
+  DesktopUpdates,
+  isUpdating,
+  updateProgressLabels,
+} from "../../context/desktopUpdates";
 import { SettingsRow, Toggle } from "./SettingsControls";
 
 export function DesktopUpdateIndicator() {
   const { t } = useI18n();
   const updates = useContext(DesktopUpdates);
-  const state = updates?.state;
-  if (state?.phase !== "available" || !state.version) return null;
+  if (!updates || updates.notice) return null;
+  const { state } = updates;
+  if (state.phase !== "available" || !state.version) return null;
   return (
-    <span className="ms-2 inline-flex align-middle text-action-primary-bg">
-      <CircleArrowUp aria-hidden="true" className="size-4" />
+    <span className="size-1.5 shrink-0 rounded-full bg-action-primary-bg">
       <span className="sr-only">
         {t(
           state.mandatory
@@ -26,53 +29,90 @@ export function DesktopUpdateIndicator() {
   );
 }
 
-export function DesktopUpdateSettings() {
+export function DesktopUpdateSettings({
+  updates,
+  installedVersion,
+  onCopyVersion,
+}: {
+  updates: NonNullable<ContextType<typeof DesktopUpdates>>;
+  installedVersion: string | null;
+  onCopyVersion: () => void;
+}) {
   const { t } = useI18n();
-  const updates = useContext(DesktopUpdates);
-  if (!updates) return null;
-  const { state, run, review } = updates;
+  const { state, notice, run, review } = updates;
   const { phase, version, compatibility } = state;
-  const busy =
-    phase === "checking" || phase === "downloading" || phase === "installing";
+  const available = phase === "available" ? version : null;
+  const busy = phase === "checking" || isUpdating(phase);
+  // A keyboard request hands focus to the notice, never to Update now.
+  // Automatic offers must not interrupt someone using another control.
+  const keyboardTrigger = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    const trigger = keyboardTrigger.current;
+    if (!trigger || busy) return;
+    const active = document.activeElement;
+    if (active === document.body || active === trigger) {
+      (notice ?? trigger).focus({ preventScroll: true });
+      if (notice || (available && state.prompt)) return;
+    }
+    keyboardTrigger.current = null;
+  }, [available, busy, notice, state.prompt]);
+
+  const copyLabel = t("settings:about.copyVersion");
+  const checkLabel = isUpdating(phase)
+    ? t(updateProgressLabels[phase])
+    : t(
+        phase === "checking"
+          ? "settings:updates.checking"
+          : "settings:updates.check",
+      );
   const automatic = t("settings:updates.automatic");
   const channelTitle = t("settings:updates.channel");
   return (
     <section
       aria-label={t("settings:updates.title")}
-      className="my-2 space-y-3 rounded-xl border border-border-subtle bg-surface-raised p-4"
+      className="mb-2 space-y-4"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h3 className="text-base font-semibold text-text-primary">
-          {t("settings:updates.title")}
-        </h3>
+      <div className="flex min-h-12 flex-wrap items-center gap-x-4 gap-y-2">
+        {installedVersion && (
+          <div className="flex min-w-0 items-center gap-1">
+            <p className="min-w-0 break-words text-base font-medium text-text-primary md:font-serif md:tracking-wide">
+              {installedVersion}
+            </p>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              icon={Copy}
+              className="!text-text-muted hover:!text-text-primary"
+              title={copyLabel}
+              onClick={onCopyVersion}
+            >
+              <span className="sr-only">{copyLabel}</span>
+            </Button>
+          </div>
+        )}
         <Button
           type="button"
           variant="outline"
-          disabled={busy}
+          className={`ms-auto !h-auto min-h-9 max-w-full ${notice ? "invisible" : ""}`}
           isLoading={busy}
-          onClick={() => run({ type: "check" })}
+          onClick={(event) => {
+            keyboardTrigger.current =
+              event.detail === 0 ? event.currentTarget : null;
+            if (available) review(available);
+            else run({ type: "check" });
+          }}
         >
-          {busy ? t(`settings:updates.${phase}`) : t("settings:updates.check")}
+          <span className="min-w-0 whitespace-normal break-words">
+            {available
+              ? t("desktop:updater.actions.viewUpdate", { version: available })
+              : checkLabel}
+          </span>
         </Button>
       </div>
-      {phase === "available" && version && (
-        <button
-          type="button"
-          className="flex items-center gap-2 rounded-md text-start text-sm font-semibold text-action-primary-bg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
-          onClick={() => review(version)}
-        >
-          <CircleArrowUp aria-hidden="true" className="size-4 shrink-0" />
-          {t(
-            state.mandatory
-              ? "settings:updates.required"
-              : "settings:updates.available",
-            { version },
-          )}
-        </button>
-      )}
-      {compatibility === "server_too_old" && (
+      {available && state.mandatory && !notice && (
         <p className="text-sm text-text-secondary">
-          {t("settings:updates.serverTooOld")}
+          {t("settings:updates.required", { version: available })}
         </p>
       )}
       {compatibility === "client_too_old" && !version && (
@@ -81,7 +121,6 @@ export function DesktopUpdateSettings() {
           {phase === "current" && <p>{t("settings:updates.noUpgrade")}</p>}
         </div>
       )}
-      <LatestReleaseRequirement state={state} />
       <div>
         <SettingsRow title={automatic} layout="inline">
           <Toggle

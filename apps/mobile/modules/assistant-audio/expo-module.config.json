@@ -1,5 +1,8 @@
 {
-  "platforms": ["apple"],
+  "platforms": ["android", "apple"],
+  "android": {
+    "modules": ["expo.modules.assistantaudio.AssistantAudioModule"]
+  },
   "apple": {
     "modules": ["AssistantAudioModule"],
     "podspecPath": "NoQuitLingoAssistantAudio.podspec"

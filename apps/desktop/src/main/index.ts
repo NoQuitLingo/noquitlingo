@@ -5,6 +5,7 @@ import {
   BrowserWindow,
   ipcMain,
   protocol,
+  session,
   nativeImage,
   nativeTheme,
   shell,
@@ -48,6 +49,7 @@ import {
   resolvePreloadPath,
 } from "./paths";
 import { isDesktopPathAllowed, normalizeFsPath } from "./pathSecurity";
+import { setLinuxAutoLaunch } from "./linuxAutoLaunch";
 import { applyDesktopRendererPolish } from "./rendererPolish";
 import {
   applyNativeRoundedShape,
@@ -80,6 +82,7 @@ import {
 } from "./localDataStore";
 import { registerLocalDataIpcHandlers } from "./localDataIpc";
 import { registerPodcastTranscription } from "./podcastTranscription/ipc";
+import { resolvePodcastTranscriberDirectory } from "./podcastTranscription/engine";
 import { createDesktopMediaCacheStore } from "./mediaCacheStore";
 import { registerMediaCacheIpcHandlers } from "./mediaCacheIpc";
 import {
@@ -88,6 +91,7 @@ import {
   respondWithCachedCover,
 } from "./mediaCacheProtocol";
 import { createDesktopAutoUpdater } from "./autoUpdater";
+import type { DesktopHandoff } from "./desktopInstaller";
 import { setupApplicationMenu as setupDesktopApplicationMenu } from "./applicationMenu";
 import { createTrayManager } from "./trayManager";
 import { createDesktopActivityHub } from "./activityHub";
@@ -100,6 +104,7 @@ import {
   findDeepLinkFromArgs,
   handleDeepLink,
   registerProtocolClient,
+  revealWindow,
 } from "./deepLinkProtocol";
 import {
   createManagedBackendController,
@@ -604,22 +609,22 @@ function shouldEnableTray(): boolean {
 }
 
 function applyAutoLaunchSetting(): void {
-  if (process.platform !== "win32" && process.platform !== "darwin") {
-    return;
-  }
+  const setting = process.env.NOQUITLINGO_DESKTOP_AUTO_LAUNCH;
+  if (!setting) return;
 
-  if (
-    !Object.prototype.hasOwnProperty.call(
-      process.env,
-      "NOQUITLINGO_DESKTOP_AUTO_LAUNCH",
-    )
-  ) {
-    return;
+  const openAtLogin = parseBool(setting);
+  try {
+    if (process.platform === "linux" && app.isPackaged) {
+      setLinuxAutoLaunch(app.getPath("appData"), process.execPath, openAtLogin);
+    } else if (process.platform === "win32" || process.platform === "darwin") {
+      app.setLoginItemSettings({ openAtLogin });
+    } else {
+      return;
+    }
+    logDesktop(`Auto-launch setting applied: ${openAtLogin}`);
+  } catch {
+    logDesktop("Could not change launch at login.");
   }
-
-  const openAtLogin = parseBool(process.env.NOQUITLINGO_DESKTOP_AUTO_LAUNCH);
-  app.setLoginItemSettings({ openAtLogin });
-  logDesktop(`Auto-launch setting applied: ${openAtLogin}`);
 }
 
 function logDesktop(message: string): void {
@@ -1250,7 +1255,7 @@ async function retryDesktopRuntimeLoad(): Promise<void> {
       if (mainWindow) {
         await showStartupIssue(mainWindow, startupIssue);
       } else {
-        await createDiagnosticWindow(startupIssue);
+        createMainWindow(startupIssue);
       }
       return;
     }
@@ -1274,12 +1279,13 @@ function resolveAppUrl() {
   return app.isPackaged ? PROD_URL : DEV_URL;
 }
 
-function isLoopbackHttpUrl(rawUrl: string): boolean {
+function isLoopbackHttpUrl(rawUrl: string, allowHttps = false): boolean {
   try {
     const parsed = new URL(rawUrl);
     const hostname = parsed.hostname.toLowerCase();
     return (
-      parsed.protocol === "http:" &&
+      (parsed.protocol === "http:" ||
+        (allowHttps && parsed.protocol === "https:")) &&
       (hostname === "localhost" ||
         hostname === "127.0.0.1" ||
         hostname === "::1" ||
@@ -1292,7 +1298,9 @@ function isLoopbackHttpUrl(rawUrl: string): boolean {
 
 function getEffectiveBackendBaseUrl(): string {
   // Native downloads follow the active account, not an in-progress sign-in.
-  if (connectedOnly) return backendTransport.getActiveBase() ?? "";
+  const active = backendTransport.getActiveBase();
+  if (active || connectedOnly) return active ?? "";
+  // Same-origin sidecar and Local-Only sessions have no remote binding.
   const snapshot = readDesktopSettingsSnapshot();
   const overrideEnabled = snapshot?.backendOverrideEnabled === true;
   const overrideBaseUrl =
@@ -1601,6 +1609,9 @@ function createMainWindow(startupIssue?: StartupIssue) {
       additionalArguments: [
         ...desktopAutoUpdater.rendererArguments,
         ...(connectedOnly ? ["--noquitlingo-connected-only"] : []),
+        ...(podcastTranscription
+          ? [`--noquitlingo-podcast-device-origin=${rendererOrigin}`]
+          : []),
         ...(localDictionariesEnabled()
           ? [
               "--noquitlingo-linked-dictionaries=1",
@@ -1673,6 +1684,10 @@ function createMainWindow(startupIssue?: StartupIssue) {
   });
 
   win.on("close", (event) => {
+    if (shutdownInProgress && !shutdownComplete) {
+      event.preventDefault();
+      return;
+    }
     if (shouldEnableTray() && !isQuitting) {
       event.preventDefault();
       win.hide();
@@ -1684,46 +1699,13 @@ function createMainWindow(startupIssue?: StartupIssue) {
   return win;
 }
 
-async function createDiagnosticWindow(issue: StartupIssue) {
-  // Retry must keep the regular window's preload arguments and origin guards.
-  if (connectedOnly) return createMainWindow(issue);
-  const styleOptions = getDesktopWindowStyleOptions();
-
-  const win = new BrowserWindow({
-    width: 920,
-    height: 640,
-    minWidth: 800,
-    minHeight: 560,
-    show: false,
-    autoHideMenuBar: true,
-    ...styleOptions,
-    webPreferences: {
-      preload: resolvePreloadPath(),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  });
-
-  if (process.platform === "win32") {
-    win.setHasShadow(true);
+function showMainWindow() {
+  if (openingFirstWindow || isQuitting || localRecoveryInstalling) return;
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createMainWindow();
+    return;
   }
-
-  win.once("ready-to-show", () => {
-    win.show();
-  });
-
-  applyNativeRoundedShape(win);
-  win.on("resize", () => {
-    applyNativeRoundedShape(win);
-  });
-
-  mainWindow = win;
-  win.on("closed", () => {
-    mainWindow = null;
-  });
-
-  await showStartupIssue(win, issue);
+  revealWindow(mainWindow);
 }
 
 const trayManager = createTrayManager({
@@ -1738,17 +1720,7 @@ const trayManager = createTrayManager({
     setEnabled: setContextInspectorEnabled,
     show: showContextInspector,
   },
-  showMainWindow: () => {
-    if (!mainWindow) {
-      createMainWindow();
-      return;
-    }
-    if (mainWindow.isMinimized()) {
-      mainWindow.restore();
-    }
-    mainWindow.show();
-    mainWindow.focus();
-  },
+  showMainWindow,
   openTaskCenter: () => {
     if (!bundledServicesReady()) return;
     if (!mainWindow) {
@@ -1758,8 +1730,7 @@ const trayManager = createTrayManager({
 
     const base = resolveAppUrl().replace(/\/$/, "");
     void mainWindow.loadURL(`${base}/podcast/downloads`);
-    mainWindow.show();
-    mainWindow.focus();
+    revealWindow(mainWindow);
   },
   retryLoad: () => {
     void retryDesktopRuntimeLoad();
@@ -2362,24 +2333,54 @@ const backendTransport = createBackendTransport(
       : mainWindow?.webContents,
   rendererOrigin,
 );
-const podcastTranscription =
-  connectedOnly && process.arch === "x64"
-    ? registerPodcastTranscription({
-        assertTrusted: assertTrustedIpcSender,
-        getStore: getDesktopLocalDataStore,
-        backend: backendTransport.getActiveBase,
-      })
-    : undefined;
+const podcastTranscriberDirectory = isLoopbackHttpUrl(rendererOrigin, true)
+  ? resolvePodcastTranscriberDirectory(
+      app.isPackaged
+        ? process.resourcesPath
+        : join(__dirname, "../../resources"),
+    )
+  : undefined;
+const podcastTranscription = podcastTranscriberDirectory
+  ? registerPodcastTranscription({
+      runtimeDirectory: podcastTranscriberDirectory,
+      assertTrusted(event, channel) {
+        if (
+          ownersClosing ||
+          !event.senderFrame ||
+          event.sender !== mainWindow?.webContents
+        )
+          throw new Error("Unauthorized IPC sender");
+        assertTrustedIpcSender(event, channel);
+      },
+      getStore: getDesktopLocalDataStore,
+      isActiveBackend(base) {
+        const active = backendTransport.getActiveBase();
+        if (active || connectedOnly) return base === active;
+        // Vite and the macOS/Linux sidecar can serve the API on the renderer
+        // origin. Preserve each deployment prefix in the exact owner scope.
+        return new URL(base).origin === rendererOrigin;
+      },
+    })
+  : undefined;
 const desktopAutoUpdater = createDesktopAutoUpdater({
   rendererOrigin:
-    connectedOnly && !allowMultiInstance && getSmokeExitDelayMs() === null
-      ? PACKAGED_WEB_ORIGIN
+    !allowMultiInstance &&
+    getSmokeExitDelayMs() === null &&
+    (connectedOnly ||
+      (rendererOrigin === PROD_URL &&
+        !process.env.NOQUITLINGO_DESKTOP_WEB_URL &&
+        !process.env.NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD &&
+        !process.env.NOQUITLINGO_DESKTOP_BACKEND_CMD &&
+        managedBackendController.getBackendMode() === "sidecar" &&
+        managedBackendController.getBackendBaseUrl() === PROD_URL))
+      ? rendererOrigin
       : null,
   getMainWindow: () => mainWindow,
+  showMainWindow,
   isTrustedSender: isTrustedIpcSender,
   canUpdate: () =>
-    !isQuitting && !localRecoveryInstalling && packagedWeb?.listening === true,
-  install: installWindowsUpdate,
+    !isQuitting && !localRecoveryInstalling && bundledServicesReady(),
+  install: installDesktopUpdate,
   logDesktop,
 });
 
@@ -2410,9 +2411,7 @@ if (startupDeepLink) deepLinks.dispatch(startupDeepLink);
 app.on("second-instance", (_event, argv) => {
   const deepLink = findDeepLinkFromArgs(argv);
   if (deepLink) return deepLinks.dispatch(deepLink);
-  if (!mainWindow) return;
-  if (mainWindow.isMinimized()) mainWindow.restore();
-  mainWindow.focus();
+  showMainWindow();
 });
 
 app.whenReady().then(async () => {
@@ -2495,10 +2494,22 @@ app.whenReady().then(async () => {
     });
   }
 
+  // Older sidecar packages installed the browser PWA. Its previous entry
+  // can otherwise intercept the very first navigation after an upgrade.
+  if (app.isPackaged && rendererOrigin === PROD_URL) {
+    await session.defaultSession.clearStorageData({
+      origin: PROD_URL,
+      storages: ["serviceworkers"],
+    });
+  }
+
   // protocol.handle uses defaultSession and is only valid after app readiness.
   localDictionaryCatalog = registerLocalDictionaryIpc({
     getMainWindow: () => mainWindow,
-    assertTrustedIpcSender,
+    assertTrustedIpcSender(event, channel) {
+      if (ownersClosing) throw new Error("Desktop is shutting down");
+      assertTrustedIpcSender(event, channel);
+    },
   });
   backendTransport.register();
   protocol.handle(PODCAST_MEDIA_SCHEME, (request) =>
@@ -2525,8 +2536,7 @@ app.whenReady().then(async () => {
   desktopTaskStore.restore();
   refreshApplicationMenu = () => {
     setupDesktopApplicationMenu({
-      getMainWindow: () => mainWindow,
-      loadWindowUrl: connectedOnly ? retryDesktopRuntimeLoad : loadWindowUrl,
+      retryLoad: retryDesktopRuntimeLoad,
       sendRendererKey,
       getDesktopLogDir,
       getDesktopLogPath,
@@ -2538,11 +2548,7 @@ app.whenReady().then(async () => {
 
   const startupIssue = await startDesktopRuntime();
   if (!isQuitting && !localRecoveryInstalling) {
-    if (startupIssue) {
-      await createDiagnosticWindow(startupIssue);
-    } else {
-      createMainWindow();
-    }
+    createMainWindow(startupIssue);
   }
 
   // A cancelled shutdown must still leave Retry available after startup settles.
@@ -2551,9 +2557,7 @@ app.whenReady().then(async () => {
 
   app.on("activate", () => {
     if (localRecoveryInstalling || isQuitting) return;
-    if (!mainWindow || mainWindow.isDestroyed()) {
-      createMainWindow();
-    }
+    showMainWindow();
 
     const settings = readDesktopSettingsSnapshot();
     if (settings.uiLocalePreference === "system") {
@@ -2585,10 +2589,10 @@ app.on("window-all-closed", () => {
   }
 });
 
-async function installWindowsUpdate(
+async function installDesktopUpdate(
   signal: AbortSignal,
   installing: () => void,
-  quitAndInstall: () => void,
+  prepare: DesktopHandoff,
 ) {
   // Don't mark an already admitted restore as quitting: its confirmation and
   // installation have priority. On timeout leave the worker and owners alone.
@@ -2601,17 +2605,19 @@ async function installWindowsUpdate(
     localRecoveryController.isBusy()
   )
     throw new Error("Desktop unavailable for installation");
-  await shutdownDesktop({ signal, installing, quitAndInstall });
+  await shutdownDesktop({ signal, installing, prepare });
 }
 
 async function shutdownDesktop(update?: {
   signal: AbortSignal;
   installing: () => void;
-  quitAndInstall: () => void;
+  prepare: DesktopHandoff;
 }) {
   shutdownInProgress = true;
   isQuitting = true;
-  podcastTranscription?.disconnect();
+  // An update may be cancelled by the OS. Keep an idle renderer session
+  // attached, and refuse to interrupt work that started during the download.
+  if (!update) podcastTranscription?.disconnect();
   let shutdownPhase = "recovery";
   let releaseSettings: (() => void) | undefined;
   const services = [
@@ -2626,9 +2632,12 @@ async function shutdownDesktop(update?: {
     releaseSettings = await desktopSettingsStore?.freezeWrites();
     if (update) {
       update.signal.throwIfAborted();
-      if (desktopTaskStore.getSummary().running > 0 || localRecoveryInstalling)
+      if (
+        desktopTaskStore.getSummary().running > 0 ||
+        podcastTranscription?.isBusy() ||
+        localRecoveryInstalling
+      )
         throw new Error("Desktop is busy");
-      update.installing();
     }
     ownersClosing = true;
     syncContextInspectorRuntime();
@@ -2654,18 +2663,28 @@ async function shutdownDesktop(update?: {
     desktopMediaCacheStore = null;
     await localDictionaryCatalog?.close();
     shutdownPhase = "handoff";
-    // NSIS starts *before* electron-updater asks Electron to quit. A normal
-    // before-quit listener alone cannot delay the installer.
-    shutdownComplete = true;
+    // Only release the quit fence after the OS accepts the handoff. While
+    // PolicyKit or Squirrel is pending, a second Quit must not kill the owner.
     if (update) {
       if (desktopTaskStore.getSummary().running > 0)
         throw new Error("Desktop is busy");
-      update.quitAndInstall();
-    } else app.quit();
+      update.signal.throwIfAborted();
+      // Check the authorization expiry at the actual handoff, after draining.
+      update.installing();
+      const restart = await update.prepare();
+      shutdownComplete = true;
+      await restart();
+    } else {
+      shutdownComplete = true;
+      app.quit();
+    }
   } catch (error) {
     shutdownComplete = false;
     const resumeInspector = ownersClosing;
+    // Local-Only startup must be able to reopen its profile before relaunching
+    // the bundled backend. Keep settings, recovery and quit fenced until ready.
     ownersClosing = false;
+    let startupIssue: StartupIssue | undefined;
     logDesktop(
       `Desktop shutdown deferred: phase=${shutdownPhase} error=${error instanceof Error ? error.name : "unknown"}`,
     );
@@ -2673,17 +2692,23 @@ async function shutdownDesktop(update?: {
       // Never relaunch an unconfirmed owner. If only one stop succeeded, the
       // other service must still be usable after a failed installation.
       if (update) {
-        for (const service of stopped) await service.startIfNeeded();
+        for (const service of stopped) {
+          const issue = await service.startIfNeeded();
+          startupIssue ??= issue;
+        }
       }
     } finally {
       releaseSettings?.();
       shutdownInProgress = false;
       isQuitting = false;
       trayManager.rebuildTrayMenu();
+      localDictionaryCatalog?.resume();
       if (resumeInspector) syncContextInspectorRuntime();
     }
     if (update) {
-      deepLinks.flush();
+      if (startupIssue && mainWindow && !mainWindow.isDestroyed())
+        await showStartupIssue(mainWindow, startupIssue);
+      else deepLinks.flush();
       throw error;
     }
     // Stay alive on an unconfirmed stop. A second quit can retry; never open

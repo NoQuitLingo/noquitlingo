@@ -8,8 +8,6 @@ import { _electron as electron } from "playwright";
 import { getElectronTestSandboxArgs } from "./electron-runtime-lib.mjs";
 
 const HOST = "127.0.0.1";
-const PORT = 4173;
-const TARGET_URL = `http://${HOST}:${PORT}`;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -21,7 +19,7 @@ assert.doesNotMatch(
   "Sandboxed preload cannot load external workspace packages",
 );
 
-function startFixtureServer(port) {
+function startFixtureServer() {
   const server = http.createServer((_, res) => {
     res.writeHead(200, {
       "Content-Type": "text/html; charset=utf-8",
@@ -34,11 +32,11 @@ function startFixtureServer(port) {
 
   return new Promise((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, HOST, () => resolve(server));
+    server.listen(0, HOST, () => resolve(server));
   });
 }
 
-async function runDesktopSmoke(rendererUrl) {
+async function runDesktopSmoke(targetUrl, rendererUrl) {
   const userDataDir = mkdtempSync(join(tmpdir(), "noquitlingo-desktop-smoke-"));
   let electronApp;
 
@@ -62,7 +60,7 @@ async function runDesktopSmoke(rendererUrl) {
       env: {
         ...env,
         NOQUITLINGO_DESKTOP_PROTOCOL_REGISTRATION: "false",
-        NOQUITLINGO_DESKTOP_WEB_URL: TARGET_URL,
+        NOQUITLINGO_DESKTOP_WEB_URL: targetUrl,
         ELECTRON_RENDERER_URL: rendererUrl,
         NOQUITLINGO_DESKTOP_BACKEND_MODE: "off",
         NOQUITLINGO_DESKTOP_AUTO_UPDATE: "false",
@@ -79,7 +77,7 @@ async function runDesktopSmoke(rendererUrl) {
       (targetUrl) =>
         window.location.href === `${targetUrl}/` &&
         document.querySelector("h1")?.textContent === "desktop smoke ok",
-      TARGET_URL,
+      targetUrl,
       { timeout: 30000 },
     );
 
@@ -90,12 +88,12 @@ async function runDesktopSmoke(rendererUrl) {
     );
 
     assert(runtimeInfo, "runtime info should be exposed through preload");
-    assert.equal(runtimeInfo.appUrl, TARGET_URL);
+    assert.equal(runtimeInfo.appUrl, targetUrl);
     assert.equal(runtimeInfo.backendMode, "off");
 
     // Exercise the actual Electron SQLite/preload/protocol path. Node-only IPC
     // doubles cannot catch structured-clone or Chromium scheme registration bugs.
-    const cacheScope = JSON.stringify([TARGET_URL, "smoke-cache"]);
+    const cacheScope = JSON.stringify([targetUrl, "smoke-cache"]);
     const coverResult = await window.evaluate(async (scope) => {
       const cache = window.noQuitLingoDesktop.mediaCache;
       const key = "a".repeat(64);
@@ -261,11 +259,14 @@ async function runDesktopSmoke(rendererUrl) {
   }
 }
 
-const server = await startFixtureServer(PORT);
-const renderer = await startFixtureServer(0);
+const server = await startFixtureServer();
+const renderer = await startFixtureServer();
 
 try {
-  await runDesktopSmoke(`http://${HOST}:${renderer.address().port}`);
+  await runDesktopSmoke(
+    `http://${HOST}:${server.address().port}`,
+    `http://${HOST}:${renderer.address().port}`,
+  );
   process.stdout.write("Desktop smoke test passed.\n");
 } finally {
   await new Promise((resolve) => renderer.close(resolve));

@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "更新の確認が一時的に制限されています。{{time}} 以降にもう一度確認してください。",
+    "limited": "更新の確認が一時的に制限されています。しばらくしてからもう一度確認してください。",
+    "network": "更新サービスに接続できません。ネットワーク接続を確認するか、後でもう一度お試しください。",
+    "unconfirmed": "最新バージョンを確認できませんでした。しばらくしてからもう一度確認してください。",
+    "unpublished": "選択したチャンネルでは、このデバイス向けのバージョンはまだ公開されていません。",
+    "installFailed": "更新が完了しませんでした。更新の有無を再度確認してください。",
+    "verifying": "更新を検証中…",
+    "restarting": "NoQuitLingo を再起動中…",
     "unavailableTitle": "アップデートを利用できません",
     "unavailableMessage": "このインストールではアップデートを自動確認できません。",
     "unavailableDetail": "NoQuitLingo をインストールした場所から最新バージョンをインストールしてください。",
@@ -66,7 +74,8 @@
       "close": "閉じる",
       "tryAgain": "もう一度試す",
       "ok": "OK",
-      "viewRelease": "リリースを見る",
+      "viewUpdate": "バージョン {{version}} の更新内容を確認",
+      "updateNow": "今すぐ更新",
       "restartNow": "インストールして再起動",
       "later": "後で"
     }

@@ -32,6 +32,8 @@ export function liveAssistantFeature(
       !isLiveAssistantModel(model?.id) ||
       ids.has(model.id) ||
       model.provider !== liveAssistantProviderForModel(model.id) ||
+      (model.supports_text !== undefined &&
+        typeof model.supports_text !== "boolean") ||
       typeof model.name !== "string" ||
       !model.name.trim()
     )

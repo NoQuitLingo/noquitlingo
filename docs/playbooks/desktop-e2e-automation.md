@@ -13,7 +13,44 @@ Use this SOP when a flow must prove behavior inside the Electron shell, not only
 - `full page E2E`: serve the real Web production build from a local HTTP server, mock only backend API routes, then launch real Electron and navigate to the target route. Use this for release/nightly/manual gates when the feature needs a true desktop plus true Web page check.
 - `route performance probe`: launch real Electron against a controlled or remote route, then reuse a generic runner for auth injection, request timelines, repeated measurements, reports, and cleanup. Keep feature behavior in a small scenario module.
 
-## Packaged Windows acceptance
+## Native podcast transcription
+
+Run the focused tests from the repo root, then build the shell and
+[stage the target worker](../../apps/desktop/README.md#on-device-podcast-transcription-in-desktop-dev):
+
+```bash
+cargo +1.98.1 test --locked --manifest-path apps/desktop/src/main/podcastTranscription/native/decoder/Cargo.toml
+node --test apps/desktop/scripts/podcast-transcription-*.test.mjs
+pnpm --filter @noquitlingo/desktop build
+pnpm --filter @noquitlingo/desktop build:podcast-transcriber
+pnpm --filter @noquitlingo/desktop exec node scripts/podcast-transcription-dev.e2e.mjs
+```
+
+Use stock development Electron (on headless Linux, use Xvfb). The gate opens
+a disposable profile and checks recovery from a missing sidecar, the loopback
+bridge, account binding, the model catalog and native device enumeration.
+Append `--model=/absolute/path/to/full.gguf` or `--model=/absolute/path/to/nano.gguf`
+to exercise the decoder and CPU inference against the bundled narration.
+Add `--gpu` to require a listed accelerator and manual selection, or `--auto`
+to check automatic selection including CPU retry. This copies the supplied
+model into the disposable profile; no model is downloaded.
+Without a model, passing the gate does not prove audio decoding or inference.
+
+## Packaged client acceptance
+
+On macOS and Linux, build a Cloud-enabled package, then run
+`pnpm --filter @noquitlingo/desktop exec node scripts/packaged-client.e2e.mjs`
+and [packaged recovery](local-recovery.md). Use `xvfb-run -a` on headless Linux.
+Pass `--official` for official release builds only. The connected flow checks
+the real sidecar-served renderer, Cloud selection, custom-server discovery,
+offline download and cache access, linked dictionary lookup, update capability,
+and retry after a conflicting listener. Leave ports 8000 and 8011 free.
+The Cloud check does not sign in. Release gates exercise the copy from the
+DMG or the extracted DEB; set `NOQUITLINGO_PACKAGED_TEST_EXECUTABLE` to run
+against such a copy locally. The recovery-only override takes precedence for
+that test. Keep the separate Linux sandbox check.
+
+### Packaged Windows acceptance
 
 After a [Cloud-enabled Windows build](../../apps/desktop/README.md#windows), run
 `pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs`.

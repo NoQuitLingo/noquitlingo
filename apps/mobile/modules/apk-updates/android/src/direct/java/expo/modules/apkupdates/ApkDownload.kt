@@ -19,8 +19,8 @@ import okhttp3.Request
 import okhttp3.Response
 
 private const val PACKAGE = "com.noquitlingo.practice"
-// Same release signer as android-release.yml. Never accept a catalog-supplied key.
-private const val CERTIFICATE = "0f1665ded7516261792c94ac7814065c318bf423d2ae61072bff76e9e41c94f8"
+// Same APK signer as mobile-release.yml. Never accept a catalog-supplied key.
+private const val CERTIFICATE = "4825df4493a885f5f957b609bdcea97f64a51660fbef3088765ac4b7005dadae"
 
 private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 

@@ -211,9 +211,13 @@ export async function runDesktopPodcastTranscription(
   const { episodeId, force, isSurfaceCurrent, localOnly, onAccepted } = input;
   if (active.get(episodeId)?.()) return false;
   const preferences = getPodcastDevicePreferences();
-  if (input.expectedProvider && preferences.provider !== input.expectedProvider)
+  // A connected-account preference does not change the Local-Only executor.
+  const device = !localOnly && preferences.provider === "device";
+  if (
+    input.expectedProvider &&
+    input.expectedProvider !== (device ? "device" : "cloud")
+  )
     return false;
-  const device = preferences.provider === "device";
   const isCurrent = device
     ? authService.captureLocalAdmissionGuard()
     : authService.captureRuntimeGuard();

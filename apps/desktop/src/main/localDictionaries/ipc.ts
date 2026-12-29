@@ -147,6 +147,7 @@ export function registerLocalDictionaryIpc(options: {
     },
   );
   return {
+    resume: () => catalog.resume(),
     close: async () => {
       presentations.retire();
       runtime.retire();

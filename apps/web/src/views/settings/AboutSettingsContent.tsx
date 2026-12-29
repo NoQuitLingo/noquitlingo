@@ -1,4 +1,4 @@
-import type { MouseEventHandler } from "react";
+import { useContext, type MouseEventHandler } from "react";
 import { NotebookText, ScrollText, Tag } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useI18n } from "@noquitlingo/i18n/react";
@@ -6,6 +6,7 @@ import { LegalDocumentLink } from "../auth/SignupLegalNotice";
 import { ForwardChevronIcon } from "../../components/ui/DirectionalIcons";
 import { useOptionalToast } from "../../components/ui/Toast";
 import { version as webVersion } from "../../../package.json";
+import { DesktopUpdates } from "../../context/desktopUpdates";
 import { writeDesktopClipboardText } from "../../utils/desktopBridge";
 import { DesktopUpdateSettings } from "./DesktopUpdateSettings";
 import { FeedbackPanel } from "./FeedbackPanel";
@@ -28,6 +29,7 @@ export function AboutSettingsContent({
 }) {
   const { t } = useI18n();
   const toast = useOptionalToast();
+  const updates = useContext(DesktopUpdates);
   const version = desktop ? desktopVersion : webVersion;
   const versionText = version
     ? t("settings:screen.version", { version })
@@ -49,7 +51,13 @@ export function AboutSettingsContent({
 
   return (
     <div className="flex flex-1 flex-col">
-      {versionText ? (
+      {desktop && updates ? (
+        <DesktopUpdateSettings
+          updates={updates}
+          installedVersion={versionText}
+          onCopyVersion={copyVersion}
+        />
+      ) : versionText ? (
         <div className={`${rowClassName} pb-4 md:py-2`}>
           <Tag aria-hidden="true" className={rowIconClassName} />
           <p className="min-w-0 flex-1 break-words text-text-primary">
@@ -64,7 +72,6 @@ export function AboutSettingsContent({
           </button>
         </div>
       ) : null}
-      {desktop && <DesktopUpdateSettings />}
       <section aria-label={t("settings:about.updatesAndSupport")}>
         <Link
           to="/settings/whats-new"

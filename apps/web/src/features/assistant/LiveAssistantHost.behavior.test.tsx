@@ -33,6 +33,7 @@ import {
   readAssistantSettings,
   saveAssistantSettings,
 } from "./assistantSettings";
+import AssistantLabPage from "./AssistantLabPage";
 import LiveAssistantHost from "./LiveAssistantHost";
 import { WebLabAudio } from "./WebLabAudio";
 
@@ -42,10 +43,10 @@ const updateSetting = vi.fn();
 let savedModel: LiveAssistantModelId | null = null;
 let desktopMode: "self-hosted" | "local-only" | undefined;
 vi.mock("../../utils/backendEndpoint", () => ({
-  resolveBackendOrigin: () => origin,
+  resolveBackendOrigin: () => authService.getBaseUrl(),
 }));
 vi.mock("../../context/AuthContext", () => ({
-  useAuth: () => ({ isAuthenticated: true }),
+  useAuth: () => ({ isAuthenticated: true, user: { id: "profile" } }),
 }));
 vi.mock("../../context/DesktopRuntimeContext", () => ({
   useDesktopRuntime: () => ({
@@ -69,9 +70,11 @@ vi.mock("../../context/GlobalContext", () => ({
 let unbind: (() => void) | undefined;
 async function admit(
   feature: NonNullable<ClientCapabilities["features"]["live_assistant"]>,
+  backend = origin,
 ) {
-  vi.spyOn(authService, "getBaseUrl").mockReturnValue(origin);
-  authService.setSessionScope(scope);
+  const accountScope = createCacheScope(backend, "profile");
+  vi.spyOn(authService, "getBaseUrl").mockReturnValue(backend);
+  authService.setSessionScope(accountScope);
   vi.spyOn(authService, "authFetch").mockImplementation(async () =>
     Response.json({
       schema_version: 1,
@@ -83,7 +86,7 @@ async function admit(
     }),
   );
   unbind = bindClientPolicyAdmission({
-    getAdmission: () => ({ scope, epoch: 1 }),
+    getAdmission: () => ({ scope: accountScope, epoch: 1 }),
     subscribe: () => () => {},
   });
   await ensureClientCapabilities();
@@ -98,6 +101,7 @@ afterEach(() => {
   desktopMode = undefined;
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   vi.useRealTimers();
   localStorage.clear();
 });
@@ -162,6 +166,145 @@ it("reveals Talk without calling and connects text-only with just the selected t
     }),
   );
 });
+
+const duplexOffer = {
+  state: "available",
+  surface: "api",
+  models: [
+    {
+      id: "gemini-live-duplex-1",
+      provider: "gemini",
+      name: "Gemini Live Duplex 1",
+      supports_text: false,
+    },
+  ],
+} satisfies NonNullable<ClientCapabilities["features"]["live_assistant"]>;
+
+it("does not fall back to a mic-free Lab call when capture is unavailable", async () => {
+  await admit(duplexOffer, "http://localhost");
+  render(
+    <MemoryRouter>
+      <ToastProvider>
+        <AssistantLabPage />
+      </ToastProvider>
+    </MemoryRouter>,
+  );
+  expect(screen.getByRole("button", { name: /with mic$/ })).toBeDisabled();
+  expect(screen.queryByRole("button", { name: /without mic/ })).toBeNull();
+});
+
+it.each([
+  ["floating Web", false],
+  ["connected Desktop Lab", true],
+] as const)(
+  "keeps Duplex history, camera and output mute without typed input in %s",
+  async (_, lab) => {
+    if (lab) desktopMode = "self-hosted";
+    await admit(duplexOffer, lab ? "http://localhost" : origin);
+    if (!lab) saveAssistantSettings(scope, { enabled: true, textChat: true });
+
+    vi.stubGlobal("isSecureContext", true);
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: vi.fn() } });
+    vi.stubGlobal(
+      "HTMLVideoElement",
+      class {
+        requestVideoFrameCallback() {}
+      },
+    );
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      },
+    );
+    vi.spyOn(WebLabAudio.prototype, "prepare").mockResolvedValue(undefined);
+    const capture = vi
+      .spyOn(WebLabAudio.prototype, "capture")
+      .mockResolvedValue(undefined);
+    vi.spyOn(authService, "getStoredAccessTokenProjection").mockResolvedValue({
+      accessToken: "test",
+      expiresAt: Date.now() + 180_000,
+    });
+    const socket = {
+      readyState: 1,
+      send: vi.fn(),
+      close: vi.fn(),
+      onopen: vi.fn(),
+      onmessage: vi.fn(),
+    };
+    vi.stubGlobal("WebSocket", function () {
+      return socket;
+    });
+    const button = (name: string) => screen.getByRole("button", { name });
+    render(
+      <MemoryRouter
+        initialEntries={[lab ? "/debug/assistant-lab" : "/settings"]}
+      >
+        <ToastProvider>
+          {lab ? <AssistantLabPage /> : <LiveAssistantHost />}
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    expect(screen.queryByRole("button", { name: /without mic/ })).toBeNull();
+    await act(async () => {
+      fireEvent.click(
+        button(lab ? "Connect to Gemini Live Duplex 1 with mic" : "Talk"),
+      );
+    });
+    expect(capture).not.toHaveBeenCalled();
+    socket.onopen();
+    const { session_id, generation } = JSON.parse(socket.send.mock.calls[0][0]);
+    const receive = (type: string, fields: object) =>
+      socket.onmessage({
+        data: JSON.stringify({
+          protocol_version: 2,
+          session_id,
+          generation,
+          event_id: type,
+          type,
+          ...fields,
+        }),
+      });
+    await act(async () => {
+      receive("session.ready", {
+        profile: {
+          conversation_mode: "full_duplex",
+          tool_mode: "native",
+          playback_mode: "continuous",
+          supports_camera: true,
+          supports_recovery: false,
+          supports_text: false,
+          camera_mode: "continuous",
+        },
+        reconcile: [],
+        camera: { max_edge: 640, max_bytes: 98304, min_interval_ms: 1000 },
+      });
+      receive("transcript.delta", {
+        role: "user",
+        utterance_id: "speech",
+        text: "Read this.",
+      });
+      receive("tool.call", {
+        call_id: "device",
+        turn_id: "one",
+        tool_version: 1,
+        deadline_ms: Date.now() + 10_000,
+        action: { name: "device_context" },
+      });
+    });
+    expect(capture).toHaveBeenCalledOnce();
+    if (!lab) fireEvent.click(button("Message Assistant"));
+    expect(screen.getByText("Read this.")).toBeVisible();
+    expect(screen.getByText("device_context")).toBeVisible();
+    expect(screen.queryByRole("textbox", { name: /^Message/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
+    expect(button("Share camera with Gemini Live")).toBeEnabled();
+    fireEvent.click(button("Mute assistant audio"));
+    expect(button("Unmute assistant audio")).toBeEnabled();
+    expect(button("Turn off microphone")).toBeEnabled();
+  },
+);
 
 it("keeps the same call through discovery expiry but honors explicit withdrawal", async () => {
   vi.useFakeTimers();

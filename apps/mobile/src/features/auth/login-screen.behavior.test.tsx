@@ -17,10 +17,8 @@ import {
 } from "@testing-library/react-native/pure";
 
 import {
-  dismissActiveNativeDialog,
   getActiveNativeDialog,
   resetNativeDialogsForTests,
-  resolveNativeDialog,
 } from "../../components/ui/nativeDialog";
 import {
   getActiveNativeNotice,
@@ -28,7 +26,10 @@ import {
 } from "../../components/ui/nativeNotice";
 import { renderWithProviders } from "../../test/renderWithProviders";
 import { LoginScreen } from "../../../app/auth/login";
-import { SignupInvitationDraftProvider } from "./signup-invitation";
+import {
+  SignupInvitationDraftProvider,
+  SignupInvitationEntry,
+} from "./signup-invitation";
 
 const loginMocks = vi.hoisted(() => ({
   login: vi.fn(),
@@ -97,14 +98,8 @@ vi.mock("expo-router", () => ({
   }),
 }));
 
-vi.mock("lucide-react-native", () => ({
-  ArrowRight: () => null,
-  Check: () => null,
-  ChevronLeft: () => null,
-  Eye: () => null,
-  EyeOff: () => null,
-  Settings2: () => null,
-  X: () => null,
+vi.mock("expo-router/react-navigation", async () => ({
+  NavigationContext: (await import("react")).createContext(null),
 }));
 
 vi.mock("expo-status-bar", () => ({
@@ -112,6 +107,23 @@ vi.mock("expo-status-bar", () => ({
 }));
 
 vi.mock("./ProviderSignInButtons", () => ({
+  SignInMethodGroup: ({ children }: { children: React.ReactNode }) => children,
+  SignInMethodButton: ({
+    label,
+    onPress,
+  }: {
+    label: string;
+    onPress: () => void;
+  }) => (
+    <Pressable
+      accessible
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+    >
+      <Text>{label}</Text>
+    </Pressable>
+  ),
   ProviderSignInButtons: ({
     providers,
     onPress,
@@ -220,6 +232,18 @@ function renderInvitationLogin() {
   );
 }
 
+function chooseEmail() {
+  fireEvent.press(screen.getByRole("button", { name: "Sign in with email" }));
+}
+
+async function submitInvitation(code: string) {
+  fireEvent.changeText(
+    screen.getByLabelText("Enter your invitation code"),
+    code,
+  );
+  await act(async () => fireEvent.press(screen.getByText("Continue")));
+}
+
 const loginAttempt = {
   accountId: "account-1",
   createdNewAccount: true,
@@ -299,7 +323,9 @@ describe("LoginScreen behavior", () => {
     expect(loginMocks.fetch).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("button", { name: "google" })).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
-    expect(screen.getByTestId("login-submit-button")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Sign in with email" }),
+    ).toBeTruthy();
 
     await advanceDiscovery(5_000);
     expect(screen.getByRole("button", { name: "google" })).toBeTruthy();
@@ -386,7 +412,9 @@ describe("LoginScreen behavior", () => {
     ).toBeNull();
     expect(screen.queryByText("Create account")).toBeNull();
     expect(getActiveNativeDialog()).toBeNull();
-    expect(screen.getByTestId("login-submit-button")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Sign in with email" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
 
     await act(() => {
@@ -407,48 +435,49 @@ describe("LoginScreen behavior", () => {
     ]);
   });
 
-  it("waits for invite-only policy and for sign-in options to close before prompting", async () => {
+  it("only asks for an invitation after choosing Create account", async () => {
     loginMocks.signedInUser = null;
     const status = deferred<Response>();
     loginMocks.fetch.mockReturnValueOnce(status.promise);
     renderInvitationLogin();
-    expect(getActiveNativeDialog()).toBeNull();
-
+    expect(screen.queryByText("Create account")).toBeNull();
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
     await act(async () => status.resolve(Response.json(inviteOnlyStatus)));
-    expect(getActiveNativeDialog()).toBeNull();
     fireEvent.press(screen.getByLabelText("Close sign-in options"));
-    expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" });
-    expect(screen.queryByLabelText("Enter your invitation code")).toBeNull();
-
-    vi.useFakeTimers();
-    await act(async () => {
-      dismissActiveNativeDialog();
-      await vi.runOnlyPendingTimersAsync();
-    });
-    expect(loginMocks.push).not.toHaveBeenCalled();
     expect(getActiveNativeDialog()).toBeNull();
-
-    fireEvent.press(screen.getByText("Enter your invitation code"));
-    expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" });
-    await act(async () =>
-      resolveNativeDialog(getActiveNativeDialog()!.id, "demo-code"),
-    );
+    expect(screen.queryByLabelText("Enter your invitation code")).toBeNull();
+    fireEvent.press(screen.getByText("Create account"));
+    expect(
+      screen.getByLabelText("Enter your invitation code").props.secureTextEntry,
+    ).toBe(true);
+    fireEvent.press(screen.getByText("Cancel"));
+    expect(screen.getByText("Welcome")).toBeTruthy();
     expect(loginMocks.push).not.toHaveBeenCalled();
-    expect(screen.getByText("Create account")).toBeTruthy();
+
+    fireEvent.press(screen.getByText("Create account"));
+    loginMocks.fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await submitInvitation(" invite-code ");
+    expect(loginMocks.fetch).toHaveBeenLastCalledWith(
+      "https://api.noquitlingo.net/api/auth/invitations/check",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "omit",
+        body: JSON.stringify({ invitation_code: "invite-code" }),
+      }),
+    );
+    expect(loginMocks.push).toHaveBeenCalledWith("/auth/register");
   });
 
-  it("discards an open invitation prompt when the selected server changes", async () => {
+  it("ignores a pending invitation check after switching servers", async () => {
     loginMocks.signedInUser = null;
+    const check = deferred<Response>();
     loginMocks.fetch
       .mockResolvedValueOnce(Response.json(inviteOnlyStatus))
+      .mockReturnValueOnce(check.promise)
       .mockResolvedValueOnce(Response.json({ registration_allowed: true }));
     renderInvitationLogin();
-    await waitFor(() =>
-      expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" }),
-    );
-    const previousPromptId = getActiveNativeDialog()!.id;
-
+    fireEvent.press(await screen.findByText("Create account"));
+    await submitInvitation("old-code");
     await act(() => {
       useSettingsStore.setState({
         backendBaseUrl: "https://self-hosted.example.com",
@@ -456,39 +485,61 @@ describe("LoginScreen behavior", () => {
       });
     });
     expect(await screen.findByText("Create account")).toBeTruthy();
-    expect(getActiveNativeDialog()).toBeNull();
-    await act(async () => resolveNativeDialog(previousPromptId, "old-code"));
+    expect(screen.getByText("self-hosted.example.com")).toBeTruthy();
+    await act(async () => check.resolve(new Response(null, { status: 204 })));
     expect(loginMocks.push).not.toHaveBeenCalled();
   });
 
-  it("lets returning users dismiss the provider-only invite prompt and sign in", async () => {
+  it("lets returning users sign in without entering an invitation", async () => {
     loginMocks.signedInUser = null;
     loginMocks.socialChannel = "ios";
     loginMocks.fetch.mockResolvedValueOnce(
       Response.json(appleInviteOnlyPolicy),
     );
     renderInvitationLogin();
-    expect(await screen.findByText("Enter your invitation code")).toBeTruthy();
-    expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" });
+    const apple = await screen.findByRole("button", { name: "apple" });
+    expect(screen.queryByLabelText("Enter your invitation code")).toBeNull();
     expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
-
-    await act(async () => dismissActiveNativeDialog());
-    await act(async () =>
-      fireEvent.press(screen.getByRole("button", { name: "apple" })),
-    );
+    await act(async () => fireEvent.press(apple));
     expect(loginMocks.signInWithMobileProvider).toHaveBeenCalledWith(
       "https://api.noquitlingo.net",
       "apple",
       expect.any(AbortSignal),
-      {
-        expectedUserId: undefined,
+      expect.objectContaining({
         invitationCode: undefined,
         termsVersion: undefined,
-      },
+      }),
     );
   });
 
-  it("lets users replace a rejected provider invitation without reopening the popup automatically", async () => {
+  it("requires explicit account creation before submitting a provider invitation", async () => {
+    const submit = vi.fn();
+    renderWithProviders(
+      <SignupInvitationEntry
+        origin="https://native.test"
+        provider="apple"
+        onCancel={vi.fn()}
+        onSubmit={submit}
+      />,
+    );
+    expect(
+      screen.getByRole("header", { name: "No account found" }),
+    ).toBeTruthy();
+    expect(screen.queryByLabelText("Enter your invitation code")).toBeNull();
+    fireEvent.press(screen.getByText("Create account"));
+    expect(screen.getByRole("link", { name: "Terms of Use" })).toBeTruthy();
+    expect(submit).not.toHaveBeenCalled();
+    fireEvent.changeText(
+      screen.getByLabelText("Enter your invitation code"),
+      " invite-code ",
+    );
+    await act(async () => fireEvent.press(screen.getByText("Create account")));
+    expect(submit).toHaveBeenCalledWith("invite-code");
+    // A continuation submits once, without a separate availability request.
+    expect(loginMocks.fetch).not.toHaveBeenCalled();
+  });
+
+  it("returns to code entry when a legacy provider signup rejects the invitation", async () => {
     loginMocks.signedInUser = null;
     loginMocks.socialChannel = "ios";
     loginMocks.fetch.mockResolvedValueOnce(
@@ -502,23 +553,23 @@ describe("LoginScreen behavior", () => {
       }),
     );
     renderInvitationLogin();
-    const apple = await screen.findByRole("button", { name: "apple" });
-    vi.useFakeTimers();
-    await act(async () => {
-      resolveNativeDialog(getActiveNativeDialog()!.id, "expired-code");
-      await vi.runOnlyPendingTimersAsync();
-    });
-    await act(async () => fireEvent.press(apple));
+    fireEvent.press(await screen.findByText("Create account"));
+    loginMocks.fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await submitInvitation("expired-code");
+    await act(async () =>
+      fireEvent.press(screen.getByRole("button", { name: "apple" })),
+    );
     expect(getActiveNativeNotice()).toMatchObject({
       message: { id: "auth:register.errors.invalidInvitation" },
     });
-    expect(getActiveNativeDialog()).toBeNull();
-
-    fireEvent.press(screen.getByText("Enter your invitation code"));
+    expect(
+      screen.getByLabelText("Enter your invitation code").props.value,
+    ).toBe("");
+    loginMocks.fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await submitInvitation("replacement-code");
     await act(async () =>
-      resolveNativeDialog(getActiveNativeDialog()!.id, "replacement-code"),
+      fireEvent.press(screen.getByRole("button", { name: "apple" })),
     );
-    await act(async () => fireEvent.press(apple));
     expect(loginMocks.signInWithMobileProvider).toHaveBeenLastCalledWith(
       "https://api.noquitlingo.net",
       "apple",
@@ -534,10 +585,9 @@ describe("LoginScreen behavior", () => {
       Response.json(appleInviteOnlyPolicy),
     );
     renderInvitationLogin();
-    await screen.findByRole("button", { name: "apple" });
-    await act(async () =>
-      resolveNativeDialog(getActiveNativeDialog()!.id, "original-code"),
-    );
+    fireEvent.press(await screen.findByText("Create account"));
+    loginMocks.fetch.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await submitInvitation("original-code");
     expect(screen.getByRole("link", { name: "Terms of Use" })).toBeTruthy();
 
     await act(() => {
@@ -548,7 +598,6 @@ describe("LoginScreen behavior", () => {
     });
     await screen.findByRole("button", { name: "apple" });
     expect(screen.queryByRole("link", { name: "Terms of Use" })).toBeNull();
-    await act(async () => dismissActiveNativeDialog());
 
     await act(() =>
       useSettingsStore.setState({ backendOverrideEnabled: false }),
@@ -598,21 +647,8 @@ describe("LoginScreen behavior", () => {
     },
   );
 
-  it("renders the compact login shell and copy", () => {
-    renderWithProviders(<LoginScreen />);
-
-    expect(screen.queryByText("NoQuitLingo")).toBeNull();
-    expect(screen.getByRole("header", { name: "Sign in" })).toBeTruthy();
-    expect(screen.getByText("Email")).toBeTruthy();
-    expect(screen.getByPlaceholderText("name@example.com")).toBeTruthy();
-    expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();
-    expect(screen.queryByText("Server")).toBeNull();
-    expect(screen.queryByText("NoQuitLingo English Platform")).toBeNull();
-    expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
-  });
-
   it.each([
-    ["NoQuitLingo service", true, "https://api.noquitlingo.net"],
+    ["NoQuitLingo Cloud", true, "https://api.noquitlingo.net"],
     ["Self-hosted server", false, "https://self-hosted.example.com"],
   ])(
     "signs in to the selected %s",
@@ -626,6 +662,7 @@ describe("LoginScreen behavior", () => {
       fireEvent.press(screen.getByLabelText(/Open sign-in options/));
       fireEvent.press(screen.getByLabelText(option));
       fireEvent.press(screen.getByText("Save server"));
+      chooseEmail();
       fireEvent.changeText(
         screen.getByLabelText("Email address"),
         "reader@test.com",
@@ -666,6 +703,7 @@ describe("LoginScreen behavior", () => {
         ],
       });
       renderWithProviders(<LoginScreen />);
+      chooseEmail();
       fireEvent.changeText(screen.getByLabelText("Email address"), email);
       fireEvent.changeText(
         screen.getByLabelText("Password"),
@@ -698,6 +736,7 @@ describe("LoginScreen behavior", () => {
     async (failure, notice) => {
       loginMocks.login.mockRejectedValueOnce(failure);
       renderWithProviders(<LoginScreen />);
+      chooseEmail();
       fireEvent.changeText(
         screen.getByLabelText("Email address"),
         "reader@test.com",
@@ -767,7 +806,7 @@ describe("LoginScreen behavior", () => {
     );
 
     renderWithProviders(<LoginScreen />);
-
+    chooseEmail();
     fireEvent.changeText(
       screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
@@ -791,6 +830,7 @@ describe("LoginScreen behavior", () => {
     loginMocks.searchParams = { maestroLogin: "dev-admin" };
 
     renderWithProviders(<LoginScreen forcedMode="add-account" />);
+    chooseEmail();
 
     await waitFor(() => {
       expect(screen.getByDisplayValue("admin@test.com")).toBeTruthy();
@@ -813,7 +853,7 @@ describe("LoginScreen behavior", () => {
     loginMocks.login.mockRejectedValueOnce(new Error("Invalid credentials"));
 
     renderWithProviders(<LoginScreen />);
-
+    chooseEmail();
     fireEvent.changeText(
       screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
@@ -835,7 +875,7 @@ describe("LoginScreen behavior", () => {
     loginMocks.login.mockReturnValueOnce(loginRequest.promise);
 
     renderWithProviders(<LoginScreen />);
-
+    chooseEmail();
     fireEvent.changeText(
       screen.getByPlaceholderText("name@example.com"),
       "reader@test.com",
@@ -844,7 +884,9 @@ describe("LoginScreen behavior", () => {
     fireEvent.press(screen.getByTestId("login-submit-button"));
 
     await waitFor(() => {
-      expect(screen.queryByText("Sign In")).toBeNull();
+      expect(
+        screen.getByTestId("login-submit-button").props.accessibilityState,
+      ).toMatchObject({ busy: true, disabled: true });
     });
     expect(loginMocks.login).toHaveBeenCalledTimes(1);
 
@@ -913,13 +955,13 @@ describe("LoginScreen behavior", () => {
     await waitFor(() => {
       expect(screen.getByLabelText(/Open sign-in options/)).toBeTruthy();
     });
-    expect(screen.queryByText("Accounts on this device")).toBeNull();
+    expect(screen.queryByText("Saved Accounts")).toBeNull();
     expect(screen.queryByText("active@test.com")).toBeNull();
     expect(screen.queryByText("reader@test.com")).toBeNull();
 
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
 
-    expect(await screen.findByText("Accounts on this device")).toBeTruthy();
+    expect(await screen.findByText("Saved Accounts")).toBeTruthy();
     expect(await screen.findByText("active@test.com")).toBeTruthy();
     expect(screen.getByText("reader@test.com")).toBeTruthy();
 

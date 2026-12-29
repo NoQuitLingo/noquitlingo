@@ -13,6 +13,7 @@ from pydantic import ValidationError
 from starlette.websockets import WebSocketDisconnect
 from app.language_core import canonicalize_text, tokenize
 from app.models import assistant as m
+from app.services.core.observability import log_event
 from app.services.voice.realtime_conversation.models import (
     ConversationAudioChunk,
     ConversationResponseTerminal,
@@ -25,7 +26,9 @@ from app.services.voice.shared.errors import (
 )
 from .camera import prepare_jpeg
 from .catalog import SERVER, admitted, failure
+from .compact_audio import encode as encode_audio
 from .configured import PROFILES, AssistantModels, available_models
+from .live_diagnostics import LiveDiagnostics
 from .provider import (
     CameraSession,
     Cancelled,
@@ -170,7 +173,7 @@ def negotiate_camera(start: m.Start, scope: str) -> m.CameraLimits | None:
         return None
     if scope == "lab-chat":
         raise ValueError("text_only")
-    if not PROFILES[start.provider].supports_camera:
+    if not PROFILES[start.model_id].supports_camera:
         return None
     if start.camera_version == 2 and scope in {"product", "lab-live"}:
         return m.SPEECH_CAMERA_LIMITS
@@ -201,8 +204,12 @@ class Conversation:
         self.user = user_id
         self.start = start
         self.provider = provider
+        diagnostics = getattr(provider, "live_diagnostics", None)
+        self.diagnostics = (
+            diagnostics if isinstance(diagnostics, LiveDiagnostics) else None
+        )
         self.models = models
-        self.profile = PROFILES[start.provider]
+        self.profile = PROFILES[start.model_id]
         self.duplex = self.profile.conversation_mode == "full_duplex"
         self.recovering = False
         self.playback: set[str] = set()
@@ -232,6 +239,7 @@ class Conversation:
         self.muted = False
         self.waiting_text: deque[str] = deque()
         self.closed = False
+        self.close_status: tuple[int, str] | None = None
         self.socket = None
         self.transport_owner = (
             None  # retained during grace; an older handler cannot retire a reattachment
@@ -239,6 +247,7 @@ class Conversation:
         self.attached = asyncio.Event()
         self.detached = asyncio.Event()
         self.trace_server_calls = False
+        self.compact_audio = False
         self.writer = asyncio.Lock()
         self.output_task = None
         self.usage = {}
@@ -284,18 +293,34 @@ class Conversation:
                 or (not self.attached.is_set() and not isinstance(value, m.Ready))
             ):
                 return False
+            if self.diagnostics:
+                self.diagnostics.client_write_at = time.monotonic()
             try:
                 if isinstance(value, bytes):
-                    await ws.send_bytes(value)
+                    packet = encode_audio(value) if self.compact_audio else value
+                    await ws.send_bytes(packet)
+                    if self.diagnostics:
+                        self.diagnostics.output_wire_bytes += len(packet)
                 else:
                     await ws.send_text(value.model_dump_json(exclude_unset=True))
+                if self.diagnostics:
+                    self.diagnostics.wrote(value)
                 return True
-            except (WebSocketDisconnect, RuntimeError, OSError):
+            except (WebSocketDisconnect, RuntimeError, OSError) as exc:
+                if self.diagnostics:
+                    self.diagnostics.failure("client_write", exc)
                 self.detach(ws)
                 return False
+            finally:
+                if self.diagnostics:
+                    self.diagnostics.client_write_at = None
 
     def detach(self, ws):
         if self.socket is ws:
+            if self.diagnostics:
+                self.diagnostics.attached = False
+                self.diagnostics.mic.last_at = None
+                self.diagnostics.event("detached")
             self.socket = None
             self.camera_active = False  # reattachment never restores a camera grant
             self.attached.clear()
@@ -314,10 +339,13 @@ class Conversation:
             self.active_turn = True
             await self.provider.send_text(self.waiting_text.popleft())
 
-    async def attach(self, ws, *, trace_server_calls=False):
+    async def attach(self, ws, *, trace_server_calls=False, compact_audio=False):
         if self.socket is not None or self.closed:
             raise ValueError("session_busy")
         self.trace_server_calls = trace_server_calls
+        self.compact_audio = (
+            compact_audio and self.profile.playback_mode == "continuous"
+        )
         self.socket = self.transport_owner = ws
         self.detached.clear()
         # No clock survives a socket drop. Never acknowledge unheard audio or
@@ -344,6 +372,15 @@ class Conversation:
         ):
             raise WebSocketDisconnect(code=1006)
         self.attached.set()
+        if self.diagnostics:
+            self.diagnostics.attached = True
+            self.diagnostics.event(
+                "attached",
+                platform=self.start.platform,
+                resumed=self.output_task is not None,
+                audio_enabled=self.audio_enabled,
+                compact_audio=self.compact_audio,
+            )
         if self.output_task is None:
             self.output_task = asyncio.create_task(self.pump())
         await self.send_waiting_text()
@@ -513,7 +550,7 @@ class Conversation:
             if self.scope == "lab-live":
                 await self.close(*provider_close(exc))
             else:
-                await self.close()
+                await self.close(cause="tool_failure")
 
     async def cancel(self, e, reason, *, suppress_result=True):
         if suppress_result:
@@ -645,6 +682,8 @@ class Conversation:
                 )
             )
         elif isinstance(msg, m.Input):
+            if not self.profile.supports_text:
+                raise ValueError("voice_only")
             self.last_turn_activity = time.monotonic()
             if self.duplex:
                 # Typed corrections and speech can arrive while a tool is running.
@@ -689,12 +728,14 @@ class Conversation:
                     await self.cancel(e, "interrupted", suppress_result=False)
             await self.emit(m.State(**self.envelope(), type="response.interrupted"))
         elif isinstance(msg, m.Control) and msg.type == "session.stop":
-            await self.close()
+            await self.close(cause="client_stop")
         else:
             raise ValueError("invalid_direction")
 
     async def pump(self):
         disposition = (1011, "provider_ended")
+        if self.diagnostics:
+            self.diagnostics.pumping = True
         try:
             async for e in self.provider.events():
                 if self.closed:
@@ -815,23 +856,33 @@ class Conversation:
         except Exception as exc:
             # An SDK exception may carry the original wire message. Don't leak
             # inputs through an unobserved background-task traceback.
-            logging.getLogger(__name__).warning(
-                "assistant.provider_stream_ended error_type=%s", type(exc).__name__
+            log_event(
+                logging.getLogger(__name__),
+                "assistant.provider_stream_ended",
+                level=logging.WARNING,
+                fields={"model": self.start.model_id, "error_type": type(exc).__name__},
             )
             disposition = provider_close(exc)
         finally:
+            if self.diagnostics:
+                self.diagnostics.pumping = False
             if not self.closed:
                 if self.scope == "lab-live":
                     await self.close(*disposition)
                 else:
                     with suppress(Exception):
                         await self.emit(m.State(**self.envelope(), type="session.lost"))
-                    await self.close()
+                    await self.close(cause=disposition[1])
 
-    async def close(self, code=1000, reason=""):
+    async def close(self, code=1000, reason="", *, cause=None):
         if self.closed:
             return
         self.closed = True
+        # Preserve our disposition before ws.close() can echo as a peer disconnect.
+        self.close_status = (code, cause or reason or "server_close")
+        if self.diagnostics:
+            self.diagnostics.attached = False
+            self.diagnostics.event("closing", code=code, cause=self.close_status[1])
         self.camera_active = False
         if self.camera_frames:
             logging.getLogger(__name__).info(
@@ -854,17 +905,26 @@ class Conversation:
         ]
         for task in tasks:
             task.cancel()
-        # Deliver the terminal reason before provider teardown can close the ASGI handler.
-        if ws:
-            with suppress(Exception):
-                await ws.close(code=code, reason=reason)
-        await asyncio.gather(*tasks, return_exceptions=True)
+
+        async def finish_provider():
+            # The provider's final usage drain must be the only remaining reader.
+            await asyncio.gather(*tasks, return_exceptions=True)
+            try:
+                totals = await self.provider.close()
+                if totals is not None:
+                    self.usage.update(totals)
+            finally:
+                self.by_call.clear()
+                self.by_provider.clear()
+                self.targets.clear()
+                self.segments.clear()
+
+        # Start the client close frame immediately, but don't leave a billable
+        # upstream pacing while ASGI waits for a slow peer to acknowledge it.
+        finishing = asyncio.create_task(finish_provider())
         try:
-            totals = await self.provider.close()
-            if totals is not None:
-                self.usage.update(totals)
+            if ws:
+                with suppress(Exception):
+                    await ws.close(code=code, reason=reason)
         finally:
-            self.by_call.clear()
-            self.by_provider.clear()
-            self.targets.clear()
-            self.segments.clear()
+            await finishing

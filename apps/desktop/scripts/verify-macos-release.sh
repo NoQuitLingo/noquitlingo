@@ -9,7 +9,13 @@ case "${1:-}" in
   *) echo 'Expected --release or --rehearsal' >&2; exit 2 ;;
 esac
 version=$(node -p 'require("./package.json").version')
-dmg="release/noquitlingo-desktop-$version-mac-arm64.dmg"
+arch=$(node -p 'process.arch')
+case "$arch" in
+  arm64) mach_arch=arm64 ;;
+  x64) mach_arch=x86_64 ;;
+  *) echo "Unsupported macOS architecture: $arch" >&2; exit 1 ;;
+esac
+dmg="release/noquitlingo-desktop-$version-mac-$arch.dmg"
 [[ -s "$dmg" ]] || { echo "Missing $dmg" >&2; exit 1; }
 
 verify_signer() {
@@ -49,23 +55,55 @@ mounted=false
 plist="$app/Contents/Info.plist"
 [[ $(plutil -extract CFBundleIdentifier raw "$plist") == com.noquitlingo.desktop ]]
 [[ $(plutil -extract CFBundleShortVersionString raw "$plist") == "$version" ]]
+for purpose in NSMicrophoneUsageDescription NSCameraUsageDescription; do
+  [[ -n $(plutil -extract "$purpose" raw "$plist") ]]
+done
 resources="$app/Contents/Resources"
-helpers=("$resources/backend/noquitlingo-backend" "$resources/backend/noquitlingo-dictionary-service" "$resources/mdict/darwin/arm64/mdict-host")
+helpers=("$resources/backend/noquitlingo-backend" "$resources/backend/noquitlingo-dictionary-service" "$resources/mdict/darwin/$arch/mdict-host")
 for executable in "$app/Contents/MacOS/NoQuitLingo" "${helpers[@]}"; do
   [[ -x "$executable" ]]
-  lipo -verify_arch arm64 "$executable"
+  lipo -verify_arch "$mach_arch" "$executable"
+done
+# electron-builder signs native libraries in Resources along with the app.
+worker="$resources/podcast-transcriber/darwin-$arch"
+for library in "$worker"/*.dylib "$worker"/node_modules/@transcribe-cpp/*/*.dylib "$worker"/node_modules/@koromix/*/*/*.node; do
+  lipo -verify_arch "$mach_arch" "$library"
+  if [[ "$1" == --release ]]; then
+    verify_signer "$library"
+  else
+    codesign --verify --strict "$library"
+  fi
 done
 codesign --verify --deep --strict "$app"
 if [[ "$1" == --release ]]; then
   verify_signer "$app"
+  codesign --display --entitlements - --xml "$app" > "$tmp/entitlements.plist"
+  for device in audio-input camera; do
+    [[ $(/usr/libexec/PlistBuddy -c "Print :com.apple.security.device.$device" "$tmp/entitlements.plist") == true ]]
+  done
   for helper in "${helpers[@]}"; do verify_signer "$helper"; done
+  # Squirrel.Mac consumes a ZIP, not the DMG. Archive the signed copy before
+  # any probes launch it, with the notarization ticket for offline installs.
+  xcrun stapler staple "$app"
+  xcrun stapler validate "$app"
+  verify_signer "$app"
   spctl --assess --type execute "$app"
+  ditto -c -k --sequesterRsrc --keepParent "$app" "${dmg%.dmg}.zip"
 fi
 
 "${helpers[0]}" --sqlite-runtime-probe
-node --input-type=module - "${helpers[0]}" "${helpers[1]}" <<'JS'
+node --input-type=module - "$resources" "${helpers[0]}" "${helpers[1]}" <<'JS'
 import { verifyPackagedSidecars } from './scripts/verify-packaged-sidecars.mjs';
-const [, , backendSidecar, dictionarySidecar] = process.argv;
+import { verifyPackagedTranscriber } from './scripts/verify-packaged-transcriber.mjs';
+const [, , resources, backendSidecar, dictionarySidecar] = process.argv;
+verifyPackagedTranscriber(resources, 'darwin', process.arch);
 await verifyPackagedSidecars({ backendSidecar, dictionarySidecar });
 JS
+export NOQUITLINGO_PACKAGED_TEST_EXECUTABLE="$app/Contents/MacOS/NoQuitLingo"
+if [[ "$1" == --release ]]; then
+  node scripts/packaged-client.e2e.mjs --official
+else
+  node scripts/packaged-client.e2e.mjs
+fi
+node scripts/local-recovery.e2e.mjs
 echo "Verified $dmg ($1)"

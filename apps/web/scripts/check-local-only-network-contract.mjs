@@ -23,6 +23,12 @@ const FIRST_PARTY_API_HINTS = [
 
 const ALLOWLIST = [
   {
+    file: "packages/shared/src/updates/index.ts",
+    contains: "CHECK_URL",
+    reason:
+      "The pinned Update Center is independent of the learning backend. Its anonymous checks must never receive account credentials or Local-Only profile headers.",
+  },
+  {
     file: "apps/web/src/utils/analyticsTracker.ts",
     contains: 'resolveApiUrl("/api/analytics/events/batch")',
     reason:

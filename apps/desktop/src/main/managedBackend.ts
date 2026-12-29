@@ -144,7 +144,9 @@ export function createManagedBackendController({
     if (existsSync(bundled)) return { command: bundled, verifyLaunch: true };
     // The fallback script cannot start a service without an operator command.
     if (process.env.NOQUITLINGO_DESKTOP_BACKEND_CMD && existsSync(fallback)) {
-      return { command: fallback, verifyLaunch: false };
+      return process.platform === "win32"
+        ? { command: fallback, verifyLaunch: false }
+        : { command: "/bin/sh", args: [fallback], verifyLaunch: false };
     }
     return null;
   };
@@ -240,7 +242,7 @@ export function createManagedBackendController({
       };
     }
 
-    const { command, verifyLaunch } = launch;
+    const { command, verifyLaunch, args } = launch;
     requiresLaunchCheck = verifyLaunch;
     logDesktop(`Starting managed backend process: ${command}`);
 
@@ -249,8 +251,9 @@ export function createManagedBackendController({
       process.platform === "win32" &&
       extname(command).toLowerCase() === ".exe";
     const spawnOptions = {
-      // Give the Windows executable the pipe directly, without a cmd wrapper.
-      shell: !shutdownOnStdinClose,
+      // Bundled paths are executables, not shell text. Operator commands can
+      // still include arguments, and Windows batch launchers need cmd.
+      shell: !shutdownOnStdinClose && !verifyLaunch && !args,
       detached: process.platform !== "win32",
       windowsHide: true,
       env: getManagedBackendEnv(),
@@ -259,7 +262,7 @@ export function createManagedBackendController({
       mode === "sidecar"
         ? spawnOwnedSidecar(
             command,
-            shutdownOnStdinClose ? ["--shutdown-on-stdin-close"] : [],
+            shutdownOnStdinClose ? ["--shutdown-on-stdin-close"] : (args ?? []),
             { ...spawnOptions, verifyLaunch },
           )
         : spawn(command, spawnOptions);

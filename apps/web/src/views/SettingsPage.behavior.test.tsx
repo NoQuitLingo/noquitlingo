@@ -744,23 +744,55 @@ describe("SettingsPage Storybook opener", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("offers Cloud by default on supported desktops without probing device resources", () => {
-    const podcastTranscription = { models: vi.fn(), devices: vi.fn() };
+  it.each(["packaged", "dev"])(
+    "offers native transcription in %s desktop without probing until selected",
+    (build) => {
+      const podcastTranscription = { models: vi.fn(), devices: vi.fn() };
+      vi.stubGlobal("noQuitLingoDesktop", {
+        connectedOnly: build === "packaged",
+        podcastTranscription,
+      });
+      try {
+        renderSettingsPage();
+        const playback = sectionNamed("Content & Playback");
+        expect(
+          playback.getByRole("button", { name: "Cloud", pressed: true }),
+        ).toBeInTheDocument();
+        expect(
+          playback.getByRole("button", { name: "On this device" }),
+        ).toBeInTheDocument();
+        const serviceUrl = playback.queryByLabelText(
+          "Audio transcription service URL",
+        );
+        if (build === "dev") expect(serviceUrl).toBeInTheDocument();
+        else expect(serviceUrl).toBeNull();
+        expect(podcastTranscription.models).not.toHaveBeenCalled();
+        expect(podcastTranscription.devices).not.toHaveBeenCalled();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    },
+  );
+
+  it("keeps the existing transcription settings in Desktop Local-Only mode", async () => {
+    settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
+      platform: "win32",
+      desktopRuntimeMode: "local-only",
+    });
     vi.stubGlobal("noQuitLingoDesktop", {
-      connectedOnly: true,
-      podcastTranscription,
+      podcastTranscription: { models: vi.fn(), devices: vi.fn() },
     });
     try {
       renderSettingsPage();
       const playback = sectionNamed("Content & Playback");
       expect(
-        playback.getByRole("button", { name: "Cloud", pressed: true }),
+        playback.getByLabelText("Audio transcription service URL"),
       ).toBeInTheDocument();
-      expect(
-        playback.queryByLabelText("Audio transcription service URL"),
-      ).toBeNull();
-      expect(podcastTranscription.models).not.toHaveBeenCalled();
-      expect(podcastTranscription.devices).not.toHaveBeenCalled();
+      await waitFor(() => {
+        expect(
+          playback.queryByRole("button", { name: "On this device" }),
+        ).not.toBeInTheDocument();
+      });
     } finally {
       vi.unstubAllGlobals();
     }

@@ -436,10 +436,11 @@ function syncSurfaceRegions(): void {
       const { x, y, width, height } = element.getBoundingClientRect();
       return { x, y, width, height };
     });
-  const signature = JSON.stringify(regions);
+  const layout = stage.dataset.layout ?? "compact";
+  const signature = JSON.stringify([layout, regions]);
   if (signature === lastSurfaceRegions) return;
   lastSurfaceRegions = signature;
-  api.setSurfaceRegions(regions);
+  api.setSurfaceRegions(regions, layout);
 }
 
 const surfaceObserver = new ResizeObserver(syncSurfaceRegions);
@@ -560,6 +561,11 @@ for (const interactiveElement of interactiveElements) {
 }
 
 for (const surface of windowDragSurfaces) {
+  if (location.hash === "#windowed") {
+    surface.removeAttribute("data-window-drag");
+    surface.style.cursor = surface === lumen ? "pointer" : "default";
+    continue;
+  }
   surface.addEventListener("pointerdown", (event) => {
     if (activeWindowDrag || !event.isPrimary || event.button !== 0) {
       return;

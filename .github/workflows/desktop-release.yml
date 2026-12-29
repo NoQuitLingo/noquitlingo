@@ -135,8 +135,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          [[ "$(uname -m)" == arm64 ]]
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          [[ "$(uname -m)" == arm64 ]] || { echo '::error::Expected an ARM64 macOS runner'; exit 1; }
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -151,15 +151,17 @@ jobs:
 
       - name: Prepare dependencies and build before importing the identity
         env:
+          NOQUITLINGO_OFFICIAL_UPDATES: "true"
           VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
         run: |
-          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$GITHUB_SHA" ]] || { echo '::error::Checked out the wrong source revision'; exit 1; }
           rustup toolchain install 1.98.1 --profile minimal --no-self-update
           pnpm install --frozen-lockfile
           uv sync --locked --no-default-groups
           uv pip install pyinstaller==6.22.3
           pnpm --filter @noquitlingo/desktop build
           pnpm --filter @noquitlingo/desktop build:mdict
+          pnpm --filter @noquitlingo/desktop build:podcast-transcriber
           pnpm --filter @noquitlingo/web build
 
       - name: Import Developer ID into a temporary keychain
@@ -213,13 +215,13 @@ jobs:
         working-directory: apps/desktop
         run: |
           bash scripts/verify-macos-release.sh --release
-          mkdir "$RUNNER_TEMP/macos"
+          uv run ../../scripts/build_update_manifest.py desktop --platform macos --installer "release/${DMG%.dmg}.zip" --output "$RUNNER_TEMP/macos"
           mv "release/$DMG" "$RUNNER_TEMP/macos/"
           cd "$RUNNER_TEMP/macos"
           shasum -a 256 "$DMG" > "$DMG.sha256"
           echo "name=macos-arm64-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
 
-      - name: Stage only the verified DMG and its final checksum
+      - name: Stage verified DMG, updater ZIP and target metadata
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.stage.outputs.name }}
@@ -283,17 +285,32 @@ jobs:
 
       - name: Build and verify Linux .deb
         env:
+          NOQUITLINGO_OFFICIAL_UPDATES: "true"
           VITE_NOQUITLINGO_CLOUD_API_ORIGIN: "https://api.noquitlingo.net"
         run: pnpm --filter @noquitlingo/desktop dist:linux
 
       - name: Verify Linux checksum and update metadata
         working-directory: apps/desktop/release
+        env:
+          EXPECTED_VERSION: ${{ needs.desktop-source.outputs.version }}
         run: |
           sha256sum --strict --check noquitlingo-desktop-*.deb.sha256
           test -s latest-linux.yml
+          deb="noquitlingo-desktop-$EXPECTED_VERSION-linux-amd64.deb"
+          [[ "$(dpkg-deb --show --showformat='${Package} ${Architecture} ${Version}' "$deb")" == "noquitlingo amd64 ${EXPECTED_VERSION/-beta./~beta.}" ]]
+          uv run ../../../scripts/build_update_manifest.py desktop --platform linux --installer "$deb" --output "$RUNNER_TEMP/linux-update"
+          mv "$RUNNER_TEMP/linux-update/update-manifest.json" .
 
       - name: Verify packaged Chromium sandbox runtime
         run: xvfb-run -a pnpm --filter @noquitlingo/desktop test:linux-sandbox-runtime:required
+
+      - name: Verify connected and recovery flows from the DEB
+        working-directory: apps/desktop
+        run: |
+          dpkg-deb --extract release/noquitlingo-desktop-*.deb "$RUNNER_TEMP/linux-client"
+          export NOQUITLINGO_PACKAGED_TEST_EXECUTABLE="$RUNNER_TEMP/linux-client/opt/NoQuitLingo/noquitlingo"
+          xvfb-run -a node scripts/packaged-client.e2e.mjs --official
+          xvfb-run -a node scripts/local-recovery.e2e.mjs
 
       - name: Upload verified Linux artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -303,18 +320,25 @@ jobs:
             apps/desktop/release/noquitlingo-desktop-*.deb
             apps/desktop/release/noquitlingo-desktop-*.deb.sha256
             apps/desktop/release/latest-linux.yml
+            apps/desktop/release/update-manifest.json
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'push' && 7 || 1 }}
 
-  draft-desktop-release:
+  attest-desktop:
     needs: [windows-update, macos-dmg, verified-linux-release]
     if: github.event_name == 'push' && github.event.created
     runs-on: ubuntu-24.04
     permissions:
+      contents: read
       actions: read
-      contents: write
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
     steps:
-      - name: Verify the three installers and create one draft without checking out code
+      - &verify-desktop
+        name: Download and verify the final desktop installers without checking out code
+        id: verify
         env:
           GH_TOKEN: ${{ github.token }}
           MAC_ARTIFACT: ${{ needs.macos-dmg.outputs.artifact }}
@@ -327,10 +351,16 @@ jobs:
           exe="noquitlingo-desktop-$version-win-x64.exe"
           dmg="noquitlingo-desktop-$version-mac-arm64.dmg"
           deb="noquitlingo-desktop-$version-linux-amd64.deb"
+          zip=${dmg%.dmg}.zip
           (cd macos && sha256sum "$dmg" | cmp - "$dmg.sha256")
           (cd linux && sha256sum "$deb" | cmp - "$deb.sha256")
           (
             cd windows
+            jq -e --arg version "$version" --arg exe "$exe" --arg commit "$GITHUB_SHA" '
+              .platform == "windows" and .arch == "x64" and .distribution == "nsis" and
+              .commit == $commit and .version == $version and .installer.name == $exe and
+              (.assets | map(.name) | sort) == (["latest.yml", ($exe + ".blockmap")] | sort)
+            ' update-manifest.json >/dev/null
             for file in "$exe" "$exe.blockmap" latest.yml; do
               expected=$(jq -er --arg sha "$GITHUB_SHA" --arg file "$file" '
                 select(.commit == $sha) | (.installer, .assets[]) | select(.name == $file) | .sha256
@@ -339,16 +369,64 @@ jobs:
               printf '%s  %s\n' "$expected" "$file" | cmp - "$file.sha256"
             done
           )
+          verify_target() {
+            local dir=$1 arch=$2 distribution=$3 file=$4
+            jq -e --arg platform "$dir" --arg arch "$arch" --arg distribution "$distribution" \
+              --arg file "$file" --arg sha "$(sha256sum "$dir/$file" | cut -d' ' -f1)" \
+              --arg sha512 "$(openssl dgst -sha512 -binary "$dir/$file" | base64 -w0)" \
+              --argjson size "$(stat -c %s "$dir/$file")" --slurpfile win windows/update-manifest.json '
+              .platform == $platform and .arch == $arch and .distribution == $distribution and
+              .version == $win[0].version and .channel == $win[0].channel and .build == null and
+              .commit == $win[0].commit and .minimum_server_version == $win[0].minimum_server_version and
+              .highlights == $win[0].highlights and .assets == [] and
+              .installer == {name: $file, size: $size, sha256: $sha, sha512: $sha512}
+            ' "$dir/update-manifest.json" >/dev/null
+          }
+          verify_target macos arm64 zip "$zip"
+          verify_target linux x64 deb "$deb"
+          jq -sS '{schema:"noquitlingo.desktop.v1",targets:.}' \
+            windows/update-manifest.json macos/update-manifest.json linux/update-manifest.json > update-manifest.json
           tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
           if grep -Fxq "$GITHUB_REF_NAME" <<< "$tags"; then
             echo '::error::A release or draft already exists for this tag. Nothing was replaced.'
             exit 1
           fi
-          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]]
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
+          printf 'version=%s\nexe=%s\ndmg=%s\nzip=%s\ndeb=%s\n' "$version" "$exe" "$dmg" "$zip" "$deb" >> "$GITHUB_ENV"
+          digest=$(sha256sum update-manifest.json "windows/$exe.sha256" "macos/$dmg.sha256" "linux/$deb.sha256" | sha256sum)
+          echo "digest=${digest%% *}" >> "$GITHUB_OUTPUT"
+
+      - name: Attest desktop installers and the combined Update Center manifest
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            windows/${{ env.exe }}
+            macos/${{ env.dmg }}
+            macos/${{ env.zip }}
+            linux/${{ env.deb }}
+            update-manifest.json
+
+  draft-desktop-release:
+    needs: [attest-desktop, macos-dmg]
+    if: github.event_name == 'push' && github.event.created
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - *verify-desktop
+      - name: Create one draft only for the attested installers
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTESTED: ${{ needs.attest-desktop.outputs.digest }}
+          VERIFIED: ${{ steps.verify.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ -n "$ATTESTED" && "$VERIFIED" == "$ATTESTED" ]] || { echo '::error::Installer digest differs from the attested build'; exit 1; }
           flags=(--draft --verify-tag --latest=false)
           if [[ "$version" == *-beta.* ]]; then flags+=(--prerelease); fi
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" "${flags[@]}" \
-            "windows/$exe" "windows/$exe.sha256" "windows/$exe.blockmap" windows/latest.yml \
-            "macos/$dmg" "macos/$dmg.sha256" "linux/$deb" "linux/$deb.sha256" \
+            "windows/$exe" "windows/$exe.sha256" "windows/$exe.blockmap" windows/latest.yml update-manifest.json \
+            "macos/$dmg" "macos/$dmg.sha256" "macos/$zip" "linux/$deb" "linux/$deb.sha256" \
             --title "NoQuitLingo Desktop $version" \
             --notes "Windows x64 (unsigned), macOS Apple Silicon (Developer ID signed and notarized), Linux amd64 (.deb). Source: $GITHUB_SHA."

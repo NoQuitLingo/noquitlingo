@@ -1,6 +1,8 @@
 """Authenticated self-hosted Live Assistant transport and local Lab handlers."""
 
 import asyncio
+import logging
+import sys
 import time
 from contextlib import suppress
 from dataclasses import dataclass
@@ -26,6 +28,7 @@ from app.api.security.websocket_auth import require_websocket_auth
 from app.assistant_config import MODEL_PROFILES
 from app.config import settings
 from app.models import assistant as m
+from app.services.assistant.compact_audio import decode_mic
 from app.services.assistant.configured import (
     assistant_allowed,
     available_models,
@@ -39,6 +42,7 @@ from app.services.assistant.session import (
     provider_close,
 )
 from app.services.core.auth import verify_token
+from app.services.core.observability import log_event
 
 
 async def require_product_surface(connection: HTTPConnection) -> None:
@@ -80,6 +84,8 @@ async def query(
 
 
 SESSION_TIMEOUT_SECONDS = 600
+MIC_BYTES_PER_SECOND = 96 * 1024
+LIVE_MIC_BURST_BYTES = 4 * MIC_BYTES_PER_SECOND
 TERMINAL_DISCONNECTS = {1000, 1008, 4001, 4401, 4403}
 
 
@@ -263,12 +269,22 @@ async def serve_socket(
         server_executor = bind_learning_queries(
             ws.app, {"authorization": authorization}
         )
-    await ws.accept(subprotocol=protocol)
+    # Keep the base protocol's authentication and Lab capability boundaries.
+    # The optional suffix only changes binary frames for continuous sessions.
+    compact = bool(
+        protocol and sys.byteorder == "little" and protocol + ".ima" in protocols
+    )
+    await ws.accept(subprotocol=protocol + ".ima" if protocol and compact else protocol)
     if not assistant_allowed(user):
         await ws.close(code=4404, reason="provider_unavailable")
         return
     s = None
     retryable_drop = False
+    opened_at = time.monotonic()
+    peer_code = last_audio_at = None
+    longest_gap = 0.0
+    peak_audio_bytes = peak_controls = 0
+    stage = "client_start"
 
     async def fail(code: int, reason: str):
         # A client can reconnect as soon as it sees the close frame, before
@@ -302,7 +318,7 @@ async def serve_socket(
             or start.permission != grant[start.provider]
         ):
             raise ValueError("wrong_recipient")
-        if scope in {"lab-chat", "lab-scripted"} and start.provider != "gemini":
+        if scope in {"lab-chat", "lab-scripted"} and start.model_id != "gemini-4-live":
             raise ValueError("wrong_mode")
         camera_limits = negotiate_camera(start, scope)
         models = None
@@ -315,6 +331,18 @@ async def serve_socket(
         if existing and existing.closed:
             _sessions.pop(user, None)
             existing = None
+        if settings.LIVE_ASSISTANT_DIAGNOSTICS and start.provider == "openai_live":
+            log_event(
+                logging.getLogger(__name__),
+                "assistant.live.start",
+                fields={
+                    "model": start.model_id,
+                    "platform": start.platform,
+                    "scope": scope,
+                    "resume": start.resume,
+                    "existing": existing is not None,
+                },
+            )
         if start.resume:
             if (
                 not existing
@@ -417,35 +445,64 @@ async def serve_socket(
         if access:
             ws.state.lab_access = access
             access.arm(s, ws)
+        stage = "client_attach"
         await s.attach(
-            ws, trace_server_calls=protocol == "noquitlingo-assistant-lab-v2"
+            ws,
+            trace_server_calls=protocol == "noquitlingo-assistant-lab-v2",
+            compact_audio=compact,
         )
-        window = time.monotonic()
+        window = refill_at = time.monotonic()
+        mic_credit = float(MIC_BYTES_PER_SECOND)
         byte_count = controls = 0
         while not s.closed:
+            stage = "client_receive"
             incoming = await ws.receive()
             if incoming["type"] == "websocket.disconnect":
-                retryable_drop = incoming.get("code") not in TERMINAL_DISCONNECTS
+                peer_code = incoming.get("code")
+                retryable_drop = peer_code not in TERMINAL_DISCONNECTS
                 break
             if s.socket is not ws:
                 retryable_drop = True
                 break
-            if time.monotonic() - window >= 1:
-                window = time.monotonic()
+            now = time.monotonic()
+            if now - window >= 1:
+                window = now
                 byte_count = controls = 0
             pcm = incoming.get("bytes")
             if pcm is not None:
+                stage = "client_audio"
+                if s.diagnostics:
+                    s.diagnostics.mic_wire_bytes += len(pcm)
+                if s.compact_audio:
+                    pcm = decode_mic(pcm)
                 byte_count += len(pcm)
+                peak_audio_bytes = max(peak_audio_bytes, byte_count)
+                if last_audio_at is not None:
+                    longest_gap = max(longest_gap, now - last_audio_at)
+                last_audio_at = now
                 if not s.audio_enabled or not 0 < len(pcm) <= 32768 or len(pcm) % 2:
                     raise ValueError
-                if byte_count > 98304:
+                if start.provider == "openai_live":
+                    # A delayed TCP stream can release several seconds of PCM at once.
+                    # Bank unused bandwidth, not audio. The adapter limits playback lag.
+                    mic_credit = min(
+                        LIVE_MIC_BURST_BYTES,
+                        mic_credit + (now - refill_at) * MIC_BYTES_PER_SECOND,
+                    ) - len(pcm)
+                    refill_at = now
+                    over_limit = mic_credit < 0
+                else:
+                    over_limit = byte_count > MIC_BYTES_PER_SECOND
+                if over_limit:
                     await fail(1008, "input_rate")
                     break
                 if not s.recovering:
                     await s.provider.send_audio(pcm)
             else:
+                stage = "client_control"
                 text = incoming.get("text") or ""
                 controls += 1
+                peak_controls = max(peak_controls, controls)
                 # A final in-flight frame can arrive while the client learns
                 # of an upstream replacement. Validate it, but never replay it.
                 accept_frame = s.camera_active or (
@@ -460,20 +517,38 @@ async def serve_socket(
                 msg = m.MESSAGE.validate_json(text)
                 if len(text) > 32768 and not isinstance(msg, m.CameraFrame):
                     raise ValueError
-                await s.receive(msg)
+                if isinstance(msg, m.Control) and msg.type == "input.end":
+                    last_audio_at = None  # A muted mic is not a transport stall.
+                stage = (
+                    msg.type
+                )  # Validated literal, never the raw control or its content.
+                if s.diagnostics:
+                    s.diagnostics.begin_control(stage)
+                try:
+                    await s.receive(msg)
+                finally:
+                    if s.diagnostics:
+                        s.diagnostics.end_control()
                 del incoming, msg, text
     except WebSocketDisconnect as exc:
-        retryable_drop = exc.code not in TERMINAL_DISCONNECTS
-    except TimeoutError:
+        peer_code = exc.code
+        retryable_drop = peer_code not in TERMINAL_DISCONNECTS
+    except TimeoutError as exc:
+        if s and s.diagnostics:
+            s.diagnostics.failure(stage, exc)
         code, reason = (
             (1011, "session_timeout")
             if scope == "lab-live"
             else (1008, "invalid_session")
         )
         await fail(code, reason)
-    except (ValidationError, ValueError):
+    except (ValidationError, ValueError) as exc:
+        if s and s.diagnostics:
+            s.diagnostics.failure(stage, exc)
         await fail(1008, "invalid_session")
     except Exception as exc:
+        if s and s.diagnostics:
+            s.diagnostics.failure(stage, exc)
         code, reason = (
             provider_close(exc)
             if scope == "lab-live"
@@ -483,6 +558,29 @@ async def serve_socket(
     finally:
         if access and access.timer:
             access.timer.cancel()
+        if s and scope == "product":
+            # Never log peer-supplied reason strings, session IDs or provider messages.
+            code, cause = s.close_status or (
+                peer_code,
+                "peer_disconnect" if peer_code is not None else "transport_detached",
+            )
+            log_event(
+                logging.getLogger(__name__),
+                "assistant.socket.closed",
+                fields={
+                    "code": code,
+                    "cause": cause,
+                    "stage": stage,
+                    "peer_code": peer_code,
+                    "retryable_drop": retryable_drop,
+                    "model": s.start.model_id,
+                    "platform": s.start.platform,
+                    "duration_ms": round((time.monotonic() - opened_at) * 1000),
+                    "max_mic_gap_ms": round(longest_gap * 1000),
+                    "peak_mic_window_bytes": peak_audio_bytes,
+                    "peak_control_window_count": peak_controls,
+                },
+            )
         if s and (s.transport_owner is ws or s.closed):
             s.detach(ws)
             # Only a connection that reached session.ready can be resumed.

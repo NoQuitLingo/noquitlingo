@@ -9,7 +9,18 @@ import {
   type components,
 } from "@noquitlingo/api/src/assistant-v2";
 import { newLocalEvidenceId } from "../localData/identity";
-import { CameraCapture, CameraSlot, type CameraLimits } from "./camera";
+import {
+  CameraAudioClock,
+  CameraCapture,
+  CameraSlot,
+  type CameraDiagnostic,
+  type CameraLimits,
+} from "./camera";
+import {
+  providerMedia,
+  resolveSessionMedia,
+  type CompactAudioCodec,
+} from "./mediaCapabilities";
 import { UserSpeechActivity } from "./speechActivity";
 import { ConversationHistory, type TimelineEntry } from "./history";
 import {
@@ -26,6 +37,16 @@ import {
 } from "./domain";
 
 export interface MediaPort {
+  /** Optional packet-local IMA codec for continuous playback sessions. */
+  readonly compactAudio?: CompactAudioCodec;
+  /** Optional Preview counters. No media, wire messages or session identifiers. */
+  readonly diagnostics?: {
+    ready(model: LiveAssistantModelId, resumed: boolean): void;
+    sent(bytes: number, buffered?: number, wireBytes?: number): void;
+    received(bytes: number): void;
+    disconnected(code: number): void;
+    camera?(phase: CameraDiagnostic): void;
+  };
   /** If supplied, ask during the original Connect gesture, before opening the socket. */
   requestMicrophonePermission?(): Promise<boolean>;
   prepare(onOutputError?: () => void): Promise<void>;
@@ -53,6 +74,7 @@ export interface MediaPort {
 export interface SessionPorts extends ClientPorts {
   platform: "web" | "desktop" | "mobile";
   followNavigation?: boolean;
+  preferImmediateSpeechFrame?: boolean;
   socket(
     startEventId: string,
     surface: AssistantSurface,
@@ -230,8 +252,10 @@ export class AssistantController {
   private history = new ConversationHistory((timeline, captionDelta) =>
     this.publish({ timeline }, captionDelta),
   );
+  private sessionMedia?: ReturnType<typeof resolveSessionMedia>;
   private speech?: UserSpeechActivity;
   private frameSlot = new CameraSlot();
+  private cameraClock?: CameraAudioClock;
   private localCheck: AbortController | null = null;
   private selected = [...allTools];
   private sessionTools: Name[] = [];
@@ -271,7 +295,7 @@ export class AssistantController {
     const next = { ...this.view, ...delta };
     next.canInterrupt =
       next.state === "ready" &&
-      next.profile?.playback_mode === "tracked_items" &&
+      !!this.sessionMedia?.tracked &&
       !this.interruptPending &&
       (this.assistantResponding || next.textPending || this.playback.size > 0);
     const batch =
@@ -390,7 +414,7 @@ export class AssistantController {
     if (this.localCheck) return;
     // Reject an unsupported Realtime device before permission prompts or a paid connection.
     if (
-      provider === "openai" &&
+      providerMedia[provider].requiresPlaybackReports &&
       (!this.ports.media.beginPlaybackItem ||
         !this.ports.media.interruptPlayback)
     ) {
@@ -556,26 +580,30 @@ export class AssistantController {
     ws.onmessage = (event) => {
       if (!valid()) return;
       if (event.data instanceof ArrayBuffer) {
-        const { state, profile, outputMuted } = this.view;
-        if (
-          state !== "ready" ||
-          !profile ||
-          outputMuted ||
-          this.interruptPending ||
-          (profile.playback_mode === "tracked_items" && !this.playback.size)
-        )
-          return;
-        const continuous = profile.playback_mode === "continuous";
+        const { state, outputMuted } = this.view;
+        const media = this.sessionMedia;
         try {
-          this.ports.media.output(event.data, continuous);
+          const pcm = media?.codec?.decode(event.data) ?? event.data;
+          // Count transport progress even when local playback is muted.
+          this.cameraClock?.received();
+          this.ports.media.diagnostics?.received(pcm.byteLength);
+          if (
+            state !== "ready" ||
+            !media ||
+            outputMuted ||
+            this.interruptPending ||
+            (media.tracked && !this.playback.size)
+          )
+            return;
+          this.ports.media.output(pcm, media.continuous);
         } catch {
           this.fail(
             "Audio playback failed. Check your audio device and connect again.",
           );
           return;
         }
-        // Continuous PCM includes silence. Only captions identify speakers.
-        if (!continuous && valid()) {
+        // Continuous PCM can include silence. Only captions identify speakers.
+        if (!media.continuous && valid()) {
           this.modelOutput();
           this.history.message("assistant", "", true);
         }
@@ -590,6 +618,11 @@ export class AssistantController {
         )
           throw Error("invalid_frame");
         // Auto-start only for the original Connect gesture, not a reattach or a repeated ready.
+        if (msg.type === "session.ready")
+          this.ports.media.diagnostics?.ready(
+            target.modelId,
+            mode === "resume",
+          );
         const startMic =
           mode === "start-with-mic" &&
           msg.type === "session.ready" &&
@@ -606,8 +639,11 @@ export class AssistantController {
     ws.onerror = () => {}; // close carries the terminal disposition.
     ws.onclose = (e) => {
       if (!valid()) return;
+      this.ports.media.diagnostics?.disconnected(e.code);
       clearTimeout(this.timer);
       this.ws = null;
+      this.sessionMedia = undefined;
+      this.cameraClock = undefined;
       this.cameraOff();
       this.frameSlot.disconnect();
       this.micOff();
@@ -671,6 +707,7 @@ export class AssistantController {
     const turnBased = this.view.profile?.conversation_mode === "turn_based";
     if (
       this.view.state !== "ready" ||
+      this.view.profile?.supports_text === false ||
       (turnBased &&
         (this.view.textPending ||
           this.assistantResponding ||
@@ -711,7 +748,7 @@ export class AssistantController {
     this.publish({});
   }
   private stopPlayback() {
-    if (this.view.profile?.playback_mode !== "tracked_items") {
+    if (!this.sessionMedia?.tracked) {
       this.ports.media.silence();
       return;
     }
@@ -739,7 +776,7 @@ export class AssistantController {
     }
   }
   private receive(msg: Frame, g: number) {
-    const { profile } = this.view;
+    const { profile, provider } = this.view;
     switch (msg.type) {
       case "session.ready": {
         clearTimeout(this.timer);
@@ -748,18 +785,26 @@ export class AssistantController {
           msg.profile.supports_camera && this.ports.cameraCapable?.()
             ? (msg.camera ?? null)
             : null;
-        const stream = msg.profile.playback_mode === "stream";
-        if ((stream || cameraLimits) && this.view.provider) {
-          this.speech ??= new UserSpeechActivity(
-            this.view.provider,
-            (active) => {
-              this.view.camera?.setSpeaking(active);
-              // OpenAI history is keyed by provider utterance, not local VAD.
-              if (!active || !stream) return;
-              if (this.assistantResponding) this.bargeObserved = true;
-              this.history.inputAudio();
-            },
-          );
+        if (!provider) throw Error("provider_required");
+        const media = resolveSessionMedia(provider, msg.profile, {
+          mobile: this.ports.platform === "mobile",
+          preferImmediateSpeechFrame: this.ports.preferImmediateSpeechFrame,
+          protocol: this.ws?.protocol,
+          compactAudio: this.ports.media.compactAudio,
+        });
+        this.sessionMedia = media;
+        this.cameraClock =
+          cameraLimits && media.cameraAudioClock
+            ? new CameraAudioClock()
+            : undefined;
+        if (media.stream || (cameraLimits && !media.continuousCamera)) {
+          this.speech ??= new UserSpeechActivity(provider, (active) => {
+            this.view.camera?.setSpeaking(active);
+            // Other playback modes key history by provider utterance.
+            if (!active || !this.sessionMedia?.stream) return;
+            if (this.assistantResponding) this.bargeObserved = true;
+            this.history.inputAudio();
+          });
         }
         this.publish({
           state: "ready",
@@ -802,10 +847,7 @@ export class AssistantController {
         );
         break;
       case "playback.item": {
-        if (
-          this.view.state !== "ready" ||
-          profile?.playback_mode !== "tracked_items"
-        )
+        if (this.view.state !== "ready" || !this.sessionMedia?.tracked)
           throw Error("invalid_playback");
         const socket = this.ws;
         this.playback.add(msg.playback_id);
@@ -834,7 +876,12 @@ export class AssistantController {
           });
           break;
         }
-        if (profile?.tool_mode === "native") this.modelOutput();
+        // Native tools in a duplex stream do not open a response turn.
+        if (
+          profile?.tool_mode === "native" &&
+          profile.conversation_mode === "turn_based"
+        )
+          this.modelOutput();
         this.recordTool(msg.call_id, msg.action);
         // Server-owned calls appear in the timeline but are never executed on the device.
         if (clientTools.includes(msg.action.name) && this.executor)
@@ -849,7 +896,7 @@ export class AssistantController {
         this.history.receipt(msg.frame_id, msg.status);
         break;
       case "user.speech":
-        if (profile?.playback_mode === "tracked_items" && msg.active) {
+        if (this.sessionMedia?.tracked && msg.active) {
           if (this.playback.size) this.stopPlayback();
           if (msg.utterance_id)
             this.history.utterance("user", msg.utterance_id);
@@ -872,7 +919,7 @@ export class AssistantController {
         }
         break;
       case "speech.done":
-        if (profile?.playback_mode !== "continuous") this.ports.media.flush();
+        if (!this.sessionMedia?.continuous) this.ports.media.flush();
         break;
       case "response.done":
       case "response.interrupted": {
@@ -883,7 +930,7 @@ export class AssistantController {
           // Only a Gemini interruption of a current reply can stand in for
           // START. A late terminal must not reopen a finished camera turn.
           if (
-            profile?.playback_mode === "stream" &&
+            this.sessionMedia?.stream &&
             this.assistantResponding &&
             this.micSent &&
             !this.bargeObserved
@@ -915,11 +962,13 @@ export class AssistantController {
     this.history.tool(id, action, output);
   }
   private report(id: string, promise: Promise<Outcome>, g: number) {
+    const socket = this.ws;
     void promise
       .then((result) => {
         if (!this.live(g)) return;
         this.recordTool(id, undefined, result);
-        if (this.view.state === "ready")
+        // A reattached socket reconciles the same pending receipt itself.
+        if (socket === this.ws && this.view.state === "ready")
           this.send({ type: "tool.result", call_id: id, result });
         // Do not append an extra context turn between a tool response and the model's continuation.
       })
@@ -963,9 +1012,11 @@ export class AssistantController {
   }
   cameraOn() {
     const { cameraLimits: limits, provider } = this.view;
+    const media = this.sessionMedia;
     if (
       this.view.state !== "ready" ||
       this.view.camera ||
+      !media ||
       !provider ||
       !limits ||
       !this.guard()
@@ -980,6 +1031,10 @@ export class AssistantController {
       this.view.state === "ready" &&
       this.view.camera === capture;
     const capture: CameraCapture = new CameraCapture(limits, this.frameSlot, {
+      continuous: media.continuousCamera,
+      immediateSpeechFrame: media.immediateSpeechFrame,
+      clock: this.cameraClock,
+      trace: (phase) => this.ports.media.diagnostics?.camera?.(phase),
       available,
       writable: () => (socket?.bufferedAmount ?? 0) <= 4096,
       start: () => {
@@ -1058,7 +1113,9 @@ export class AssistantController {
       await this.ports.media.capture(
         (data) => {
           const ws = this.ws;
+          const media = this.sessionMedia;
           if (
+            !media ||
             !this.live(g) ||
             epoch !== this.captureEpoch ||
             this.view.state !== "ready" ||
@@ -1076,8 +1133,7 @@ export class AssistantController {
             // Report the actual route before its first PCM, also after mic restart.
             const { speakerphone } = this.ports.media;
             if (
-              this.view.provider === "openai" &&
-              this.ports.platform === "mobile" &&
+              media.reportRoute &&
               speakerphone !== undefined &&
               speakerphone !== sentRoute
             ) {
@@ -1086,7 +1142,14 @@ export class AssistantController {
             }
             const chunk =
               data.byteLength <= 32768 ? data : data.slice(pos, pos + 32768);
-            ws.send(chunk);
+            const packet =
+              media.codec?.encode(chunk, media.packQuietMic) ?? chunk;
+            ws.send(packet);
+            this.ports.media.diagnostics?.sent(
+              chunk.byteLength,
+              ws.bufferedAmount,
+              packet.byteLength,
+            );
             this.micSent = true;
             this.speech?.pcm(
               chunk,
@@ -1108,9 +1171,7 @@ export class AssistantController {
             "Microphone access changed. The conversation ended.",
           );
         },
-        this.ports.platform === "mobile" && this.view.provider === "gemini"
-          ? 40
-          : undefined,
+        this.sessionMedia?.micPacketMs,
       );
       if (this.live(g) && epoch === this.captureEpoch)
         this.publish({ mic: true, micStarting: false });
@@ -1183,6 +1244,8 @@ export class AssistantController {
     ws?.close(1000);
     this.session = "";
     this.speech = undefined;
+    this.sessionMedia = undefined;
+    this.cameraClock = undefined;
     this.assistantResponding = false;
     this.sessionTools = [];
     this.ports.onSessionEnd?.();

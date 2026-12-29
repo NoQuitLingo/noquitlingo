@@ -100,7 +100,7 @@
     "downloading": "Update wird heruntergeladen…",
     "installing": "Update wird installiert…",
     "failed": "Update fehlgeschlagen. Die bisherige Version bleibt installiert.",
-    "serverTooOld": "Bitte die Serververwaltung, den Server zu aktualisieren.",
+    "serverTooOld": "Eine neuere Serverversion ist erforderlich.",
     "clientTooOld": "Dieser Server benötigt eine neuere App-Version.",
     "unknown": "Die Kompatibilität mit diesem Server konnte nicht bestätigt werden.",
     "noUpgrade": "Kein kompatibles Update gefunden. Frage die Serververwaltung, welche Versionen von App und Server zusammenpassen.",

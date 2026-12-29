@@ -47,6 +47,14 @@
     }
   },
   "updater": {
+    "limitedUntil": "Die Updatesuche ist vorübergehend eingeschränkt. Versuche es nach {{time}} erneut.",
+    "limited": "Die Updatesuche ist vorübergehend eingeschränkt. Versuche es später erneut.",
+    "network": "Der Updatedienst ist nicht erreichbar. Prüfe deine Verbindung oder versuche es später erneut.",
+    "unconfirmed": "Die neueste Version konnte nicht ermittelt werden. Versuche es später erneut.",
+    "unpublished": "Im ausgewählten Kanal ist noch keine Version für dieses Gerät verfügbar.",
+    "installFailed": "Das Update wurde nicht abgeschlossen. Suche erneut nach Updates.",
+    "verifying": "Update wird überprüft…",
+    "restarting": "NoQuitLingo wird neu gestartet…",
     "unavailableTitle": "Updates nicht verfügbar",
     "unavailableMessage": "Diese Installation kann nicht automatisch nach Updates suchen.",
     "unavailableDetail": "Installieren Sie die neueste Version von derselben Quelle, von der Sie NoQuitLingo installiert haben.",
@@ -66,7 +74,8 @@
       "close": "Schließen",
       "tryAgain": "Erneut versuchen",
       "ok": "OK",
-      "viewRelease": "Version ansehen",
+      "viewUpdate": "Update {{version}} ansehen",
+      "updateNow": "Jetzt aktualisieren",
       "restartNow": "Installieren und neu starten",
       "later": "Später"
     }

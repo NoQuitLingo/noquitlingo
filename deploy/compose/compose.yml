@@ -1,0 +1,130 @@
+# Standalone install: docker compose up -d
+# Optional .env: NOQUITLINGO_PORT=8080 and NOQUITLINGO_DOMAIN=learn.example.com
+# Keep the same project name and volumes when updating. Never use down -v to update.
+name: noquitlingo-standalone
+
+x-app-image: &app-image noquitlingo/app:${NOQUITLINGO_VERSION:-v1.0.0}
+x-logging: &logging
+  driver: local
+
+services:
+  # PostgreSQL needs its password before it can initialize an empty database.
+  password:
+    image: *app-image
+    command: [python, /opt/noquitlingo/bootstrap.py, password]
+    network_mode: none
+    volumes:
+      - postgres-password:/run/postgres-password
+    restart: "no"
+
+  postgres:
+    image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+    depends_on:
+      password:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_USER: noquitlingo
+      POSTGRES_DB: noquitlingo
+      POSTGRES_PASSWORD_FILE: /run/postgres-password/password
+    command: [postgres, -c, shared_preload_libraries=pg_stat_statements]
+    volumes:
+      - postgres-password:/run/postgres-password:ro
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -h, 127.0.0.1, -U, noquitlingo, -d, noquitlingo]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+    logging: *logging
+    restart: unless-stopped
+
+  # Only this short-lived container needs both bootstrap and migration credentials.
+  init:
+    image: *app-image
+    command: [python, /opt/noquitlingo/bootstrap.py, migrate]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - postgres-password:/run/postgres-password:ro
+      - setup:/var/lib/noquitlingo/setup
+      - app-config:/run/noquitlingo
+    restart: "no"
+
+  dictionary-service:
+    image: *app-image
+    environment:
+      DICTIONARY_SERVICE_PROFILE: self-host
+      DICTIONARY_LOCAL_IMPORT_ENABLED: "false"
+      DICTIONARY_BASE_DIR: /app/empty-dictionaries
+      DICTIONARY_ARTIFACTS_DIR: /app/dictionary-artifacts
+    command: uvicorn dictionary_service.main:app --app-dir apps/services/dictionary-service --host 0.0.0.0 --port 8011 --no-access-log
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:8011/readyz]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    logging: *logging
+    restart: unless-stopped
+
+  app:
+    image: *app-image
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      dictionary-service:
+        condition: service_healthy
+    environment:
+      USER_HOME: /var/lib/noquitlingo/user-home
+      CONTENT_ROOT: /var/lib/noquitlingo/content
+      DICTIONARY_QUERY_MODE: remote
+      DICTIONARY_SERVICE_BASE_URL: http://dictionary-service:8011
+      DICTIONARY_SERVICE_MANAGED: "false"
+      ALLOW_REGISTRATION: "false"
+      NOQUITLINGO_STANDALONE: "true"
+      RELEASE_VERSION: ${NOQUITLINGO_VERSION:-v1.0.0}
+      NOQUITLINGO_DOMAIN: ${NOQUITLINGO_DOMAIN:-}
+      NOQUITLINGO_PORT: ${NOQUITLINGO_PORT:-8080}
+    volumes:
+      - app-config:/run/noquitlingo:ro
+      - app-data:/var/lib/noquitlingo
+    command: [/bin/sh, /opt/noquitlingo/start-app.sh]
+    healthcheck:
+      test: [CMD, curl, -fsS, http://127.0.0.1:8000/readyz]
+      interval: 5s
+      timeout: 5s
+      retries: 36
+    logging: *logging
+    restart: unless-stopped
+
+  gateway:
+    image: noquitlingo/gateway:${NOQUITLINGO_VERSION:-v1.0.0}
+    depends_on:
+      app:
+        condition: service_healthy
+        restart: true
+    ports:
+      - "127.0.0.1:${NOQUITLINGO_PORT:-8080}:80"
+    environment:
+      NOQUITLINGO_GUIDED_AUTHORITY: ${NOQUITLINGO_DOMAIN:-}
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        if [ -n "$${NOQUITLINGO_GUIDED_AUTHORITY}" ]; then
+          exec /bin/sh /usr/local/bin/noquitlingo-guided-gateway
+        fi
+        exec /usr/local/bin/noquitlingo-gateway
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1/health]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    logging: *logging
+    restart: unless-stopped
+
+volumes:
+  postgres-password:
+  postgres-data:
+  setup:
+  app-config:
+  app-data:

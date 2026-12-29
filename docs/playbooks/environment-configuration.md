@@ -503,6 +503,13 @@ preferred model nor a fallback. Each session names one model and needs its
 matching provider grant, even when two providers share a key.
 
 - `gemini-4-live` requires the Gemini key, voice and matching voice model above.
+- `gemini-live-duplex-1` requires `GEMINI_API_KEY` and access to Google's
+  [Live Interactions API](https://aistudio.google.com/docs/live-api/live-interactions).
+  Add it to the allowlist, **not** `GEMINI_VOICE_MODEL_NAME`. For both models,
+  set `LIVE_ASSISTANT_ENABLED_MODELS=gemini-4-live,gemini-live-duplex-1`.
+  Update clients before advertising a new ID. [Duplex](voice-integrations.md#gemini-live-duplex-1)
+  has no typed input. Active time (including silence), video and background
+  reasoning can incur charges.
 - `gpt-realtime-2.1-mini` and `gpt-realtime-2.1` are independent OpenAI Realtime
   options. List either or both.
 - Offer `gpt-live-1.1`, `gpt-live-1.2`, or both. To offer just these two, use

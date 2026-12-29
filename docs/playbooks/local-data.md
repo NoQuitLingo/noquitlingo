@@ -209,6 +209,12 @@ Normal recipes and command replay still require foreground online/loopback
 availability. Backgrounding pauses all preparation scheduling, including local-only
 recipes; already-started transactions retain their completion owner.
 
+Android Live Assistant calls defer new network-backed preparation batches from
+audio preparation until call teardown, including mic mute and reconnects.
+`deferNetworkPreparation()` does not change connectivity, cancel in-flight
+work, block foreground reads, or stop command replay or local-only cleanup.
+The last release wakes the scheduler without invalidating freshness.
+
 A successful network response is not a durable receipt. Preparation can claim
 ready only after committed metadata and essential content are present. A failed
 refresh does not hide committed data or prevent local pagination.

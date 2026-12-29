@@ -7,14 +7,9 @@ import {
 import { nextCameraFrame } from "./nextCameraFrame";
 
 /** Mounted only by the separate Share camera gesture. This stream never includes audio. */
-export function WebCameraPreview({
-  capture,
-  startOnProviderEdge = false,
-}: {
-  capture: CameraCapture;
-  startOnProviderEdge?: boolean;
-}) {
+export function WebCameraPreview({ capture }: { capture: CameraCapture }) {
   const { t } = useI18n();
+  const startOnProviderEdge = capture.immediateSpeechFrame;
   const element = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const video = element.current;

@@ -1,25 +1,17 @@
-import {
-  Menu,
-  app,
-  shell,
-  type BrowserWindow,
-  type MenuItemConstructorOptions,
-} from "electron";
+import { Menu, app, shell, type MenuItemConstructorOptions } from "electron";
 import { translateDesktopMessage } from "./i18n";
 import { createMacEditMenu } from "./macEditMenu";
 
 interface SetupApplicationMenuOptions {
-  getMainWindow: () => BrowserWindow | null;
-  loadWindowUrl: (win: BrowserWindow) => Promise<void>;
+  retryLoad: () => Promise<void>;
   sendRendererKey: (keyCode: string) => void;
   getDesktopLogDir: () => string;
   getDesktopLogPath: () => string;
-  checkForUpdatesFromMenu: () => Promise<void>;
+  checkForUpdatesFromMenu?: () => void;
 }
 
 export function setupApplicationMenu({
-  getMainWindow,
-  loadWindowUrl,
+  retryLoad,
   sendRendererKey,
   getDesktopLogDir,
   getDesktopLogPath,
@@ -47,10 +39,7 @@ export function setupApplicationMenu({
           label: translateDesktopMessage("desktop:menu.retryLoad"),
           accelerator: "CmdOrCtrl+R",
           click: () => {
-            const mainWindow = getMainWindow();
-            if (mainWindow) {
-              void loadWindowUrl(mainWindow);
-            }
+            void retryLoad();
           },
         },
         {
@@ -110,9 +99,8 @@ export function setupApplicationMenu({
         },
         {
           label: translateDesktopMessage("desktop:menu.checkForUpdates"),
-          click: () => {
-            void checkForUpdatesFromMenu();
-          },
+          enabled: !!checkForUpdatesFromMenu,
+          click: () => checkForUpdatesFromMenu?.(),
         },
       ],
     },

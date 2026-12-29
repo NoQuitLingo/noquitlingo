@@ -8,11 +8,12 @@ edition there with `python build.py`, or the personal-study homepage with
 
 ## Set up the target Gateway
 
-Use a Gateway image with the `sites-enabled` include and the matching HTTPS
-Runtime (2.5.12 or later). Set `website_domain` in the target configuration and
-enable `USE_HTTPS=true`. Verify that public DNS points to the intended origin
-and clients can reach it. Render one `.conf` for the selected target from the
-website checkout:
+Use a Gateway image with the `sites-enabled` include and a compatible HTTPS
+Runtime that mounts both `gateway/sites-enabled/` and `landing/` as shown below.
+Check that `noquitlingo version` meets the Release manifest's minimum.
+Set `website_domain` in the target configuration and enable `USE_HTTPS=true`.
+Verify that public DNS points to the intended origin and clients can reach it.
+Render one `.conf` for the selected target from the website checkout:
 
 ```powershell
 uv run scripts/deploy_website.py --config deployment.local.json --target staging --render-gateway landing.conf

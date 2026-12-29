@@ -3,9 +3,9 @@ appId: com.noquitlingo.practice
 - runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
     visible:
-      id: "mobile-tab-home|login-submit-button"
+      id: "mobile-tab-home|login-normal-heading"
     timeout: 30000
 - openLink: "noquitlingo://reading"
 - runFlow: flows/accept-ios-open-link.yaml
 - assertVisible:
-    text: "Reading|No reading chapters available|Sign in"
+    text: "Reading|No reading chapters available|Welcome"

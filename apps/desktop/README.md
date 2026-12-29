@@ -21,6 +21,24 @@ This command starts:
 - web (`@noquitlingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
 - desktop shell (`@noquitlingo/desktop`)
 
+### On-device podcast transcription in desktop dev
+
+On Windows x64, macOS or glibc Linux (arm64/x64), install the host's native
+build tools and the workspace's optional dependencies. Windows also requires
+[MSVC, CMake and Ninja](../../docs/playbooks/desktop-runtime-release.md#connected-only-windows-package).
+Stage the worker on the target machine, then start or restart Electron:
+
+```bash
+rustup toolchain install 1.98.1 --profile minimal --no-self-update
+pnpm --filter @noquitlingo/desktop build:podcast-transcriber
+pnpm dev:desktop
+```
+
+Dev uses the same native files as packaging, under
+`apps/desktop/resources/podcast-transcriber/<platform>-<arch>`. Rebuild after
+worker or decoder changes. Startup does not compile code or download models.
+Use a loopback renderer and follow the [private transcription steps](#private-podcast-transcription).
+
 ### Linux Chromium sandbox
 
 Maintainer runbook: `docs/playbooks/desktop-linux-sandbox-release.md`.
@@ -84,9 +102,9 @@ pnpm --filter @noquitlingo/desktop desktop:runtime:ensure
 - `NOQUITLINGO_DESKTOP_BACKEND_CMD`: backend startup command in `managed` mode (default: `uv run python scripts/dev_backend.py --host 0.0.0.0 --port 8000`)
 - `NOQUITLINGO_DESKTOP_BACKEND_SIDECAR_CMD`: override sidecar launch command/path
 - `NOQUITLINGO_DESKTOP_BACKEND_HEALTH_URL`: backend readiness probe URL (default: `http://127.0.0.1:8000/readyz`)
-- `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the official packaged Windows x64 updater
+- `NOQUITLINGO_OFFICIAL_UPDATES=true`: build-time opt-in for the Update Center on Windows x64, Apple Silicon and Linux amd64
 - `NOQUITLINGO_DESKTOP_AUTO_UPDATE=false`: disable the updater for an isolated run. Runtime settings cannot enable an unofficial build or redirect its update feed.
-- `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`: force desktop auto-launch at OS login (Windows/macOS)
+- `NOQUITLINGO_DESKTOP_AUTO_LAUNCH=true|false`: set launch at login on Windows, macOS and packaged Linux (XDG Autostart). Leave unset to preserve the current setting.
 - `NOQUITLINGO_DESKTOP_TRAY=true|false`: control tray mode (default enabled)
 - `NOQUITLINGO_DESKTOP_EXTERNAL_ORIGINS`: optional comma-separated allowlist for external links (http/https origins)
 - `NOQUITLINGO_DESKTOP_USER_DATA_DIR`: optional Chromium profile override, primarily for automation
@@ -101,7 +119,7 @@ Renderer gets a scoped `window.noQuitLingoDesktop` API:
 - `openLogDir()`
 - `openExternal(url)` (http/https only)
 - `getRuntimeInfo()`
-- `updates.getState()` / `updates.subscribe(listener)` / `updates.dispatch(command)` on supported builds only; installer URLs stay in the main process
+- `updates.getState()` / `updates.subscribe(listener)` / `updates.onCheckRequested(listener)` / `updates.dispatch(command)` on supported builds only; installer URLs stay in the main process
 - `openFileDialog(request)`
 - `pickFileFromDialog(request)` (open + read file payload)
 - `saveFileToDialog(request)` (save binary payload via native dialog)
@@ -228,20 +246,28 @@ The Podcast Downloads scenario runs with `pnpm --filter @noquitlingo/desktop dia
 
 ## Package Installer
 
-### Windows
+### Private podcast transcription
 
-Windows x64 ships the Web UI with Electron. It connects to NoQuitLingo Cloud or a self-hosted server. Neither Python service is built or shipped. Native linked dictionaries, downloads and client caches remain available. Local-Only profiles and their backup/restore tools still require a local backend and are not available in this package.
+Windows, macOS and Linux use a bundled Rust audio decoder. No separate
+FFmpeg installation is needed. Local-Only keeps its existing executor.
 
-For private podcast transcripts, open **Settings → Content & Playback → Podcast transcription → On this device**. Cloud remains the default. Select and download a model, then download an episode. Choosing a different model does not download it or change existing transcripts.
+In a signed-in session, open **Settings → Content & Playback → Podcast transcription → On this device**. Cloud remains the default. Select and download a model, then download an episode. Choosing a different model does not download it or change existing transcripts.
 
 - **Cohere Transcribe 2.0 Nano** (528 MB) and **Full** (2.35 GB) support word timing and optional spoken-word highlighting.
+
+Windows x64 also supports:
+
 - **Faster Whisper large-v3** (3.09 GB) runs on CPU. Its download includes speech detection; Whisper supplies word timing.
 - **Fun-ASR-Nano-2512** (1.16 GB) uses its own trained CTC head. Its highlights follow token emissions, which can be shorter than the spoken word.
 - **Qwen3-ASR 1.7B** (4.03 GB including **Qwen3 Forced Aligner 0.6B**) uses the aligner for word timing. The aligner and Fun-ASR timing run on CPU even when a GPU is selected for recognition.
 
 In **Podcast → Downloads**, click the Intensive Listening book to transcribe offline. Click the spinner to cancel, or click the finished book to listen. Right-click or hold the book to retranscribe or remove the private transcript. Removing a model keeps saved transcripts intact.
 
-The packaged Windows x64 engine uses Windows Media Foundation and requires the Microsoft Visual C++ x64 runtime 14.40 or later. Auto can use Vulkan or CPU; you can also pin CPU or a detected GPU. No CUDA installation is required. See [On-device podcast transcription](../../docs/playbooks/podcast-transcription-deployment-modes.md#on-device-transcription-on-windows-x64) for limits and privacy boundaries.
+Auto can use Metal on Apple silicon, Vulkan on Windows or a discrete Linux GPU, or CPU. You can also pin CPU or a listed GPU. No CUDA installation is required. See [On-device podcast transcription](../../docs/playbooks/podcast-transcription-deployment-modes.md#on-device-podcast-transcription) for limits and privacy boundaries.
+
+### Windows
+
+Windows x64 ships the Web UI with Electron. It connects to NoQuitLingo Cloud or a self-hosted server. Neither Python service is built or shipped. Native linked dictionaries, downloads and client caches remain available. Local-Only profiles and their backup/restore tools still require a local backend and are not available in this package. The native transcription engine requires the Microsoft Visual C++ x64 runtime 14.40 or later.
 
 For a Cloud-enabled unsigned build, install Visual Studio 2022 C++ x64 tools with CMake and Ninja, and the pinned Rust toolchain. The first build fetches pinned native sources and the Windows ONNX Runtime binding, not model weights. Run from the repository root:
 
@@ -332,16 +358,16 @@ may be skipped on a known-blocked developer host; release CI uses the separate
 - Workflow: `.github/workflows/desktop-release.yml`
 - Push a new `desktop-vX.Y.Z` (Stable) or `desktop-vX.Y.Z-beta.N` (Preview) tag on a merged commit matching the package version and bundled release notes. This builds Windows x64, macOS Apple Silicon and Linux amd64. Approve macOS signing and notarization in the protected environment.
 - After all three builds pass, the workflow creates **one draft** with the unsigned `.exe`, notarized `.dmg`, `.deb`, their checksums and the Windows blockmap and `latest.yml`. Do not pre-create the release. Review it and publish manually. See [macOS direct downloads](../../docs/playbooks/desktop-runtime-release.md#macos-direct-downloads) for signing and verification.
-- The Windows update bundle retains `update-manifest.json` in Actions. Publishing a draft does not activate an update. A manual Desktop Release run builds only the selected Windows or Linux rehearsal without creating a draft.
+- The draft also includes a macOS updater ZIP and one `update-manifest.json` covering Windows NSIS and its companions, the Mac ZIP and the Linux DEB. The DMG is for first installs. Publishing a draft does not activate an update. A manual Desktop Release run builds only the selected Windows or Linux rehearsal without creating a draft.
 - Required Linux repository variable:
   - `LUMORALINGO_DESKTOP_LINUX_MAINTAINER`: `Name <email@example.com>`
-- Linux release artifacts: verified `.deb`, `*.deb.sha256`, and `latest-linux.yml`
+- Linux staging artifacts: verified `.deb`, `*.deb.sha256`, `latest-linux.yml` and target metadata for the combined manifest.
 - Linux builds run on the fixed `ubuntu-22.04` baseline to avoid accidentally
   raising the sidecars' glibc requirement through a floating runner image.
 
 Run `.github/workflows/desktop-build.yml` manually for Windows checks and packaging, a verified Linux `.deb`, and an ad-hoc Apple Silicon DMG. Leave Windows-only beta publication off for the full rehearsal. The ad-hoc DMG is not notarized and is not for public distribution.
 
-After an initial manual install, use **Settings → About** to check for updates, change channels or turn off startup checks. The official catalog selects a compatible version independently of the connected learning server. **Update** downloads and verifies the installer, closes the app and restarts it. Windows may still prompt for confirmation. The checksums verify content, not publisher identity. See [Windows release detection](../../docs/playbooks/desktop-runtime-release.md#windows-release-detection).
+On official Windows x64, Apple Silicon and Linux amd64 builds, use **Settings → About** to check for updates, change channels or turn off startup checks. The Update Center selects a compatible version independently of the learning server. **Update now** downloads and verifies the selected release, installs it and restarts the app. The operating system may ask for permission. Linux requires the installed Debian package and a working PolicyKit agent. The release proof does not replace platform signing. See [Desktop Update Center](../../docs/playbooks/desktop-runtime-release.md#desktop-update-center).
 
 Before claiming Ubuntu 22.04, 24.04, or 26.04 support, install the exact same
 checksum-identified `.deb` in clean VMs for all three releases and verify

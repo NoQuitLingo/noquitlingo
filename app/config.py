@@ -77,23 +77,6 @@ class Settings(BaseSettings):
     PODCAST_AUDIO_RELAY_ALLOWED: bool = True
     BETA_OPT_IN_AVAILABLE: bool = True
 
-    # An official catalog is opt-in. Learning servers never inherit publishing access.
-    UPDATE_CENTER_ENABLED: bool = False
-    UPDATE_PUBLISHER_KEY: SecretStr = SecretStr("")
-    UPDATE_DEFAULT_CHANNEL: Literal["stable", "preview"] = "stable"
-    UPDATE_ENABLED_CHANNELS: list[Literal["stable", "preview"]] = ["stable", "preview"]
-    UPDATE_MIRROR_REPOSITORY: Literal["NoQuitLingo/noquitlingo"] = (
-        "NoQuitLingo/noquitlingo"
-    )
-
-    @model_validator(mode="after")
-    def validate_update_channels(self):
-        if self.UPDATE_DEFAULT_CHANNEL not in self.UPDATE_ENABLED_CHANNELS:
-            raise ValueError("The default update channel must be enabled")
-        if len(set(self.UPDATE_ENABLED_CHANNELS)) != len(self.UPDATE_ENABLED_CHANNELS):
-            raise ValueError("Duplicate update channel")
-        return self
-
     # Observability. Self-host production selects JSON; local development keeps
     # a readable console adapter unless explicitly overridden.
     LOG_FORMAT: str = "console"
@@ -101,6 +84,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     # Self-hosted Beta: no live calls until the operator lists models.
     LIVE_ASSISTANT_ENABLED_MODELS: Annotated[list[AssistantModelId], NoDecode] = []
+    LIVE_ASSISTANT_DIAGNOSTICS: bool = False
 
     @field_validator("LIVE_ASSISTANT_ENABLED_MODELS", mode="before")
     @classmethod

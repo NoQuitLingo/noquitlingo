@@ -16,12 +16,15 @@ import {
   PhoneOff,
   Play,
   Video,
+  Volume1,
   Volume2,
+  VolumeX,
   type LucideIcon,
 } from "lucide-react-native";
 import { useI18n } from "@noquitlingo/i18n/react";
 import type {
   AssistantController,
+  AssistantMessageInputProps,
   View as AssistantView,
 } from "@noquitlingo/shared/assistant";
 import { useDockedPlayback } from "../../../lib/mobileWindowInsets";
@@ -199,6 +202,8 @@ export function AssistantCallControls({
   motion,
   speaker,
   messages,
+  outputMute,
+  onOutputMute,
   onSpeaker,
   onMic,
   onCamera,
@@ -211,6 +216,8 @@ export function AssistantCallControls({
   motion: boolean;
   speaker: boolean | null;
   messages: boolean;
+  outputMute: AssistantMessageInputProps["mute"];
+  onOutputMute: () => void;
   onSpeaker: () => void;
   onMic: () => void;
   onCamera: () => void;
@@ -262,6 +269,14 @@ export function AssistantCallControls({
                 )}
                 tone={speaker ? "active" : "dimmed"}
                 onPress={onSpeaker}
+              />
+            )}
+            {outputMute && (
+              <Control
+                icon={outputMute.muted ? VolumeX : Volume1}
+                label={outputMute.label}
+                tone={outputMute.muted ? "selected" : undefined}
+                onPress={onOutputMute}
               />
             )}
             <Control

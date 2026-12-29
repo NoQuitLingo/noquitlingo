@@ -28,6 +28,13 @@ extraResources:
     to: archive-tools
     filter:
       - "**/*"
+  # FileSet roots exclude node_modules. Keep it below the platform directory.
+  # Native packaging runs on the target host, checked by afterPack.
+  - from: resources/podcast-transcriber
+    to: podcast-transcriber
+    filter:
+      - "${platform}-${arch}/**/*"
+afterPack: ./scripts/verify-packaged-transcriber.mjs
 asar: true
 win:
   # Vite bundles the workspace code. Keep only the external updater tree and
@@ -52,11 +59,6 @@ win:
         - "**/*"
         - "!sw.js"
         - "!workbox-*.js"
-    # FileSet roots exclude node_modules. Keep it below the platform directory.
-    - from: resources/podcast-transcriber
-      to: podcast-transcriber
-      filter:
-        - "win32-x64/**/*"
   icon: assets/icons/app-icon.ico
   # Keep the app icon and version resources without signing the binaries.
   signExecutable: false
@@ -69,6 +71,10 @@ win:
   target:
     - nsis
 mac:
+  entitlements: assets/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: NoQuitLingo uses the microphone for voice practice and dictation when you start recording.
+    NSCameraUsageDescription: NoQuitLingo uses the camera when you choose to share it with the live assistant.
   files: &sidecarFiles
     - out/**
     - package.json

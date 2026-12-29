@@ -7,7 +7,12 @@ import {
   screen,
   userEvent,
 } from "@testing-library/react-native";
-import { Modal, ScrollView, StyleSheet } from "react-native";
+import {
+  KeyboardAvoidingView,
+  Modal,
+  ScrollView,
+  StyleSheet,
+} from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import {
@@ -19,10 +24,14 @@ import {
 jest.mock("lucide-react-native", () => ({
   ArrowRight: "ArrowRight",
   Check: "Check",
+  ChevronDown: "ChevronDown",
   ChevronLeft: "ChevronLeft",
+  ChevronRight: "ChevronRight",
+  Cloud: "Cloud",
   Eye: "Eye",
   EyeOff: "EyeOff",
-  Settings2: "Settings2",
+  Mail: "Mail",
+  Server: "Server",
   X: "X",
 }));
 
@@ -71,36 +80,41 @@ function createActions(): jest.Mocked<LoginSurfaceActions> {
 }
 
 describe("LoginSurface", () => {
-  it("renders a compact login shell without legacy branding or diagnostics", () => {
+  it("opens on the method picker with a Cloud selector, not the password form", () => {
     const actions = createActions();
 
     renderLoginSurface(<LoginSurface actions={actions} state={baseState} />);
 
-    expect(screen.queryByText("NoQuitLingo")).toBeNull();
-    expect(screen.queryByText("NoQuitLingo English Platform")).toBeNull();
-    expect(screen.queryByText(/SYSTEM_READY/)).toBeNull();
-    expect(screen.getByText("Sign-in options")).toBeTruthy();
-    expect(screen.queryByText("Server")).toBeNull();
-    expect(screen.getByRole("header", { name: "Sign in" })).toBeVisible();
-    expect(screen.queryByText("Continue where you left off.")).toBeNull();
+    expect(screen.getByText("NoQuitLingo")).toBeVisible();
+    expect(screen.getByRole("header", { name: "Welcome" })).toBeVisible();
+    expect(screen.getByText("NoQuitLingo Cloud")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Sign in with email" }),
+    ).toBeVisible();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.queryByText("Create account")).toBeNull();
 
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
   });
 
-  it("shows a neutral heading and standalone Create account action in Simplified Chinese", async () => {
+  it("offers invitation signup from Welcome in Simplified Chinese", async () => {
     const actions = createActions();
     const runtime = await createI18nRuntime({ locale: "zh-CN" });
 
     renderLoginSurface(
       <I18nProvider runtime={runtime}>
-        <LoginSurface actions={actions} state={baseState} />
+        <LoginSurface
+          actions={actions}
+          state={baseState}
+          showCreateAccount
+          requiresInvite
+        />
       </I18nProvider>,
     );
 
-    expect(
-      screen.getByRole("header", { name: "登录 NoQuitLingo" }),
-    ).toBeVisible();
+    expect(screen.getByRole("header", { name: "欢迎使用" })).toBeVisible();
+    expect(screen.getByText("有邀请码？")).toBeVisible();
     await userEvent
       .setup()
       .press(screen.getByRole("button", { name: "创建账号" }));
@@ -128,14 +142,16 @@ describe("LoginSurface", () => {
       />,
     );
 
-    expect(screen.getAllByText("Sign-in options")).toHaveLength(2);
-    expect(screen.getByText("Saved session expired.")).toBeTruthy();
-    expect(screen.getByText("Server for email sign-in")).toBeTruthy();
     expect(
-      screen.queryByText(
-        "Choose where manual email sign-in sends your credentials.",
-      ),
-    ).toBeNull();
+      screen.getByRole("header", { name: "Accounts & servers" }),
+    ).toBeVisible();
+    expect(screen.getByText("Saved Accounts")).toBeVisible();
+    expect(screen.getByText("Saved session expired.")).toBeVisible();
+    expect(screen.getByText("Server")).toBeVisible();
+    expect(
+      screen.getByRole("radio", { name: "NoQuitLingo Cloud" }),
+    ).toBeChecked();
+    expect(screen.queryByRole("button", { name: "Save server" })).toBeNull();
 
     fireEvent.press(screen.getByLabelText(/Use reader@example.com/));
     expect(actions.useSavedAccount).toHaveBeenCalledWith("reader");
@@ -165,16 +181,16 @@ describe("LoginSurface", () => {
       <LoginSurface
         actions={actions}
         state={{ ...baseState, mode: "add-account" }}
+        showCreateAccount
       />,
     );
 
     fireEvent.press(screen.getByLabelText("Back to account manager"));
     expect(actions.openAccountManager).toHaveBeenCalledTimes(1);
     expect(screen.queryByText("Back to account manager")).toBeNull();
+    expect(screen.getByText("Need a new account?")).toBeVisible();
     expect(
-      screen.getByRole("button", {
-        name: "Need a new account? Create account",
-      }),
+      screen.getByRole("button", { name: "Create account" }),
     ).toBeVisible();
     expect(
       StyleSheet.flatten(
@@ -183,7 +199,7 @@ describe("LoginSurface", () => {
     ).toEqual(expect.objectContaining({ justifyContent: "center" }));
   });
 
-  it("centers the ordinary sign-in form inside asymmetric safe areas", () => {
+  it("centers Welcome inside asymmetric safe areas", () => {
     const actions = createActions();
 
     const rendered = renderLoginSurface(
@@ -200,6 +216,49 @@ describe("LoginSurface", () => {
     });
   });
 
+  it("keeps the email form scrollable and returns to the method picker", () => {
+    const actions = createActions();
+    const rendered = renderLoginSurface(
+      <LoginSurface actions={actions} state={baseState} />,
+    );
+    fireEvent.press(screen.getByTestId("login-email"));
+    expect(rendered.UNSAFE_getByType(KeyboardAvoidingView).props.behavior).toBe(
+      "padding",
+    );
+    const scroll = rendered.UNSAFE_getByType(ScrollView).props;
+    expect(scroll.contentInsetAdjustmentBehavior).toBe("never");
+    expect(scroll.keyboardShouldPersistTaps).toBe("handled");
+    expect(
+      StyleSheet.flatten(scroll.contentContainerStyle).justifyContent,
+    ).toBe("center");
+    fireEvent.press(
+      screen.getByRole("button", { name: "All sign-in methods" }),
+    );
+    expect(actions.changePassword).toHaveBeenCalledWith("");
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    expect(screen.getByRole("header", { name: "Welcome" })).toBeVisible();
+  });
+
+  it("lets only the open sheet handle keyboard avoidance", () => {
+    const rendered = renderLoginSurface(
+      <LoginSurface
+        actions={createActions()}
+        state={{ ...baseState, advancedOpen: true }}
+      />,
+    );
+    const [page, sheet] = rendered.UNSAFE_getAllByType(KeyboardAvoidingView);
+    expect(page.props.enabled).toBe(false);
+    expect(sheet.props.behavior).toBe("padding");
+    const [pageScroll, sheetScroll] = rendered.UNSAFE_getAllByType(ScrollView);
+    expect(
+      StyleSheet.flatten(pageScroll.props.contentContainerStyle).justifyContent,
+    ).toBe("center");
+    expect(sheetScroll.props.keyboardShouldPersistTaps).toBe("handled");
+    expect(sheetScroll.props.automaticallyAdjustKeyboardInsets).not.toBe(true);
+    expect(screen.queryByText("Saved Accounts")).toBeNull();
+    expect(screen.queryByText("Server")).toBeNull();
+  });
+
   it("explains missing credentials when the user submits an empty form", () => {
     const actions = createActions();
 
@@ -210,6 +269,7 @@ describe("LoginSurface", () => {
       />,
     );
 
+    fireEvent.press(screen.getByTestId("login-email"));
     const submitButton = screen.getByRole("button", { name: "Sign in" });
     expect(submitButton).not.toBeDisabled();
     fireEvent.press(submitButton);
@@ -223,6 +283,7 @@ describe("LoginSurface", () => {
 
     renderLoginSurface(<LoginSurface actions={actions} state={baseState} />);
 
+    fireEvent.press(screen.getByTestId("login-email"));
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(true);
     fireEvent.press(screen.getByLabelText("Show password"));
     expect(screen.getByLabelText("Password").props.secureTextEntry).toBe(false);
@@ -246,7 +307,7 @@ describe("LoginSurface", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "Email or password is incorrect.",
     );
-    fireEvent.press(screen.getByText("Sign-in options"));
+    fireEvent.press(screen.getByText("NoQuitLingo Cloud"));
     expect(actions.openAdvanced).toHaveBeenCalledTimes(1);
   });
 

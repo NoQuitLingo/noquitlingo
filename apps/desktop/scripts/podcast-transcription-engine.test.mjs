@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import * as path from "node:path";
 import test from "node:test";
 import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
+import * as runtimePlatform from "../src/main/podcastTranscription/native/platform.mjs";
 import {
   decodeAlignment,
   alignmentWords,
@@ -89,13 +90,90 @@ test("native clips preserve source offsets and mismatched recognizers fail befor
   );
 });
 
+test("dev and packaged builds require the staged host worker, decoder and binding", () => {
+  const resources = path.join("desktop", "resources");
+  const files = new Set();
+  const resolveFor = (platform, arch) =>
+    loadDesktopTs(
+      "main/podcastTranscription/engine.ts",
+      {
+        electron: {},
+        "node:fs": { existsSync: (file) => files.has(file) },
+        "node:path": path,
+        "./timing": {},
+        "./native/platform.mjs": runtimePlatform,
+      },
+      { process: { platform, arch } },
+    ).resolvePodcastTranscriberDirectory;
+
+  for (const [platform, arch, decoder] of [
+    ["win32", "x64", "podcast_decoder.dll"],
+    ["darwin", "arm64", "libpodcast_decoder.dylib"],
+    ["darwin", "x64", "libpodcast_decoder.dylib"],
+    ["linux", "x64", "libpodcast_decoder.so"],
+    ["linux", "arm64", "libpodcast_decoder.so"],
+  ]) {
+    const resolve = resolveFor(platform, arch);
+    const folder = `${platform}-${arch}`;
+    const runtime = path.join(resources, "podcast-transcriber", folder);
+    files.add(path.join(runtime, "utility.mjs"));
+    assert.equal(resolve(resources), undefined);
+    files.add(
+      path.join(
+        runtime,
+        `node_modules/@koromix/koffi-${folder}/${platform}_${arch}/koffi.node`,
+      ),
+    );
+    assert.equal(resolve(resources), undefined);
+    files.add(path.join(runtime, decoder));
+    assert.equal(resolve(resources), runtime);
+  }
+  assert.equal(resolveFor("win32", "arm64")(resources), undefined);
+  assert.equal(resolveFor("linux", "ia32")(resources), undefined);
+});
+
+test("Linux excludes integrated Vulkan from manual selection and Auto, not Metal on macOS", () => {
+  const cpu = { deviceType: "cpu" };
+  const integrated = {
+    deviceType: "igpu",
+    kind: "vulkan",
+    deviceUuid: "intel",
+  };
+  const discrete = {
+    deviceType: "gpu",
+    kind: "vulkan",
+    deviceUuid: "discrete",
+  };
+  const mixed = runtimePlatform.transcriberDevices("linux", [
+    integrated,
+    cpu,
+    discrete,
+  ]);
+  assert.equal(mixed.exact.has("intel"), false);
+  assert.equal(mixed.exact.get(mixed.auto), discrete);
+  assert.equal(
+    runtimePlatform.transcriberDevices("linux", [integrated, cpu]).auto,
+    "cpu",
+  );
+  const metal = { deviceType: "igpu", kind: "metal" };
+  assert.equal(
+    runtimePlatform
+      .transcriberDevices("darwin", [metal, cpu])
+      .exact.get("metal"),
+    metal,
+  );
+});
+
 // A fresh process is required after a native crash; a manual GPU selection
 // must never be silently replaced by another device.
 function exercise(hardware, failure, id = "nano") {
+  const directory = path.resolve("staged-transcriber");
   const attempts = [];
   let running = false;
   const utilityProcess = {
-    fork() {
+    fork(entry, _, options) {
+      assert.equal(entry, path.join(directory, "utility.mjs"));
+      assert.equal(options.cwd, directory);
       assert.equal(running, false);
       running = true;
       const child = new EventEmitter();
@@ -122,11 +200,13 @@ function exercise(hardware, failure, id = "nano") {
     "main/podcastTranscription/engine.ts",
     {
       electron: { utilityProcess },
+      "node:fs": {},
       "node:path": path,
       "./timing": { toTimedTranscript: () => ({}) },
+      "./native/platform.mjs": runtimePlatform,
     },
     {
-      process: { env: {}, resourcesPath: "resources" },
+      process: { env: {} },
       setTimeout,
       clearTimeout,
     },
@@ -134,6 +214,7 @@ function exercise(hardware, failure, id = "nano") {
   return {
     attempts,
     result: transcribe(
+      directory,
       "audio",
       { id, modelPath: "model", dependencies: {} },
       hardware,
