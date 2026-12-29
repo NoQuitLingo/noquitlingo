@@ -180,8 +180,8 @@
   "clientCache": {
     "title": "Cache local",
     "description": "Conteúdo temporário da conta atual. A limpeza preserva downloads, registros de aprendizado não sincronizados e o banco de dados local de aprendizado.",
-    "budgetDescription": "Os tamanhos estimam o conteúdo em cache, não o espaço em disco do banco de dados ou do WAL. Os limites do dispositivo são compartilhados entre contas e também estão sujeitos a um limite total.",
-    "usage": "Esta conta: {{used}} · Limite do dispositivo: {{limit}}",
+    "budgetDescription": "Os tamanhos estimam o conteúdo em cache, não o espaço em disco do banco de dados ou do WAL.",
+    "usage": "Esta conta: {{used}}",
     "unknown": "Indisponível",
     "clearAll": "Limpar todo o cache temporário",
     "clearTitle": "Limpar {{category}}?",

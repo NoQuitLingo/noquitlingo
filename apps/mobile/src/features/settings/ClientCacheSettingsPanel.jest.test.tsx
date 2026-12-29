@@ -33,7 +33,7 @@ beforeEach(() => confirm.mockReset());
 
 it("shows the total and clears content and pages after native confirmation", async () => {
   const { pages, invalidate } = setup();
-  await screen.findByText(/This account: 2 KB · Device limit: 448 MB/);
+  await screen.findByText("This account: 2 KB");
   expect(screen.getByText("All temporary cache")).toBeTruthy();
   expect(screen.queryByText("Page images")).toBeNull();
   confirm.mockResolvedValue(true);

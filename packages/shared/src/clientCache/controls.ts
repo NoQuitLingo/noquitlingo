@@ -10,7 +10,7 @@ export interface ClientCacheUsageRow {
   category: ClientCacheCategory;
   /** Payload/indexed media bytes, not SQLite allocated pages or WAL size. */
   usage: CacheUsage | null;
-  maxBytes: number;
+  maxBytes: number | null;
 }
 type ImageOwner = Pick<MediaReadCache, "usage" | "invalidateScope">;
 

@@ -1,8 +1,9 @@
 import type { CacheValidators, CacheUsage, CacheDenialReason } from "../types";
 
+/** A null aggregate limit disables eviction for that dimension. */
 export interface MediaCacheLimits {
-  readonly maxEntries: number;
-  readonly maxBytes: number;
+  readonly maxEntries: number | null;
+  readonly maxBytes: number | null;
   readonly maxEntryBytes: number;
   readonly maxRequests: number;
   readonly freshMs: number;
@@ -12,8 +13,8 @@ export interface MediaCacheLimits {
 
 /** Rebuildable raster caches only. Audio downloads and documents are not members. */
 export const MEDIA_CACHE_LIMITS = Object.freeze({
-  maxEntries: 600,
-  maxBytes: 128 * 1024 * 1024,
+  maxEntries: null,
+  maxBytes: null,
   maxEntryBytes: 8 * 1024 * 1024,
   maxRequests: 4,
   freshMs: 24 * 60 * 60 * 1000,
@@ -21,7 +22,7 @@ export const MEDIA_CACHE_LIMITS = Object.freeze({
   retainMs: 30 * 24 * 60 * 60 * 1000,
 });
 
-/** Separate native page-image store; never spends the cover cache's quota. */
+/** Separate native page-image store with its own entry and byte quotas. */
 export const PAGE_IMAGE_CACHE_LIMITS = Object.freeze({
   ...MEDIA_CACHE_LIMITS,
   maxEntries: 128,

@@ -19,7 +19,7 @@ const rows: ClientCacheSettingsViewData["rows"] = [
   {
     category: "cover-images",
     usage: { entries: 126, bytes: 38.2 * 1024 * 1024 },
-    maxBytes: 128 * 1024 * 1024,
+    maxBytes: null,
   },
   {
     category: "page-images",
@@ -31,7 +31,6 @@ const rows: ClientCacheSettingsViewData["rows"] = [
 const ready: ClientCacheSettingsViewData = {
   rows,
   totalUsedBytes: 140.9 * 1024 * 1024,
-  totalLimitBytes: 576 * 1024 * 1024,
   status: "ready",
   busy: null,
   feedback: null,

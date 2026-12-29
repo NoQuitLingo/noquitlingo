@@ -180,8 +180,8 @@
   "clientCache": {
     "title": "Lokaler Cache",
     "description": "Temporäre Inhalte des aktuellen Kontos. Beim Leeren bleiben Downloads, nicht synchronisierte Lerndaten und die lokale Lerndatenbank erhalten.",
-    "budgetDescription": "Die Größen schätzen Cache-Inhalte, nicht den Speicherplatz der Datenbank oder des WAL. Gerätebudgets werden von allen Konten geteilt; zusätzlich gilt eine Gesamtgrenze.",
-    "usage": "Dieses Konto: {{used}} · Gerätelimit: {{limit}}",
+    "budgetDescription": "Die Größen schätzen Cache-Inhalte, nicht den Speicherplatz der Datenbank oder des WAL.",
+    "usage": "Dieses Konto: {{used}}",
     "unknown": "Nicht verfügbar",
     "clearAll": "Gesamten temporären Cache leeren",
     "clearTitle": "{{category}} leeren?",

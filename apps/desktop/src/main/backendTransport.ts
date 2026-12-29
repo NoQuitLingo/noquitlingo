@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { ipcMain, net, protocol, session, type WebContents } from "electron";
 import { normalizeBackendOrigin } from "@noquitlingo/shared/accounts";
+import { isManagedCoverDeliveryUrl } from "@noquitlingo/shared/client-cache";
 import { MAIN_IPC_CHANNELS } from "../shared/mainIpcChannels";
 
 export const BACKEND_SCHEME = "noquitlingo-api";
@@ -135,10 +136,24 @@ export function createBackendTransport(
         signal: request.signal,
       } as const;
       try {
-        return await net.fetch(
-          `${route.base}${url.pathname}${url.search}`,
-          init,
-        );
+        const target = `${route.base}${url.pathname}${url.search}`;
+        const response = await net.fetch(target, init);
+        // Electron's protocol bridge defaults a missing MIME to text/plain.
+        // A bodyless 304 may omit it, but managed covers are always WebP.
+        if (
+          response.status === 304 &&
+          !response.headers.has("Content-Type") &&
+          isManagedCoverDeliveryUrl(target, route.base)
+        ) {
+          const responseHeaders = new Headers(response.headers);
+          responseHeaders.set("Content-Type", "image/webp");
+          return new Response(null, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: responseHeaders,
+          });
+        }
+        return response;
       } catch {
         return Response.error();
       }

@@ -268,33 +268,23 @@ it("refuses business/JSON databases and rebuilds only its own cache schema", asy
   });
 });
 
-it("enforces the binary byte budget across all accounts, not JSON payload size", async () => {
+it("retains covers across accounts beyond the former count and byte limits", async () => {
   const index = await createSqliteMediaIndex(open().driver);
-  for (let i = 1; i <= 20; i++)
+  const bytes = 256 * 1024;
+  for (let i = 1; i <= 601; i++)
     await index.commit(
       entry({
         key: key(i),
         fileId: fileId(i),
-        scope: i < 10 ? "account-a" : "account-b",
-        bytes: MEDIA_CACHE_LIMITS.maxEntryBytes,
+        scope: i === 1 ? "account-a" : "account-b",
+        bytes,
         accessedAt: 100 + i,
       }),
       0,
-      200,
+      100 + i,
     );
-  expect(await index.usage()).toEqual({
-    entries: 16,
-    bytes: MEDIA_CACHE_LIMITS.maxBytes,
-  });
-  expect((await index.read("account-a", key(1), 201)).entry).toBeNull();
-  expect((await index.read("account-b", key(20), 201)).entry).not.toBeNull();
-  expect(
-    await index.commit(
-      entry({ key: key(21), bytes: MEDIA_CACHE_LIMITS.maxEntryBytes + 1 }),
-      0,
-      200,
-    ),
-  ).toBe("rejected");
+  expect(await index.usage()).toEqual({ entries: 601, bytes: 601 * bytes });
+  expect((await index.read("account-a", key(1), 702)).entry).not.toBeNull();
 });
 
 it("fences only the invalidated resource across reopen, then fences every account writer on clear", async () => {

@@ -9,6 +9,16 @@ import { _electron as electron } from "playwright";
 // No CORS middleware on either server: ordinary cross-origin reads must fail.
 const requests = [];
 const upgrades = [];
+const coverPath = "/api/content/delivery/cover/13/cover-thumb";
+const pinnedCoverPath = `${coverPath}?v=comic-1`;
+const coverHeaders = {
+  ETag: `"${"a".repeat(64)}"`,
+  "Last-Modified": "Wed, 21 Oct 2015 07:28:00 GMT",
+  "Cache-Control": "private, max-age=0",
+  "X-NoQuitLingo-Local-Retention": "v1",
+  "X-NoQuitLingo-Content-Key": "book-cover/13/cover-thumb",
+  "X-NoQuitLingo-Content-Revision": "comic-1",
+};
 let stream;
 function fixture() {
   const server = createServer(async (req, res) => {
@@ -36,6 +46,14 @@ function fixture() {
     if (req.url === "/api/range") {
       res.writeHead(206, { "Content-Range": "bytes 2-5/8", ETag: '"v1"' });
       return res.end("cdef");
+    }
+    if (
+      (req.url === pinnedCoverPath || req.url === coverPath) &&
+      req.headers["if-none-match"] === coverHeaders.ETag
+    ) {
+      if (req.url === coverPath) res.setHeader("Content-Type", "text/plain");
+      res.writeHead(304, coverHeaders);
+      return res.end();
     }
     if (req.url === "/api/stream") {
       stream = res;
@@ -164,6 +182,33 @@ try {
   assert.equal(chunk.headers["upload-offset"], "4");
   assert.equal(chunk.body, "chunk");
   assert.equal(range.headers.range, "bytes=2-5");
+
+  // Only an omitted MIME may be filled in. An explicit text/plain must
+  // still reach the renderer so managed cover validation can reject it.
+  for (const [path, mime] of [
+    [pinnedCoverPath, "image/webp"],
+    [coverPath, "text/plain"],
+  ]) {
+    const cover = await page.evaluate(
+      async ({ url, etag }) => {
+        const response = await fetch(url, {
+          headers: { "If-None-Match": etag },
+        });
+        return {
+          status: response.status,
+          bytes: (await response.arrayBuffer()).byteLength,
+          headers: Object.fromEntries(response.headers),
+        };
+      },
+      { url: `${route}${path}`, etag: coverHeaders.ETag },
+    );
+    assert.equal(cover.status, 304);
+    assert.equal(cover.bytes, 0);
+    assert.equal(cover.headers["content-type"], mime);
+    for (const [name, value] of Object.entries(coverHeaders)) {
+      assert.equal(cover.headers[name.toLowerCase()], value);
+    }
+  }
 
   // The first event must reach the renderer before the server ends the body.
   const first = await page.evaluate(async (base) => {

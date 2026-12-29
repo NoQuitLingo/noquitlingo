@@ -180,8 +180,8 @@
   "clientCache": {
     "title": "Bộ nhớ đệm cục bộ",
     "description": "Nội dung tạm của tài khoản hiện tại. Khi dọn dẹp, các bản tải xuống, nhật ký học chưa đồng bộ và cơ sở dữ liệu học cục bộ vẫn được giữ lại.",
-    "budgetDescription": "Dung lượng là ước tính nội dung đệm, không phải dung lượng đĩa của cơ sở dữ liệu hay WAL. Hạn mức thiết bị được dùng chung giữa các tài khoản và còn chịu giới hạn tổng.",
-    "usage": "Tài khoản này: {{used}} · Giới hạn thiết bị: {{limit}}",
+    "budgetDescription": "Dung lượng là ước tính nội dung đệm, không phải dung lượng đĩa của cơ sở dữ liệu hay WAL.",
+    "usage": "Tài khoản này: {{used}}",
     "unknown": "Không khả dụng",
     "clearAll": "Xóa toàn bộ bộ nhớ đệm tạm",
     "clearTitle": "Xóa {{category}}?",

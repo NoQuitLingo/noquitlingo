@@ -341,8 +341,13 @@ caller-selected paths.
 
 | Store             | Entries |   Total | Single file | Requests | Fresh / display / retain |
 | ----------------- | ------: | ------: | ----------: | -------: | ------------------------ |
-| Covers/thumbnails |     600 | 128 MiB |       8 MiB |        4 | 1 / 7 / 30 days          |
+| Covers/thumbnails |  No cap |  No cap |       8 MiB |        4 | 1 / 7 / 30 days          |
 | Page images       |     128 | 256 MiB |      16 MiB |        2 | 1 / 7 / 30 days          |
+
+Web, Desktop and Mobile do not evict covers by count or total bytes. The
+per-file bound, temporary expiry, account clear, authorization and repair rules
+still apply. Browser or device storage can still be reclaimed. Keep disk retention
+separate from the bounded warm leases and [background preparation](local-data.md#preparation-and-observation).
 
 A media `cacheOnly` read restores eligible local bytes without fetching or
 revalidating, and returns a null file on miss/expiry. It shares the existing scope,
@@ -445,6 +450,9 @@ renewal may return the image directly after delivery is disabled; it must keep t
 original validator. After server fallback or direct-image renewal, a missing-byte
 304 repair stays on that exact server route rather than probing the edge again.
 Managed images require a strong digest ETag and the prepared WebP byte bound.
+On Desktop, the custom protocol supplies `image/webp` only when an upstream
+managed-cover `304` omitted `Content-Type`; otherwise Electron invents
+`text/plain`. Never overwrite explicit MIME types or relax renderer validation.
 Approved v3 direct/negotiated bytes and 304 carry `private, max-age=0` plus the
 validated local-retention key/revision binding. Unapproved legacy no-store bytes
 remain transient. Capabilities and descriptors remain ephemeral. Authoritative
@@ -673,9 +681,8 @@ page-image owners.
 ## Settings, Diagnostics, And Privacy
 
 `createClientCacheControls` reports usage and clears one captured account/domain
-lease. Settings display the current account's combined disposable cache usage
-against the sum of the device-wide JSON, cover-image, and (where available)
-page-image limits; they do not report an all-account disk footprint. The single
+lease. Settings display the current account's combined disposable cache usage,
+not a device limit or an all-account disk footprint. The single
 Clear action retires all three owned caches for that account, including covers
 and page images. An A to B to A transition cancels a prepared clear. JSON-domain
 clearing also retires associated temporary raster owners, while preserving

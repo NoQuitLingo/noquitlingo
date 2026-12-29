@@ -1,5 +1,4 @@
 import {
-  MEDIA_CACHE_LIMITS,
   hasRevisionRetention,
   isMediaEntry,
   type MediaEntry,
@@ -133,37 +132,8 @@ export async function createIndexedDbMediaIndex(): Promise<
           (!hasRevisionRetention(entry) && entry.retainUntil <= now)
         )
           return "rejected";
-        const store = tx.objectStore("entries");
-        store.put(entry);
-        const entries = (await rows(tx))
-          .filter((row) => {
-            if (
-              (hasRevisionRetention(row) || row.retainUntil > now) &&
-              isMediaEntry(row)
-            )
-              return true;
-            store.delete([row.scope, row.key]);
-            return false;
-          })
-          .sort(
-            (a, b) =>
-              b.accessedAt - a.accessedAt ||
-              (a.scope < b.scope ? -1 : a.scope > b.scope ? 1 : 0) ||
-              (a.key < b.key ? -1 : a.key > b.key ? 1 : 0),
-          );
-        let bytes = 0;
-        let stored = false;
-        entries.forEach((row, i) => {
-          bytes += row.bytes;
-          if (
-            i >= MEDIA_CACHE_LIMITS.maxEntries ||
-            bytes > MEDIA_CACHE_LIMITS.maxBytes
-          )
-            store.delete([row.scope, row.key]);
-          else if (row.scope === entry.scope && row.key === entry.key)
-            stored = true;
-        });
-        return stored ? "stored" : "rejected";
+        tx.objectStore("entries").put(entry);
+        return "stored";
       }),
     invalidate: (scope, key) =>
       transaction(async (tx) => {

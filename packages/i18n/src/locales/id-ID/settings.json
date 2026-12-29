@@ -180,8 +180,8 @@
   "clientCache": {
     "title": "Cache lokal",
     "description": "Konten sementara akun saat ini. Pembersihan tetap menyimpan unduhan, catatan belajar yang belum disinkronkan, dan basis data belajar lokal.",
-    "budgetDescription": "Ukuran memperkirakan konten cache, bukan ruang disk basis data atau WAL. Batas perangkat dibagi oleh semua akun dan juga tunduk pada batas keseluruhan.",
-    "usage": "Akun ini: {{used}} · Batas perangkat: {{limit}}",
+    "budgetDescription": "Ukuran memperkirakan konten cache, bukan ruang disk basis data atau WAL.",
+    "usage": "Akun ini: {{used}}",
     "unknown": "Tidak tersedia",
     "clearAll": "Bersihkan semua cache sementara",
     "clearTitle": "Bersihkan {{category}}?",

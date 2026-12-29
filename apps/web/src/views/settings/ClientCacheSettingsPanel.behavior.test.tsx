@@ -48,7 +48,7 @@ it("keeps pre-release audio migration out of Desktop Settings", async () => {
 
 it("shows the account total and clears content and covers after confirmation", async () => {
   const { invalidate, covers } = setup();
-  await screen.findByText(/This account: 1 KB · Device limit: 320 MB/);
+  await screen.findByText("This account: 1 KB");
   expect(
     screen.getByRole("heading", { name: "All temporary cache" }),
   ).toBeInTheDocument();

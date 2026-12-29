@@ -100,7 +100,6 @@ export function ClientCacheSettingsPanelView({
                     : "settings:clientCache.unknown",
                 )
               : formatter.formatFileSize(data.totalUsedBytes),
-          limit: formatter.formatFileSize(data.totalLimitBytes),
         })}
       >
         <DialogButton

@@ -214,6 +214,8 @@ function openIndex(db: CacheSqlDatabase, limits: MediaCacheLimits): MediaIndex {
             entry.retention ? JSON.stringify(entry.retention) : null,
           ],
         );
+        const { maxEntries, maxBytes } = limits;
+        if (maxEntries === null && maxBytes === null) return "stored";
         const rows = await tx.all<{
           scope: string;
           key: string;
@@ -224,7 +226,10 @@ function openIndex(db: CacheSqlDatabase, limits: MediaCacheLimits): MediaIndex {
         let bytes = 0;
         for (let i = 0; i < rows.length; i++) {
           bytes += rows[i].bytes;
-          if (i >= limits.maxEntries || bytes > limits.maxBytes)
+          if (
+            (maxEntries !== null && i >= maxEntries) ||
+            (maxBytes !== null && bytes > maxBytes)
+          )
             await tx.run(
               "DELETE FROM media_entries WHERE scope = ? AND key = ?",
               [rows[i].scope, rows[i].key],

@@ -37,48 +37,81 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
         runtime.setScope(scope);
         disposers.push(() => runtime.dispose());
         const context = await runtime.context();
-        let recipe!: PreparationRecipe;
-        vi.spyOn(runtime, "registerRecipe").mockImplementation((registered) => {
-          recipe = registered;
-          return () => undefined;
+        const recipes = new Map<string, PreparationRecipe>();
+        vi.spyOn(runtime, "registerRecipe").mockImplementation((recipe) => {
+          recipes.set(recipe.id, recipe);
+          return () => recipes.delete(recipe.id);
         });
         const prepare = vi.fn().mockResolvedValue(true);
         registerThumbnailPreparation(runtime, { prepare });
-        return { runtime, context, recipe, prepare };
+        return {
+          runtime,
+          context,
+          prepare,
+          library: () => recipes.get("library:thumbnails")!.run(context),
+          podcast: () => recipes.get("podcast:thumbnails")!.run(context),
+        };
       }
       return { start };
     }
 
-    it("continues across persisted terminal cursors and cycles families after restart", async () => {
+    it("waits for a feed update after restart and never fills gaps from older episodes", async () => {
       const { start } = await fixture();
       const first = await start();
+      const feed = projectedRecord("podcast-feeds", "7", {
+        image_url: "show.webp",
+      });
       await first.context.commit({
         origin: "remote",
+        checkpoint: {
+          id: "podcast:subscriptions",
+          recipe: 1,
+          cursor: { ids: ["7"] },
+          coverage: "complete",
+          snapshot: null,
+          synchronizedAt: 1,
+        },
         upserts: [
-          projectedRecord("podcast-feeds", "feed", { image_url: "feed.webp" }),
-          projectedRecord("podcast-episodes", "one", { image_url: "one.webp" }),
-          projectedRecord("podcast-episodes", "two", { image_url: "two.webp" }),
-          projectedRecord("library-items", "book", { cover_url: "book.webp" }),
+          feed,
+          ...[
+            {
+              artwork: {
+                image_url: "show.webp",
+                thumbnail_url: "duplicate.webp",
+              },
+            },
+            {},
+            { image_url: "three.webp" },
+            { image_url: "four.webp" },
+            { image_url: "five.webp" },
+            { image_url: "older.webp" },
+          ].map((value, i) =>
+            projectedRecord("podcast-episodes", String(i + 1), value, {
+              parent: "7",
+            }),
+          ),
         ],
       });
-      await first.recipe.run(first.context);
-      expect(
-        (await first.context.checkpoint("library:thumbnails"))?.cursor,
-      ).toEqual({ family: 1, after: null });
       first.runtime.dispose();
 
       const resumed = await start();
-      for (let turn = 0; turn < 4; turn++)
-        await resumed.recipe.run(resumed.context);
-      expect(resumed.prepare.mock.calls.map(([uri]) => uri)).toEqual([
-        "one.webp",
-        "two.webp",
-        "book.webp",
-        "feed.webp",
-      ]);
-      expect(
-        (await resumed.context.checkpoint("library:thumbnails"))?.cursor,
-      ).toEqual({ family: 1, after: null });
+      await resumed.podcast();
+      expect(resumed.prepare).not.toHaveBeenCalled();
+      await resumed.context.commit({ origin: "remote", upserts: [feed] });
+      // Each hit on disk completes a turn without a network acquisition.
+      for (const uri of ["show.webp", "three.webp", "four.webp", "five.webp"]) {
+        await resumed.podcast();
+        expect(resumed.prepare).toHaveBeenCalledExactlyOnceWith(
+          uri,
+          "covers",
+          resumed.context.signal,
+          undefined,
+          { localOnly: true },
+        );
+        resumed.prepare.mockClear();
+      }
+      await resumed.podcast();
+      expect(resumed.prepare).not.toHaveBeenCalled();
     });
 
     it.each(["not-found", "unavailable"] as const)(
@@ -90,30 +123,30 @@ for (const adapter of ["sqlite", "indexeddb"] as const) {
         await first.context.commit({
           origin: "remote",
           upserts: [
-            projectedRecord("podcast-feeds", "a", { image_url: "bad.webp" }),
-            projectedRecord("podcast-feeds", "b", { image_url: "good.webp" }),
+            projectedRecord("library-items", "a", { cover_url: "bad.webp" }),
+            projectedRecord("library-items", "b", { cover_url: "good.webp" }),
           ],
         });
         first.prepare.mockRejectedValueOnce(new CacheReadError(failure));
-        await expect(first.recipe.run(first.context)).resolves.toBe(true);
+        await expect(first.library()).resolves.toBe(true);
         first.runtime.dispose();
 
         const resumed = await start();
-        for (let turn = 0; turn < 5; turn++)
-          await resumed.recipe.run(resumed.context);
-        expect(new Set(resumed.prepare.mock.calls.map(([uri]) => uri))).toEqual(
-          new Set(["good.webp"]),
-        );
+        await expect(resumed.library()).resolves.toBe(false);
+        await resumed.library();
+        expect(resumed.prepare.mock.calls.map(([uri]) => uri)).toEqual([
+          "good.webp",
+        ]);
         await resumed.context.commit({
           origin: "remote",
           upserts: [
-            projectedRecord("podcast-feeds", "a", {
-              artwork: { thumbnail_url: "bad.webp", version: "new" },
+            projectedRecord("library-items", "a", {
+              cover: { thumbnail_url: "bad.webp", version: "new" },
             }),
           ],
         });
-        for (let turn = 0; turn < 4; turn++)
-          await resumed.recipe.run(resumed.context);
+        await resumed.library();
+        await resumed.library();
         expect(resumed.prepare.mock.calls.map(([uri]) => uri)).toContain(
           "bad.webp",
         );

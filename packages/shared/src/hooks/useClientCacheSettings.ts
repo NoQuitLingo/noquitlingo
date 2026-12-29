@@ -5,11 +5,6 @@ import {
   type ClientCacheUsageRow,
 } from "../clientCache/controls";
 import type { ClientReadCache } from "../clientCache/clientReadCache";
-import { CLIENT_CACHE_LIMITS } from "../clientCache/policies";
-import {
-  MEDIA_CACHE_LIMITS,
-  PAGE_IMAGE_CACHE_LIMITS,
-} from "../clientCache/media/types";
 import type { MediaReadCache } from "../clientCache/media/mediaReadCache";
 
 export type ClientCacheClearTarget = ClientCacheCategory | "all";
@@ -115,19 +110,13 @@ export function useClientCacheSettings({
     [refresh],
   );
 
-  // Domain budgets share one JSON limit; image caches have separate limits.
-  // Usage is scoped to the current account, while limits are device-wide.
-  const totalLimitBytes =
-    CLIENT_CACHE_LIMITS.maxBytes +
-    (covers ? MEDIA_CACHE_LIMITS.maxBytes : 0) +
-    (pages ? PAGE_IMAGE_CACHE_LIMITS.maxBytes : 0);
   const totalUsedBytes =
     rows.length > 0 && rows.every((row) => row.usage !== null)
       ? rows.reduce((sum, row) => sum + (row.usage?.bytes ?? 0), 0)
       : null;
 
   return {
-    data: { rows, status, busy, feedback, totalLimitBytes, totalUsedBytes },
+    data: { rows, status, busy, feedback, totalUsedBytes },
     actions: { refresh, clear },
   };
 }

@@ -52,7 +52,7 @@ it("fences only the compound key without scanning, retaining durable resource an
 
   const absent = entry(selected.scope, 9);
   await index.invalidate(selected.scope, absent.key);
-  expect(scans).toHaveBeenCalledTimes(1); // Only the sibling commit enumerated for quota.
+  expect(scans).not.toHaveBeenCalled();
   index.close();
   const reopened = await createIndexedDbMediaIndex();
   cleanup.push(() => reopened.close());

@@ -129,8 +129,9 @@ completed-body validation. Old ticket versions are rejected. Signing-key derivat
 is unchanged; deploy the paired Worker/backend/client cutover together after gates.
 
 Stored content has an explicit `retention.kind: revision` marker bound to its ETag.
-This marker bypasses time-based display/expiry, while existing byte/LRU budgets
-still apply. `retainUntil` is only a deadline for unmarked temporary rows; marked
+This marker bypasses time-based display/expiry. JSON and page images keep their
+byte/LRU budgets; covers have no aggregate count or byte quota. `retainUntil`
+is only a deadline for unmarked temporary rows; marked
 rows store their actual validation time there, never a fabricated future time.
 SQLite adds a nullable JSON marker transactionally; old rows stay temporary.
 Mobile reusable bytes/indexes live in private `client-content/` beneath Documents.
@@ -179,8 +180,15 @@ Statistics uses its published checkpoint for five-minute return-focus freshness 
 thirty-minute clean background freshness. Activity writes and accepted mutations
 coalesce at the five-minute deadline; manual refresh forces acquisition.
 
-Thumbnail and Reading-directory scans commit their scheduling cursor before the
-request. Resource acquisition has a separate revision-bound, durable retry
+Podcast thumbnail preparation follows committed subscription and feed metadata,
+not a scan of saved episodes on startup. Each client checks current membership
+before preparing the show cover and the newest five episode rows per subscribed
+show, using the feed's ordered parent index. Shared show artwork is reused;
+missing images do not extend the window. Older thumbnails load on demand.
+Unsubscribing stops preparation without deleting history or listening progress.
+
+Library cover and Reading-directory scans commit their scheduling cursor before
+the request. Resource acquisition has a separate revision-bound, durable retry
 checkpoint, so a missing first resource cannot starve later entries or become a
 successful preparation receipt. Confirmed denials use a thirty-minute retry
 cooldown; transient failures use exponential backoff up to five minutes.
