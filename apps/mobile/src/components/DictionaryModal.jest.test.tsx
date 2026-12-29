@@ -155,6 +155,7 @@ jest.mock("@noquitlingo/api", () => ({
 }));
 
 let mockPhrasePermission = true;
+const mockRequestPhrasePermission = jest.fn(async () => mockPhrasePermission);
 const mockReviewExplanation = jest.fn<
   () => void,
   [Record<string, unknown>, ContextualLookupStreamHandlers]
@@ -169,7 +170,7 @@ jest.mock("../features/ai-consent/useAiPermissions", () => ({
   useAiFeaturePermission: () => ({
     allowed: mockPhrasePermission,
     canUse: () => mockPhrasePermission,
-    request: async () => mockPhrasePermission,
+    request: mockRequestPhrasePermission,
   }),
 }));
 
@@ -318,7 +319,6 @@ describe("Sentence Study help feedback", () => {
           <MobileSentenceStudyHelpPanel
             sentence={target.text}
             help={help}
-            isCurrent={isCurrent}
             onClose={close}
           />
         ) : null}
@@ -332,6 +332,7 @@ describe("Sentence Study help feedback", () => {
     previousAppState = AppState.currentState;
     AppState.currentState = "active";
     mockPhrasePermission = false;
+    mockRequestPhrasePermission.mockClear();
     mockReviewExplanation.mockReset().mockReturnValue(jest.fn());
   });
 
@@ -341,7 +342,7 @@ describe("Sentence Study help feedback", () => {
     act(() => resetNativeNoticesForTests());
   });
 
-  it("shows only an iconless notice for an uncached explanation without permission", async () => {
+  it("asks in place after a cache miss and keeps help closed on Not now", async () => {
     render(<StudyHelpRequest />);
     await waitFor(() =>
       expect(mockReviewExplanation).toHaveBeenCalledWith(
@@ -364,10 +365,9 @@ describe("Sentence Study help feedback", () => {
       });
     });
 
-    const notice = await screen.findByTestId("native-notice");
-    expect(
-      within(notice).getByText("Please turn on AI explanations in Settings."),
-    ).toBeOnTheScreen();
+    expect(mockRequestPhrasePermission).toHaveBeenCalledTimes(1);
+    expect(mockReviewExplanation).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("native-notice")).toBeNull();
     expect(screen.queryByText("Sentence help")).toBeNull();
     expect(screen.queryByText("Explanation unavailable")).toBeNull();
     expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
@@ -383,6 +383,7 @@ describe("Sentence Study help feedback", () => {
     render(<StudyHelpRequest />);
 
     expect(await screen.findByText(answer)).toBeVisible();
+    expect(mockRequestPhrasePermission).not.toHaveBeenCalled();
     expect(screen.queryByTestId("native-notice")).toBeNull();
   });
 

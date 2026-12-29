@@ -1,7 +1,5 @@
 import UnifiedArticleListView from "../shared/UnifiedArticleListView";
-import { BookOpen } from "lucide-react";
 import type { EpubTocItem } from "@noquitlingo/shared";
-import { useI18n } from "@noquitlingo/i18n/react";
 
 interface StudyProgress {
   studied_count: number;
@@ -55,15 +53,11 @@ interface ArticleListViewProps {
 }
 
 const ArticleListView = (props: ArticleListViewProps) => {
-  const { t } = useI18n();
   return (
     <UnifiedArticleListView
       {...props}
-      title={t("reading:modeTitle")}
-      icon={BookOpen}
       showSearch={true}
       showStats={true}
-      showModeLabel={false}
       // Map Reading Mode specific props to Unified props if names differ
       // ReadingMode passes: articles, isLoading, books, selectedBookFilename, onBookSelect, onArticleClick
       selectedBookId={props.selectedBookFilename}

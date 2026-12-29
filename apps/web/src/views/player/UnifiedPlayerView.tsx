@@ -129,7 +129,10 @@ import {
   scrollStudyBasketItemIntoView,
   StudyBasketPanel,
 } from "./PlayerPanels";
-import PlayerToolbar from "./PlayerToolbar";
+import {
+  IntensiveSessionTools,
+  SubtitleTimingControls,
+} from "../../components/shared/IntensiveSessionTools";
 import { useStudyHighlightSets } from "./useStudyHighlightSets";
 import { usePlayerHotkeys } from "./usePlayerHotkeys";
 import {
@@ -356,8 +359,8 @@ function AudiobookPlayerHeader({
   children?: ReactNode;
 }) {
   return (
-    <header className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 pt-px backdrop-blur-xl">
-      <div className="mx-auto flex max-w-4xl items-center gap-2.5 px-3 py-2.5 sm:gap-4 sm:px-4 sm:py-3">
+    <header className="relative z-20 shrink-0 border-b border-border-default bg-surface-canvas/90 backdrop-blur-xl">
+      <div className="mx-auto flex min-h-[3.75rem] max-w-4xl items-center gap-3 px-3 py-2 sm:px-4">
         <BackIconButton
           label={backLabel}
           title={backLabel}
@@ -3568,9 +3571,22 @@ function UnifiedPlayerSession({
           {transcriptChoices ? (
             <AudiobookTranscriptPicker model={transcriptChoices} />
           ) : null}
-          <div className="hidden sm:block text-xs font-mono text-text-muted uppercase tracking-wider px-2 py-1 bg-surface-card rounded border border-border">
-            {t("player:status.audiobook")}
-          </div>
+          {subtitleSyncedSegments.length > 0 ? (
+            <IntensiveSessionTools
+              menuOpen={showSessionSettings}
+              onToggleMenu={() => setShowSessionSettings((prev) => !prev)}
+              onCloseMenu={() => setShowSessionSettings(false)}
+            >
+              <SubtitleTimingControls
+                subtitleOffsetLabel={formatSubtitleOffset(
+                  subtitleOffsetSeconds,
+                )}
+                stepSeconds={SUBTITLE_OFFSET_STEP_SECONDS}
+                onAdjustSubtitleOffset={adjustSubtitleOffset}
+                onResetSubtitleOffset={resetSubtitleOffset}
+              />
+            </IntensiveSessionTools>
+          ) : null}
         </AudiobookPlayerHeader>
       )}
       {restrictionError ? (
@@ -3586,26 +3602,6 @@ function UnifiedPlayerSession({
             />
           ) : null}
         </div>
-      ) : null}
-
-      {sourceType !== "podcast" && subtitleSyncedSegments.length > 0 ? (
-        <PlayerToolbar
-          sourceType={sourceType}
-          focusListening={false}
-          onSetFocusListening={() => undefined}
-          subtitleOffsetLabel={formatSubtitleOffset(subtitleOffsetSeconds)}
-          subtitleOffsetStepSeconds={SUBTITLE_OFFSET_STEP_SECONDS}
-          onAdjustSubtitleOffset={adjustSubtitleOffset}
-          onResetSubtitleOffset={resetSubtitleOffset}
-          showSessionSettings={showSessionSettings}
-          onToggleSessionSettings={() =>
-            setShowSessionSettings((prev) => !prev)
-          }
-          showHotkeyHelp={showHotkeyHelp}
-          onToggleHotkeyHelp={() => setShowHotkeyHelp((prev) => !prev)}
-          keymapMode={settings.podcastKeymapMode || "vim"}
-          onSetKeymapMode={(mode) => updateSetting("podcastKeymapMode", mode)}
-        />
       ) : null}
 
       {/* Content with optional sidebar */}

@@ -1,5 +1,6 @@
 import { useI18n } from "@noquitlingo/i18n/react";
 import type { AudiobookTranscriptChoicesModel } from "@noquitlingo/shared";
+import { IntensiveTranscriptButton } from "../shared/IntensiveSessionTools";
 import { Dialog, DialogButton } from "../ui/Dialog";
 
 export function AudiobookTranscriptPicker({
@@ -13,14 +14,13 @@ export function AudiobookTranscriptPicker({
   const busy = data.loading || data.saving;
   return (
     <>
-      <button
-        type="button"
+      <IntensiveTranscriptButton
         data-testid="audiobook-transcript-picker-open"
         onClick={actions.open}
-        className="rounded-lg border border-border-default bg-surface-card px-3 py-2 text-sm text-text-primary hover:bg-surface-raisedHover"
+        className="max-w-[45%]"
       >
-        {t("content:transcriptChoices.title")}
-      </button>
+        <span className="truncate">{t("content:transcriptChoices.title")}</span>
+      </IntensiveTranscriptButton>
       <Dialog
         isOpen={data.open}
         onClose={actions.close}

@@ -452,7 +452,7 @@ function ReadyStudyScreen({
     onModeRequested: onHelpModeRequested,
     onClose: studyHelp.close,
   });
-  const helpActive = Boolean(studyHelp.popup);
+  const helpActive = Boolean(studyHelp.popup && !help.hideForPermission);
   const helpMode = helpActive ? help.mode : undefined;
   const helpLoading = helpActive && (help.gating || help.loading);
 
@@ -891,7 +891,6 @@ function ReadyStudyScreen({
           key={help.sessionKey}
           sentence={studyHelp.popup.target.text}
           help={help}
-          isCurrent={studyHelp.popup.isCurrent}
           onClose={studyHelp.close}
         />
       )}

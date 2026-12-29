@@ -1,4 +1,4 @@
-import type { ComponentType, ChangeEvent } from "react";
+import type { ChangeEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import type { MessageKey } from "@noquitlingo/i18n";
 import { useI18n } from "@noquitlingo/i18n/react";
@@ -78,11 +78,8 @@ interface UnifiedArticleListViewProps {
   isLoading?: boolean;
   isLoadingMore?: boolean;
   hasMore?: boolean;
-  title?: string;
-  icon?: ComponentType<{ size?: number; className?: string }>;
   showSearch?: boolean;
   showStats?: boolean;
-  showModeLabel?: boolean;
 }
 
 /**
@@ -145,11 +142,8 @@ const UnifiedArticleListView = ({
   hasMore = false,
 
   // Configuration
-  title,
-  icon: TitleIcon = BookOpen,
   showSearch = true,
   showStats = true,
-  showModeLabel = true,
 }: UnifiedArticleListViewProps) => {
   const navigate = useNavigate();
   const { formatter, t } = useI18n();
@@ -171,7 +165,6 @@ const UnifiedArticleListView = ({
   const currentBookTitle = currentBook
     ? currentBook.title
     : t("reading:library.fallbackTitle");
-  const displayTitle = title || t("reading:library.defaultTitle");
   const displayedArticleTotal =
     typeof totalArticleCount === "number" && totalArticleCount > articles.length
       ? totalArticleCount
@@ -351,14 +344,6 @@ const UnifiedArticleListView = ({
           >
             <BackChevronIcon className="h-5 w-5" />
           </button>
-          {showModeLabel && (
-            <div className="hidden shrink-0 items-center gap-2 rounded-full border border-action-primary-bg/20 bg-action-primary-bg/10 px-3 py-1 sm:flex">
-              <TitleIcon size={12} className="text-action-primary-bg" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-action-primary-bg">
-                {displayTitle}
-              </span>
-            </div>
-          )}
 
           {/* Book Selector (Dropdown) */}
           <div className="relative min-w-0 flex-1">

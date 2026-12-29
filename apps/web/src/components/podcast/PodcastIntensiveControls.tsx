@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { useI18n } from "@noquitlingo/i18n/react";
 import {
   Bookmark,
@@ -7,15 +7,16 @@ import {
   Flag,
   Keyboard,
   LocateFixed,
-  LoaderCircle,
-  ScanLine,
-  Minus,
-  MoreHorizontal,
-  Plus,
   Scissors,
   Waves,
 } from "lucide-react";
 
+import {
+  IntensiveSessionTools,
+  IntensiveTranscriptButton,
+  SubtitleTimingControls,
+  type SubtitleTimingProps,
+} from "../shared/IntensiveSessionTools";
 import PodcastArtworkImage from "./PodcastArtworkImage";
 import { BackArrowIcon } from "../ui/DirectionalIcons";
 
@@ -155,20 +156,15 @@ function ReplayCountControl({
   );
 }
 
-interface PodcastSessionToolsPanelProps {
+interface PodcastSessionToolsPanelProps extends SubtitleTimingProps {
   wordFocus?: { enabled: boolean; onChange: (enabled: boolean) => void };
   replayEnabled: boolean;
   replayCount: number;
   revealContextOnFinalReplay: boolean;
-  subtitleOffsetLabel: string;
   keymapMode: PodcastKeymapMode;
   onSetReplayEnabled: (enabled: boolean) => void;
   onSetReplayCount: (count: number) => void;
   onSetRevealContextOnFinalReplay: (enabled: boolean) => void;
-  onAdjustSubtitleOffset: (delta: number) => void;
-  onResetSubtitleOffset: () => void;
-  onAlignSubtitles?: () => void;
-  alignmentBusy?: boolean;
   onSetKeymapMode: (mode: PodcastKeymapMode) => void;
   onOpenShortcutMap: () => void;
 }
@@ -178,35 +174,20 @@ function PodcastSessionToolsPanel({
   replayEnabled,
   replayCount,
   revealContextOnFinalReplay,
-  subtitleOffsetLabel,
   keymapMode,
   onSetReplayEnabled,
   onSetReplayCount,
   onSetRevealContextOnFinalReplay,
-  onAdjustSubtitleOffset,
-  onResetSubtitleOffset,
-  onAlignSubtitles,
-  alignmentBusy = false,
   onSetKeymapMode,
   onOpenShortcutMap,
+  ...timing
 }: PodcastSessionToolsPanelProps) {
   const { t } = useI18n();
   const shortcutTitle = (action: string, shortcut: string) =>
     t("player:hotkeys.shortcutHint", { action, shortcut });
 
   return (
-    <div
-      role="menu"
-      aria-label={t("podcast:intensive.sessionTools")}
-      data-session-tools-panel="true"
-      className="absolute end-0 top-full z-40 mt-2 max-h-[calc(100dvh-5.5rem)] w-[22rem] overflow-y-auto rounded-xl border border-border bg-surface-card shadow-soft"
-    >
-      <div className="px-4 py-3">
-        <p className="text-sm text-text-primary">
-          {t("podcast:intensive.sessionTools")}
-        </p>
-      </div>
-
+    <>
       <section
         data-session-tool-panel="replay"
         className="border-t border-border px-4 py-3"
@@ -265,75 +246,7 @@ function PodcastSessionToolsPanel({
         </section>
       ) : null}
 
-      <section
-        data-session-tool-panel="timing"
-        className="border-t border-border px-4 py-3"
-      >
-        <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-text-primary">
-            {t("podcast:intensive.subtitleTiming")}
-          </p>
-          <div className="inline-flex items-center overflow-hidden rounded-lg border border-border">
-            <button
-              type="button"
-              aria-label={t("podcast:intensive.decreaseSubtitleOffset")}
-              title={shortcutTitle(
-                t("podcast:intensive.decreaseSubtitleOffset"),
-                "[",
-              )}
-              onClick={() => onAdjustSubtitleOffset(-0.25)}
-              className={`inline-flex h-8 w-8 items-center justify-center border-e border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
-            >
-              <Minus className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              aria-label={t("podcast:intensive.resetSubtitleOffset")}
-              title={shortcutTitle(
-                t("podcast:intensive.resetSubtitleOffset"),
-                "\\",
-              )}
-              onClick={onResetSubtitleOffset}
-              className={`h-8 w-16 font-mono text-[10px] tabular-nums text-text-primary ${focusRingClass}`}
-            >
-              {subtitleOffsetLabel}
-            </button>
-            <button
-              type="button"
-              aria-label={t("podcast:intensive.increaseSubtitleOffset")}
-              title={shortcutTitle(
-                t("podcast:intensive.increaseSubtitleOffset"),
-                "]",
-              )}
-              onClick={() => onAdjustSubtitleOffset(0.25)}
-              className={`inline-flex h-8 w-8 items-center justify-center border-s border-border text-text-secondary hover:text-text-primary ${focusRingClass}`}
-            >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
-            {onAlignSubtitles ? (
-              <button
-                type="button"
-                onClick={onAlignSubtitles}
-                disabled={alignmentBusy}
-                aria-busy={alignmentBusy}
-                aria-label={t("player:alignment.action")}
-                title={t(
-                  alignmentBusy
-                    ? "player:alignment.busy"
-                    : "player:alignment.action",
-                )}
-                className={`inline-flex h-8 w-8 items-center justify-center border-s border-border text-text-secondary hover:text-action-primary-bg disabled:opacity-60 ${focusRingClass}`}
-              >
-                {alignmentBusy ? (
-                  <LoaderCircle className="h-4 w-4 animate-spin" />
-                ) : (
-                  <ScanLine className="h-4 w-4" />
-                )}
-              </button>
-            ) : null}
-          </div>
-        </div>
-      </section>
+      <SubtitleTimingControls {...timing} stepSeconds={0.25} />
 
       <section
         data-session-tool-panel="shortcuts"
@@ -373,7 +286,7 @@ function PodcastSessionToolsPanel({
           </div>
         </div>
       </section>
-    </div>
+    </>
   );
 }
 
@@ -435,30 +348,6 @@ export function PodcastIntensiveHeader({
   ...sessionToolsProps
 }: PodcastIntensiveHeaderProps) {
   const { t } = useI18n();
-  const menuContainerRef = useRef<HTMLDivElement | null>(null);
-
-  useEffect(() => {
-    if (!menuOpen) return;
-
-    const dismissOutside = (event: PointerEvent | FocusEvent) => {
-      const target = event.target;
-      if (
-        target instanceof Node &&
-        menuContainerRef.current?.contains(target)
-      ) {
-        return;
-      }
-      onCloseMenu();
-    };
-
-    document.addEventListener("pointerdown", dismissOutside, true);
-    document.addEventListener("focusin", dismissOutside, true);
-    return () => {
-      document.removeEventListener("pointerdown", dismissOutside, true);
-      document.removeEventListener("focusin", dismissOutside, true);
-    };
-  }, [menuOpen, onCloseMenu]);
-
   return (
     <PodcastIntensiveHeaderFrame
       onBack={onBack}
@@ -479,28 +368,19 @@ export function PodcastIntensiveHeader({
         onChange={onTranscriptVisibilityChange}
       />
 
-      <div ref={menuContainerRef} className="relative shrink-0">
-        <button
-          type="button"
-          onClick={onToggleMenu}
-          aria-expanded={menuOpen}
-          aria-haspopup="menu"
-          aria-label={t("podcast:intensive.sessionTools")}
-          title={t("podcast:intensive.sessionTools")}
-          className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-surface-card text-text-secondary transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
-        >
-          <MoreHorizontal className="h-4 w-4" />
-        </button>
-        {menuOpen ? (
-          <PodcastSessionToolsPanel
-            {...sessionToolsProps}
-            onOpenShortcutMap={() => {
-              onCloseMenu();
-              onOpenShortcutMap();
-            }}
-          />
-        ) : null}
-      </div>
+      <IntensiveSessionTools
+        menuOpen={menuOpen}
+        onToggleMenu={onToggleMenu}
+        onCloseMenu={onCloseMenu}
+      >
+        <PodcastSessionToolsPanel
+          {...sessionToolsProps}
+          onOpenShortcutMap={() => {
+            onCloseMenu();
+            onOpenShortcutMap();
+          }}
+        />
+      </IntensiveSessionTools>
     </PodcastIntensiveHeaderFrame>
   );
 }
@@ -519,12 +399,10 @@ export function PodcastTranscriptVisibilityControl({
   const actionLabel = t(`podcast:intensive.visibilityAction.${nextValue}`);
 
   return (
-    <button
-      type="button"
+    <IntensiveTranscriptButton
       aria-label={actionLabel}
       title={actionLabel}
       onClick={() => onChange(nextValue)}
-      className={`inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border bg-surface-card px-3 text-[10px] font-semibold text-text-secondary transition-colors hover:border-action-primary-bg/45 hover:bg-surface-raisedHover hover:text-text-primary ${focusRingClass}`}
     >
       {nextValue === "show" ? (
         <Eye className="h-3 w-3" />
@@ -532,7 +410,7 @@ export function PodcastTranscriptVisibilityControl({
         <EyeOff className="h-3 w-3" />
       )}
       {buttonLabel}
-    </button>
+    </IntensiveTranscriptButton>
   );
 }
 

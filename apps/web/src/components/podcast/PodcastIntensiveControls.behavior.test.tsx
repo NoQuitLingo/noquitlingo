@@ -145,7 +145,7 @@ describe("PodcastIntensiveHeader", () => {
     ).toHaveAttribute("title", "Align subtitles");
   });
 
-  it("dismisses Session Tools on outside press or keyboard focus", async () => {
+  it("dismisses Session Tools on outside interaction and restores focus on Escape", async () => {
     const user = userEvent.setup();
     function Fixture() {
       const [menuOpen, setMenuOpen] = useState(true);
@@ -185,7 +185,14 @@ describe("PodcastIntensiveHeader", () => {
     fireEvent.pointerDown(outside);
     expect(screen.queryByRole("menu")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Session tools" }));
+    const trigger = screen.getByRole("button", { name: "Session tools" });
+    await user.click(trigger);
+    screen.getByRole("button", { name: "Reset subtitle offset" }).focus();
+    await user.keyboard("{Escape}");
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    await user.click(trigger);
     screen.getByRole("button", { name: "Vim" }).focus();
     await user.tab();
     expect(outside).toHaveFocus();

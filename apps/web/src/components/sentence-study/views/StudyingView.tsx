@@ -173,10 +173,13 @@ const StudyingView = ({
                 {/* Context Toggle */}
                 {prevSentence && (
                   <button
+                    type="button"
+                    aria-label={t("learning:sentenceStudy.studying.context")}
+                    aria-expanded={showContext}
                     onClick={() => onContextVisibilityChanged?.(!showContext)}
                     className={`flex items-center gap-1.5 px-3 py-1.5 text-[10px] font-bold transition-all rounded-lg border uppercase tracking-wider ${
                       showContext
-                        ? "bg-status-info-fg/10 text-status-info-fg border-status-info-fg/30 shadow-[0_0_10px_rgba(var(--color-status-info-fg-rgb),0.1)]"
+                        ? "bg-surface-raised text-text-primary border-border"
                         : "text-text-secondary hover:text-text-primary border-transparent hover:bg-surface-raisedHover hover:border-border"
                     }`}
                   >

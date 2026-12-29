@@ -232,25 +232,36 @@ it("opens contextual sentence help in the lookup dialog and replaces its answer 
   }
 });
 
-it("dismisses empty Sentence Study help on a consent denial and directs the learner to Settings", async () => {
+it("resumes the admitted Sentence Study explanation once after first-use consent", async () => {
   const settings = vi.spyOn(globalContext, "useGlobalState").mockReturnValue({
     state: { settings: { learningLanguage: "en", explanationLocale: "en-US" } },
   } as ReturnType<typeof globalContext.useGlobalState>);
+  let allowed = false;
+  const request = vi.fn(async () => {
+    allowed = true;
+    return true;
+  });
   const permission = vi
     .spyOn(aiPermissions, "useAiFeaturePermission")
-    .mockReturnValue({
-      allowed: false,
-      canUse: () => false,
+    .mockImplementation(() => ({
+      allowed,
+      canUse: () => allowed,
       confirm: async () => false,
-      request: async () => false,
-    });
+      request,
+    }));
   const fetchExplanation = vi
     .spyOn(auth, "authFetch")
-    .mockResolvedValue(
+    .mockResolvedValueOnce(
       new Response(
         `data: ${JSON.stringify({ type: "error", code: "ai.consent.required", message: "AI permission required", retryable: false })}\n\n`,
       ),
+    )
+    .mockResolvedValueOnce(
+      new Response(
+        'data: {"type":"chunk","content":"The lights blinked."}\n\ndata: {"type":"done"}\n\n',
+      ),
     );
+  const beforeReveal = vi.fn(async () => true);
   const onClose = vi.fn();
   toastMocks.addToast.mockClear();
   try {
@@ -264,16 +275,21 @@ it("dismisses empty Sentence Study help on a consent denial and directs the lear
           text: "The lamps flickered in the corridor.",
           sourceId: "epub:book:0",
         }}
-        beforeReveal={async () => true}
+        beforeReveal={beforeReveal}
         onClose={onClose}
       />,
     );
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(toastMocks.addToast).toHaveBeenCalledExactlyOnceWith(
-      "Please turn on AI explanations in Settings.",
-      "info",
+    expect(await screen.findByText("The lights blinked.")).toBeVisible();
+    expect(request).toHaveBeenCalledOnce();
+    expect(beforeReveal).toHaveBeenCalledOnce();
+    const requests = fetchExplanation.mock.calls.map(([, init]) =>
+      JSON.parse(String(init?.body)),
     );
-    expect(screen.queryByRole("dialog", { name: "Sentence help" })).toBeNull();
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toEqual({ ...requests[1], cache_only: true });
+    expect(requests[1]).not.toHaveProperty("cache_only");
+    expect(toastMocks.addToast).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
   } finally {
     fetchExplanation.mockRestore();
     permission.mockRestore();

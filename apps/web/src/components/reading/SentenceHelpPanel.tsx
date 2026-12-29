@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import {
   useSentenceHelp,
   type SentenceHelpSelection,
@@ -12,8 +12,6 @@ import { authFetch } from "../../api/auth";
 import WordInspector from "./WordInspector";
 import { useGlobalState } from "../../context/GlobalContext";
 import { useAiFeaturePermission } from "../../hooks/useAiPermissions";
-import { useOptionalToast } from "../ui/Toast";
-import { useI18n } from "@noquitlingo/i18n/react";
 
 const followUpClient = createWebContextualLookupStreamClient();
 const explanationClient = createWebFollowUpStreamClient<
@@ -40,43 +38,12 @@ export function useWebSentenceHelp({ onClose, ...selection }: PanelOptions) {
   const help = useSentenceHelp({
     ...selection,
     generationPermission: permission,
+    onPermissionDismissed: onClose,
     explanationClient,
     followUpClient: permission.allowed ? followUpClient : undefined,
     explanationLocale: settings.explanationLocale,
   });
-  const { t } = useI18n();
-  const toast = useOptionalToast();
   const open = Boolean(selection.target);
-  const { error } = help;
-  const needsPermission =
-    selection.sceneKind === "sentence_study" &&
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    error.code === "ai.consent.required";
-  const hideForPermission = needsPermission && !help.explanation.trim();
-  const notified = useRef<unknown>(null);
-  const isCurrent = selection.isCurrent;
-  useEffect(() => {
-    if (!open || !needsPermission) {
-      notified.current = null;
-      return;
-    }
-    if (notified.current === error || isCurrent?.() === false) return;
-    notified.current = error;
-    toast?.addToast(t("settings:aiConsent.phrase.enableNotice"), "info");
-    if (hideForPermission) onClose();
-  }, [
-    error,
-    hideForPermission,
-    isCurrent,
-    needsPermission,
-    onClose,
-    open,
-    t,
-    toast,
-  ]);
-
   useEffect(() => {
     if (!open) return;
     const retire = () => {
@@ -86,7 +53,7 @@ export function useWebSentenceHelp({ onClose, ...selection }: PanelOptions) {
     retire();
     return () => document.removeEventListener("visibilitychange", retire);
   }, [onClose, open]);
-  return { ...help, error: needsPermission ? null : error, hideForPermission };
+  return help;
 }
 
 export function SentenceHelpPanel(

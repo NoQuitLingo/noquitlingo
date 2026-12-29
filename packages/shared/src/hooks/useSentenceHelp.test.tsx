@@ -392,6 +392,57 @@ it("opens on contextual help and gates streamed and cached mode changes before d
   act(() => renderer.unmount());
 });
 
+it("does not generate when consent resolves after leaving the study item", async () => {
+  vi.mocked(openSavedTextResult).mockResolvedValue(null);
+  let approve!: (allowed: boolean) => void;
+  let allowed = false;
+  const request = vi.fn(
+    () =>
+      new Promise<boolean>((resolve) => {
+        approve = resolve;
+      }),
+  );
+  const streamTurn = vi.fn(
+    (_input: unknown, handlers: ContextualLookupStreamHandlers) => {
+      handlers.onEvent({
+        type: "error",
+        code: "ai.consent.required",
+        message: "Permission required",
+        retryable: false,
+      });
+      return vi.fn();
+    },
+  );
+  function Harness({ open }: { open: boolean }) {
+    useSentenceHelp({
+      target: open ? target : null,
+      sceneKind: "sentence_study",
+      explanationLocale: "en-US",
+      explanationClient: { streamTurn },
+      generationPermission: {
+        allowed,
+        canUse: () => allowed,
+        request,
+        confirm: async () => false,
+      },
+      beforeReveal: async () => true,
+    });
+    return null;
+  }
+  let renderer!: ReturnType<typeof create>;
+  await act(async () => {
+    renderer = create(<Harness open />);
+  });
+  expect(request).toHaveBeenCalledOnce();
+  act(() => renderer.update(<Harness open={false} />));
+  await act(async () => {
+    allowed = true;
+    approve(true);
+  });
+  expect(streamTurn).toHaveBeenCalledOnce();
+  act(() => renderer.unmount());
+});
+
 it("retires an awaited opening and late explanation chunks when selection changes", async () => {
   vi.mocked(openSavedTextResult).mockResolvedValue(null);
   let selected = target;

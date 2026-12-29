@@ -178,6 +178,7 @@ type SentenceHelpOptions = SentenceHelpSelection & {
   explanationLocale: ExplanationLocale;
   explanationClient: SentenceHelpExplanationClient;
   generationPermission?: AiFeaturePermission;
+  onPermissionDismissed?: () => void;
   followUpClient?: ContextualLookupStreamClient;
 };
 
@@ -188,6 +189,7 @@ export function useSentenceHelp({
   explanationLocale,
   explanationClient,
   generationPermission,
+  onPermissionDismissed,
   followUpClient,
   beforeReveal,
   isCurrent,
@@ -252,9 +254,24 @@ export function useSentenceHelp({
   const [reportedUnclear, setReportedUnclear] = useState(false);
   const [unclearError, setUnclearError] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  // Don't mount a blank inspector underneath first-use consent. Once shown,
+  // keep it mounted across retries, permission changes and mode switches.
+  const [presentedStudy, setPresentedStudy] = useState<string | null>(null);
+  const hideForPermission =
+    sceneKind === "sentence_study" &&
+    generationPermission?.allowed === false &&
+    !explanation &&
+    !error &&
+    presentedStudy !== identity;
+  useLayoutEffect(() => {
+    if (!target || sceneKind !== "sentence_study") setPresentedStudy(null);
+    else if (!hideForPermission) setPresentedStudy(identity);
+  }, [identity, hideForPermission, sceneKind, target]);
+
   const stream = useRef<(() => void) | null>(null);
   const generating = useRef(false);
   const canGenerate = generationPermission?.canUse;
+  const requestGeneration = generationPermission?.request;
   const generation = useRef(0);
   const gateBusy = useRef(false);
   const cancelExplanation = useCallback(() => {
@@ -439,58 +456,83 @@ export function useSentenceHelp({
           return false;
         }
       }
-      const cacheOnly = !allowedAtStart || canGenerate?.() === false;
-      generating.current = !cacheOnly;
-      let text = "",
-        failed = false;
-      const fail = (failure: unknown) => {
-        if (!current()) return;
-        failed = true;
-        generating.current = false;
-        if (completed) setStreamText("");
-        setError(failure);
-        setLoading(false);
-      };
-      try {
-        stream.current = releaseAfterExposure(
-          (handlers) =>
-            explanationClient.streamTurn(
-              { ...payload, ...(cacheOnly && { cache_only: true }) },
-              handlers,
-            ),
-          {
-            onEvent(event) {
-              if (!current()) return;
-              if (event.type === "chunk" && !failed) {
-                text += event.content;
-                if (text.trim()) setStreamText(text);
-              } else if (event.type === "error") fail(event);
-              else if (event.type === "done" && !failed) {
-                if (!text.trim()) {
-                  fail(new Error("review_help_empty"));
-                  return;
+      const startStream = (cacheOnly: boolean): boolean => {
+        generating.current = !cacheOnly;
+        let text = "",
+          failed = false;
+        const fail = (failure: unknown) => {
+          if (!current()) return;
+          failed = true;
+          generating.current = false;
+          if (completed) setStreamText("");
+          setError(failure);
+          setLoading(false);
+        };
+        // Only an explicit Study action can ask, and only after both caches miss.
+        // Continue this same admitted request without recording a second answer
+        // or prompting again if the generation itself is denied.
+        const resume = (approved: boolean) => {
+          if (!current()) return;
+          if (approved && canGenerate?.()) {
+            startStream(false);
+            return;
+          }
+          setLoading(false);
+          if (!completed) onPermissionDismissed?.();
+        };
+        try {
+          stream.current = releaseAfterExposure(
+            (handlers) =>
+              explanationClient.streamTurn(
+                { ...payload, ...(cacheOnly && { cache_only: true }) },
+                handlers,
+              ),
+            {
+              onEvent(event) {
+                if (!current()) return;
+                if (event.type === "chunk" && !failed) {
+                  text += event.content;
+                  if (text.trim()) setStreamText(text);
+                } else if (event.type === "error") {
+                  if (
+                    cacheOnly &&
+                    sceneKind === "sentence_study" &&
+                    event.code === "ai.consent.required" &&
+                    requestGeneration
+                  ) {
+                    void requestGeneration().then(resume, fail);
+                  } else fail(event);
+                } else if (event.type === "done" && !failed) {
+                  if (!text.trim()) {
+                    fail(new Error("review_help_empty"));
+                    return;
+                  }
+                  generating.current = false;
+                  setCompleted({ mode: requested, text });
+                  setLoading(false);
+                  void saved?.save(text, responseId).catch(() => undefined);
                 }
-                generating.current = false;
-                setCompleted({ mode: requested, text });
-                setLoading(false);
-                void saved?.save(text, responseId).catch(() => undefined);
-              }
+              },
+              onTransportError: fail,
             },
-            onTransportError: fail,
-          },
-          current,
-          recordExposure ? () => recordExposure(kind, eventId) : undefined,
-        );
-      } catch (failure) {
-        fail(failure);
-        return false;
-      }
-      return true;
+            current,
+            recordExposure ? () => recordExposure(kind, eventId) : undefined,
+          );
+        } catch (failure) {
+          fail(failure);
+          return false;
+        }
+        return true;
+      };
+      return startStream(!allowedAtStart || canGenerate?.() === false);
     },
     [
       admit,
       cancelExplanation,
       canGenerate,
+      requestGeneration,
+      onPermissionDismissed,
+      sceneKind,
       completed,
       target,
       identity,
@@ -624,6 +666,7 @@ export function useSentenceHelp({
   return {
     sessionKey: identity,
     sceneKind,
+    hideForPermission,
     mode,
     displayMode,
     explanation,
