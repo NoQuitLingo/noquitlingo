@@ -39,6 +39,7 @@ dependencies = [
     "mutagen>=1.47.0",
     # Hosted metering verifies decoded audio duration even with remote ASR.
     "av>=16.1.0,<17",
+    "audioop-lts>=0.2.2,<0.3",
     "soundfile>=0.13.1",
     "numpy>=2.0",
     "antlr4-python3-runtime==4.9.3",

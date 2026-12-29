@@ -1,5 +1,8 @@
 """No upstream calls: exercise the actual v2 start and admission boundary."""
 
+import asyncio
+import base64
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
@@ -13,6 +16,7 @@ from app.api.security import websocket_auth
 from app.config import Settings, settings
 from app.services.assistant.configured import assistant_capability
 from app.services.core import feature_access
+from app.services.core.llm import llm_service
 from scripts.serve_assistant_fixture import FixtureSession, mount_fixture
 
 MINI = "gpt-realtime-2.1-mini"
@@ -258,6 +262,73 @@ async def test_gemini_checkpoint_cannot_restore_withdrawn_access(
     with pytest.raises(ValueError, match="provider_unavailable"):
         await session.renew_if_idle()
     client.aio.live.connect.assert_called_once()
+
+
+def test_gpt_live_stays_connected_after_delayed_mobile_audio(configured, monkeypatch):
+    app = FastAPI()
+    app.include_router(live_assistant.router)
+    monkeypatch.setattr(
+        live_assistant, "require_websocket_auth", AsyncMock(return_value="7")
+    )
+    replies = asyncio.Queue()
+
+    async def send(raw):
+        event = json.loads(raw)
+        if event["type"] == "session.start":
+            reply = {
+                "type": "session.started",
+                "session": {**event["session"], "id": "test"},
+            }
+        elif event["type"] == "session.close":
+            reply = {
+                "type": "session.closed",
+                "session": {"id": "test"},
+                "usage": {"seconds": 4},
+            }
+        else:
+            # Echo voiced frames only. Receiving the next marker proves the same
+            # paced upstream stream kept working, not just that the app sent bytes.
+            if not any(base64.b64decode(event["audio"])):
+                return
+            reply = {"type": "session.output_audio.delta", "delta": event["audio"]}
+        replies.put_nowait(json.dumps(reply))
+
+    async def recv():
+        return await asyncio.wait_for(replies.get(), 3)
+
+    upstream = SimpleNamespace(send=send, recv=recv, close=AsyncMock())
+    connect = AsyncMock(return_value=upstream)
+    monkeypatch.setattr(llm_service, "open_assistant_socket", connect)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/api/assistant/v2/ws") as ws,
+    ):
+        ws.send_json(
+            dict(
+                **LIVE,
+                protocol_version=2,
+                type="session.start",
+                generation=1,
+                session_id="voice",
+                event_id="init",
+                platform="mobile",
+                capabilities=[],
+                resume=False,
+            )
+        )
+        assert ws.receive_json()["type"] == "session.ready"
+        ws.send_bytes(b"\x01\0" * 640)
+        assert ws.receive_bytes() == b"\x01\0" * 960
+        # A stalled cellular uplink releases 2.2 s of 100 ms packets together,
+        # still within the socket's byte budget. A fresh word follows the gap.
+        for _ in range(22):
+            ws.send_bytes(bytes(3200))
+        ws.send_bytes(b"\x00\x10" * 1600)
+        # The marker can start partway through a paced 40 ms frame. Check a
+        # full frame's worth of consecutive samples across the boundary.
+        echoed = ws.receive_bytes() + ws.receive_bytes()
+        assert b"\x00\x10" * 960 in echoed
+        connect.assert_awaited_once()
 
 
 @pytest.mark.parametrize(

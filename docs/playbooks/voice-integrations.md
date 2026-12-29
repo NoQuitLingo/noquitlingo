@@ -503,9 +503,23 @@ was detected without visible words; it does not prove silence or echo.
 A digital interruption mixed after capture tests the provider, not the phone’s
 ability to pick up a human speaking over its loudspeaker.
 
-Android uses the patched `expo-audio` stream and playlist. Discard microphone
-buffers more than 600 ms behind the fastest observed delivery and limit bursts
-to 600 ms of audio. Never queue stale input for replay after a stall or mute.
+Android uses the patched `expo-audio` capture stream and communication route.
+Discard microphone buffers more than 600 ms behind the fastest observed delivery
+and limit bursts to 600 ms of audio. Never queue stale input for replay after a
+stall or mute. Turn-based playback uses the Expo playlist. For `continuous`
+playback the Android `NoQuitLingoAssistantAudio` module feeds one streaming
+`AudioTrack` with 24 kHz mono PCM16; older clients fall back to WAVs. Native
+output uses voice-communication attributes, not an independent route selector.
+With Speaker off, prefer a connected Bluetooth **call** device (SCO or BLE
+headset), not a media-only A2DP sink. Prefer its matching recorder input
+when unambiguous. Confirm `AudioRecord.routedDevice` after the switch, not
+just the selected output. Speaker overrides automatic headset selection.
+The startup/recovery lead adapts to packet lateness (320–540 ms). A deadline
+releases short tails without a turn-end marker. Omit idle digital silence,
+shorten excess silence when behind and preserve delayed speech in order.
+The 30-second memory ceiling (1.44 MB mono PCM) is not a startup delay.
+At the ceiling trim only unsubmitted excess, silence first. Mute, disconnect
+and hang-up still cancel playback.
 Changes to either native path require a new native build, not just a Metro
 reload. Verify speaker routing and echo on a physical phone: a single greeting
 followed by silence must yield one reply, and speaking over that reply must
@@ -527,6 +541,15 @@ contract and receipt journal. A client action reports success after its owning
 reader, player, or Study Basket confirms the effect. The separate scripted
 socket uses synthetic records.
 
+- Android offers an optional `.ima` variant alongside each normal Assistant
+  WebSocket subprotocol. Only an explicit server selection **and** a
+  `continuous` profile change binary audio. Older peers and turn-based
+  profiles keep raw PCM. Text, authentication, Lab scope and provider wires
+  are unchanged. Each IMA ADPCM packet starts with a step index (0–88) and
+  two little-endian PCM16 samples. Decode the remaining high-nibble-first
+  codes starting from sample two. Tag 254 carries raw PCM, tag 255 a
+  little-endian uint16 count of digital-zero samples. No codec history spans
+  packets. Mic limits charge expanded 16 kHz PCM, not compressed payload size.
 - Author wire models in `app/models/assistant/`. The API type generator also
   exports this WebSocket contract, builds a standalone runtime validator and
   derives public model-to-provider bindings from `app/assistant_config.py`. These
@@ -582,7 +605,7 @@ socket uses synthetic records.
   distinguish switching servers with the same login from switching two distinct
   authenticated learners on one server. Hold a read during the switch and check
   both the old result channel and the new learner's screen.
-- The live lab accepts microphone audio and optional camera images in one conversation. iOS plays 24 kHz mono PCM directly. Android turn-based sessions target 600 ms WAV segments. OpenAI Realtime starts with the first segment; Gemini 4 Live waits for 1,200 ms of audio. End-of-speech releases shorter replies. Mobile full-duplex playback targets 320 ms of startup audio (160 ms WAV segments on Android) and drains short tails on gaps. Web and connected Electron schedule continuous PCM with up to 80 ms of startup lead. Both clients discard excessive backlog rather than replay stale speech. Earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
+- The live lab accepts microphone audio and optional camera images in one conversation. iOS plays 24 kHz mono PCM directly. Android turn-based sessions target 600 ms WAV segments. OpenAI Realtime starts with the first segment; Gemini 4 Live waits for 1,200 ms of audio. End-of-speech releases shorter replies. Mobile full-duplex playback targets 320 ms of startup audio (adaptive on Android) and drains short tails on gaps. Web and connected Electron schedule continuous PCM with up to 80 ms of startup lead. Both clients discard excessive backlog rather than replay stale speech. Earlier acoustic results are not proof of audio in the current lab. V1 keeps its existing playback defaults. To qualify audible
   output, use paced synthetic frames and a physical normal/reverse acoustic pair;
   do not substitute one large WAV, combine passing clips from different runs, or
   infer audibility from PCM counts. An OS permission-withdrawal check requires an
@@ -638,6 +661,35 @@ Live duration separately from **each** Responses request, including sequential
 calls to finish a tool exchange. On graceful close, `session.closed` confirms
 finalization; its `usage.seconds` becomes `duration_ms`. Missing usage is
 unknown, not zero. Do not sum cumulative snapshots or infer duration from PCM.
+
+A cellular stall can release several seconds of 16 kHz microphone PCM at once.
+GPT-Live socket admission starts with 96 KiB of credit, refills at 96 KiB/s
+and banks at most 384 KiB. This is not a playback buffer. The adapter still
+sends one 40 ms frame at a time. When the queue exceeds two seconds, keep the
+newest 600 ms intact, shorten very quiet stretches in the older audio first,
+then shed the oldest excess to leave at least 600 ms of headroom. Compare
+`dropped_ms` with `quiet_dropped_ms` to see how much could not be recovered
+by shortening quiet stretches. A client close handshake must not keep the
+provider pacing or delay its final usage request.
+
+For local GPT-Live dropout diagnosis, set `LIVE_ASSISTANT_DIAGNOSTICS=true`
+in the backend `.env` and restart. The default is off; global `DEBUG` is not
+required. Filter backend stdout for `assistant.live.`, `assistant.socket.closed`
+and `assistant.provider_stream_ended`. Each `assistant.live.activity` covers
+the last two seconds (also a final partial window). Compare `mic` (16 kHz
+received), `upstream_mic` (24 kHz microphone samples actually written, excluding
+silence padding), `provider_audio` and `client_audio` (completed socket writes).
+Compare `mic_wire_bytes` and `output_wire_bytes` with the PCM byte totals to
+measure payload reduction, not TLS/network throughput. Zero peak means digital
+silence, not necessarily a stalled stream. Nonzero PCM
+is not proof of speech; compare user and assistant caption counts. A completed
+socket write does not establish device playback. Compare packet totals with
+the phone before attributing losses to the player. For `client_write` failures,
+check `client_write_ms` and `local_ping_timeout`: true means the server sent a
+keepalive timeout close; missing or null is inconclusive. A generic 1006 alone
+does not establish which end interrupted delivery. Never log media, transcript
+text, identifiers, provider payloads or peer-supplied close reasons. Disable
+the flag and restart when finished.
 
 ### Authorized synthetic provider check
 

@@ -1,4 +1,38 @@
-import { requireNativeModule, type SharedObject } from "expo";
+import {
+  requireNativeModule,
+  requireOptionalNativeModule,
+  type SharedObject,
+} from "expo";
+
+export interface ContinuousPlaybackStatus {
+  playing: boolean;
+  buffering: boolean;
+  ended: boolean;
+  queuedFrames: number;
+  leadMs: number;
+  // Deltas since the last update, not cumulative playback positions.
+  playedFrames: number;
+  droppedVoiceFrames: number;
+  underruns: number;
+  gapFlushes: number;
+}
+
+export declare class ContinuousPlayback extends SharedObject<{
+  status(value: ContinuousPlaybackStatus): void;
+  failure(): void;
+}> {
+  constructor(diagnostics: boolean);
+  enqueue(pcm: Uint8Array): void;
+  finish(): void;
+  close(): void;
+}
+
+// Android only. Older clients can still play the WAV fallback.
+export function continuousPlaybackClass() {
+  return requireOptionalNativeModule<{
+    ContinuousPlayback: typeof ContinuousPlayback;
+  }>("NoQuitLingoAssistantAudio")?.ContinuousPlayback;
+}
 
 type CallEvents = {
   route(status: { speaker: boolean; voiceProcessing: boolean }): void;

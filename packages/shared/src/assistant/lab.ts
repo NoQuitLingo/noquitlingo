@@ -295,9 +295,16 @@ export function createAssistantSession(options: AssistantOptions) {
           : "/api/assistant/v2/ws";
       const url = createBackendResolver(origin).resolveWsUrl(path);
       if (!canOpen()) return null;
-      const socket = new WebSocket(url, [
+      const protocols = [
         ...(surface === "fixture" ? ["noquitlingo-assistant-lab-v2"] : []),
         "noquitlingo-assistant-v2",
+      ];
+      // An older server can select the original PCM subprotocol instead.
+      const socket = new WebSocket(url, [
+        ...(options.liveAudio.compactAudio
+          ? protocols.map((p) => p + ".ima")
+          : []),
+        ...protocols,
         `bearer.${credential.accessToken}`,
       ]);
       if (surface !== "fixture") return socket;

@@ -84,6 +84,7 @@ class Settings(BaseSettings):
     DEBUG: bool = False
     # Self-hosted Beta: no live calls until the operator lists models.
     LIVE_ASSISTANT_ENABLED_MODELS: Annotated[list[AssistantModelId], NoDecode] = []
+    LIVE_ASSISTANT_DIAGNOSTICS: bool = False
 
     @field_validator("LIVE_ASSISTANT_ENABLED_MODELS", mode="before")
     @classmethod

@@ -4,17 +4,22 @@ import asyncio
 import base64
 import json
 import logging
+import sys
+from array import array
 from collections import deque
 from collections.abc import AsyncIterator, Mapping
 from uuid import uuid4
 
 from websockets.asyncio.client import ClientConnection
 
+from app.config import settings
 from app.models import assistant as m
 from app.services.assistant.catalog import Tool, failure
 from app.services.assistant.configured import AssistantModels
+from app.services.assistant.live_diagnostics import LiveDiagnostics
 from app.services.assistant.provider import Event, Requested
 from app.services.core.llm import llm_service
+from app.services.core.observability import log_event
 from app.services.voice.shared.errors import (
     ProviderProtocolError,
     ProviderUnavailableError,
@@ -39,8 +44,39 @@ from .models import ConversationAudioChunk, ConversationUsage
 # The WebSocket requires one rate in both directions. Pace the input clock even
 # for a text-only caller; synthesized silence needs no sensor or microphone grant.
 _FRAME_MS = 40
-_FRAME_BYTES = 24000 * 2 * _FRAME_MS // 1000
+_BYTES_PER_MS = 24000 * 2 // 1000
+_FRAME_BYTES = _BYTES_PER_MS * _FRAME_MS
+_MAX_INPUT_MS = 2000
+_CATCH_UP_MS = 600
+_QUIET_PEAK = 64  # About -54 dBFS; only used when audio must already be discarded.
 _SILENCE = base64.b64encode(bytes(_FRAME_BYTES)).decode("ascii")
+
+
+def _trim_backlog(pcm: bytearray) -> int:
+    """Protect the fresh tail, shortening old pauses before cutting through words."""
+    tail = len(pcm) - _CATCH_UP_MS * _BYTES_PER_MS
+    kept = bytearray()
+    quiet_frames = 0
+    for offset in range(0, tail, _FRAME_BYTES):
+        frame = pcm[offset : min(offset + _FRAME_BYTES, tail)]
+        samples = array("h", frame)
+        if sys.byteorder != "little":
+            samples.byteswap()
+        if max(-min(samples), max(samples)) <= _QUIET_PEAK:
+            quiet_frames += 1
+            # Skip leading quiet and keep a short separation between words.
+            if not kept or quiet_frames > 2:
+                continue
+        else:
+            quiet_frames = 0
+        kept.extend(frame)
+
+    quiet_dropped_ms = (tail - len(kept)) // _BYTES_PER_MS
+    pcm[:tail] = kept
+    # Sustained speech or noise still needs a hard bound and room for the next burst.
+    max_retained = (_MAX_INPUT_MS - _CATCH_UP_MS) * _BYTES_PER_MS
+    del pcm[:-max_retained]
+    return quiet_dropped_ms
 
 
 class AssistantLiveSession:
@@ -61,18 +97,57 @@ class AssistantLiveSession:
         self._needs_response = False
         self._creating = False
         self._pcm = bytearray()
+        self._reported_backlog = False
         self._resampler = Resampler()
         self._play_at = 0.0
         self.closed = False
         self.finalized = False
         self.usage: dict[str, int] = {}
+        self.live_diagnostics = (
+            LiveDiagnostics(models.voice)
+            if settings.LIVE_ASSISTANT_DIAGNOSTICS
+            else None
+        )
         self._input = asyncio.create_task(self._pace_input())
+        self._activity_timer: asyncio.TimerHandle | None = None
+        if self.live_diagnostics:
+            self._activity_timer = asyncio.get_running_loop().call_later(
+                2, self._activity
+            )
+
+    def _activity(self):
+        # Independent of both audio loops: even a blocked socket must produce a window.
+        if not self.live_diagnostics:
+            return
+        if not self.closed:
+            self._activity_timer = asyncio.get_running_loop().call_later(
+                2, self._activity
+            )
+        latency = getattr(self._socket, "latency", None)
+        self.live_diagnostics.report(
+            final=self.closed,
+            queued_ms=len(self._pcm) // _BYTES_PER_MS,
+            pacer_running=not self._input.done(),
+            provider_rtt_ms=round(latency * 1000)
+            if isinstance(latency, float) and latency
+            else None,
+            provider_duration_ms=self.usage.get("duration_ms"),
+            provider_finalized=self.finalized,
+            writer_busy=self._writer.locked(),
+            pending_updates=len(self._updates),
+            pending_tools=len(self._pending),
+            active_responses=len(self._responses.active),
+            creating_response=self._creating,
+            needs_response=self._needs_response,
+        )
 
     @classmethod
     async def open(
         cls, models: AssistantModels, tools: Mapping[str, Tool]
     ) -> "AssistantLiveSession":
         socket = None
+        loop = asyncio.get_running_loop()
+        started = loop.time()
         try:
             async with asyncio.timeout(12):
                 socket = await llm_service.open_assistant_socket("openai_live", models)
@@ -88,8 +163,25 @@ class AssistantLiveSession:
                 )
                 session = cls(models, socket, session_id)
                 socket = None
+                if session.live_diagnostics:
+                    session.live_diagnostics.event(
+                        "connected",
+                        open_ms=round((loop.time() - started) * 1000),
+                        tools=len(tools),
+                        delegate=models.backend,
+                    )
                 return session
         except Exception as exc:
+            if settings.LIVE_ASSISTANT_DIAGNOSTICS:
+                log_event(
+                    logging.getLogger(__name__),
+                    "assistant.live.failure",
+                    fields={
+                        "model": models.voice,
+                        "stage": "open",
+                        "error_type": type(exc).__name__,
+                    },
+                )
             raise transport_error(exc) from None
         finally:
             if socket is not None:
@@ -102,6 +194,8 @@ class AssistantLiveSession:
             async with asyncio.timeout(5):
                 await self._socket.send(json.dumps({"type": kind, **payload}))
         except Exception as exc:
+            if self.live_diagnostics:
+                self.live_diagnostics.failure(kind, exc)
             raise transport_error(exc) from None
 
     async def send_audio(self, data: bytes):
@@ -109,17 +203,45 @@ class AssistantLiveSession:
             raise ProviderUnavailableError()
         if not data:
             return
+        if self.live_diagnostics:
+            if self.live_diagnostics.mic.last_at is None:
+                self.live_diagnostics.event("mic_started")
+            self.live_diagnostics.mic.add(data)
         if not self._pcm:
             # A small jitter buffer absorbs capture callbacks larger than a frame.
             self._play_at = asyncio.get_running_loop().time() + 0.08
             self._resampler = Resampler()
         self._pcm.extend(self._resampler.feed(data))
-        if len(self._pcm) > 2 * 24000 * 2:
-            # Don't build an increasingly stale conversation or replay an old backlog.
-            raise ProviderUnavailableError()
+        queued_ms = len(self._pcm) // _BYTES_PER_MS
+        if self.live_diagnostics:
+            self.live_diagnostics.peak_queue_ms = max(
+                self.live_diagnostics.peak_queue_ms, queued_ms
+            )
+        if len(self._pcm) > _MAX_INPUT_MS * _BYTES_PER_MS:
+            quiet_dropped_ms = _trim_backlog(self._pcm)
+            retained_ms = len(self._pcm) // _BYTES_PER_MS
+            if self.live_diagnostics:
+                self.live_diagnostics.dropped_ms += queued_ms - retained_ms
+                self.live_diagnostics.quiet_dropped_ms += quiet_dropped_ms
+            if not self._reported_backlog:
+                self._reported_backlog = True
+                log_event(
+                    logging.getLogger(__name__),
+                    "assistant.live.input_backlog",
+                    fields={
+                        "queued_ms": queued_ms,
+                        "retained_ms": retained_ms,
+                        "quiet_dropped_ms": quiet_dropped_ms,
+                    },
+                )
 
     async def finish_input(self):
         # No audio commit or response.create. Let the last captured samples drain.
+        if self.live_diagnostics:
+            self.live_diagnostics.event(
+                "mic_ended", queued_ms=len(self._pcm) // _BYTES_PER_MS
+            )
+            self.live_diagnostics.mic.last_at = None
         self._resampler = Resampler()
 
     async def _pace_input(self):
@@ -129,14 +251,23 @@ class AssistantLiveSession:
             while not self.closed and not self.finalized:
                 now = loop.time()
                 audio = _SILENCE
+                frame = b""
                 if self._pcm and now >= self._play_at:
-                    frame = self._pcm[:_FRAME_BYTES].ljust(_FRAME_BYTES, b"\0")
+                    frame = self._pcm[:_FRAME_BYTES]
                     del self._pcm[:_FRAME_BYTES]
-                    audio = base64.b64encode(frame).decode("ascii")
+                    audio = base64.b64encode(frame.ljust(_FRAME_BYTES, b"\0")).decode(
+                        "ascii"
+                    )
                 await self._send("session.input_audio.append", audio=audio)
+                if self.live_diagnostics:
+                    self.live_diagnostics.appended(
+                        frame, _FRAME_BYTES, now - deadline, loop.time() - now
+                    )
                 deadline = max(deadline + _FRAME_MS / 1000, loop.time())
                 await asyncio.sleep(deadline - loop.time())
-        except Exception:
+        except Exception as exc:
+            if self.live_diagnostics:
+                self.live_diagnostics.failure("pacer", exc)
             # Wake the single event reader. A broken stream is never replaced or replayed.
             await close_socket(self._socket)
 
@@ -295,10 +426,14 @@ class AssistantLiveSession:
 
     async def _handle(self, frame: dict) -> list[Event]:
         kind = frame["type"]
+        if self.live_diagnostics:
+            self.live_diagnostics.provider_event(kind)
         if kind == "session.output_audio.delta":
             pcm = base64.b64decode(frame["delta"], validate=True)
             if not pcm or len(pcm) % 2:
                 raise ProviderProtocolError()
+            if self.live_diagnostics:
+                self.live_diagnostics.provider_audio.add(pcm)
             return [ConversationAudioChunk(pcm)]
         if kind in (
             "session.input_transcript.delta",
@@ -324,7 +459,13 @@ class AssistantLiveSession:
                 batch = self._responses.receive(frame)
                 if frame["event"]["type"] == "response.created":
                     self._creating = False
+                    if self.live_diagnostics:
+                        self.live_diagnostics.event("response_started")
                 if batch is not None:
+                    if self.live_diagnostics:
+                        self.live_diagnostics.event(
+                            "response_completed", calls=len(batch.calls)
+                        )
                     events.extend(await self._batch(batch))
             if kind == "session.closed":
                 self.finalized = True
@@ -335,16 +476,26 @@ class AssistantLiveSession:
     async def events(self) -> AsyncIterator[Event]:
         try:
             while not self.closed and not self.finalized:
-                frame = decode(await self._socket.recv())
+                stage = "provider_receive"
+                raw = await self._socket.recv()
+                stage = "provider_decode"
+                frame = decode(raw)
+                del raw
+                stage = "provider_event"
                 for event in await self._handle(frame):
                     yield event
         except Exception as exc:
+            if self.live_diagnostics:
+                self.live_diagnostics.failure(stage, exc)
             raise transport_error(exc) from None
 
     async def close(self):
         if self.closed:
             return self.usage
         self.closed = True
+        if self._activity_timer:
+            self._activity_timer.cancel()
+            self._activity()
         self._input.cancel()
         await asyncio.gather(self._input, return_exceptions=True)
         self._pcm.clear()
@@ -359,10 +510,19 @@ class AssistantLiveSession:
                         frame = decode(await self._socket.recv())
                         self._meter(frame)
                         self.finalized = frame["type"] == "session.closed"
-        except Exception:
-            logging.getLogger(__name__).warning(
-                "assistant.live.incomplete_finalization"
+        except Exception as exc:
+            log_event(
+                logging.getLogger(__name__),
+                "assistant.live.incomplete_finalization",
+                level=logging.WARNING,
+                fields={"error_type": type(exc).__name__},
             )
         finally:
             await close_socket(self._socket)
+            if self.live_diagnostics:
+                self.live_diagnostics.event(
+                    "closed",
+                    finalized=self.finalized,
+                    provider_duration_ms=self.usage.get("duration_ms"),
+                )
         return self.usage

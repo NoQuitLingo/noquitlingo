@@ -13,6 +13,29 @@ This is the single authenticated diagnostic channel for internal Preview builds.
 
 Mobile callers use `beginPreviewDiagnostics(...)` from `apps/mobile/src/features/diagnostics/previewDiagnostics.ts`. That deep module owns hashing, sanitization, account-scoped retry, app/device context, upload timing, and persistence. Feature wrappers should only record domain state and counters.
 
+Android Preview records `live_assistant` for both the floating Assistant and Lab,
+across models. A snapshot starts at `session.ready`. `audio.window` aggregates
+roughly four seconds of native mic timestamps, JS delivery, local discards,
+WebSocket send/receive, playback queue and native position/buffering updates.
+Compare the windows with the backend's GPT-Live `assistant.live.activity` by
+elapsed time; device and server wall clocks can differ. A successful `send`
+means queued locally, not delivered. Positive native position is not proof of
+audible playback. On Android continuous PCM, look for `max_queue_ms` and
+`lead_ms` instead of WAV counts. Compare `played_ms` (native playback-head
+advance, including queued pauses) with `dropped_voice_ms` (overflow trimming
+of nonzero packets). Idle zeros need not play. `buffering_ms` includes the
+intentional startup lead; `underruns` is Android's counter delta and can
+include normal drains. Compare it with `ends`, progress gaps and reported
+speech breaks, not just `queue_resets`. A bounded `audio.route` event
+distinguishes a Bluetooth call device being available, being the selected
+output, and actually supplying the microphone. An absent input reading is
+unknown. The initial `socket.ready` records `preparation_held` when the call
+has obtained a hold on automatic network preparation. Check overlapping HTTP
+requests separately: already-started batches and foreground actions can finish.
+No media, captions, wire IDs, device names or addresses belong in the events. Snapshot upload is
+deferred until hang-up or background so it does not compete with call audio;
+keep the Preview app online briefly after hang-up.
+
 Cache-backed Mobile queries have a Preview-only, read-only observer at the root
 lifetime. A failure starts a `client_read_cache` snapshot with at most 16 preceding
 query/invalidations states, fixed error categories, domain names and numeric query

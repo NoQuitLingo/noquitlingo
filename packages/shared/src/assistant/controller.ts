@@ -26,6 +26,18 @@ import {
 } from "./domain";
 
 export interface MediaPort {
+  /** Optional packet-local IMA codec for continuous playback sessions. */
+  readonly compactAudio?: {
+    encode(data: ArrayBuffer): ArrayBuffer;
+    decode(data: ArrayBuffer): ArrayBuffer;
+  };
+  /** Optional Preview counters. No media, wire messages or session identifiers. */
+  readonly diagnostics?: {
+    ready(model: LiveAssistantModelId, resumed: boolean): void;
+    sent(bytes: number, buffered?: number): void;
+    received(bytes: number): void;
+    disconnected(code: number): void;
+  };
   /** If supplied, ask during the original Connect gesture, before opening the socket. */
   requestMicrophonePermission?(): Promise<boolean>;
   prepare(onOutputError?: () => void): Promise<void>;
@@ -292,6 +304,12 @@ export class AssistantController {
   }
   private live = (generation: number) =>
     generation === this.generation && this.guard();
+  private compactAudio(ws: WebSocket) {
+    return this.view.profile?.playback_mode === "continuous" &&
+      ws.protocol?.endsWith(".ima")
+      ? this.ports.media.compactAudio
+      : undefined;
+  }
   private send(payload: Payload, eventId = newLocalEvidenceId()) {
     if (!this.guard() || this.ws?.readyState !== 1) return false;
     const frame = {
@@ -557,17 +575,19 @@ export class AssistantController {
       if (!valid()) return;
       if (event.data instanceof ArrayBuffer) {
         const { state, profile, outputMuted } = this.view;
-        if (
-          state !== "ready" ||
-          !profile ||
-          outputMuted ||
-          this.interruptPending ||
-          (profile.playback_mode === "tracked_items" && !this.playback.size)
-        )
-          return;
-        const continuous = profile.playback_mode === "continuous";
+        const continuous = profile?.playback_mode === "continuous";
         try {
-          this.ports.media.output(event.data, continuous);
+          const pcm = this.compactAudio(ws)?.decode(event.data) ?? event.data;
+          this.ports.media.diagnostics?.received(pcm.byteLength);
+          if (
+            state !== "ready" ||
+            !profile ||
+            outputMuted ||
+            this.interruptPending ||
+            (profile.playback_mode === "tracked_items" && !this.playback.size)
+          )
+            return;
+          this.ports.media.output(pcm, continuous);
         } catch {
           this.fail(
             "Audio playback failed. Check your audio device and connect again.",
@@ -590,6 +610,11 @@ export class AssistantController {
         )
           throw Error("invalid_frame");
         // Auto-start only for the original Connect gesture, not a reattach or a repeated ready.
+        if (msg.type === "session.ready")
+          this.ports.media.diagnostics?.ready(
+            target.modelId,
+            mode === "resume",
+          );
         const startMic =
           mode === "start-with-mic" &&
           msg.type === "session.ready" &&
@@ -606,6 +631,7 @@ export class AssistantController {
     ws.onerror = () => {}; // close carries the terminal disposition.
     ws.onclose = (e) => {
       if (!valid()) return;
+      this.ports.media.diagnostics?.disconnected(e.code);
       clearTimeout(this.timer);
       this.ws = null;
       this.cameraOff();
@@ -1097,7 +1123,11 @@ export class AssistantController {
             }
             const chunk =
               data.byteLength <= 32768 ? data : data.slice(pos, pos + 32768);
-            ws.send(chunk);
+            ws.send(this.compactAudio(ws)?.encode(chunk) ?? chunk);
+            this.ports.media.diagnostics?.sent(
+              chunk.byteLength,
+              ws.bufferedAmount,
+            );
             this.micSent = true;
             this.speech?.pcm(
               chunk,

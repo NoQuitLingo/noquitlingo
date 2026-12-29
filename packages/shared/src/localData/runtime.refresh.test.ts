@@ -320,6 +320,30 @@ describe.each(["sqlite", "indexeddb"] as const)(
       expect(runtime.canSynchronize()).toBe(true);
     });
 
+    it("keeps sync online but waits for the last call to release network preparation", async () => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+      const { runtime, wake } = await fixture(adapter);
+      wake.mockRestore();
+      const prepare = vi.fn(async () => false);
+      runtime.registerRecipe({
+        id: "covers",
+        feature: "navigation",
+        kind: "asset",
+        run: prepare,
+      });
+      const first = runtime.deferNetworkPreparation();
+      const second = runtime.deferNetworkPreparation();
+      first();
+      first();
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(runtime.canSynchronize()).toBe(true);
+      expect(prepare).not.toHaveBeenCalled();
+
+      second();
+      await vi.advanceTimersByTimeAsync(250);
+      expect(prepare).toHaveBeenCalledOnce();
+    });
+
     it("honors a recipe cooldown while continuing pages promptly and waking for accepted mutations", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
       const { runtime, wake } = await fixture(adapter);
