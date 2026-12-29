@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { createReadStream, type BigIntStats } from "node:fs";
 import { lstat, mkdir, open, rename, rm, statfs } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { cachedModelFiles } from "./huggingFaceCache";
 import { supportsModel } from "./native/platform.mjs";
 import type {
   PodcastModelId,
@@ -10,8 +11,11 @@ import type {
 
 const helperVersion = "0.6.0";
 
-type ModelFile = {
+export type ModelFile = {
   name: string;
+  repository: string;
+  revision: string;
+  remote: string;
   bytes: number;
   sha256: string;
   url: string;
@@ -27,6 +31,9 @@ function artifact(
 ): ModelFile {
   return {
     name,
+    repository,
+    revision,
+    remote,
     bytes,
     sha256,
     url: `https://huggingface.co/${repository}/resolve/${revision}/${remote}`,
@@ -246,11 +253,7 @@ async function request(url: URL, signal: AbortSignal): Promise<Response> {
   throw new Error("Invalid model download redirect");
 }
 
-async function* download(
-  model: ModelFile,
-  signal: AbortSignal,
-  progress: (received: number) => void,
-) {
+async function* download(model: ModelFile, signal: AbortSignal) {
   const response = await request(new URL(model.url), signal);
   const reader = response.body?.getReader();
   try {
@@ -263,14 +266,9 @@ async function* download(
       (encoding !== null && encoding.toLowerCase() !== "identity")
     )
       throw new Error("Unexpected model download response");
-    let received = 0;
     while (true) {
       const chunk = await reader.read();
       if (chunk.done) break;
-      signal.throwIfAborted();
-      received += chunk.value.byteLength;
-      if (received > model.bytes) throw new Error("Oversized model download");
-      progress(received);
       yield chunk.value;
     }
   } finally {
@@ -358,6 +356,38 @@ export class PodcastModels {
     );
   }
 
+  private async stage(
+    model: ModelFile,
+    path: string,
+    signal: AbortSignal,
+    chunks: AsyncIterable<Uint8Array>,
+    progress: (received: number) => void,
+  ) {
+    const partial = `${path}.${randomUUID()}.part`;
+    const file = await open(partial, "wx", 0o600);
+    let verified = false;
+    try {
+      try {
+        let received = 0;
+        for await (const chunk of chunks) {
+          signal.throwIfAborted();
+          received += chunk.byteLength;
+          if (received > model.bytes)
+            throw new Error("Oversized model download");
+          await file.writeFile(chunk, { signal });
+          if (received < model.bytes) progress(received);
+        }
+        await file.sync();
+      } finally {
+        await file.close();
+      }
+      verified = await this.verify(model, partial, signal);
+      if (verified) return partial;
+    } finally {
+      if (!verified) await rm(partial, { force: true });
+    }
+  }
+
   async install(
     id: ModelId,
     signal: AbortSignal,
@@ -365,13 +395,16 @@ export class PodcastModels {
   ): Promise<void> {
     signal.throwIfAborted();
     const files = await this.files(id, true);
-    const pending = [files[0]];
+    const pending: typeof files = [];
     let completed = 0;
-    for (const file of files.slice(1)) {
+    for (const file of files) {
       if (await this.verify(file.model, file.path, signal))
         completed += file.model.bytes;
       else pending.push(file);
     }
+    if (completed) progress(completed);
+    signal.throwIfAborted();
+    if (!pending.length) return;
     const { bavail, bsize } = await statfs(this.directory);
     if (bavail * bsize < modelBytes(id) - completed)
       throw new Error("Insufficient disk space");
@@ -379,25 +412,26 @@ export class PodcastModels {
     try {
       for (const { model, path } of pending) {
         signal.throwIfAborted();
-        const partial = `${path}.${randomUUID()}.part`;
-        const file = await open(partial, "wx", 0o600);
-        staged.push({ partial, path });
-        try {
-          const chunks = download(model, signal, (n) =>
+        const stage = (chunks: AsyncIterable<Uint8Array>) =>
+          this.stage(model, path, signal, chunks, (n) =>
             progress(completed + n),
           );
-          await file.writeFile(chunks, { signal });
-          await file.sync();
-        } finally {
-          await file.close();
+        let partial: string | undefined;
+        for await (const cached of cachedModelFiles(model, signal)) {
+          partial = await stage(cached);
+          if (partial) break;
         }
-        if (!(await this.verify(model, partial, signal)))
-          throw new Error("Invalid model download");
+        if (!partial) {
+          signal.throwIfAborted();
+          partial = await stage(download(model, signal));
+          if (!partial) throw new Error("Invalid model download");
+        }
+        staged.push({ partial, path });
         completed += model.bytes;
+        progress(completed);
       }
       signal.throwIfAborted();
-      // Verify every file before publishing any of them. Publish the ASR file
-      // last; a companion alone is never selectable or reported installed.
+      // Publish only after the full set verifies, ASR file last if replaced.
       for (const { partial, path } of staged.reverse())
         await rename(partial, path);
     } catch (error) {

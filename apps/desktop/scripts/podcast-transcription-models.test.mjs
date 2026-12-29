@@ -8,21 +8,34 @@ import { Readable } from "node:stream";
 import test from "node:test";
 import { loadDesktopTs } from "./test-helpers/typescript-runtime.mjs";
 
-import { supportsModel } from "../src/main/podcastTranscription/native/platform.mjs";
+import * as runtimePlatform from "../src/main/podcastTranscription/native/platform.mjs";
 
 async function fixture(t, fetch, statfs = files.statfs, platform = "win32") {
-  const directory = await files.mkdtemp(path.join(tmpdir(), "podcast-models-"));
-  t.after(() => files.rm(directory, { recursive: true, force: true }));
+  const home = await files.mkdtemp(path.join(tmpdir(), "podcast-models-"));
+  t.after(() => files.rm(home, { recursive: true, force: true }));
+  const directory = path.join(home, "desktop");
+  await files.mkdir(directory);
+  const env = {};
+  const globals = { URL, fetch, process: { platform, env } };
+  const dependencies = {
+    "node:crypto": crypto,
+    "node:fs": fs,
+    "node:fs/promises": { ...files, statfs },
+    "node:os": { homedir: () => home },
+    "node:path": path,
+    "./native/platform.mjs": runtimePlatform,
+  };
   const { PodcastModels, modelCatalog, modelsOverlap } = loadDesktopTs(
     "main/podcastTranscription/models.ts",
     {
-      "node:crypto": crypto,
-      "node:fs": fs,
-      "node:fs/promises": { ...files, statfs },
-      "node:path": path,
-      "./native/platform.mjs": { supportsModel },
+      ...dependencies,
+      "./huggingFaceCache": loadDesktopTs(
+        "main/podcastTranscription/huggingFaceCache.ts",
+        dependencies,
+        globals,
+      ),
     },
-    { URL, fetch, process: { platform } },
+    globals,
   );
   // Substitute the three bytes "abc" only in this test's isolated module.
   const tiny = {
@@ -34,6 +47,8 @@ async function fixture(t, fetch, statfs = files.statfs, platform = "win32") {
     for (const file of Object.values(dependencies)) Object.assign(file, tiny);
   }
   return {
+    home,
+    env,
     directory,
     models: new PodcastModels(directory),
     modelCatalog,
@@ -90,6 +105,77 @@ test("only explicit installs fetch, follow anonymous HF redirects and publish ve
   assert.equal(requests.length, 2);
 });
 
+test("an explicit install copies a Hub blob offline and leaves the shared cache independent", async (t) => {
+  const { home, models, modelCatalog } = await fixture(t, assert.fail);
+  const blob = path.join(
+    home,
+    ".cache/huggingface/hub/models--handy-computer--cohere-transcribe-2.0-gguf/blobs",
+    modelCatalog.full.model.sha256,
+  );
+  await files.mkdir(path.dirname(blob), { recursive: true });
+  await files.writeFile(blob, "abc");
+  assert.equal(
+    (await models.status()).find((m) => m.id === "full").installed,
+    false,
+  );
+
+  await models.install("full", signal, () => {});
+  const { modelPath } = await models.verifiedModel("full", signal);
+  await files.writeFile(modelPath, "bad");
+  await models.remove("full");
+  assert.equal(await files.readFile(blob, "utf8"), "abc");
+});
+
+test("repair keeps the installed model, reuses matching snapshot bytes and only fetches the corrupt file", async (t) => {
+  const requests = [];
+  const { home, env, directory, models } = await fixture(
+    t,
+    async (url) => {
+      requests.push(url);
+      return new Response("abc");
+    },
+    async () => ({ bavail: 6, bsize: 1 }),
+  );
+  const id = "qwen3-asr-1.7b";
+  await files.writeFile(path.join(directory, "qwen3-asr-1.7b.gguf"), "abc");
+  env.HF_HOME = path.join(home, "custom");
+  const snapshot = path.join(
+    env.HF_HOME,
+    "hub/models--Qwen--Qwen3-ForcedAligner-0.6B-hf/snapshots",
+    "a".repeat(40), // Another revision with the same weights.
+  );
+  await files.mkdir(snapshot, { recursive: true });
+  await files.writeFile(path.join(snapshot, "model.safetensors"), "abc");
+  await files.writeFile(path.join(snapshot, "tokenizer.json"), "bad");
+  const progress = [];
+  await models.install(id, signal, (bytes) => progress.push(bytes));
+  assert.deepEqual(progress, [3, 6, 9]);
+  await models.verifiedModel(id, signal);
+  await models.install(id, signal, () => {});
+  assert.equal(requests.length, 1);
+  assert.match(requests[0], /\/tokenizer\.json$/);
+  assert.equal((await files.readdir(directory)).length, 3);
+});
+
+test("cancelling a cached install removes staged files before fetching missing dependencies", async (t) => {
+  const { home, env, directory, models } = await fixture(t, assert.fail);
+  env.HF_HUB_CACHE = path.join(home, "hub-override");
+  const snapshot = path.join(
+    env.HF_HUB_CACHE,
+    "models--Systran--faster-whisper-large-v3/snapshots/edaa852ec7e145841d8ffdb056a99866b5f0a478",
+  );
+  await files.mkdir(snapshot, { recursive: true });
+  await files.writeFile(path.join(snapshot, "model.bin"), "abc");
+  const controller = new AbortController();
+  await assert.rejects(
+    models.install("faster-whisper-large-v3", controller.signal, () =>
+      controller.abort(),
+    ),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(await files.readdir(directory), []);
+});
+
 test("verified aligner files are installed atomically, shared and retained until the last consumer is removed", async (t) => {
   const id = "qwen3-asr-1.7b";
   let corrupt = true;
@@ -131,12 +217,11 @@ test("verified aligner files are installed atomically, shared and retained until
   assert.deepEqual(await files.readdir(directory), []);
 });
 
-test("invalid transfers and cancellation leave a working model and no partials", async (t) => {
+test("invalid transfers and cancellation preserve the previous file and leave no partials", async (t) => {
   let response;
   const { directory, models } = await fixture(t, async () => response);
   const installed = path.join(directory, "nano.gguf");
-  await files.writeFile(installed, "abc");
-  const original = await files.stat(installed, { bigint: true });
+  await files.writeFile(installed, "old");
   for (response of [
     new Response("abc", { status: 206 }),
     new Response("abc", { headers: { "Content-Length": "4" } }),
@@ -152,11 +237,7 @@ test("invalid transfers and cancellation leave a working model and no partials",
     models.install("nano", controller.signal, () => controller.abort()),
     { name: "AbortError" },
   );
-  await models.verifiedModel("nano", signal);
-  assert.equal(
-    (await files.stat(installed, { bigint: true })).ino,
-    original.ino,
-  );
+  assert.equal(await files.readFile(installed, "utf8"), "old");
   assert.deepEqual(await files.readdir(directory), ["nano.gguf"]);
 });
 

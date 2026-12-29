@@ -253,6 +253,8 @@ FFmpeg installation is needed. Local-Only keeps its existing executor.
 
 In a signed-in session, open **Settings → Content & Playback → Podcast transcription → On this device**. Cloud remains the default. Select and download a model, then download an episode. Choosing a different model does not download it or change existing transcripts.
 
+**Download** reuses verified files already in Desktop and copies matching files from your local Hugging Face Hub cache. Only missing or invalid files are fetched over the network. Desktop keeps its own copy, so removing a model leaves the Hub cache untouched.
+
 - **Cohere Transcribe 2.0 Nano** (528 MB) and **Full** (2.35 GB) support word timing and optional spoken-word highlighting.
 
 Windows x64 also supports:
