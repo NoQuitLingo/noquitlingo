@@ -235,6 +235,30 @@ describe("Review workspace browsing", () => {
       "/review?query=curious",
     );
   });
+  it("keeps the source chooser and letter rail available with one source", async () => {
+    mocks.request.mockImplementation(async (path: string) => {
+      const page = payload(path);
+      if (new URL(path, "https://review.test").pathname.endsWith("/sources")) {
+        page.items = [source("book:1", "Book one")];
+        page.total_count = 1;
+        page.initials = { B: 1 };
+      }
+      return businessJson(page);
+    });
+    mount();
+    const sidebar = within(
+      screen.getByRole("complementary", { name: "Choose a source" }),
+    );
+    expect(
+      await sidebar.findByRole("button", { name: "Book one" }),
+    ).toBeVisible();
+    expect(
+      sidebar.getByRole("button", { name: "All sources" }),
+    ).toHaveAttribute("aria-pressed", "true");
+    const letter = sidebar.getByRole("button", { name: "B" });
+    await userEvent.click(letter);
+    expect(letter).toHaveAttribute("aria-pressed", "true");
+  });
   it("restores the source letter and sidebar position after a chapter visit", async () => {
     mocks.request.mockImplementation(async (path: string) => {
       const url = new URL(path, "https://review.test");

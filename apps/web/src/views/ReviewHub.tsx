@@ -714,9 +714,6 @@ function ScopedReviewHub({
       activeMode: value.category,
     },
   });
-  // The full directory count is independent of search and the loaded window.
-  const singleSource =
-    directory.data.totalCount === 1 && Boolean(directory.data.version);
   return (
     <div className="flex h-safe-viewport flex-col overflow-hidden bg-surface-canvas text-text-primary lg:bg-surface-desktopCanvas">
       {showTopNav ? <AppTopNav activeTab="review" /> : null}
@@ -755,14 +752,12 @@ function ScopedReviewHub({
               </button>
             ))}
         </div>
-        {!singleSource ? (
-          <button
-            className="mt-3 self-start text-xs text-text-muted md:hidden"
-            onClick={() => setChooser(true)}
-          >
-            {t("learning:reviewWorkspace.chooseSource")}
-          </button>
-        ) : null}
+        <button
+          className="mt-3 self-start text-xs text-text-muted md:hidden"
+          onClick={() => setChooser(true)}
+        >
+          {t("learning:reviewWorkspace.chooseSource")}
+        </button>
         <ReviewBrowseToolbar
           key={searchScope}
           value={value}
@@ -774,104 +769,98 @@ function ScopedReviewHub({
           entryCount={unitsAdmitted ? browse.data.entryCount : undefined}
         />
         <div className="flex min-h-0 flex-1 gap-5 pb-4">
-          {!singleSource ? (
-            <>
-              {chooser ? (
-                <div
-                  className="fixed inset-0 z-40 bg-surface-inverse/40 md:hidden"
-                  onClick={() => setChooser(false)}
-                />
-              ) : null}
-              <aside
-                className={`${chooser ? "fixed bottom-0 start-0 top-20 z-50 flex bg-surface-canvas p-3 shadow-xl" : "hidden"} w-[324px] max-w-full shrink-0 flex-col md:static md:z-auto md:flex md:w-[300px] md:bg-transparent md:p-0 md:shadow-none`}
-                aria-label={t("learning:reviewWorkspace.chooseSource")}
+          {chooser ? (
+            <div
+              className="fixed inset-0 z-40 bg-surface-inverse/40 md:hidden"
+              onClick={() => setChooser(false)}
+            />
+          ) : null}
+          <aside
+            className={`${chooser ? "fixed bottom-0 start-0 top-20 z-50 flex bg-surface-canvas p-3 shadow-xl" : "hidden"} w-[324px] max-w-full shrink-0 flex-col md:static md:z-auto md:flex md:w-[300px] md:bg-transparent md:p-0 md:shadow-none`}
+            aria-label={t("learning:reviewWorkspace.chooseSource")}
+          >
+            {chooser ? (
+              <button
+                onClick={() => setChooser(false)}
+                aria-label={t("common:actions.close")}
+                className="mb-3 self-end md:hidden"
               >
-                {chooser ? (
+                <X className="h-5 w-5" />
+              </button>
+            ) : null}
+            <div className="flex min-h-0 flex-1">
+              <ReviewSourceRail
+                key={value.category}
+                selected={sourceInitial}
+                available={availableSourceInitials}
+                onSelect={chooseSourceInitial}
+              />
+              <div
+                ref={sidebar}
+                onScroll={save}
+                {...scrollIntent}
+                aria-busy={
+                  !sourcesAdmitted &&
+                  (sources.data.isLoading || sources.data.isRefreshing)
+                }
+                className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-[6px] py-1 [overflow-anchor:none] [scrollbar-gutter:stable]"
+              >
+                <div className="grid grid-cols-[repeat(auto-fit,116px)] gap-[6px]">
+                  {!sourceInitial ? (
+                    <ReviewSourceCard
+                      source={null}
+                      covers={
+                        localPodcastBrowse
+                          ? []
+                          : directory.data.items
+                              .flatMap((source) =>
+                                source.cover_url ? [source.cover_url] : [],
+                              )
+                              .slice(0, 4)
+                      }
+                      category={value.category}
+                      selected={!value.source}
+                      onSelect={() => choose()}
+                    />
+                  ) : null}
+                  {sourceItems.map((source) => (
+                    <ReviewSourceCard
+                      key={source.id}
+                      source={
+                        localPodcastBrowse
+                          ? { ...source, cover_url: null }
+                          : source
+                      }
+                      category={value.category}
+                      selected={value.source === source.id}
+                      onSelect={() => choose(source.id)}
+                    />
+                  ))}
+                </div>
+                <BrowseMore
+                  root={sidebar}
+                  hasMore={
+                    sources.data.hasMore && !sources.data.paginationError
+                  }
+                  loading={
+                    sources.data.isLoading ||
+                    sources.data.isRefreshing ||
+                    sources.data.isLoadingMore
+                  }
+                  onMore={sources.actions.loadMore}
+                />
+                {sources.data.paginationError ||
+                (sources.data.error && !sources.data.items.length) ? (
                   <button
-                    onClick={() => setChooser(false)}
-                    aria-label={t("common:actions.close")}
-                    className="mb-3 self-end md:hidden"
+                    className={browseButton}
+                    onClick={() => void sources.actions.refresh()}
                   >
-                    <X className="h-5 w-5" />
+                    {t("common:actions.retry")}
                   </button>
                 ) : null}
-                <div className="flex min-h-0 flex-1">
-                  <ReviewSourceRail
-                    key={value.category}
-                    selected={sourceInitial}
-                    available={availableSourceInitials}
-                    onSelect={chooseSourceInitial}
-                  />
-                  <div
-                    ref={sidebar}
-                    onScroll={save}
-                    {...scrollIntent}
-                    aria-busy={
-                      !sourcesAdmitted &&
-                      (sources.data.isLoading || sources.data.isRefreshing)
-                    }
-                    className="custom-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-[6px] py-1 [overflow-anchor:none] [scrollbar-gutter:stable]"
-                  >
-                    <div className="grid grid-cols-[repeat(auto-fit,116px)] gap-[6px]">
-                      {!sourceInitial ? (
-                        <ReviewSourceCard
-                          source={null}
-                          covers={
-                            localPodcastBrowse
-                              ? []
-                              : directory.data.items
-                                  .flatMap((source) =>
-                                    source.cover_url ? [source.cover_url] : [],
-                                  )
-                                  .slice(0, 4)
-                          }
-                          category={value.category}
-                          selected={!value.source}
-                          onSelect={() => choose()}
-                        />
-                      ) : null}
-                      {sourceItems.map((source) => (
-                        <ReviewSourceCard
-                          key={source.id}
-                          source={
-                            localPodcastBrowse
-                              ? { ...source, cover_url: null }
-                              : source
-                          }
-                          category={value.category}
-                          selected={value.source === source.id}
-                          onSelect={() => choose(source.id)}
-                        />
-                      ))}
-                    </div>
-                    <BrowseMore
-                      root={sidebar}
-                      hasMore={
-                        sources.data.hasMore && !sources.data.paginationError
-                      }
-                      loading={
-                        sources.data.isLoading ||
-                        sources.data.isRefreshing ||
-                        sources.data.isLoadingMore
-                      }
-                      onMore={sources.actions.loadMore}
-                    />
-                    {sources.data.paginationError ||
-                    (sources.data.error && !sources.data.items.length) ? (
-                      <button
-                        className={browseButton}
-                        onClick={() => void sources.actions.refresh()}
-                      >
-                        {t("common:actions.retry")}
-                      </button>
-                    ) : null}
-                  </div>
-                </div>
-              </aside>
-            </>
-          ) : (
-            <div ref={sidebar} className="hidden" />
-          )}
+              </div>
+            </div>
+          </aside>
           <main
             ref={main}
             onScroll={save}

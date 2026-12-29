@@ -7,7 +7,7 @@ import { useI18n } from "@noquitlingo/i18n/react";
 import { BackChevronIcon } from "../../ui/DirectionalIcons";
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { CheckCircle, BookMarked, Trophy } from "lucide-react";
+import { BookMarked } from "lucide-react";
 import SentenceInspector from "../../reading/SentenceInspector";
 import { getGapTypeInfo, DIFFICULTY_CHOICES } from "../constants";
 import { usePodcast } from "../../../context/PodcastContext";
@@ -166,7 +166,7 @@ const CompletedView = ({
       />
 
       {/* Header */}
-      <header className="relative z-10 flex h-16 items-center justify-between border-b border-border-default bg-surface-canvas/90 px-6 backdrop-blur-xl md:px-8">
+      <header className="relative z-10 flex h-16 items-center border-b border-border-default bg-surface-canvas/90 px-6 backdrop-blur-xl md:px-8">
         <button
           onClick={onBack}
           className="flex items-center gap-2 text-text-secondary hover:text-text-primary transition-colors group px-3 py-1.5 rounded-lg hover:bg-surface-cardHover"
@@ -176,12 +176,6 @@ const CompletedView = ({
             {t("learning:sentenceStudy.completed.back")}
           </span>
         </button>
-        <div className="flex items-center gap-2 px-3 py-1 bg-action-primary-bg/10 border border-action-primary-bg/20 rounded-full">
-          <CheckCircle className="w-4 h-4 text-action-primary-bg" />
-          <span className="text-[10px] text-action-primary-bg uppercase tracking-widest font-bold">
-            {t("learning:sentenceStudy.completed.status")}
-          </span>
-        </div>
       </header>
 
       {/* Main Content */}
@@ -191,9 +185,6 @@ const CompletedView = ({
         <div className="max-w-4xl mx-auto space-y-12">
           {/* Hero Stats Section */}
           <div className="text-center space-y-6">
-            <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-action-primary-bg/10 border border-action-primary-bg/20 shadow-[0_0_30px_rgba(var(--color-action-primary-bg-rgb),0.2)] mb-2">
-              <Trophy className="w-8 h-8 text-action-primary-bg" />
-            </div>
             <h1 className="font-serif text-3xl md:text-5xl font-bold text-text-primary tracking-tight leading-tight">
               {article?.title}
             </h1>

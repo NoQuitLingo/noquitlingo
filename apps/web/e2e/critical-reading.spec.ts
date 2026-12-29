@@ -1775,7 +1775,6 @@ for (const summaryFailsOnce of [false, true]) {
         .getByRole("button", { name: "Try again", exact: true })
         .click();
     }
-    await expect(page.getByText("Session Complete")).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Critical Sentence Study Article" }),
     ).toBeVisible();

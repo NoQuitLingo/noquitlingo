@@ -79,10 +79,8 @@ function SavedTabQueries({
     readingBrowseView: "books",
   });
   const covers = useMemo(() => {
-    // A single source has no sidebar. Otherwise warm just the artwork already
-    // used by the first All Sources tile, not an expanded directory window.
-    if (!prepareReviewCovers || !directory || directory.total_count <= 1)
-      return [];
+    // Warm only the artwork used by the All sources tile.
+    if (!prepareReviewCovers || !directory?.items.length) return [];
     return [
       ...new Set(
         directory.items
