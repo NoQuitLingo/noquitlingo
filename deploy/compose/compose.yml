@@ -91,6 +91,7 @@ services:
     command: [/bin/sh, /opt/noquitlingo/start-app.sh]
     healthcheck:
       test: [CMD, curl, -fsS, http://127.0.0.1:8000/readyz]
+      start_period: 2m
       interval: 5s
       timeout: 5s
       retries: 36
