@@ -10,8 +10,10 @@ import {
 import {
   KeyboardAvoidingView,
   Modal,
+  Platform,
   ScrollView,
   StyleSheet,
+  View,
 } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -119,6 +121,35 @@ describe("LoginSurface", () => {
       .setup()
       .press(screen.getByRole("button", { name: "创建账号" }));
     expect(actions.openRegistration).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the artwork and invitation link on Android Welcome only", () => {
+    const platform = jest.replaceProperty(Platform, "OS", "android");
+    try {
+      const actions = createActions();
+      renderLoginSurface(
+        <LoginSurface
+          actions={actions}
+          state={baseState}
+          showCreateAccount
+          requiresInvite
+          welcomeArtwork={<View testID="welcome-art" />}
+        />,
+      );
+
+      expect(screen.getByTestId("welcome-art")).toBeVisible();
+      fireEvent.press(
+        screen.getByRole("link", { name: /Have an invite\? Create account/ }),
+      );
+      expect(actions.openRegistration).toHaveBeenCalledTimes(1);
+      fireEvent.press(
+        screen.getByRole("button", { name: "Sign in with email" }),
+      );
+      expect(screen.queryByTestId("welcome-art")).toBeNull();
+      expect(screen.queryByText("Create account")).toBeNull();
+    } finally {
+      platform.restore();
+    }
   });
 
   it("keeps account and backend actions inside the advanced modal", () => {

@@ -28,6 +28,7 @@ import {
 import { LoginSurface } from "../../src/features/auth/LoginSurface";
 import { ProviderSignInButtons } from "../../src/features/auth/ProviderSignInButtons";
 import { SignupLegalNotice } from "../../src/features/auth/SignupLegalNotice";
+import { WelcomeArtwork } from "../../src/features/auth/WelcomeArtwork";
 import {
   signInWithMobileProvider,
   type ProviderInvitation,
@@ -596,6 +597,11 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         !choosingSignup &&
         !isReauthenticationMode &&
         (emailSignup || providerSignup)
+      }
+      welcomeArtwork={
+        <WelcomeArtwork
+          paused={advancedOptionsOpen || loading || Boolean(switchingAccountId)}
+        />
       }
       signupNotice={providerMayCreateAccount ? <SignupLegalNotice /> : null}
       providerButtons={

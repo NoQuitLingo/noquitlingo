@@ -39,12 +39,22 @@ const googleFonts = {
 };
 
 type SignInMethod = SocialProvider | "email";
-const MethodAlignment = createContext<{
-  widths: Record<SignInMethod, number>;
-  measure: (method: SignInMethod, width: number) => void;
-} | null>(null);
+const MethodAlignment = createContext<
+  | {
+      widths: Record<SignInMethod, number>;
+      measure: (method: SignInMethod, width: number) => void;
+    }
+  | "leading"
+  | null
+>(null);
 
-export function SignInMethodGroup({ children }: { children: ReactNode }) {
+export function SignInMethodGroup({
+  children,
+  leadingIcons = false,
+}: {
+  children: ReactNode;
+  leadingIcons?: boolean;
+}) {
   const [widths, setWidths] = useState({ google: 0, apple: 0, email: 0 });
   const measure = useCallback((method: SignInMethod, width: number) => {
     setWidths((current) =>
@@ -53,7 +63,9 @@ export function SignInMethodGroup({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <MethodAlignment.Provider value={{ widths, measure }}>
+    <MethodAlignment.Provider
+      value={leadingIcons ? "leading" : { widths, measure }}
+    >
       <View style={styles.group}>{children}</View>
     </MethodAlignment.Provider>
   );
@@ -76,7 +88,9 @@ export function SignInMethodButton({
 }) {
   const { themeId, colorScheme } = useMobileTheme();
   const actionStyles = loginActionStyles[themeId];
-  const alignment = useContext(MethodAlignment);
+  const layout = useContext(MethodAlignment);
+  const leadingIcon = layout === "leading";
+  const alignment = leadingIcon ? null : layout;
   const measure = alignment?.measure;
   useEffect(() => () => measure?.(method, 0), [measure, method]);
 
@@ -99,6 +113,7 @@ export function SignInMethodButton({
       testID={`login-${method}`}
       style={({ pressed }) => [
         actionStyles.button,
+        leadingIcon && styles.leadingButton,
         method === "apple" &&
           Platform.OS !== "android" &&
           colorScheme === "light" &&
@@ -107,11 +122,13 @@ export function SignInMethodButton({
       ]}
     >
       <View
-        onLayout={({ nativeEvent }) =>
-          measure?.(method, nativeEvent.layout.width)
+        onLayout={
+          measure &&
+          (({ nativeEvent }) => measure(method, nativeEvent.layout.width))
         }
         style={[
           styles.content,
+          leadingIcon && styles.leadingContent,
           shift !== 0 && {
             transform: [{ translateX: I18nManager.isRTL ? -shift : shift }],
           },
@@ -133,6 +150,7 @@ export function SignInMethodButton({
         <Text
           style={[
             actionStyles.label,
+            leadingIcon && styles.centeredLabel,
             method === "google" && actionStyles.googleLabel,
             method === "apple" && actionStyles.appleLabel,
             method === "google" && googleFontReady && styles.googleFont,
@@ -204,6 +222,10 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     paddingEnd: 12,
   },
+  leadingButton: { paddingHorizontal: 4 },
+  // Mirror the mark slot at the other end, including for wrapped text and RTL.
+  leadingContent: { width: "100%", paddingEnd: 44 },
+  centeredLabel: { flex: 1, textAlign: "center" },
   markSlot: { width: 44, alignItems: "center", justifyContent: "center" },
   googleMark: { width: 20, height: 20 },
   appleMark: { width: 44, height: 44 },

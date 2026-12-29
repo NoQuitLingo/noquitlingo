@@ -114,6 +114,7 @@ export type LoginSurfaceProps = {
   allowEmailSignup?: boolean;
   onCancelSignup?: () => void;
   signupNotice?: ReactNode;
+  welcomeArtwork?: ReactNode;
 };
 
 type ServerOptionProps = {
@@ -550,16 +551,16 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
   );
 }
 
-function AuthBrand() {
+function AuthBrand({ stacked = false }: { stacked?: boolean }) {
   const { t } = useI18n();
   const themedStyles = useThemedStyles(styles);
   return (
-    <View style={themedStyles.brand}>
+    <View style={stacked ? themedStyles.welcomeBrand : themedStyles.brand}>
       <Image
         accessible={false}
         source={brandMark}
         contentFit="contain"
-        style={themedStyles.brandMark}
+        style={stacked ? themedStyles.welcomeMark : themedStyles.brandMark}
       />
       <Text style={themedStyles.wordmark}>{t("common:appName")}</Text>
     </View>
@@ -645,6 +646,7 @@ export function LoginSurface({
   allowEmailSignup = false,
   onCancelSignup,
   signupNotice,
+  welcomeArtwork,
 }: LoginSurfaceProps) {
   const { t } = useI18n();
   const { surfaces, colors, colorScheme } = useMobileTheme();
@@ -663,6 +665,11 @@ export function LoginSurface({
   const isReauthenticationMode = state.mode === "reauthenticate";
   const isSignup = choosingSignup && !isReauthenticationMode;
   const isEmailLogin = !isReauthenticationMode && !isSignup && emailSelected;
+  const androidWelcome =
+    Platform.OS === "android" &&
+    state.mode === "normal" &&
+    !isSignup &&
+    !isEmailLogin;
   const showForm = !providerOnly && (isReauthenticationMode || isEmailLogin);
   const hasBackNavigation =
     isReauthenticationMode || isEmailLogin || (isAddAccountMode && !isSignup);
@@ -820,9 +827,22 @@ export function LoginSurface({
           showsVerticalScrollIndicator={false}
           style={themedStyles.scrollView}
         >
-          <View style={themedStyles.contentWrap}>
-            <View style={themedStyles.header}>
-              {!isReauthenticationMode ? <AuthBrand /> : null}
+          {androidWelcome ? welcomeArtwork : null}
+          <View
+            style={[
+              themedStyles.contentWrap,
+              androidWelcome && themedStyles.welcome,
+            ]}
+          >
+            <View
+              style={[
+                themedStyles.header,
+                androidWelcome && themedStyles.welcomeHeader,
+              ]}
+            >
+              {!isReauthenticationMode ? (
+                <AuthBrand stacked={androidWelcome} />
+              ) : null}
               <Text
                 accessibilityRole="header"
                 style={themedStyles.titleText}
@@ -984,7 +1004,7 @@ export function LoginSurface({
               </View>
             ) : (
               <View style={themedStyles.methodStack}>
-                <SignInMethodGroup>
+                <SignInMethodGroup leadingIcons={androidWelcome}>
                   {providerButtons}
                   {!providerOnly && (!isSignup || allowEmailSignup) ? (
                     <SignInMethodButton
@@ -1008,7 +1028,12 @@ export function LoginSurface({
             )}
 
             {!isReauthenticationMode ? (
-              <View style={themedStyles.secondaryActions}>
+              <View
+                style={[
+                  themedStyles.secondaryActions,
+                  androidWelcome && themedStyles.welcomeFooter,
+                ]}
+              >
                 {isSignup ? (
                   <StyledPressable
                     accessibilityRole="link"
@@ -1026,7 +1051,7 @@ export function LoginSurface({
                       </Text>
                     </Text>
                   </StyledPressable>
-                ) : showCreateAccount && !isEmailLogin ? (
+                ) : showCreateAccount && !isEmailLogin && !androidWelcome ? (
                   <View style={themedStyles.newAccount}>
                     <View style={themedStyles.divider}>
                       <View style={themedStyles.rule} />
@@ -1086,6 +1111,25 @@ export function LoginSurface({
                     <ChevronDown color={colors.text.secondary} size={15} />
                   </StyledPressable>
                 ) : null}
+
+                {androidWelcome && showCreateAccount ? (
+                  <StyledPressable
+                    accessibilityRole="link"
+                    disabled={busy}
+                    onPress={actions.openRegistration}
+                    style={({ pressed }) => [
+                      themedStyles.registerLink,
+                      (pressed || busy) && themedStyles.disabled,
+                    ]}
+                  >
+                    <Text style={themedStyles.welcomePrompt}>
+                      {t(newAccountPrompt)}{" "}
+                      <Text style={themedStyles.welcomeLink}>
+                        {t("auth:login.actions.createAccount")}
+                      </Text>
+                    </Text>
+                  </StyledPressable>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -1120,6 +1164,40 @@ const styles = createThemedStyles(({ colors }) => ({
     gap: 24,
     maxWidth: 400,
     width: "100%",
+  },
+  welcome: {
+    flexGrow: 1,
+    gap: 12,
+  },
+  welcomeHeader: {
+    flexGrow: 4,
+    justifyContent: "center",
+    paddingTop: 32,
+    paddingBottom: 20,
+  },
+  welcomeBrand: {
+    alignItems: "center",
+    gap: 12,
+  },
+  welcomeMark: {
+    width: 64,
+    height: 64,
+    borderRadius: 15,
+  },
+  welcomeFooter: {
+    flexGrow: 1,
+    gap: 16,
+    justifyContent: "space-between",
+  },
+  welcomePrompt: {
+    color: colors.text.secondary,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: "center",
+  },
+  welcomeLink: {
+    color: colors.text.link,
+    fontWeight: "500",
   },
   navigationRow: {
     alignItems: "flex-start",
