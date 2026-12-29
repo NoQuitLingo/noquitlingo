@@ -5,6 +5,8 @@ import {
   readRetainedContent,
 } from "./helpers/retainedContent";
 import {
+  e2eAccessToken,
+  e2eUser,
   fulfillCommonAuthenticatedRoute,
   fulfillNavBootstrapRoute,
   installAuthenticatedSession,
@@ -41,14 +43,12 @@ for (const expired of [false, true]) {
     page,
   }) => {
     await page.clock.install();
-    await installAuthenticatedSession(page);
     // Age the one-hour content entry without simultaneously expiring fixture auth.
-    await page.addInitScript(() =>
-      window.localStorage.setItem(
-        "token_expiry",
-        String(Date.now() + 6 * 3_600_000),
-      ),
-    );
+    await installAuthenticatedSession(page, {
+      email: e2eUser.email,
+      accessToken: e2eAccessToken,
+      expiresIn: 6 * 60 * 60,
+    });
     await installPodcastTestAudio(page);
     let phase: "warm" | "held" | "updated" | "same" | "denied" = "warm";
     let release!: () => void;

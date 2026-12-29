@@ -1,5 +1,5 @@
-use noquitlingo_mdict_reader::{Dictionary, SourceControl};
 use mdictlib::MdxBuilder;
+use noquitlingo_mdict_reader::{Dictionary, SourceControl};
 use std::{
     fs::{self, File},
     sync::Arc,
