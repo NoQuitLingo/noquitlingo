@@ -246,7 +246,7 @@ function PodcastSessionToolsPanel({
         </section>
       ) : null}
 
-      <SubtitleTimingControls {...timing} stepSeconds={0.25} />
+      <SubtitleTimingControls {...timing} stepSeconds={0.25} showShortcuts />
 
       <section
         data-session-tool-panel="shortcuts"

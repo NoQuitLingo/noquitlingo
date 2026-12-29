@@ -6,6 +6,8 @@ import {
   REGISTRATION_CHALLENGE_MESSAGE,
 } from "@noquitlingo/api";
 import userEvent from "@testing-library/user-event";
+import { createI18nRuntime } from "@noquitlingo/i18n";
+import { I18nProvider } from "@noquitlingo/i18n/react";
 import { ToastProvider } from "../../components/ui/Toast";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -294,6 +296,40 @@ describe("LoginPage behavior", () => {
     },
   );
 
+  it("lets provider-only signup recover from discovery failure without reloading on locale change", async () => {
+    const runtime = await createI18nRuntime({ locale: "en-US" });
+    authMocks.checkRegistrationStatus.mockResolvedValue({
+      registration_allowed: false,
+    });
+    authMocks.getSocialSignInOptions
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue({
+        providers: ["google"],
+        providerInviteSignupAvailable: true,
+        inviteContinuationAvailable: true,
+      });
+    render(
+      <I18nProvider runtime={runtime}>
+        <MemoryRouter initialEntries={["/register"]}>
+          <ToastProvider>
+            <RegisterPage />
+          </ToastProvider>
+        </MemoryRouter>
+      </I18nProvider>,
+    );
+    await userEvent.click(
+      await screen.findByRole("button", { name: "Try again" }),
+    );
+    const input = await screen.findByLabelText("Enter your invitation code");
+    await act(() => runtime.changeLocale("zh-CN"));
+    expect(input).toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Enter your invitation code"),
+    ).not.toBeInTheDocument();
+    expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(2);
+    expect(authMocks.getSocialSignInOptions).toHaveBeenCalledTimes(2);
+  });
+
   it.each(["email", "google"])(
     "checks the invitation before choosing %s and keeps the code out of navigation",
     async (method) => {
@@ -394,7 +430,9 @@ describe("LoginPage behavior", () => {
       continuation_id: "c".repeat(43),
       provider: "google",
     });
-    authMocks.continueSocialSignup.mockResolvedValue(session);
+    authMocks.continueSocialSignup
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValue(session);
     render(
       <MemoryRouter
         initialEntries={["/login#provider-return=" + "d".repeat(43)]}
@@ -414,7 +452,11 @@ describe("LoginPage behavior", () => {
       "fixture-invite",
     );
     await user.click(screen.getByRole("button", { name: "Create account" }));
-    expect(authMocks.continueSocialSignup).toHaveBeenCalledExactlyOnceWith(
+    expect(await screen.findByText("Can’t sign up right now.")).toBeVisible();
+    expect(authMocks.navigate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(authMocks.continueSocialSignup).toHaveBeenCalledTimes(2);
+    expect(authMocks.continueSocialSignup).toHaveBeenLastCalledWith(
       origin,
       {
         continuation_id: "c".repeat(43),
@@ -635,6 +677,9 @@ describe("LoginPage behavior", () => {
           });
           expect(screen.getByTitle("Security check")).toBe(frame);
         } else {
+          expect(
+            screen.getByText("Account created. Sign in to continue."),
+          ).toBeVisible();
           expect(authMocks.rollbackLoginAccountAttempt).toHaveBeenCalledWith({
             accountId: "account-1",
           });

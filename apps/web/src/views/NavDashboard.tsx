@@ -558,11 +558,15 @@ function HomeDashboard() {
     });
   const isNoHistoryHomeState =
     !loading && !error && hasSourceData && continueItems.length === 0;
-  const emptyInventoryConfirmed =
+  // Retain an admitted empty Home during validation, but only start a new
+  // welcome tour after both reads have settled successfully.
+  const admittedEmptyHome =
     isNoHistoryAndAllSourcesEmpty &&
     deviceCatalogResolved &&
     continued.coverage === "complete" &&
-    Boolean(continued.value && summary.value) &&
+    Boolean(continued.value && summary.value);
+  const emptyInventoryConfirmed =
+    admittedEmptyHome &&
     !continued.error &&
     !summary.error &&
     !continued.isRefreshing &&
@@ -574,7 +578,7 @@ function HomeDashboard() {
       : null;
   const onboarding = useHomeOnboarding({ scope, epoch, inventory });
   useDeferDesktopUpdate(Boolean(onboarding.step));
-  const showEmptyHome = scope !== null && inventory === "empty";
+  const showEmptyHome = scope !== null && admittedEmptyHome;
 
   const setCollectionPull = useCallback((state: typeof collectionPullState) => {
     collectionPullStateRef.current = state;

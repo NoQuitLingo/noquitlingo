@@ -12,6 +12,7 @@ import {
   AuthRuntimeChangedError,
   continueSocialSignup,
   getSocialSignInOptions,
+  RequestTimeoutError,
   SIGNUP_TERMS_VERSION,
   finishSocialLogin,
   finishSocialLoginWithInvitation,
@@ -556,8 +557,12 @@ export default function LoginPage() {
             } catch (failure) {
               if (
                 !attempt &&
+                ownsIntent() &&
                 (signupInviteErrorKey(failure) ||
-                  (failure instanceof ApiError && failure.status === 429))
+                  failure instanceof TypeError ||
+                  failure instanceof RequestTimeoutError ||
+                  (failure instanceof ApiError &&
+                    (failure.status === 429 || failure.status >= 500)))
               )
                 throw failure;
               fail(failure);

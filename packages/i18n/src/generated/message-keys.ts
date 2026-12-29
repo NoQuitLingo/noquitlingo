@@ -553,6 +553,7 @@ export const MESSAGE_KEYS = [
   "auth:register.passwordHint",
   "auth:register.passwordLabel",
   "auth:register.passwordPlaceholder",
+  "auth:register.signInAfterCreation",
   "auth:register.strength.fair",
   "auth:register.strength.strong",
   "auth:register.strength.veryStrong",

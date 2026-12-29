@@ -1429,6 +1429,29 @@ describe("NavDashboard behavior", () => {
     ).toBeNull();
   });
 
+  it("keeps the admitted empty Home when a background refresh fails", async () => {
+    localStorage.setItem(
+      "home-setup-v1:https%3A%2F%2Fdashboard.test:account-a",
+      "dismissed",
+    );
+    navMocks.getContinueItems.mockResolvedValue({ items: [] });
+    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
+    await warmContinue(60_000);
+    const pending = createDeferred<{ items: ContinueApiItem[] }>();
+    navMocks.getContinueItems.mockClear().mockReturnValue(pending.promise);
+    render(
+      <MemoryRouter>
+        <NavDashboard />
+      </MemoryRouter>,
+    );
+    await waitFor(() => expect(navMocks.getContinueItems).toHaveBeenCalled());
+    const guide = await screen.findByRole("button", { name: "Setup guide" });
+    await act(async () => {
+      pending.reject(new CacheReadError("unavailable"));
+    });
+    expect(guide).toBeVisible();
+  });
+
   it("keeps sources mounted and treats a silent Continue retry as loading, not empty", async () => {
     navMocks.getSourceSummary.mockResolvedValue(
       sourceSummaryWithReadingPreviews(),

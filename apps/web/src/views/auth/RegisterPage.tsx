@@ -1,6 +1,7 @@
 import {
   useState,
   useEffect,
+  useEffectEvent,
   useRef,
   useSyncExternalStore,
   type FormEvent,
@@ -16,7 +17,11 @@ import {
 } from "@noquitlingo/api";
 import { signupInviteErrorKey, useRetryCountdown } from "@noquitlingo/shared";
 import { useNavigate, useLocation, Link } from "react-router-dom";
-import { message, type MessageKey } from "@noquitlingo/i18n";
+import {
+  message,
+  type MessageDescriptor,
+  type MessageKey,
+} from "@noquitlingo/i18n";
 import { useI18n } from "@noquitlingo/i18n/react";
 import {
   AuthPageFrame,
@@ -111,7 +116,7 @@ export default function RegisterPage() {
   const localOnly =
     useOptionalDesktopRuntime()?.desktopRuntimeMode === "local-only";
   const origin = localOnly ? null : resolveSignupBackendOrigin();
-  const { t } = useI18n();
+  const { t, formatMessage } = useI18n();
   const { login } = useAuth() as AuthContextValue;
   const { addToast } = useToast();
   const [formData, setFormData] = useState({
@@ -134,7 +139,9 @@ export default function RegisterPage() {
   } | null>(null);
   const [loading, setLoading] = useState(false);
   const [checkingStatus, setCheckingStatus] = useState(true);
-  const [statusError, setStatusError] = useState("");
+  const [statusError, setStatusError] = useState<MessageDescriptor | null>(
+    null,
+  );
   const [statusReloadVersion, setStatusReloadVersion] = useState(0);
   const sessionScope = useSyncExternalStore(
     subscribeAuthSessionScope,
@@ -176,6 +183,21 @@ export default function RegisterPage() {
     };
   }, [location.key, origin]);
 
+  const reportStatusFailure = useEffectEvent((failure: unknown) => {
+    const feedback = resolveWebActionFailure(
+      failure,
+      {
+        title: t("auth:register.errors.statusTitle"),
+        message: t("auth:register.errors.statusMessage"),
+        titleDescriptor: message("auth:register.errors.statusTitle"),
+        messageDescriptor: message("auth:register.errors.statusMessage"),
+      },
+      { operation: "auth.registration_status.load" },
+    );
+    setAvailability(null);
+    setStatusError(feedback.messageDescriptor);
+  });
+
   useEffect(() => {
     // The submit's own account binding must not reload the outgoing form.
     if (origin && submission.current?.handoffOrigin === origin) return;
@@ -183,10 +205,10 @@ export default function RegisterPage() {
     setAvailability(null);
     setInviteProviders(null);
     setTurnstileToken(null);
-    setStatusError("");
+    setStatusError(null);
     if (!origin) {
       setCheckingStatus(false);
-      setStatusError(t("auth:register.errors.statusMessage"));
+      setStatusError(message("auth:register.errors.statusMessage"));
       return;
     }
     setCheckingStatus(true);
@@ -210,32 +232,26 @@ export default function RegisterPage() {
           return;
         }
         void getSocialSignInOptions(origin, "web", signal)
-          .then(browserInviteProviders)
-          .catch(() => [])
-          .then((providers) => {
-            if (!signal.aborted) setInviteProviders(providers);
+          .then((options) => {
+            if (!signal.aborted)
+              setInviteProviders(browserInviteProviders(options));
+          })
+          .catch((failure) => {
+            if (signal.aborted) return;
+            // Keep invited email signup usable if it is independently available.
+            if (status.invite_signup_available) setInviteProviders([]);
+            else reportStatusFailure(failure);
           });
       })
-      .catch((caughtError) => {
-        if (signal.aborted) return;
-        const feedback = resolveWebActionFailure(
-          caughtError,
-          {
-            title: t("auth:register.errors.statusTitle"),
-            message: t("auth:register.errors.statusMessage"),
-            titleDescriptor: message("auth:register.errors.statusTitle"),
-            messageDescriptor: message("auth:register.errors.statusMessage"),
-          },
-          { operation: "auth.registration_status.load" },
-        );
-        setStatusError(feedback.message);
+      .catch((failure) => {
+        if (!signal.aborted) reportStatusFailure(failure);
       })
       .finally(() => {
         if (!signal.aborted) setCheckingStatus(false);
       });
 
     return () => controller.abort();
-  }, [origin, sessionScope, statusReloadVersion, t]);
+  }, [origin, sessionScope, statusReloadVersion]);
 
   const rejectInvitation = () => {
     setInvitation(null);
@@ -357,7 +373,7 @@ export default function RegisterPage() {
       if (attempt.handoffOrigin) {
         // Registration already committed. A failed automatic login cannot
         // retry creation or ask for the spent invitation a second time.
-        addToast(t("auth:session.signInFailed"), "warning");
+        addToast(t("auth:register.signInAfterCreation"), "warning");
         navigate(loginPath, {
           replace: true,
           state: { ...loginState, emailSignIn: true, fromSignup: true },
@@ -438,7 +454,7 @@ export default function RegisterPage() {
             role="alert"
             className="text-base leading-relaxed text-text-secondary"
           >
-            {statusError}
+            {formatMessage(statusError)}
           </p>
           <div className="grid justify-items-center gap-2">
             <button

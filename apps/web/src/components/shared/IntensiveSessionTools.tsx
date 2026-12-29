@@ -122,10 +122,13 @@ export function SubtitleTimingControls({
   onAlignSubtitles,
   alignmentBusy = false,
   stepSeconds,
-}: SubtitleTimingProps & { stepSeconds: number }) {
+  showShortcuts = false,
+}: SubtitleTimingProps & { stepSeconds: number; showShortcuts?: boolean }) {
   const { t } = useI18n();
   const shortcutTitle = (action: string, shortcut: string) =>
-    t("player:hotkeys.shortcutHint", { action, shortcut });
+    showShortcuts
+      ? t("player:hotkeys.shortcutHint", { action, shortcut })
+      : action;
 
   return (
     <section
