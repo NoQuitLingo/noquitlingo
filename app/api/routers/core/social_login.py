@@ -15,6 +15,8 @@ from app.core.native_api import NATIVE_API_SCOPE
 from app.models.auth.auth_schemas import (
     DesktopSocialLoginFinish,
     SocialChannel,
+    SocialInviteChallenge,
+    SocialInviteSignup,
     SocialLoginFinish,
     SocialLoginProviders,
     SocialLoginSession,
@@ -64,14 +66,17 @@ async def list_providers(channel: SocialChannel, request: Request):
     ]
     signup = registration_status()
     can_offer_provider_signup = bool(providers) and channel != "desktop"
+    invite_signup = (
+        can_offer_provider_signup and social_login.provider_invite_signup_available()
+    )
     return SocialLoginProviders(
         providers=providers,
         email_registration_allowed=signup.registration_allowed,
         provider_registration_allowed=can_offer_provider_signup
         and social_login.provider_registration_allowed(),
         email_invite_signup_available=signup.invite_signup_available,
-        provider_invite_signup_available=can_offer_provider_signup
-        and social_login.provider_invite_signup_available(),
+        provider_invite_signup_available=invite_signup,
+        invite_continuation_available=invite_signup and channel in {"ios", "android"},
     )
 
 
@@ -92,13 +97,33 @@ async def start_login(
     return await social_login.start(sessions, payload, config)
 
 
-@router.post("/finish", response_model=SocialLoginSession)
+@router.post("/finish", response_model=SocialLoginSession | SocialInviteChallenge)
 async def finish_login(
     payload: SocialLoginFinish,
     request: Request,
     sessions: AsyncSessionFactory = Depends(get_async_session_factory),
 ):
     result = await social_login.finish(
+        sessions,
+        payload,
+        surface=_surface(request),
+        admission=registration_admission(request),
+    )
+    if isinstance(result, SocialInviteChallenge):
+        return result
+    return await _issue_session(result, request, sessions)
+
+
+@router.post("/continue-signup", response_model=SocialLoginSession)
+async def continue_signup(
+    payload: SocialInviteSignup,
+    request: Request,
+    sessions: AsyncSessionFactory = Depends(get_async_session_factory),
+):
+    await AuthRetry(sessions).reserve_request(
+        "social.invite", request.client.host if request.client else None, maximum=10
+    )
+    result = await social_login.continue_signup(
         sessions,
         payload,
         surface=_surface(request),
@@ -141,7 +166,9 @@ async def _issue_session(
     # Storage/admission belongs to the initiating client. Do not replace a
     # different browser account's cookie before that client admits this result.
     return SocialLoginSession(
-        **create_token_pair(user, provider_auth_at=int(time.time())),
+        **create_token_pair(
+            user, provider_auth_at=result.provider_auth_at or int(time.time())
+        ),
         user_id=user.id,
         email=user.email,
         account_created=result.account_created,

@@ -5,7 +5,7 @@ import re
 import secrets
 from datetime import timedelta
 
-from sqlalchemy import delete, insert
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -72,6 +72,21 @@ async def revoke_signup_invite(db: AsyncSession, code: str) -> bool:
         .returning(SignupInvite.code_digest)
     )
     return revoked is not None
+
+
+async def check_signup_invite(db: AsyncSession, value: str) -> None:
+    """Check availability without reserving an invitation or authorizing signup."""
+    if not invite_signup_enabled():
+        raise _invite_error()
+    code = require_invitation_code(value)
+    available = await db.scalar(
+        select(SignupInvite.expires_at).where(
+            SignupInvite.code_digest == _code_digest(code),
+            SignupInvite.expires_at > utc_now(),
+        )
+    )
+    if available is None:
+        raise _invite_error()
 
 
 async def consume_signup_invite(db: AsyncSession, code: str) -> None:

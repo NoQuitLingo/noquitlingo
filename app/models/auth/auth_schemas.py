@@ -168,12 +168,18 @@ SocialProvider = Literal["google", "apple"]
 SocialChannel = Literal["web", "ios", "android", "desktop"]
 
 
+class SignupInvitationCheck(BaseModel):
+    invitation_code: str = Field(max_length=64, repr=False)
+    model_config = {"extra": "forbid"}
+
+
 class SocialLoginProviders(BaseModel):
     providers: list[SocialProvider]
     email_registration_allowed: bool
     provider_registration_allowed: bool
     email_invite_signup_available: bool = False
     provider_invite_signup_available: bool = False
+    invite_continuation_available: bool = False
 
 
 class SocialLoginStart(BaseModel):
@@ -198,6 +204,8 @@ class DesktopSocialLoginFinish(BaseModel):
 
 
 class SocialLoginFinish(DesktopSocialLoginFinish):
+    # Omission stays valid for existing clients, including generated TypeScript.
+    allow_invitation_continuation: bool = Field(default_factory=bool, strict=True)
     invitation_code: str | None = Field(default=None, max_length=64, repr=False)
     native_code: str | None = Field(
         default=None, min_length=1, max_length=2048, repr=False
@@ -205,6 +213,19 @@ class SocialLoginFinish(DesktopSocialLoginFinish):
     callback_receipt: str | None = Field(
         default=None, pattern=r"^[A-Za-z0-9_-]{43}$", repr=False
     )
+
+
+class SocialInviteChallenge(BaseModel):
+    continuation_id: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
+    provider: SocialProvider
+
+
+class SocialInviteSignup(BaseModel):
+    continuation_id: str = Field(pattern=r"^[A-Za-z0-9_-]{43}$", repr=False)
+    verifier: str = Field(pattern=r"^[A-Za-z0-9_-]{32,128}$", repr=False)
+    invitation_code: str = Field(max_length=64, repr=False)
+    terms_version: str = Field(min_length=1, max_length=32)
+    model_config = {"extra": "forbid"}
 
 
 class UserResponse(BaseModel):

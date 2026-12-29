@@ -32,6 +32,7 @@ from app.models.auth.auth_schemas import (
     CurrentUserResponse,
     AuthRetryStatus,
     SecurityRetryReport,
+    SignupInvitationCheck,
     EmailVerificationSend,
     EmailVerificationConfirm,
     EmailVerificationConfirmed,
@@ -66,7 +67,10 @@ from app.services.core.client_capabilities import profile_capabilities
 from app.services.core.email_verification import EmailVerification
 from app.services.core.auth_retry import AuthRetry, retry_error
 from app.services.core.observability import ApplicationError
-from app.services.core.signup_invites import require_invitation_code
+from app.services.core.signup_invites import (
+    check_signup_invite,
+    require_invitation_code,
+)
 from app.services.core.signup_terms import require_signup_terms
 from app.services.core.operations_health import bind_login_identity
 from app.services.policy import registration_admission
@@ -149,6 +153,18 @@ async def get_registration_status(
         else 0,
     )
     return result
+
+
+@router.post("/invitations/check", status_code=status.HTTP_204_NO_CONTENT)
+async def check_invitation(
+    payload: SignupInvitationCheck,
+    request: Request,
+    retries: AuthRetry = Depends(_auth_retry),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    await retries.reserve_request("invite-check", _peer(request), maximum=15)
+    await check_signup_invite(db, payload.invitation_code)
+    return Response(status_code=204, headers={"Cache-Control": "private, no-store"})
 
 
 @router.get("/security-retry", response_model=AuthRetryStatus)

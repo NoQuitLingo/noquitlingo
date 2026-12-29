@@ -923,7 +923,11 @@ export class AuthService {
   }
 
   private publicSignupFetch(
-    path: "registration-status" | "register" | "security-retry",
+    path:
+      | "registration-status"
+      | "register"
+      | "security-retry"
+      | "invitations/check",
     options: RequestInit,
     origin?: string,
   ): Promise<Response> {
@@ -943,6 +947,36 @@ export class AuthService {
         cache: "no-store",
       },
       origin,
+    );
+  }
+
+  async checkSignupInvitation(
+    origin: string,
+    payload: components["schemas"]["SignupInvitationCheck"],
+    parentSignal: AbortSignal,
+  ) {
+    return runWithRequestDeadline(
+      async (signal) => {
+        const response = await this.publicSignupFetch(
+          "invitations/check",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+            signal,
+          },
+          origin,
+        );
+        // Older servers validate the code only as part of registration.
+        if (response.status !== 404 && !response.ok)
+          throw await apiErrorFromResponse(
+            response,
+            "Invitation check failed.",
+          );
+        throwIfRequestAborted(signal);
+      },
+      15_000,
+      parentSignal,
     );
   }
 

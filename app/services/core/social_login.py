@@ -3,10 +3,10 @@
 import hashlib
 import json
 import secrets
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 
-from pydantic import EmailStr, TypeAdapter, ValidationError
+from pydantic import BaseModel, EmailStr, Field, TypeAdapter, ValidationError
 from sqlalchemy import and_, case, delete, func, select, update
 from sqlalchemy.sql.elements import ColumnElement
 from sqlalchemy.exc import IntegrityError
@@ -17,6 +17,9 @@ from app.core.db import open_async_session
 from app.db.upsert import with_for_update_if_supported
 from app.models.auth.auth_schemas import (
     DesktopSocialLoginFinish,
+    SocialChannel,
+    SocialInviteChallenge,
+    SocialInviteSignup,
     SocialLoginFinish,
     SocialLoginStart,
     SocialLoginStarted,
@@ -27,6 +30,7 @@ from app.models.auth.user_orm import User
 from app.services.core import social_providers as upstream
 from app.services.core.auth import AuthenticatedUser
 from app.services.core.email_verification import email_verification_available
+from app.services.core.observability import ApplicationError
 from app.services.core.signup_invites import (
     consume_signup_invite,
     invite_signup_enabled,
@@ -38,6 +42,18 @@ from app.services.policy import Admission
 EMAIL = TypeAdapter(EmailStr)
 ATTEMPT_TTL = timedelta(minutes=10)
 MOBILE_RECEIPT_TTL = timedelta(minutes=2)
+INVITE_TTL = timedelta(minutes=5)
+
+
+class _InviteGrant(BaseModel):
+    # Seal only the verified projection (including Apple's revocation grant),
+    # never the OAuth code, ID token, receipt, verifier or invitation code.
+    continuation_id: str = Field(repr=False)
+    channel: SocialChannel
+    challenge: str = Field(repr=False)
+    config: upstream.Provider
+    identity: upstream.ProviderIdentity = Field(repr=False)
+    authenticated_at: int
 
 
 @dataclass(frozen=True)
@@ -45,6 +61,7 @@ class SocialLoginResult:
     user: AuthenticatedUser
     send_verification: bool
     account_created: bool
+    provider_auth_at: int | None = None
 
 
 def digest(value: str) -> str:
@@ -179,7 +196,7 @@ async def finish(
     *,
     surface: upstream.Surface,
     admission: Admission | None,
-) -> SocialLoginResult:
+) -> SocialLoginResult | SocialInviteChallenge:
     if request.native_code and not request.callback_receipt:
         return await _finish(
             sessions,
@@ -221,7 +238,7 @@ async def _finish(
     native_code: str | None = None,
     invitation_code: str | None = None,
     admission: Admission | None = None,
-) -> SocialLoginResult:
+) -> SocialLoginResult | SocialInviteChallenge:
     async with open_async_session(sessions) as db:
         claim = delete(SocialLoginAttempt).where(
             *_attempt_proof(request, surface), handoff
@@ -231,6 +248,7 @@ async def _finish(
                 claim.returning(
                     SocialLoginAttempt.provider,
                     SocialLoginAttempt.channel,
+                    SocialLoginAttempt.challenge,
                     SocialLoginAttempt.client_id,
                     SocialLoginAttempt.redirect_uri,
                     SocialLoginAttempt.nonce,
@@ -262,16 +280,140 @@ async def _finish(
         attempt.nonce,
         code,
     )
-    return await _resolve_account(
-        sessions,
-        config,
-        identity,
-        request.expected_user_id,
-        attempt.terms_version,
-        invitation_code,
-        allow_registration=attempt.channel != "desktop",
-        admission=admission,
+    authenticated_at = utc_now()
+
+    async def admit(db):
+        return await _admit_account(
+            db,
+            config,
+            identity,
+            request.expected_user_id,
+            attempt.terms_version,
+            invitation_code,
+            allow_registration=attempt.channel != "desktop",
+            admission=admission,
+        )
+
+    try:
+        return await _resolve_account(sessions, admit)
+    except ApplicationError as exc:
+        # Only the ownerless, invite-only branch can reject an invitation. The
+        # original handoff is already spent, even if the first code was wrong.
+        if (
+            exc.code not in {"auth.invite.required", "auth.invite.invalid"}
+            or not isinstance(request, SocialLoginFinish)
+            or not request.allow_invitation_continuation
+            or request.expected_user_id is not None
+            or attempt.channel not in {"ios", "android"}
+            or not provider_invite_signup_available()
+        ):
+            raise
+
+    if (
+        upstream.provider_config(config.name, attempt.channel, surface=surface)
+        != config
+    ):
+        raise upstream.unavailable()
+    grant = _InviteGrant(
+        continuation_id=secrets.token_urlsafe(32),
+        channel=attempt.channel,
+        challenge=attempt.challenge,
+        config=config,
+        identity=identity,
+        authenticated_at=int(authenticated_at.timestamp()),
     )
+    async with open_async_session(sessions) as db:
+        # An invitation cannot resolve a missing email or a method collision.
+        # Check again at admission in case a concurrent signup uses this email.
+        await _available_signup_email(db, identity.email)
+        db.add(
+            SocialLoginAttempt(
+                id=grant.continuation_id,
+                flow="invite",
+                provider=config.name,
+                channel=grant.channel,
+                surface=surface,
+                client_id=config.client_id,
+                redirect_uri=config.redirect_uri,
+                nonce=secrets.token_urlsafe(32),
+                challenge=grant.challenge,
+                callback_code=upstream.seal(grant.model_dump_json()),
+                expires_at=authenticated_at + INVITE_TTL,
+            )
+        )
+        await db.commit()
+    return SocialInviteChallenge(
+        continuation_id=grant.continuation_id, provider=config.name
+    )
+
+
+async def continue_signup(
+    sessions,
+    request: SocialInviteSignup,
+    *,
+    surface: upstream.Surface,
+    admission: Admission | None,
+) -> SocialLoginResult:
+    async def admit(db):
+        # DELETE RETURNING serializes contenders. Do not commit this claim
+        # separately: a rejected code must leave the original deadline intact.
+        attempt = await db.scalar(
+            delete(SocialLoginAttempt)
+            .where(
+                SocialLoginAttempt.id == request.continuation_id,
+                SocialLoginAttempt.flow == "invite",
+                SocialLoginAttempt.surface == surface,
+                SocialLoginAttempt.channel.in_(("ios", "android")),
+                SocialLoginAttempt.provider.in_(("google", "apple")),
+                SocialLoginAttempt.challenge == digest(request.verifier),
+                SocialLoginAttempt.expires_at > utc_now(),
+                SocialLoginAttempt.callback_digest.is_(None),
+            )
+            .returning(SocialLoginAttempt)
+        )
+        if (
+            attempt is None
+            or not attempt.callback_code
+            or attempt.expires_at <= utc_now()
+        ):
+            raise upstream.invalid()
+        config = upstream.provider_config(
+            attempt.provider, attempt.channel, surface=surface
+        )
+        if (
+            config is None
+            or config.client_id != attempt.client_id
+            or config.redirect_uri != attempt.redirect_uri
+        ):
+            raise upstream.unavailable()
+        try:
+            grant = _InviteGrant.model_validate_json(
+                upstream.unseal(attempt.callback_code)
+            )
+        except ValidationError:
+            raise upstream.invalid() from None
+        if (
+            grant.continuation_id != request.continuation_id
+            or grant.channel != attempt.channel
+            or grant.challenge != attempt.challenge
+            or grant.config != config
+        ):
+            raise upstream.invalid()
+        result = await _admit_account(
+            db,
+            config,
+            grant.identity,
+            None,
+            request.terms_version,
+            request.invitation_code,
+            allow_registration=True,
+            invite_signup_only=True,
+            admission=admission,
+        )
+        # Entering a code is not fresh provider authentication.
+        return replace(result, provider_auth_at=grant.authenticated_at)
+
+    return await _resolve_account(sessions, admit)
 
 
 def _normalized_email(email: str | None) -> str | None:
@@ -281,6 +423,27 @@ def _normalized_email(email: str | None) -> str | None:
         return EMAIL.validate_python(email).lower()
     except ValidationError:
         return None
+
+
+async def _available_signup_email(db, value: str | None) -> str:
+    email = _normalized_email(value)
+    if not email or len(email) > 255:
+        raise upstream.social_error(
+            "email_required",
+            403,
+            "The provider did not share a verified email address.",
+        )
+    existing = await db.scalar(
+        select(User.id).where(func.lower(User.email) == email).limit(1)
+    )
+    if existing is not None:
+        # Even a verified mailbox can be managed or reassigned. Never link by email.
+        raise upstream.social_error(
+            "existing_account",
+            409,
+            "Sign in with the method you originally used for this account.",
+        )
+    return email
 
 
 def provider_registration_allowed() -> bool:
@@ -297,32 +460,13 @@ def provider_invite_signup_available() -> bool:
     return settings.AUTH_SOCIAL_ALLOW_REGISTRATION and invite_signup_enabled()
 
 
-async def _resolve_account(
-    sessions,
-    config,
-    claims,
-    expected_user_id,
-    terms_version,
-    invitation_code,
-    *,
-    allow_registration: bool,
-    admission: Admission | None,
-) -> SocialLoginResult:
+async def _resolve_account(sessions, admit) -> SocialLoginResult:
     # A concurrent first sign-in can win either the email or issuer/subject
-    # constraint. Roll back the entire losing write, then read the winner.
+    # constraint. Re-run the whole transaction, including any signup-only claim.
     for attempt in range(2):
         async with open_async_session(sessions) as db:
             try:
-                result = await _admit_account(
-                    db,
-                    config,
-                    claims,
-                    expected_user_id,
-                    terms_version,
-                    invitation_code,
-                    allow_registration=allow_registration,
-                    admission=admission,
-                )
+                result = await admit(db)
                 await db.commit()
                 return result
             except IntegrityError:
@@ -342,6 +486,7 @@ async def _admit_account(
     *,
     allow_registration: bool,
     admission: Admission | None,
+    invite_signup_only: bool = False,
 ) -> SocialLoginResult:
     now = utc_now()
     identity_key = (config.name, claims.subject)
@@ -351,6 +496,9 @@ async def _admit_account(
             SocialIdentity.subject == claims.subject,
         )
     )
+    if invite_signup_only and owner is not None:
+        # A continuation cannot sign in to an identity linked in the meantime.
+        raise upstream.invalid()
     if expected_user_id is not None and owner != expected_user_id:
         raise upstream.social_error(
             "wrong_account",
@@ -362,32 +510,16 @@ async def _admit_account(
     if owner is None:
         invite_signup = provider_invite_signup_available()
         if not allow_registration or not (
-            invite_signup or provider_registration_allowed()
+            invite_signup
+            or (not invite_signup_only and provider_registration_allowed())
         ):
             raise upstream.social_error(
                 "registration_closed", 403, "Provider registration is closed."
             )
         invite = require_invitation_code(invitation_code) if invite_signup else None
-        email = _normalized_email(claims.email)
-        if not email or len(email) > 255:
-            raise upstream.social_error(
-                "email_required",
-                403,
-                "The provider did not share a verified email address.",
-            )
         if invite is not None:
             await consume_signup_invite(db, invite)
-        existing = await db.scalar(
-            select(User.id).where(func.lower(User.email) == email).limit(1)
-        )
-        if existing is not None:
-            # Never add a provider to an existing profile based on email, even
-            # for a verified address; it could be a managed/reassigned mailbox.
-            raise upstream.social_error(
-                "existing_account",
-                409,
-                "Sign in with the method you originally used for this account.",
-            )
+        email = await _available_signup_email(db, claims.email)
         needs_verification = (
             settings.AUTH_EMAIL_VERIFICATION_ENABLED and not claims.email_authoritative
         )

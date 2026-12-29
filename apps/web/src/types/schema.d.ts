@@ -24,6 +24,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Check Invitation */
+        post: operations["check_invitation_api_auth_invitations_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/security-retry": {
         parameters: {
             query?: never;
@@ -361,6 +378,23 @@ export interface paths {
         put?: never;
         /** Finish Login */
         post: operations["finish_login_api_auth_social_finish_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/social/continue-signup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Continue Signup */
+        post: operations["continue_signup_api_auth_social_continue_signup_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -13879,6 +13913,11 @@ export interface components {
              */
             due_at: string;
         };
+        /** SignupInvitationCheck */
+        SignupInvitationCheck: {
+            /** Invitation Code */
+            invitation_code: string;
+        };
         /** SimplifyRequest */
         SimplifyRequest: {
             /**
@@ -13917,6 +13956,27 @@ export interface components {
             /** Next Sentence */
             next_sentence?: string | null;
         };
+        /** SocialInviteChallenge */
+        SocialInviteChallenge: {
+            /** Continuation Id */
+            continuation_id: string;
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "google" | "apple";
+        };
+        /** SocialInviteSignup */
+        SocialInviteSignup: {
+            /** Continuation Id */
+            continuation_id: string;
+            /** Verifier */
+            verifier: string;
+            /** Invitation Code */
+            invitation_code: string;
+            /** Terms Version */
+            terms_version: string;
+        };
         /** SocialLoginFinish */
         SocialLoginFinish: {
             /** Attempt Id */
@@ -13925,6 +13985,8 @@ export interface components {
             verifier: string;
             /** Expected User Id */
             expected_user_id?: number | null;
+            /** Allow Invitation Continuation */
+            allow_invitation_continuation?: boolean;
             /** Invitation Code */
             invitation_code?: string | null;
             /** Native Code */
@@ -13950,6 +14012,11 @@ export interface components {
              * @default false
              */
             provider_invite_signup_available: boolean;
+            /**
+             * Invite Continuation Available
+             * @default false
+             */
+            invite_continuation_available: boolean;
         };
         /** SocialLoginSession */
         SocialLoginSession: {
@@ -15671,6 +15738,37 @@ export interface operations {
             };
         };
     };
+    check_invitation_api_auth_invitations_check_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SignupInvitationCheck"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     security_retry_status_api_auth_security_retry_get: {
         parameters: {
             query?: never;
@@ -16243,6 +16341,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["SocialLoginFinish"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SocialLoginSession"] | components["schemas"]["SocialInviteChallenge"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    continue_signup_api_auth_social_continue_signup_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SocialInviteSignup"];
             };
         };
         responses: {
