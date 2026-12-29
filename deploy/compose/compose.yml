@@ -3,7 +3,7 @@
 # Keep the same project name and volumes when updating. Never use down -v to update.
 name: noquitlingo-standalone
 
-x-app-image: &app-image noquitlingo/app:${NOQUITLINGO_VERSION:-v1.0.0}
+x-app-image: &app-image noquitlingo/app:${NOQUITLINGO_VERSION:-v1.0.1}
 x-logging: &logging
   driver: local
 
@@ -82,7 +82,7 @@ services:
       DICTIONARY_SERVICE_MANAGED: "false"
       ALLOW_REGISTRATION: "false"
       NOQUITLINGO_STANDALONE: "true"
-      RELEASE_VERSION: ${NOQUITLINGO_VERSION:-v1.0.0}
+      RELEASE_VERSION: ${NOQUITLINGO_VERSION:-v1.0.1}
       NOQUITLINGO_DOMAIN: ${NOQUITLINGO_DOMAIN:-}
       NOQUITLINGO_PORT: ${NOQUITLINGO_PORT:-8080}
     volumes:
@@ -99,7 +99,7 @@ services:
     restart: unless-stopped
 
   gateway:
-    image: noquitlingo/gateway:${NOQUITLINGO_VERSION:-v1.0.0}
+    image: noquitlingo/gateway:${NOQUITLINGO_VERSION:-v1.0.1}
     depends_on:
       app:
         condition: service_healthy
