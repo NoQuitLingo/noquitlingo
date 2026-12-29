@@ -19,11 +19,6 @@ import { message } from "@noquitlingo/i18n";
 import { useAuthStore, useSettingsStore } from "@noquitlingo/store";
 import { mobileStorage } from "../lib/mmkvStorage";
 import {
-  getActiveNativeDialog,
-  resetNativeDialogsForTests,
-  resolveNativeDialog,
-} from "../components/ui/nativeDialog";
-import {
   dismissActiveNativeNotice,
   getActiveNativeNotice,
   resetNativeNoticesForTests,
@@ -79,11 +74,15 @@ jest.mock("lucide-react-native", () => ({
   AlertTriangle: "AlertTriangle",
   ArrowRight: "ArrowRight",
   Check: "Check",
+  ChevronDown: "ChevronDown",
   ChevronLeft: "ChevronLeft",
+  ChevronRight: "ChevronRight",
+  Cloud: "Cloud",
   Eye: "Eye",
   EyeOff: "EyeOff",
   RefreshCw: "RefreshCw",
-  Settings2: "Settings2",
+  Mail: "Mail",
+  Server: "Server",
   X: "X",
 }));
 
@@ -193,11 +192,22 @@ async function openRegistration(addAccount = true, waitForForm = true) {
   return user;
 }
 
-async function confirmInvitationPrompt(code: string) {
-  await waitFor(() => {
-    expect(getActiveNativeDialog()).toMatchObject({ kind: "secure-prompt" });
+async function enterInvitation(code: string) {
+  await fireEvent.changeText(
+    await screen.findByLabelText("Enter your invitation code"),
+    code,
+  );
+  await act(async () => {
+    fireEvent.press(screen.getByRole("button", { name: "Continue" }));
   });
-  await act(async () => resolveNativeDialog(getActiveNativeDialog()!.id, code));
+}
+
+async function startInvitationSignup(code: string) {
+  jest.spyOn(authService, "checkSignupInvitation").mockResolvedValue(undefined);
+  await fireEvent.press(
+    await screen.findByRole("button", { name: "Create account" }),
+  );
+  await enterInvitation(code);
 }
 
 async function fillRegistration() {
@@ -255,7 +265,6 @@ async function passRegistrationChallenge() {
 }
 
 beforeEach(() => {
-  resetNativeDialogsForTests();
   resetNativeNoticesForTests();
   useAuthStore.setState({ user: existingUser, login: mockLogin });
   useSettingsStore.setState({
@@ -275,7 +284,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  resetNativeDialogsForTests();
   useAuthStore.getState()._clearSession();
   authService.setSessionScope(null);
   mobileStorage.removeItem(setupKey);
@@ -468,7 +476,7 @@ it("shows a password placeholder and keeps the requirements visible while typing
   expect(hint).toBeVisible();
 });
 
-it("keeps Create account email-only and retains the code on return to sign-in", async () => {
+it("rechecks a fresh invite after leaving email signup and keeps the form on rejection", async () => {
   useAuthStore.setState({ user: null });
   jest.mocked(mobileSocialChannel).mockReturnValue("ios");
   jest.mocked(getSocialSignInOptions).mockResolvedValue({
@@ -493,11 +501,12 @@ it("keeps Create account email-only and retains the code on return to sign-in", 
 
   const signupNavigation = renderAuthRouter("/auth/login");
   const user = userEvent.setup();
-  await confirmInvitationPrompt(" demo-code ");
-  expect(signupNavigation.getPathnameWithParams()).toBe("/auth/login");
-
-  const openEmailSignup = async () => {
-    await user.press(screen.getByRole("button", { name: "Create account" }));
+  const openEmailSignup = async (code: string) => {
+    await startInvitationSignup(code);
+    expect(signupNavigation.getPathnameWithParams()).toBe("/auth/login");
+    await user.press(
+      screen.getByRole("button", { name: "Continue with email" }),
+    );
     expect(
       await screen.findByPlaceholderText("Re-enter password"),
     ).toBeVisible();
@@ -511,12 +520,15 @@ it("keeps Create account email-only and retains the code on return to sign-in", 
       screen.getByRole("button", { name: "Create account" }),
     ).toBeEnabled();
   };
-  await openEmailSignup();
+  await openEmailSignup("first-code");
   await user.press(screen.getByText("Sign in"));
-  expect(await screen.findByRole("header", { name: "Sign in" })).toBeVisible();
-  expect(getActiveNativeDialog()).toBeNull();
-  await openEmailSignup();
-  expect(screen.queryByLabelText("Enter your invitation code")).toBeNull();
+  expect(await screen.findByRole("header", { name: "Welcome" })).toBeVisible();
+  await openEmailSignup(" demo-code ");
+  expect(authService.checkSignupInvitation).toHaveBeenLastCalledWith(
+    server,
+    { invitation_code: "demo-code" },
+    expect.any(AbortSignal),
+  );
   await submitRegistration(user);
   expect(authService.register).toHaveBeenCalledWith(
     expect.objectContaining({
@@ -525,12 +537,11 @@ it("keeps Create account email-only and retains the code on return to sign-in", 
     }),
     server,
   );
-  expect(getActiveNativeNotice()).toMatchObject({
-    message: message("auth:register.errors.invalidInvitation"),
-  });
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "Check your invitation code and try again.",
+  );
+  await enterInvitation("replacement-code");
   expect(screen.getByDisplayValue(newEmail)).toBeVisible();
-  expect(screen.getByRole("button", { name: "Create account" })).toBeDisabled();
-  await confirmInvitationPrompt("replacement-code");
   expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled();
 });
 
@@ -558,7 +569,7 @@ it("lets invited testers continue with Apple or Google directly from sign-in", a
   expect(
     screen.getByRole("button", { name: "Sign in with Google" }),
   ).toBeVisible();
-  await confirmInvitationPrompt("demo-code");
+  await startInvitationSignup("demo-code");
   expect(signupNavigation.getPathnameWithParams()).toBe("/auth/login");
   expect(screen.getByRole("link", { name: "Terms of Use" })).toBeVisible();
 
@@ -647,10 +658,11 @@ it.each([
     });
     try {
       const navigation = renderAuthRouter("/auth/login");
-      await confirmInvitationPrompt("demo-code");
+      if (created) await startInvitationSignup("demo-code");
+      const method = created ? "Continue with Apple" : "Sign in with Apple";
       await userEvent
         .setup()
-        .press(screen.getByRole("button", { name: "Continue with Apple" }));
+        .press(await screen.findByRole("button", { name: method }));
       await waitFor(() => expect(navigation.getPathname()).toBe(destination));
       expect(setupAtPublication).toHaveBeenNthCalledWith(
         1,

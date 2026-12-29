@@ -1,5 +1,6 @@
 {
   "ar-SA": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -88,6 +89,7 @@
     "podcast:intensive.clip": "Clip"
   },
   "de-DE": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "learning:reviewWorkspace.podcast": "Podcasts",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
@@ -240,6 +242,7 @@
     "podcast:clip.clipCount_other": "{{formattedCount}} Clips"
   },
   "es-419": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "learning:reviewWorkspace.podcast": "Podcasts",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
@@ -383,6 +386,7 @@
     "podcast:clip.clipCount_other": "{{formattedCount}} Clips"
   },
   "fr-FR": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "learning:reviewWorkspace.podcast": "Podcasts",
     "learning:reviewWorkspace.compact": "Compact",
     "activity:details.playbackRate": "{{rate}}×",
@@ -595,6 +599,7 @@
     "podcast:clip.clipCount_other": "{{formattedCount}} Clips"
   },
   "hi-IN": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -699,6 +704,7 @@
     "podcast:clip.clipCount_one": "{{formattedCount}} Clip"
   },
   "id-ID": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -844,6 +850,7 @@
     "podcast:intensive.clip": "Clip"
   },
   "ja-JP": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -935,6 +942,7 @@
     "podcast:clip.clipCount_one": "{{formattedCount}} Clip"
   },
   "ko-KR": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -1035,6 +1043,7 @@
     "podcast:intensive.clip": "Clip"
   },
   "pt-BR": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "learning:reviewWorkspace.podcast": "Podcasts",
     "learning:reviewWorkspace.entries_one": "{{count}} item",
     "sources:organizer.counts.book_one": "{{formattedCount}} item",
@@ -1196,6 +1205,7 @@
     "podcast:clip.clipCount_other": "{{formattedCount}} Clips"
   },
   "ru-RU": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -1290,6 +1300,7 @@
     "podcast:clip.clipCount_one": "{{formattedCount}} Clip"
   },
   "th-TH": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -1396,6 +1407,7 @@
     "podcast:intensive.clip": "Clip"
   },
   "vi-VN": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "reading:wordWise.annotationLabel": "{{term}}: {{meaning}}",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
@@ -1517,6 +1529,7 @@
     "podcast:intensive.clip": "Clip"
   },
   "zh-CN": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",
@@ -1600,6 +1613,7 @@
     "podcast:intensive.clip": "Clip"
   },
   "zh-TW": {
+    "auth:login.actions.cloud": "NoQuitLingo Cloud",
     "activity:details.playbackRate": "{{rate}}×",
     "activity:details.position": "{{position}}",
     "activity:details.positionAndDuration": "{{position}} / {{duration}}",

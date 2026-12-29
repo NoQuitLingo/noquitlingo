@@ -52,7 +52,7 @@ import { useRegistrationChecks } from "./use-sign-in-discovery";
 import { SignupLegalNotice } from "./SignupLegalNotice";
 import {
   useSignupInvitationDraft,
-  useSignupInvitationPrompt,
+  SignupInvitationEntry,
 } from "./signup-invitation";
 
 const STATUS_RETRY_DELAY = 4_000;
@@ -92,6 +92,9 @@ export function RegisterScreen({
   const server = resolveSignInServer(backendOverrideEnabled, backendBaseUrl);
   const origin = server.ok ? server.origin : "";
   const [invite, setInvitation] = useSignupInvitationDraft(origin, addAccount);
+  const [rejectedInviteOrigin, setRejectedInviteOrigin] = useState<
+    string | null
+  >(null);
   const noticeId = useRef<number | undefined>(undefined);
   const clearNotice = useCallback(() => {
     if (noticeId.current === undefined) return;
@@ -322,25 +325,25 @@ export function RegisterScreen({
         }
         if (!isStatusCurrent()) return;
         const inviteError = signupInviteErrorKey(error);
-        if (inviteError) setInvitation();
-        const seconds = inviteError ? 0 : retry.fail(error);
+        if (inviteError) {
+          setRejectedInviteOrigin(origin);
+          setInvitation();
+          return;
+        }
+        const seconds = retry.fail(error);
         showSignupNotice(
           seconds > 0
             ? message("auth:verification.wait", { seconds })
-            : inviteError
-              ? message(inviteError)
-              : getMobileActionFailureFeedback(
-                  error,
-                  {
-                    titleDescriptor: message(
-                      "auth:register.errors.accountTitle",
-                    ),
-                    messageDescriptor: message(
-                      "auth:register.errors.accountMessage",
-                    ),
-                  },
-                  { operation: "auth.register" },
-                ).messageDescriptor,
+            : getMobileActionFailureFeedback(
+                error,
+                {
+                  titleDescriptor: message("auth:register.errors.accountTitle"),
+                  messageDescriptor: message(
+                    "auth:register.errors.accountMessage",
+                  ),
+                },
+                { operation: "auth.register" },
+              ).messageDescriptor,
         );
       }
       return;
@@ -371,11 +374,12 @@ export function RegisterScreen({
   };
 
   const handleLoginLink = useCallback(() => {
+    setInvitation();
     const target = addAccount
       ? mobileRoutes.authAddAccount()
       : mobileRoutes.authLogin();
     router.dismissTo(target as never);
-  }, [addAccount, router]);
+  }, [addAccount, router, setInvitation]);
 
   const emailInviteSignup = settings?.invite_signup_available === true;
   const needsInvitation = !pendingLogin && emailInviteSignup && !invite;
@@ -403,26 +407,21 @@ export function RegisterScreen({
             : "auth:register.actions.create",
       );
 
-  const requestInvitation = useSignupInvitationPrompt(
-    needsInvitation && !loading ? origin : "",
-  );
-  useFocusEffect(
-    useCallback(() => {
-      if (!needsInvitation || loading) return;
-      void requestInvitation({ onCancel: handleLoginLink }).then((code) => {
-        if (!code) return;
-        clearNotice();
-        setInvitation(code);
-      });
-    }, [
-      clearNotice,
-      handleLoginLink,
-      loading,
-      needsInvitation,
-      requestInvitation,
-      setInvitation,
-    ]),
-  );
+  if (needsInvitation && !loading) {
+    return (
+      <SignupInvitationEntry
+        key={origin}
+        origin={origin}
+        rejected={rejectedInviteOrigin === origin}
+        onCancel={handleLoginLink}
+        onSubmit={(code) => {
+          clearNotice();
+          setRejectedInviteOrigin(null);
+          setInvitation(code);
+        }}
+      />
+    );
+  }
 
   const handleRegister = async () => {
     if (submitDisabled) return;

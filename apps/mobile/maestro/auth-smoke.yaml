@@ -3,21 +3,19 @@ appId: com.noquitlingo.practice
 - runFlow: flows/open-dev-client.yaml
 - extendedWaitUntil:
     visible:
-      id: "mobile-tab-home|login-submit-button"
+      id: "mobile-tab-home|login-normal-heading"
     timeout: 30000
 - openLink: "noquitlingo://auth/add-account"
 - runFlow: flows/accept-ios-open-link.yaml
 - assertVisible:
     id: "login-add-account-heading"
 - assertVisible:
-    id: "login-submit-button"
-- assertVisible:
-    text: "Sign-in options|Open sign-in options\\..*"
+    id: "login-email"
 - tapOn:
-    text: "Sign-in options|Open sign-in options\\..*"
+    text: "Open sign-in options\\..*"
 - assertVisible:
-    text: "Server for email sign-in"
+    text: "Accounts & servers"
 - assertVisible:
-    text: "NoQuitLingo service"
+    text: "NoQuitLingo Cloud"
 - assertVisible:
     text: "Self-hosted server"

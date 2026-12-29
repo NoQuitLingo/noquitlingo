@@ -15,8 +15,10 @@ appId: com.noquitlingo.practice
 - runFlow: accept-ios-open-link.yaml
 - extendedWaitUntil:
     visible:
-      id: "login-submit-button"
+      id: "login-email"
     timeout: 30000
+- tapOn:
+    id: "login-email"
 - extendedWaitUntil:
     visible: "admin@test.com"
     timeout: 10000

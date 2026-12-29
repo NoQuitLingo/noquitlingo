@@ -20,4 +20,4 @@ appId: com.noquitlingo.practice
       id: "login-normal-heading"
     timeout: 30000
 - assertVisible:
-    id: "login-submit-button"
+    id: "login-email"

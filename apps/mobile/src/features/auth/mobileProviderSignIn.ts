@@ -1,10 +1,14 @@
 import {
   ApiError,
   authService,
+  continueSocialSignup,
   finishSocialLogin,
+  finishSocialLoginWithInvitation,
+  SIGNUP_TERMS_VERSION,
   isSocialCancellation,
   isSocialReceipt,
   startSocialLogin,
+  type ProviderSession,
   type SocialChannel,
   type SocialProvider,
 } from "@noquitlingo/api";
@@ -53,6 +57,15 @@ export function readMobileProviderReceipt(
   return isSocialReceipt(receipt) ? receipt : null;
 }
 
+export type ProviderInvitation = {
+  provider: SocialProvider;
+  rejectedCode: boolean;
+  complete: (
+    code: string,
+    signal: AbortSignal,
+  ) => Promise<ProviderSession | null>;
+};
+
 export async function signInWithMobileProvider(
   origin: string,
   provider: SocialProvider,
@@ -61,10 +74,12 @@ export async function signInWithMobileProvider(
     expectedUserId,
     termsVersion,
     invitationCode,
+    onInvitationRequired,
   }: {
     expectedUserId?: string;
     termsVersion?: string;
     invitationCode?: string;
+    onInvitationRequired?: (challenge: ProviderInvitation) => void;
   } = {},
 ) {
   const current = authService.captureRuntimeGuard();
@@ -118,20 +133,47 @@ export async function signInWithMobileProvider(
     if (cancelled()) return null;
     if (!native_code && !callback_receipt)
       throw new ApiError(400, "Invalid browser handoff.");
-    const session = await finishSocialLogin(
-      origin,
-      {
-        attempt_id: started.attemptId,
-        verifier,
-        native_code,
-        callback_receipt,
-        expected_user_id: expectedUserId ? Number(expectedUserId) : undefined,
-        // Only the app's finish request sees the code, never the browser URL.
-        invitation_code: invitationCode,
-      },
-      signal,
-    );
-    return cancelled() ? null : session;
+    const payload = {
+      attempt_id: started.attemptId,
+      verifier,
+      native_code,
+      callback_receipt,
+      expected_user_id: expectedUserId ? Number(expectedUserId) : undefined,
+      invitation_code: invitationCode,
+    };
+    const result =
+      onInvitationRequired && !expectedUserId
+        ? await finishSocialLoginWithInvitation(
+            origin,
+            provider,
+            payload,
+            signal,
+          )
+        : await finishSocialLogin(origin, payload, signal);
+    if (cancelled()) return null;
+    if ("continuation_id" in result) {
+      // Keep the verifier in memory, pinned to this sign-in and its origin.
+      onInvitationRequired?.({
+        provider,
+        rejectedCode: Boolean(invitationCode),
+        complete: async (code, nextSignal) => {
+          if (nextSignal.aborted || !current()) return null;
+          const session = await continueSocialSignup(
+            origin,
+            {
+              continuation_id: result.continuation_id,
+              verifier,
+              invitation_code: code,
+              terms_version: SIGNUP_TERMS_VERSION,
+            },
+            nextSignal,
+          );
+          return nextSignal.aborted || !current() ? null : session;
+        },
+      });
+      return null;
+    }
+    return result;
   } catch (error) {
     if (
       cancelled() ||

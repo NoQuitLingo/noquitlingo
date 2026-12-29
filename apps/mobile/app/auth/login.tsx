@@ -1,11 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Platform } from "react-native";
-import {
-  useFocusEffect,
-  useLocalSearchParams,
-  useNavigation,
-  useRouter,
-} from "expo-router";
+import { useEffect, useRef, useState } from "react";
+import { useLocalSearchParams, useNavigation, useRouter } from "expo-router";
 import {
   ApiError,
   AuthRuntimeChangedError,
@@ -34,11 +28,14 @@ import {
 import { LoginSurface } from "../../src/features/auth/LoginSurface";
 import { ProviderSignInButtons } from "../../src/features/auth/ProviderSignInButtons";
 import { SignupLegalNotice } from "../../src/features/auth/SignupLegalNotice";
-import { signInWithMobileProvider } from "../../src/features/auth/mobileProviderSignIn";
+import {
+  signInWithMobileProvider,
+  type ProviderInvitation,
+} from "../../src/features/auth/mobileProviderSignIn";
 import { resolveSignInServer } from "../../src/features/auth/signInServer";
 import {
   useSignupInvitationDraft,
-  useSignupInvitationPrompt,
+  SignupInvitationEntry,
 } from "../../src/features/auth/signup-invitation";
 import { useSignInDiscovery } from "../../src/features/auth/use-sign-in-discovery";
 import { startHomeSetup } from "../../src/features/nav/useHomeSetup";
@@ -102,7 +99,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const signInNoticeId = useRef<number | undefined>(undefined);
   useEffect(
     () => () => {
-      providerAbort.current?.abort();
       if (signInNoticeId.current !== undefined)
         dismissNativeNotice(signInNoticeId.current);
     },
@@ -119,7 +115,9 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   );
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
   const [serverChanged, setServerChanged] = useState(false);
-  const [advancedDismissPending, setAdvancedDismissPending] = useState(false);
+  const [signupStep, setSignupStep] = useState<
+    "welcome" | "invitation" | "methods" | ProviderInvitation
+  >("welcome");
 
   const params = useLocalSearchParams<{
     mode?: string;
@@ -140,7 +138,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   );
 
   const login = useAuthStore((state) => state.login);
-  const signedIn = useAuthStore((state) => Boolean(state.user));
   const reauthenticate = useAuthStore((state) => state.reauthenticate);
   const refreshUser = useAuthStore((state) => state.refreshUser);
   const backendOverrideEnabled = useSettingsStore(
@@ -173,53 +170,67 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     discoveryOrigin,
     isAddAccountMode,
   );
-  const providerInvitationCode = signInOptions?.providerInviteSignupAvailable
-    ? invitationCode
-    : undefined;
+  const emailSignup =
+    signInOptions?.emailRegistrationAllowed === true ||
+    signInOptions?.emailInviteSignupAvailable === true;
+  const providerSignup =
+    providers.length > 0 &&
+    (signInOptions?.providerRegistrationAllowed === true ||
+      signInOptions?.providerInviteSignupAvailable === true);
+  const acceptsInvites =
+    signInOptions?.emailInviteSignupAvailable === true ||
+    (providerSignup && signInOptions?.providerInviteSignupAvailable === true);
+  const choosingSignup =
+    signupStep === "methods" &&
+    providerSignup &&
+    (!acceptsInvites || Boolean(invitationCode));
+  const providerInvitationCode =
+    choosingSignup && signInOptions?.providerInviteSignupAvailable
+      ? invitationCode
+      : undefined;
   const providerMayCreateAccount =
     !isReauthenticationMode &&
     providers.length > 0 &&
     (signInOptions?.providerRegistrationAllowed === true ||
       Boolean(providerInvitationCode));
-  const inviteSignupAvailable =
-    signInOptions?.emailRegistrationAllowed === false &&
-    signInOptions.providerRegistrationAllowed !== true &&
-    (signInOptions.emailInviteSignupAvailable === true ||
-      (signInOptions.providerInviteSignupAvailable === true &&
-        providers.length > 0));
-  const canPromptForInvitation =
-    inviteSignupAvailable &&
-    !advancedOptionsOpen &&
-    !advancedDismissPending &&
-    !loading &&
-    !switchingAccountId &&
-    (!signedIn || isAddAccountMode);
-  const requestInvitation = useSignupInvitationPrompt(
-    canPromptForInvitation ? discoveryOrigin : "",
-  );
-  const enterInvitation = useCallback(
-    async (oncePerServer = false) => {
-      const code = await requestInvitation({ oncePerServer });
-      if (!code) return;
-      setInvitation(code);
-      if (signInNoticeId.current !== undefined) {
-        dismissNativeNotice(signInNoticeId.current);
-        signInNoticeId.current = undefined;
-      }
-    },
-    [requestInvitation, setInvitation],
-  );
-  useFocusEffect(
-    useCallback(() => {
-      if (canPromptForInvitation && !isAddAccountMode && !invitationCode)
-        void enterInvitation(true);
-    }, [
-      canPromptForInvitation,
-      enterInvitation,
-      invitationCode,
-      isAddAccountMode,
-    ]),
-  );
+  const continuationAvailable =
+    !isReauthenticationMode &&
+    signInOptions?.providerInviteSignupAvailable === true &&
+    signInOptions.inviteContinuationAvailable === true;
+  useEffect(() => {
+    setSignupStep("welcome");
+    return () => providerAbort.current?.abort();
+  }, [discoveryOrigin, routeMode]);
+
+  const cancelSignup = () => {
+    setSignupStep("welcome");
+    setInvitation();
+    setError(null);
+  };
+
+  const openEmailRegistration = () => {
+    router.push(
+      (isAddAccountMode
+        ? mobileRoutes.authAddAccountRegister()
+        : mobileRoutes.authRegister()) as never,
+    );
+  };
+
+  const openRegistration = () => {
+    if (loading || switchingAccountId || isReauthenticationMode) return;
+    setError(null);
+    setPassword("");
+    if (choosingSignup) {
+      if (emailSignup) openEmailRegistration();
+    } else if (acceptsInvites) {
+      setInvitation();
+      setSignupStep("invitation");
+    } else if (providerSignup) {
+      setSignupStep("methods");
+    } else if (emailSignup) {
+      openEmailRegistration();
+    }
+  };
 
   const refreshSavedAccounts = async () => {
     const registry = await readMobileAccountRegistry();
@@ -300,7 +311,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     }
   };
 
-  const handleProviderLogin = async (provider: SocialProvider) => {
+  const handleProviderLogin = async (
+    provider: SocialProvider,
+    resume?: { invitation: ProviderInvitation; code: string },
+  ) => {
     if (loading || switchingAccountId || providerAbort.current) return;
     const controller = new AbortController();
     providerAbort.current = controller;
@@ -311,27 +325,33 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     setSavedAccountError(null);
     if (signInNoticeId.current !== undefined)
       dismissNativeNotice(signInNoticeId.current);
+    const canContinue = () =>
+      current() && navigation.isFocused() && !controller.signal.aborted;
+    const offerSignup = (invitation: ProviderInvitation) => {
+      if (!canContinue()) return;
+      setInvitation();
+      setSignupStep(invitation);
+    };
     let attempt: LoginAccountAttempt | null = null;
     try {
-      const session = await signInWithMobileProvider(
-        providerOrigin,
-        provider,
-        controller.signal,
-        {
-          expectedUserId: reauthenticationUser?.id,
-          invitationCode: providerInvitationCode,
-          termsVersion: providerMayCreateAccount
-            ? SIGNUP_TERMS_VERSION
-            : undefined,
-        },
-      );
-      if (
-        !session ||
-        controller.signal.aborted ||
-        !current() ||
-        !navigation.isFocused()
-      )
-        return;
+      const session = resume
+        ? await resume.invitation.complete(resume.code, controller.signal)
+        : await signInWithMobileProvider(
+            providerOrigin,
+            provider,
+            controller.signal,
+            {
+              expectedUserId: reauthenticationUser?.id,
+              invitationCode: providerInvitationCode,
+              termsVersion: providerMayCreateAccount
+                ? SIGNUP_TERMS_VERSION
+                : undefined,
+              onInvitationRequired: continuationAvailable
+                ? offerSignup
+                : undefined,
+            },
+          );
+      if (!session || !canContinue()) return;
       if (isReauthenticationMode && !reauthenticationScope)
         throw new AuthRuntimeChangedError();
       if (!isReauthenticationMode) {
@@ -376,8 +396,18 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         !controller.signal.aborted &&
         !(failure instanceof AuthRuntimeChangedError)
       ) {
-        if (providerInvitationCode && signupInviteErrorKey(failure))
+        if (resume && !attempt) {
+          if (
+            signupInviteErrorKey(failure) ||
+            (failure instanceof ApiError && failure.status === 429)
+          )
+            throw failure;
+          cancelSignup();
+        }
+        if (providerInvitationCode && signupInviteErrorKey(failure)) {
           setInvitation();
+          setSignupStep("invitation");
+        }
         const key = socialSignInErrorKey(failure);
         signInNoticeId.current = showNativeNotice({
           message: message(
@@ -393,10 +423,8 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       }
     } finally {
       providerAbort.current = null;
-      if (!controller.signal.aborted) {
-        setPendingProvider(null);
-        setLoading(false);
-      }
+      setPendingProvider(null);
+      setLoading(false);
     }
   };
 
@@ -530,14 +558,44 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
 
   const savedAccounts = savedAccountRegistry?.accounts ?? [];
 
+  if (signupStep === "invitation" || typeof signupStep === "object") {
+    const invitation = typeof signupStep === "object" ? signupStep : null;
+    return (
+      <SignupInvitationEntry
+        key={discoveryOrigin}
+        origin={discoveryOrigin}
+        provider={invitation?.provider}
+        rejected={invitation?.rejectedCode}
+        onCancel={cancelSignup}
+        onSubmit={(code) => {
+          if (invitation)
+            return handleProviderLogin(invitation.provider, {
+              invitation,
+              code,
+            });
+          setInvitation(code);
+          if (providerSignup) setSignupStep("methods");
+          else {
+            setSignupStep("welcome");
+            openEmailRegistration();
+          }
+        }}
+      />
+    );
+  }
+
   return (
     <LoginSurface
       providerOnly={Boolean(requiredProvider)}
       providerPending={pendingProvider !== null}
+      choosingSignup={choosingSignup}
+      requiresInvite={acceptsInvites}
+      allowEmailSignup={emailSignup}
+      onCancelSignup={cancelSignup}
       showCreateAccount={
-        signInOptions?.emailRegistrationAllowed === true ||
-        (signInOptions?.emailInviteSignupAvailable === true &&
-          Boolean(invitationCode))
+        !choosingSignup &&
+        !isReauthenticationMode &&
+        (emailSignup || providerSignup)
       }
       signupNotice={providerMayCreateAccount ? <SignupLegalNotice /> : null}
       providerButtons={
@@ -546,7 +604,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
             providers={providers}
             disabled={loading || Boolean(switchingAccountId)}
             pending={pendingProvider}
-            withPassword={!requiredProvider}
             signInOnly={!providerMayCreateAccount}
             onPress={(provider) => void handleProviderLogin(provider)}
           />
@@ -585,17 +642,9 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           setError(null);
         },
         closeAdvanced: () => {
-          // On iOS wait until the server settings modal has left the screen.
-          if (Platform.OS === "ios" && advancedOptionsOpen)
-            setAdvancedDismissPending(true);
           setAdvancedOptionsOpen(false);
           setSavedAccountError(null);
         },
-        afterAdvancedDismiss: () => setAdvancedDismissPending(false),
-        enterInvitation:
-          inviteSignupAvailable && !invitationCode
-            ? () => void enterInvitation()
-            : undefined,
         openAccountManager: () => {
           if (isReauthenticationMode) {
             router.dismissTo(
@@ -607,13 +656,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
           } else router.replace(mobileRoutes.tabSettings() as never);
         },
         openAdvanced: () => setAdvancedOptionsOpen(true),
-        openRegistration: () =>
-          router.push(
-            (isAddAccountMode
-              ? mobileRoutes.authAddAccountRegister()
-              : mobileRoutes.authRegister()) as never,
-          ),
+        openRegistration,
         selectBackendMode: (custom) => {
+          setPassword("");
+          setError(null);
           setServerChanged(true);
           setConnectionError(null);
           setBackendOverrideEnabled(custom);
