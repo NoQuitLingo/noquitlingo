@@ -336,12 +336,14 @@ def test_active_self_host_baseline_is_pg17_only() -> None:
     )
     runtime = (REPO_ROOT / "deploy/self-host/noquitlingo").read_text(encoding="utf-8")
 
-    assert "postgres:17-alpine@sha256:7456ef82" in builder
-    assert "postgres:17-alpine@sha256:dfc27809" in builder
+    assert "postgres:17-alpine@sha256:a14efa69" in builder
+    assert "postgres:17-alpine@sha256:9124959a" in builder
     assert "$postgresMajor = 17" in builder
     assert "postgres:16-alpine" not in builder
     assert "postgres:17-alpine@sha256:" in migration_gate
-    assert "18cfe3ef5e681556" in migration_gate
+    assert "84962f84a57fd2e6" in migration_gate
+    standalone = (REPO_ROOT / "deploy/compose/compose.yml").read_text(encoding="utf-8")
+    assert self_host_migration_gate.POSTGRES_IMAGE in standalone
     assert "postgres:16-alpine" not in migration_gate
     assert "PostgreSQL major changes are not supported by update" in runtime
     assert "Cross-major restore is not supported" in runtime
@@ -728,7 +730,7 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
     manifest = json.loads(
         (release_root / "release-manifest.json").read_text(encoding="utf-8")
     )
-    postgres_ref = "noquitlingo/postgres:17-alpine-sha256-7456ef82e5f5bc43-amd64"
+    postgres_ref = "noquitlingo/postgres:17-alpine-sha256-a14efa697bb582f5-amd64"
     assert manifest["images"]["postgres"] == {
         "ref": postgres_ref,
         "image_id": f"sha256:{'1' * 64}",
@@ -744,7 +746,7 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
         "tag",
         (
             "postgres:17-alpine@sha256:"
-            "7456ef82e5f5bc43d997f4781bbd7c0d6389bff397564649a356e206ba473aee"
+            "a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006"
         ),
         postgres_ref,
     ] in docker_calls

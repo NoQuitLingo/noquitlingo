@@ -18,7 +18,7 @@ services:
     restart: "no"
 
   postgres:
-    image: postgres:17-alpine@sha256:18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     depends_on:
       password:
         condition: service_completed_successfully
@@ -91,6 +91,7 @@ services:
     command: [/bin/sh, /opt/noquitlingo/start-app.sh]
     healthcheck:
       test: [CMD, curl, -fsS, http://127.0.0.1:8000/readyz]
+      start_period: 2m
       interval: 5s
       timeout: 5s
       retries: 36

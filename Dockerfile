@@ -33,7 +33,10 @@ RUN --mount=type=cache,target=/pnpm/store NODE_OPTIONS="--max-old-space-size=204
 
 # Self-host Gateway target. It shares the exact Web artifact used by the App
 # target while keeping the final Nginx image independent from the Python runtime.
-FROM nginx:1.31.9-alpine@sha256:90b6bd2aec278b16b98221d64deb1d6d35d164567f507ab0716e6053878315aa AS gateway
+FROM alpine:3.25.1@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e AS gateway
+
+# Use Alpine's security-maintained Nginx without the optional image/XSLT modules.
+RUN apk upgrade --no-cache && apk add --no-cache nginx
 
 COPY --from=web-builder /app/apps/web/dist /usr/share/nginx/html
 COPY deploy/self-host/gateway/nginx.conf /etc/nginx/nginx.conf
@@ -52,11 +55,12 @@ RUN mkdir -p /var/cache/nginx/podcast \
     && chown -R nginx:nginx /var/cache/nginx
 
 EXPOSE 80 443
+STOPSIGNAL SIGQUIT
 
 ENTRYPOINT ["/usr/local/bin/noquitlingo-gateway"]
 
 # Stage 2: Python Dependencies (same base as the runtime)
-FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS python-deps
+FROM python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS python-deps
 
 WORKDIR /app
 
@@ -143,7 +147,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
     done
 
 # Stage 3: Python Backend (the default final target)
-FROM python:3.13.18-slim-trixie@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS app
+FROM python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS app
 
 WORKDIR /app
 
@@ -154,8 +158,9 @@ ARG INSTALL_EBOOK_CONVERT=true
 # still failing on newer RAR5 compression methods used by some CBR files.
 ARG INSTALL_COMIC_ARCHIVE_TOOL=true
 ARG TARGETARCH
-ARG CALIBRE_VERSION=9.9.0
+ARG CALIBRE_VERSION=9.21.0
 ARG CALIBRE_URL=
+ARG CALIBRE_SHA256=
 ARG PRUNE_CALIBRE_BUNDLE=true
 ARG SEVEN_ZIP_VERSION=2606
 ARG SEVEN_ZIP_URL=
@@ -193,7 +198,8 @@ RUN set -eux; \
     pkgs="curl ca-certificates ffmpeg"; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs xz-utils"; fi; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
-      pkgs="$pkgs fonts-liberation2 libegl1 libgl1 libjpeg-turbo-progs libjxr-tools libopengl0 libxkbcommon0 optipng poppler-utils xdg-utils xz-utils"; \
+      # Kindle-to-EPUB conversion needs neither desktop launchers nor PDF/JPEG XR tools. \
+      pkgs="$pkgs fonts-liberation2 libegl1 libgl1 libjpeg-turbo-progs libopengl0 libxkbcommon0 optipng xz-utils"; \
     fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
     # DSA-6684-1: fail rather than build from a security mirror that still lacks the fix. \
@@ -201,19 +207,27 @@ RUN set -eux; \
       || { echo 'FFmpeg security update (DSA-6684-1) is missing from the selected APT mirror' >&2; exit 1; }; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
       case "${TARGETARCH:-amd64}" in \
-        amd64) calibre_arch="x86_64" ;; \
-        arm64) calibre_arch="arm64" ;; \
+        amd64) calibre_arch=x86_64; calibre_default_sha256=170e9d92f522a9fa0f9d4f66598d0431ebf5fed81c4874131117d132f2d470de ;; \
+        arm64) calibre_arch=arm64; calibre_default_sha256=903d7b97ae6eadb3a052139f12aac5747a2f20a28a0cf5a4c1eb106a1a46c4ba ;; \
         *) echo "Unsupported Calibre architecture: ${TARGETARCH:-unknown}"; exit 1 ;; \
       esac; \
       calibre_url="${CALIBRE_URL:-https://download.calibre-ebook.com/${CALIBRE_VERSION}/calibre-${CALIBRE_VERSION}-${calibre_arch}.txz}"; \
       curl -fsSL "$calibre_url" -o /tmp/calibre.txz; \
+      printf '%s  %s\n' "${CALIBRE_SHA256:-$calibre_default_sha256}" /tmp/calibre.txz | sha256sum -c -; \
       mkdir -p /opt/calibre; \
       tar -xJf /tmp/calibre.txz -C /opt/calibre; \
       ln -sf /opt/calibre/ebook-convert /usr/local/bin/ebook-convert; \
       rm -f /tmp/calibre.txz; \
       ebook-convert --version; \
       if [ "$PRUNE_CALIBRE_BUNDLE" = "true" ]; then \
+        # Calibre also bundles PDF and JPEG XR tools independently of Debian. \
         rm -f \
+          /opt/calibre/bin/JxrDecApp \
+          /opt/calibre/bin/pdfinfo \
+          /opt/calibre/bin/pdftohtml \
+          /opt/calibre/bin/pdftoppm \
+          /opt/calibre/bin/pdftotext \
+          /opt/calibre/lib/libpoppler.so* \
           /opt/calibre/lib/libQt6WebEngineCore.so.6 \
           /opt/calibre/lib/libonnxruntime.so.1 \
           /opt/calibre/resources/qtwebengine_devtools_resources.pak \
@@ -231,6 +245,7 @@ RUN set -eux; \
         rm -rf \
           /opt/calibre/translations \
           /opt/calibre/resources/content-server \
+          /opt/calibre/resources/langtool \
           /opt/calibre/share/espeak-ng-data; \
       fi; \
       /opt/calibre/calibre-debug -c "from calibre.ebooks.mobi.reader.mobi6 import MobiReader"; \

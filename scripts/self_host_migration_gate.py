@@ -19,7 +19,7 @@ else:
 
 POSTGRES_IMAGE = (
     "postgres:17-alpine@sha256:"
-    "18cfe3ef5e6815560c98237d6216d1e5119702fb0f3894c8785dd58b8bbe5d73"
+    "84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325"
 )
 REHEARSAL = Path(__file__).with_name("self_host_migration_rehearsal.py")
 
