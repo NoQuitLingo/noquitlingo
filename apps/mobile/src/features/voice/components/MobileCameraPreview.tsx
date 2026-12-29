@@ -19,6 +19,7 @@ import {
   AssistantCameraView,
   type AssistantCameraHandle,
 } from "../../../../modules/assistant-camera";
+import { requestAssistantCameraPermission } from "../mobileAssistantAppState";
 
 function thumbnail(jpeg: string) {
   const { width, height } = cameraThumbnailSize;
@@ -154,24 +155,18 @@ export function MobileCameraPreview({
   const [approved, setApproved] = useState<CameraCapture | null>(null);
   const [ready, setReady] = useState<CameraCapture | null>(null);
   useEffect(() => {
-    let live = true;
     if (capture.signal.aborted) return;
+    const cancelRequest = requestAssistantCameraPermission(
+      capture,
+      Camera,
+      () => setApproved(capture),
+    );
     const stop = () => {
-      live = false;
+      cancelRequest();
       void liveView.current?.stop().catch(() => {});
       void view.current?.pausePreview().catch(() => {});
     };
     capture.signal.addEventListener("abort", stop, { once: true });
-    void Camera.requestCameraPermissionsAsync().then(
-      (p) => {
-        if (!live) return;
-        if (p.granted) setApproved(capture);
-        else capture.failed();
-      },
-      () => {
-        if (live) capture.failed();
-      },
-    );
     return () => {
       stop();
       capture.signal.removeEventListener("abort", stop);

@@ -78,6 +78,7 @@ import {
   useAssistantMotion,
 } from "../components/AssistantFloatingAction";
 import { MobileLabAudio } from "../components/MobileLabAudio";
+import { subscribeAssistantAppState } from "../mobileAssistantAppState";
 import { readMobileAssistantTools } from "../mobileAssistantToolSelection";
 import {
   ReportAssistantSettingsDock,
@@ -388,23 +389,7 @@ export function MobileLiveAssistantHost({
   useEffect(() => {
     const unsubscribe = subscribeCurrentActivity(controller.refreshScene);
     const retire = authService.subscribeRuntimeRetirement(end);
-    const appState = AppState.addEventListener("change", (activity) => {
-      if (activity === "active") return;
-      const current = controller.get();
-      // Use the same permission-sheet exceptions as the standalone Lab.
-      if (
-        activity === "inactive" &&
-        (current.micStarting || (current.camera && !current.cameraSharing))
-      )
-        return;
-      if (
-        Platform.OS === "android" &&
-        current.state === "connecting" &&
-        current.micStarting
-      )
-        return;
-      end();
-    });
+    const appState = subscribeAssistantAppState(controller, end);
     return () => {
       appState.remove();
       unsubscribe();

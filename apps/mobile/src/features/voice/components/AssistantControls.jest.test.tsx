@@ -1,5 +1,6 @@
 import React from "react";
-import { render, screen } from "@testing-library/react-native";
+import { act, render, screen } from "@testing-library/react-native";
+import { AppState, Platform } from "react-native";
 import {
   createAssistantSession,
   labCallControls,
@@ -45,6 +46,18 @@ jest.mock("expo-router", () => ({
 }));
 jest.mock("../../../lib/platform-init", () => ({ getApiBaseUrl: () => "" }));
 jest.mock("./LessonWorkbench", () => ({ LessonWorkbench: () => null }));
+const mockRequestCameraPermission = jest.fn();
+jest.mock("expo-camera", () => ({
+  Camera: {
+    getCameraPermissionsAsync: async () => ({
+      granted: false,
+      canAskAgain: true,
+    }),
+    requestCameraPermissionsAsync: () => mockRequestCameraPermission(),
+  },
+  CameraView: require("react-native").View,
+}));
+jest.mock("@shopify/react-native-skia", () => ({}));
 jest.mock("../mobileLiveAssistantEntry", () => ({
   ReportAssistantSettingsDock: require("react").createContext(() => {}),
   useMobileAssistantTextChat: () => [true],
@@ -82,6 +95,114 @@ const idle: AssistantView = {
   timeline: [],
 };
 
+const call: AssistantView = {
+  ...idle,
+  state: "ready",
+  provider: "gemini",
+  mic: true,
+  cameraLimits: { max_bytes: 98304, max_edge: 640, min_interval_ms: 1000 },
+};
+
+const setSurface = () => {};
+function floatingHost(surface: "call" | "trigger") {
+  return (
+    <MobileLiveAssistantHost
+      offered
+      route="/"
+      pathname="/"
+      origin="http://localhost"
+      scope="test"
+      isTabScreen
+      focusLayout={false}
+      setSurface={setSurface}
+      surface={surface}
+    />
+  );
+}
+
+it.each([
+  { os: "android", resultFirst: false, granted: true },
+  { os: "android", resultFirst: true, granted: true },
+  { os: "android", resultFirst: true, granted: false },
+  { os: "ios", resultFirst: true, granted: true },
+] as const)(
+  "keeps Talk connected through $os camera permission (resultFirst=$resultFirst, granted=$granted)",
+  async ({ os, resultFirst, granted }) => {
+    const platform = jest.replaceProperty(Platform, "OS", os);
+    const originalState = AppState.currentState;
+    const listeners = jest.mocked(AppState.addEventListener);
+    listeners.mockClear();
+    const emit = (
+      event: "change" | "focus" | "blur",
+      state = AppState.currentState,
+    ) =>
+      act(() => {
+        AppState.currentState = state;
+        for (const [type, notify] of [...listeners.mock.calls]) {
+          if (type === event) notify(state);
+        }
+      });
+    try {
+      AppState.currentState = "active";
+      const permission = Promise.withResolvers<{ granted: boolean }>();
+      mockRequestCameraPermission
+        .mockClear()
+        .mockReturnValueOnce(permission.promise);
+      const stop = jest.fn();
+      const failed = jest.fn();
+      const requesting = {
+        ...call,
+        camera: { signal: new AbortController().signal, failed },
+      };
+      let view: typeof call | typeof requesting = call;
+      const controller = {
+        get: () => view,
+        subscribe: () => () => {},
+        stop,
+        cameraOn() {
+          view = requesting;
+        },
+        cameraOff() {},
+        refreshScene() {},
+      } as unknown as AssistantController;
+      jest.mocked(createAssistantSession).mockReturnValue(controller);
+      const { rerender } = render(floatingHost("call"));
+      await setupUser().press(
+        screen.getByRole("button", { name: "Share camera" }),
+      );
+      await act(async () => rerender(floatingHost("call")));
+      expect(mockRequestCameraPermission).toHaveBeenCalledTimes(1);
+
+      const preview = () => screen.queryByLabelText("Live camera preview");
+      const answer = () => act(async () => permission.resolve({ granted }));
+      if (os === "android") emit("blur");
+      emit("change", os === "android" ? "background" : "inactive");
+      if (resultFirst) await answer();
+      expect(preview()).toBeNull();
+      emit("change", "active");
+      if (os === "android") {
+        expect(preview()).toBeNull();
+        emit("focus");
+      }
+      if (!resultFirst) {
+        expect(preview()).toBeNull();
+        await answer();
+      }
+      expect(stop).not.toHaveBeenCalled();
+      expect(!!preview()).toBe(granted);
+      // Initial denial is a camera-only failure, not a revoked grant.
+      if (!granted) expect(failed).toHaveBeenCalledWith();
+
+      // Even before the preview is ready, leaving the app must end the call.
+      emit("change", "background");
+      expect(stop).toHaveBeenCalledTimes(1);
+    } finally {
+      AppState.currentState = originalState;
+      platform.restore();
+    }
+  },
+);
+
 it.each(["floating", "lab"])(
   "keeps %s voice-only calls usable without a composer",
   async (surface) => {
@@ -99,17 +220,7 @@ it.each(["floating", "lab"])(
     jest.mocked(createAssistantSession).mockReturnValue(controller);
     const controls = () =>
       surface === "floating" ? (
-        <MobileLiveAssistantHost
-          offered
-          route="/"
-          pathname="/"
-          origin="http://localhost"
-          scope="test"
-          isTabScreen
-          focusLayout={false}
-          setSurface={() => {}}
-          surface={view.state === "idle" ? "trigger" : "call"}
-        />
+        floatingHost(view.state === "idle" ? "trigger" : "call")
       ) : (
         <AssistantLabControls
           controller={controller}
@@ -141,10 +252,7 @@ it.each(["floating", "lab"])(
     // A changed model offer must not override the connected profile.
     mockSupportsText = true;
     view = {
-      ...idle,
-      state: "ready",
-      provider: "gemini",
-      mic: true,
+      ...call,
       profile: {
         conversation_mode: "full_duplex",
         tool_mode: "native",
@@ -154,7 +262,6 @@ it.each(["floating", "lab"])(
         camera_mode: "continuous",
         supports_recovery: false,
       },
-      cameraLimits: { max_bytes: 98304, max_edge: 640, min_interval_ms: 1000 },
       timeline: [
         {
           kind: "message",
