@@ -5,10 +5,10 @@ export type DesktopOnboardingStep =
   "welcome" | "book" | "podcasts" | "permissions";
 type Progress = DesktopOnboardingStep | "complete";
 
+// Keep existing Desktop progress when sharing this flow with the browser.
 const progressKey = (scope: string) => `desktop-home-setup-v1:${scope}`;
 
-export function legacyHomeSetupKey(scope: string | null) {
-  if (!scope) return null;
+function legacyHomeSetupKey(scope: string) {
   const [backend, profileId] = JSON.parse(scope) as [string, string];
   return `home-setup-v1:${encodeURIComponent(backend)}:${encodeURIComponent(profileId)}`;
 }
@@ -24,8 +24,7 @@ function readProgress(scope: string): Progress | null {
       saved === "complete"
     )
       return saved;
-    const legacy = legacyHomeSetupKey(scope);
-    return legacy && localStorage.getItem(legacy) === "dismissed"
+    return localStorage.getItem(legacyHomeSetupKey(scope)) === "dismissed"
       ? "complete"
       : null;
   } catch {
@@ -41,11 +40,7 @@ function writeProgress(scope: string, progress: Progress) {
   }
 }
 
-export function startDesktopOnboarding(scope: string | null) {
-  if (scope && !readProgress(scope)) writeProgress(scope, "welcome");
-}
-
-export function useDesktopHomeOnboarding({
+export function useHomeOnboarding({
   scope,
   epoch,
   inventory,

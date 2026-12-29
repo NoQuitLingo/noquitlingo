@@ -245,15 +245,6 @@ export async function verifyPodcastIntensiveInteractions({
       await row.locator("[data-word]").first().click();
       const lookup = page.locator("[data-word-inspector]");
       await lookup.waitFor({ state: "visible" });
-      const close = lookup.getByRole("button", {
-        name: "Close dictionary",
-        exact: true,
-      });
-      const closeBounds = await close.boundingBox({ timeout: 5000 });
-      assert(
-        closeBounds && closeBounds.width <= 2 && closeBounds.height <= 2,
-        "Desktop lookup keeps Close dictionary accessible without a resting close icon",
-      );
       const top = await scroller.evaluate((node) => node.scrollTop);
       await page.keyboard.press("Escape");
       await lookup.waitFor({ state: "hidden" });

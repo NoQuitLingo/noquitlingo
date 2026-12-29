@@ -76,9 +76,10 @@ test("signup verifies email and opens Home without a reload or retry", async ({
   observe(page, "signup");
   const assertHomeReady = async (target: Page, visit: string) => {
     await expect(target).toHaveURL(/\/nav$/);
-    // The guide depends on both Home reads settling, not only the nav chrome.
     await expect(
-      target.getByRole("heading", { name: "Setup guide" }),
+      target.getByRole("heading", {
+        name: "Learn English with books and podcasts",
+      }),
     ).toBeVisible({
       timeout: 25_000,
     });
@@ -131,7 +132,9 @@ test("signup verifies email and opens Home without a reload or retry", async ({
       page.getByRole("button", { name: "Back to sign in" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { name: "Setup guide" }),
+      page.getByRole("heading", {
+        name: "Learn English with books and podcasts",
+      }),
     ).toHaveCount(0);
     await page.screenshot({
       path: path.join(root!, "verification-narrow.png"),

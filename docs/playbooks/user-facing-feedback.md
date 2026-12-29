@@ -186,7 +186,7 @@ Example:
 ## Accessibility
 
 - Web dialogs use the shared `Dialog` unless a documented platform constraint requires otherwise.
-- Every dialog has an accessible name, focus containment, Escape/back handling, focus restoration, and labeled close control.
+- Every dialog has an accessible name, focus containment, Escape/back handling and focus restoration. Include a labeled close control except in the ordinary Web/Desktop word and phrase lookup: dismiss it with Escape or by tapping or clicking outside, without a close button in the tab order. Guided examples and sentence help keep their close controls.
 - Errors that appear after an action use an appropriate live region; do not rely on color alone.
 - Auto-dismissed feedback must be concise. Indefinite notices do not expire on a timer. Timed recovery actions require a durable entry after dismissal; keep screen-reader feedback available until acted on.
 - Mobile bottom sheets set `accessibilityViewIsModal`; icon-only controls require accessibility labels.

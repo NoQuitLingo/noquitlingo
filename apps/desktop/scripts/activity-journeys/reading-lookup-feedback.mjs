@@ -109,10 +109,10 @@ export default createFixtureActivityScenario({
           await waitForFact(readActivity, "reading.lookup_opened.v1");
         },
       });
+      await journey.page.keyboard.press("Escape");
       await journey.page
-        .getByRole("button", { name: "Close dictionary", exact: true })
-        .click();
-      await journey.page.getByRole("dialog").waitFor({ state: "hidden" });
+        .getByRole("dialog", { name: `Lookup ${term}`, exact: true })
+        .waitFor({ state: "hidden" });
     }
   },
 });

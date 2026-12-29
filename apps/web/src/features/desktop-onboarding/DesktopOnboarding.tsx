@@ -25,7 +25,7 @@ import {
   ForwardArrowIcon,
 } from "../../components/ui/DirectionalIcons";
 import { useOptionalToast } from "../../components/ui/Toast";
-import { useWebContentUploads } from "../content-upload/ContentUploadExperience";
+import { useOptionalWebContentUploads } from "../content-upload/ContentUploadExperience";
 import { WelcomeArtwork } from "./DesktopOnboardingArt";
 import books from "./artwork/books.webp";
 import dictionary from "./artwork/dictionary.webp";
@@ -90,10 +90,10 @@ function BookSetup({
 }) {
   const { t } = useI18n();
   const formatsId = useId();
-  const { openFilePicker, snapshot } = useWebContentUploads();
-  const readingJobs = snapshot.items.filter(
-    (item) => item.contentKind === "reading",
-  );
+  const uploads = useOptionalWebContentUploads();
+  const readingJobs =
+    uploads?.snapshot.items.filter((item) => item.contentKind === "reading") ??
+    [];
   const ready = readingJobs.some((item) => item.phase === "ready");
   const uploading = readingJobs.some((item) =>
     ["waiting", "uploading", "checking", "indexing"].includes(item.phase),
@@ -118,8 +118,8 @@ function BookSetup({
           type="button"
           size="lg"
           aria-describedby={formatsId}
-          disabled={uploading}
-          onClick={() => openFilePicker("reading")}
+          disabled={!uploads?.enabled || uploading}
+          onClick={() => uploads?.openFilePicker("reading")}
         >
           <FileUp aria-hidden="true" className="h-4 w-4" />
           {t("navigation:dashboard.setup.chooseBookFile")}
@@ -147,7 +147,7 @@ const featureIcons = {
 };
 const examples = Object.keys(featureIcons) as AiConsentFeature[];
 
-export default function DesktopOnboarding({
+export default function HomeOnboarding({
   step,
   hasBook,
   hasPodcast,

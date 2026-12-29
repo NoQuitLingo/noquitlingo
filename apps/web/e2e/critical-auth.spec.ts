@@ -310,7 +310,10 @@ test("registration creates an account and enters the authenticated nav shell", a
 
   await expect(page).toHaveURL(/\/nav/);
   await expect(
-    page.getByRole("heading", { name: "Home", exact: true }),
+    page.getByRole("heading", {
+      name: "Learn English with books and podcasts",
+      exact: true,
+    }),
   ).toBeVisible();
   expect(registerRequests).toEqual([
     {

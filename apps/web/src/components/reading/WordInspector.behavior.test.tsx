@@ -382,9 +382,7 @@ describe("WordInspector activity and focus", () => {
     await user.tab();
     expect(document.activeElement).toBe(addToReviewButton);
     await user.tab();
-    expect(document.activeElement).toBe(
-      screen.getByRole("button", { name: "Close dictionary" }),
-    );
+    expect(dialog.contains(document.activeElement)).toBe(true);
 
     playButton.focus();
     await user.tab({ shift: true });
@@ -846,12 +844,9 @@ describe("WordInspector behavior", () => {
     );
 
     const addButton = screen.getByRole("button", { name: "Add to Review" });
-    const closeButton = screen.getByRole("button", {
-      name: "Close dictionary",
-    });
-    expect(closeButton.textContent).toBe("");
-    expect(closeButton.querySelector("svg")).toBeInTheDocument();
-    expect(closeButton.parentElement).toContainElement(addButton);
+    expect(
+      screen.queryByRole("button", { name: "Close dictionary" }),
+    ).not.toBeInTheDocument();
     await user.click(addButton);
     expect(addButton).toHaveAttribute("aria-busy", "true");
     expect(addButton).toHaveFocus();
@@ -874,8 +869,6 @@ describe("WordInspector behavior", () => {
       screen.getByRole("dialog", { name: "Lookup tenacious" }),
     ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
-    await user.click(closeButton);
-    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it("leaves Add to Review available after a rejected write", async () => {

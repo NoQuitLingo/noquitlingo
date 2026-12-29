@@ -705,7 +705,10 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
   // chapter owner is still cold; no retained core is inserted or warmed here.
   await page.goto("/nav");
   await expect(
-    page.getByRole("heading", { name: "Home", exact: true }),
+    page.getByRole("heading", {
+      name: "Learn English with books and podcasts",
+      exact: true,
+    }),
   ).toBeVisible();
   expect(await readRetainedContent(page, "reading-core")).toHaveLength(0);
   await page.goto(`/reading?source_id=${encodeURIComponent(id(0))}`);
@@ -728,10 +731,16 @@ test("continuous image reading restores adjacent IndexedDB chapters while their 
     .toBe(2);
   // Wait for the persisted prefetch to reach the renderer's real image path.
   await expect.poll(() => assets).toContain(id(1));
+  // Age the saved chapters, not the active reader's bookmark and sync timers.
+  await expect
+    .poll(() => readCanonicalBookmark(page, id(0), revision))
+    .toMatchObject({ anchor: { kind: "page", index: 1 }, pending: false });
+  const restartUrl = page.url();
+  await page.goto("about:blank");
   await page.clock.fastForward(60 * 60_000 + 1_000);
   phase = "warm";
   try {
-    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.goto(restartUrl, { waitUntil: "domcontentloaded" });
     await expect(
       page.getByRole("heading", { name: "Saved pages 1", exact: true }),
     ).toBeAttached();

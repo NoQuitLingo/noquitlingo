@@ -225,6 +225,7 @@ const navMocks = vi.hoisted(() => ({
   getSourceSummary: vi.fn(),
   preloadPodcastRoute: vi.fn(),
   openFilePicker: vi.fn(),
+  uploadsEnabled: true,
 }));
 
 const desktopRuntimeMocks = vi.hoisted(() => ({
@@ -247,7 +248,7 @@ vi.mock("../context/DesktopRuntimeContext", () => ({
 }));
 vi.mock("../features/content-upload/ContentUploadExperience", () => {
   const useUploads = () => ({
-    enabled: true,
+    enabled: navMocks.uploadsEnabled,
     openFilePicker: navMocks.openFilePicker,
     snapshot: { items: [] },
   });
@@ -328,6 +329,7 @@ describe("NavDashboard behavior", () => {
     navMocks.getSourceSummary.mockReset();
     navMocks.preloadPodcastRoute.mockReset();
     navMocks.openFilePicker.mockReset();
+    navMocks.uploadsEnabled = true;
     localStorage.clear();
     desktopRuntimeMocks.runtime = null;
 
@@ -989,55 +991,53 @@ describe("NavDashboard behavior", () => {
     expect(screen.queryByText("Explore Collections")).not.toBeInTheDocument();
   });
 
-  it("shows only the inline guide for an empty home and opens podcast discovery", async () => {
+  it("lets a learner skip the book step when the picker is unavailable", async () => {
     const user = userEvent.setup();
+    navMocks.uploadsEnabled = false;
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
-    navMocks.getSourceSummary.mockResolvedValue(emptySourceSummary());
     render(
       <MemoryRouter>
-        <NavDashboard />
+        <Suspense fallback={null}>
+          <NavDashboard />
+        </Suspense>
       </MemoryRouter>,
     );
+    await user.click(await screen.findByRole("button", { name: "Dictionary" }));
+    await user.click(screen.getByRole("button", { name: "Continue" }));
     expect(
-      await screen.findByRole("heading", { name: "Setup guide" }),
-    ).toBeVisible();
-    expect(screen.getByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      "0",
-    );
+      screen.getByRole("button", { name: "Choose a file" }),
+    ).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Skip to podcasts" }));
     expect(
-      screen.queryByRole("heading", { name: "Continue learning" }),
-    ).not.toBeInTheDocument();
-    expect(
-      screen.queryByRole("button", { name: /Open Books/i }),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/Add an audiobook/i)).not.toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Find a podcast" }));
-    expect(navMocks.navigate).toHaveBeenCalledWith("/podcast/search");
+      await screen.findByRole("button", { name: "Not now" }),
+    ).toBeEnabled();
   });
 
-  it.each(["cloud", "local-only"] as const)(
-    "uses the direct reading picker and completes setup for the Desktop %s owner",
+  it.each(["web", "cloud", "local-only"] as const)(
+    "uses the direct reading picker and completes shared setup for the %s owner",
     async (mode) => {
       const user = userEvent.setup();
-      desktopRuntimeMocks.runtime = {
-        isDesktop: true,
-        desktopRuntimeMode: mode,
-      };
+      if (mode !== "web") {
+        desktopRuntimeMocks.runtime = {
+          isDesktop: true,
+          desktopRuntimeMode: mode,
+        };
+      }
       const connectedScope = createCacheScope(
         "https://dashboard.test",
         "account-a",
       );
       const scope =
-        mode === "cloud"
-          ? connectedScope
-          : createCacheScope("http://desktop.local", "local:setup-profile");
+        mode === "local-only"
+          ? createCacheScope("http://desktop.local", "local:setup-profile")
+          : connectedScope;
       cacheFixture.cache.setScope(scope);
-      // The legacy dismissal belongs to Cloud, not the Local-Only owner.
-      localStorage.setItem(
-        "home-setup-v1:https%3A%2F%2Fdashboard.test:account-a",
-        "dismissed",
-      );
+      // A dismissed browser checklist becomes completed setup, only for its owner.
+      if (mode !== "cloud")
+        localStorage.setItem(
+          "home-setup-v1:https%3A%2F%2Fdashboard.test:account-a",
+          "dismissed",
+        );
       const saveConsent = vi
         .spyOn(aiConsentApi, "update")
         .mockResolvedValue({ choices: [] });
@@ -1050,7 +1050,7 @@ describe("NavDashboard behavior", () => {
           </Suspense>
         </MemoryRouter>,
       );
-      if (mode === "cloud") {
+      if (mode === "web") {
         await user.click(
           await screen.findByRole("button", { name: "Setup guide" }),
         );
@@ -1105,7 +1105,7 @@ describe("NavDashboard behavior", () => {
     },
   );
 
-  it("shows only populated collections and uses actual inventory for step one", async () => {
+  it("opens a populated shelf directly without a checklist or an empty Home heading", async () => {
     const user = userEvent.setup();
     navMocks.getContinueItems.mockResolvedValue({ items: [] });
     navMocks.getSourceSummary.mockResolvedValue(
@@ -1116,19 +1116,15 @@ describe("NavDashboard behavior", () => {
         <NavDashboard />
       </MemoryRouter>,
     );
-    expect(await screen.findByRole("progressbar")).toHaveAttribute(
-      "aria-valuenow",
-      "1",
-    );
-    const book = screen.getByRole("button", { name: "Book One" });
+    const book = await screen.findByRole("button", { name: "Book One" });
+    expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Setup guide" })).toBeNull();
     expect(book).toBeVisible();
     expect(
       screen.queryByRole("button", { name: /Open Podcasts/i }),
     ).not.toBeInTheDocument();
     await user.click(book);
     expect(navMocks.navigate).toHaveBeenCalledWith("/reading?book_id=book-one");
-    await user.click(screen.getByRole("button", { name: "Open your library" }));
-    expect(navMocks.navigate).toHaveBeenCalledWith("/library");
   });
 
   it("never shows new-user setup while source inventory is unresolved or failed", async () => {
@@ -1142,7 +1138,9 @@ describe("NavDashboard behavior", () => {
     );
     await waitFor(() => expect(navMocks.getSourceSummary).toHaveBeenCalled());
     expect(
-      screen.queryByRole("heading", { name: "Setup guide" }),
+      screen.queryByRole("heading", {
+        name: "Learn English with books and podcasts",
+      }),
     ).not.toBeInTheDocument();
     view.unmount();
     await reopenBusiness();
@@ -1156,7 +1154,9 @@ describe("NavDashboard behavior", () => {
     );
     expect(await screen.findByText("Library unavailable")).toBeVisible();
     expect(
-      screen.queryByRole("heading", { name: "Setup guide" }),
+      screen.queryByRole("heading", {
+        name: "Learn English with books and podcasts",
+      }),
     ).not.toBeInTheDocument();
     expect(
       screen.queryByText("private server details"),
@@ -1284,10 +1284,12 @@ describe("NavDashboard behavior", () => {
             <NavDashboard />
           </MemoryRouter>,
         );
-        await screen.findByRole("button", { name: "Book One" });
+        const book = await screen.findByRole("button", { name: "Book One" });
         expect(
-          screen.queryByRole("heading", { name: "Setup guide" }),
-        ).toBeNull();
+          screen.queryByRole("heading", {
+            name: "Learn English with books and podcasts",
+          }),
+        ).not.toBeInTheDocument();
         holdRead = true;
         act(() =>
           pending.resolve({
@@ -1312,22 +1314,24 @@ describe("NavDashboard behavior", () => {
         expect(
           screen.getByRole("status", { name: /loading home dashboard/i }),
         ).toBeVisible();
-        expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
         expect(
-          screen.queryByRole("heading", { name: "Setup guide" }),
-        ).toBeNull();
+          screen.queryByRole("heading", {
+            name: "Learn English with books and podcasts",
+          }),
+        ).not.toBeInTheDocument();
         act(() => publication.resolve());
-        if (knownEmpty)
+        await waitFor(() =>
           expect(
-            await screen.findByRole("heading", { name: "Home" }),
-          ).toBeVisible();
-        else
+            screen.queryByRole("status", { name: /loading home dashboard/i }),
+          ).toBeNull(),
+        );
+        if (knownEmpty) {
+          expect(screen.getByRole("button", { name: "Book One" })).toBe(book);
+        } else {
           expect(
             await screen.findByRole("button", { name: /Continue book/ }),
           ).toBeVisible();
-        expect(
-          screen.queryByRole("status", { name: /loading home dashboard/i }),
-        ).toBeNull();
+        }
       } finally {
         publication.resolve();
       }
@@ -1448,10 +1452,11 @@ describe("NavDashboard behavior", () => {
     expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
     expect(screen.getByRole("button", { name: "Book One" })).toBe(source);
     await act(async () => retry.resolve({ items: [] }));
-    expect(await screen.findByRole("heading", { name: "Home" })).toBeVisible();
-    expect(
-      screen.queryByRole("status", { name: /loading home dashboard/i }),
-    ).toBeNull();
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("status", { name: /loading home dashboard/i }),
+      ).toBeNull(),
+    );
     expect(screen.getByRole("button", { name: "Book One" })).toBe(source);
   });
 

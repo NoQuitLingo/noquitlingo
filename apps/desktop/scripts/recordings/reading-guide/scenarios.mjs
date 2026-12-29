@@ -921,11 +921,10 @@ export const scenarios = [
         "Use the single visible vocabulary button",
         "The live header had no visible close icon. Add to Review changed the button in place to Mark Known without closing the lookup.",
         async ({ ui: u }) => {
-          const close = u.button("Close dictionary", u.liveInspector);
-          const hidden = await box(close);
-          assert(
-            hidden.width <= 1 && hidden.height <= 1,
-            "Close must be hidden when unfocused",
+          assert.equal(
+            await u.button("Close dictionary", u.liveInspector).count(),
+            0,
+            "Live lookup has no close button",
           );
           const add = u.button("Add to Review", u.liveInspector);
           const before = await box(add);
@@ -940,7 +939,7 @@ export const scenarios = [
       step(
         "dismiss-live-lookup",
         "Dismiss with Escape or a click outside",
-        "Both Escape and clicking the book dismissed the live lookup. The close icon appeared on keyboard focus and worked with Enter.",
+        "Both Escape and clicking the book dismissed the live lookup.",
         async ({ ui: u }) => {
           const { liveInspector, liveLookupWord } = u;
           await u.key("Escape");
@@ -951,27 +950,6 @@ export const scenarios = [
           await beat();
           const book = await box(u.heading(opening.title));
           await u.page.mouse.click(book.x + 12, book.y + book.height / 2);
-          await hide(liveInspector);
-          await beat();
-          await liveLookupWord.click();
-          await show(liveInspector);
-          const close = u.button("Close dictionary", liveInspector);
-          await u.tabTo(close);
-          assert(
-            (await box(close)).width > 1,
-            "Close must be visible when focused",
-          );
-          assert.equal(
-            (await close.textContent()).trim(),
-            "",
-            "The focused close action must not render a text label",
-          );
-          assert(
-            await close.locator("svg").isVisible(),
-            "The focused close action must show an icon",
-          );
-          await beat();
-          await u.key("Enter");
           await hide(liveInspector);
           await hide(u.guide);
         },

@@ -150,7 +150,7 @@ describe("PerformanceReport loading", () => {
           collections: Object.fromEntries(
             ["reading", "podcast", "audiobook", "visual-reading"].map((id) => [
               id,
-              { count: 0, previews: [] },
+              { count: id === "reading" ? 1 : 0, previews: [] },
             ]),
           ),
         };

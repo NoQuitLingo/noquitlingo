@@ -950,6 +950,12 @@ test("dictionary restores persisted definitions before held source and term vali
     await expectReadingReady(page);
     await page.locator('[data-word="precise"]').first().click();
   };
+  const dismiss = async () => {
+    await page.keyboard.press("Escape");
+    await expect(
+      page.getByRole("dialog", { name: "Lookup precise", exact: true }),
+    ).toBeHidden();
+  };
   await page.goto(`/reading?source_id=${encodeURIComponent(readingSourceId)}`);
   // The first definition must not wait for Study preparation, nor may its
   // lookup be lost or duplicated when the prepared revision finally arrives.
@@ -968,7 +974,7 @@ test("dictionary restores persisted definitions before held source and term vali
     "data-lexical-highlight",
     "true",
   );
-  await page.getByRole("button", { name: "Close dictionary" }).click();
+  await dismiss();
   await page.clock.setSystemTime(new Date("2026-09-09T12:05:00Z"));
   // Dictionary staleness crosses the independent 24-hour cached-session lease.
   // Reverify the account through its real auth owner before testing an eligible
@@ -995,7 +1001,7 @@ test("dictionary restores persisted definitions before held source and term vali
     ).toBeVisible();
     expect(lookups).toHaveLength(2);
     releaseSources();
-    await page.getByRole("button", { name: "Close dictionary" }).click();
+    await dismiss();
     await page.clock.setSystemTime(new Date("2026-09-10T13:00:00Z"));
     phase = "error";
     const failedRead = page.waitForResponse(
@@ -1018,7 +1024,7 @@ test("dictionary restores persisted definitions before held source and term vali
     ).toBeVisible();
     await expect.poll(() => lookups).toHaveLength(3);
     phase = "denied";
-    await page.getByRole("button", { name: "Close dictionary" }).click();
+    await dismiss();
     await open();
     await expect(
       page.getByText("Updated precise definition", { exact: true }),

@@ -50,7 +50,6 @@ import {
 } from "./loginAccountPersistence";
 import { useAuth } from "../../context/AuthContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
-import { startDesktopOnboarding } from "../../features/desktop-onboarding/useDesktopHomeOnboarding";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
@@ -342,11 +341,6 @@ export default function RegisterPage() {
       activateAccountById(loginAttempt.accountId);
       await login(email, formData.password);
       if (signal.aborted) return;
-      if (isDesktopRuntime()) {
-        // Cache admission is still closed if email verification is required.
-        // Persist to the signed-in owner now; only protected Home reads it.
-        startDesktopOnboarding(getAuthSessionScope());
-      }
       navigate(returnTo, { replace: true });
       leavingSignup = true;
     } catch (err: unknown) {

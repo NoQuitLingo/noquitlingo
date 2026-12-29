@@ -25,10 +25,12 @@ test(
     await page.goto("/nav");
 
     await expect(
-      page.getByRole("heading", { name: "Home", exact: true }),
+      page.getByRole("heading", {
+        name: "Learn English with books and podcasts",
+      }),
     ).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Add a book" }),
+      page.getByRole("button", { name: "Continue", exact: true }),
     ).toBeVisible();
   },
 );
@@ -67,7 +69,10 @@ test("a leased session admits cached startup before /me and closes it on confirm
   );
   await page.goto("/nav");
   await expect(
-    page.getByRole("heading", { name: "Home", exact: true }),
+    page.getByRole("heading", {
+      name: "Learn English with books and podcasts",
+      exact: true,
+    }),
   ).toBeVisible();
   await expect
     .poll(() =>
@@ -85,14 +90,20 @@ test("a leased session admits cached startup before /me and closes it on confirm
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect.poll(() => verificationStarted).toBe(true);
     await expect(
-      page.getByRole("heading", { name: "Home", exact: true }),
+      page.getByRole("heading", {
+        name: "Learn English with books and podcasts",
+        exact: true,
+      }),
     ).toBeVisible();
   } finally {
     release();
   }
   await expect(page).toHaveURL(/\/login(?:\?|$)/);
   await expect(
-    page.getByRole("heading", { name: "Home", exact: true }),
+    page.getByRole("heading", {
+      name: "Learn English with books and podcasts",
+      exact: true,
+    }),
   ).not.toBeVisible();
   await expect
     .poll(() =>

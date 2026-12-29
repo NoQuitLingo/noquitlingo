@@ -325,7 +325,10 @@ test("an eight-hour-old Home restores Continue and sources while validation rema
     });
     await expect(shelf).toBeEnabled();
     await expect(
-      page.getByRole("heading", { name: "Home", exact: true }),
+      page.getByRole("heading", {
+        name: "Learn English with books and podcasts",
+        exact: true,
+      }),
     ).toHaveCount(0);
     // An older Continue snapshot is usable, not merely reserved skeleton space.
     // This remount exercises Query admission as well as durable restoration.

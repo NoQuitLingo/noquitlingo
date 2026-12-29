@@ -91,7 +91,7 @@ export function WelcomeArtwork({
 
 const showcaseImages = [podcastListen, books, listening, stats];
 
-export function DesktopEmptyHome({ onOpenGuide }: { onOpenGuide: () => void }) {
+export function EmptyHome({ onOpenGuide }: { onOpenGuide: () => void }) {
   const { t } = useI18n();
   return (
     <section

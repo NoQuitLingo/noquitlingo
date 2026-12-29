@@ -64,7 +64,7 @@ test("renders seeded EPUB CSS semantics through the real Web stack", async ({
   await page.getByRole("button", { name: /^sign in$/i }).click();
   await page.waitForURL("**/nav");
   await expect(
-    page.getByRole("heading", { name: "Home", exact: true }),
+    page.getByRole("button", { name: "Open Books", exact: true }),
   ).toBeVisible();
 
   // Authentication bootstrap may intentionally probe anonymous endpoints first.

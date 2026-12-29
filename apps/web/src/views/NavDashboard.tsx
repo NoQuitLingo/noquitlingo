@@ -57,15 +57,10 @@ import {
   BackChevronIcon,
   ForwardChevronIcon,
 } from "../components/ui/DirectionalIcons";
-import NavSetupGuide from "../components/nav/NavSetupGuide";
 import { useOptionalDesktopRuntime } from "../context/DesktopRuntimeContext";
 import { useDeferDesktopUpdate } from "../context/desktopUpdates";
-import { useOptionalWebContentUploads } from "../features/content-upload/ContentUploadExperience";
-import { DesktopEmptyHome } from "../features/desktop-onboarding/DesktopOnboardingArt";
-import {
-  legacyHomeSetupKey,
-  useDesktopHomeOnboarding,
-} from "../features/desktop-onboarding/useDesktopHomeOnboarding";
+import { EmptyHome } from "../features/desktop-onboarding/DesktopOnboardingArt";
+import { useHomeOnboarding } from "../features/desktop-onboarding/useDesktopHomeOnboarding";
 import { isNavFullyEmpty } from "../utils/navEmptyState";
 import {
   getLogicalForwardDragDistance,
@@ -94,7 +89,7 @@ import type {
 } from "./navDashboard/types";
 
 const StandaloneLookup = lazy(() => import("./StandaloneLookup"));
-const DesktopOnboarding = lazy(
+const HomeOnboarding = lazy(
   () => import("../features/desktop-onboarding/DesktopOnboarding"),
 );
 
@@ -165,7 +160,6 @@ function HomeDashboard() {
   const cache = getWebClientCache();
   const { scope, epoch } = useCacheAdmission(cache);
   const desktop = useOptionalDesktopRuntime()?.isDesktop;
-  const uploads = useOptionalWebContentUploads();
   const betaEnabled = useBetaFeaturesEnabled();
   const enabledCollectionIds = useMemo(
     () =>
@@ -176,7 +170,6 @@ function HomeDashboard() {
   );
   const { start: startAudiobook, resolvingKey: resolvingAudiobookItemId } =
     useStartAudiobookListening();
-  const setupStorageKey = desktop ? null : legacyHomeSetupKey(scope);
   const collectionMeta = useMemo<
     Record<
       CollectionId,
@@ -579,15 +572,9 @@ function HomeDashboard() {
     : continueItems.length > 0 || visibleCollections.length > 0
       ? "populated"
       : null;
-  const onboardingScope = desktop && uploads?.enabled ? scope : null;
-  const onboarding = useDesktopHomeOnboarding({
-    scope: onboardingScope,
-    epoch,
-    inventory,
-  });
+  const onboarding = useHomeOnboarding({ scope, epoch, inventory });
   useDeferDesktopUpdate(Boolean(onboarding.step));
-  const showDesktopEmptyHome =
-    onboardingScope !== null && inventory === "empty";
+  const showEmptyHome = scope !== null && inventory === "empty";
 
   const setCollectionPull = useCallback((state: typeof collectionPullState) => {
     collectionPullStateRef.current = state;
@@ -720,13 +707,6 @@ function HomeDashboard() {
     navigate(collectionEmptyMeta[collectionId].setupPath);
   };
 
-  const openSetupLibrary = () => {
-    const collectionId = enabledCollectionIds.find(
-      (id) => collectionCounts[id] > 0,
-    );
-    if (collectionId) openCollection(collectionId);
-  };
-
   const openSource = (source: SourceCard) => {
     if (source.isProblem) return;
     if (source.sourceType === "podcast") {
@@ -796,7 +776,7 @@ function HomeDashboard() {
 
   if (onboarding.step) {
     return (
-      <DesktopOnboarding
+      <HomeOnboarding
         key={epoch}
         step={onboarding.step}
         hasBook={collectionCounts.reading > 0}
@@ -890,7 +870,7 @@ function HomeDashboard() {
           view === "home" && (
             <main
               className={`relative z-10 mx-auto w-full px-5 lg:px-10 ${
-                showDesktopEmptyHome
+                showEmptyHome
                   ? "flex min-h-full max-w-7xl items-center py-8"
                   : `max-w-6xl pb-12 pt-8 ${
                       isNoHistoryHomeState
@@ -920,86 +900,53 @@ function HomeDashboard() {
                     </button>
                   </div>
                 ) : null}
-                {showDesktopEmptyHome ? (
-                  <DesktopEmptyHome
-                    onOpenGuide={() => onboarding.save("welcome")}
-                  />
+                {showEmptyHome ? (
+                  <EmptyHome onOpenGuide={() => onboarding.save("welcome")} />
                 ) : loading && continueItems.length === 0 ? (
                   <NavContinueLoadingSkeleton />
-                ) : desktop && continueItems.length === 0 ? null : (
+                ) : continueItems.length > 0 ? (
                   <section className="mb-7 sm:mb-10" aria-busy={loading}>
-                    <div className="flex items-center justify-between gap-4">
-                      <div>
-                        <h1
-                          className={
-                            continueItems.length > 0
-                              ? "text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl"
-                              : "font-sans text-2xl font-semibold tracking-tight text-text-primary"
-                          }
-                        >
-                          {continueItems.length > 0
-                            ? t("navigation:dashboard.home.continueTitle")
-                            : t("navigation:tabs.home")}
-                        </h1>
-                      </div>
-                    </div>
-
-                    {continueItems.length > 0 ? (
-                      <div
-                        className="navigation-content-entrance -mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
-                        data-testid="continue-items-rail"
-                      >
-                        {continueItems.slice(0, 5).map((item, index) => {
-                          const record = continueRecords.find(
-                            (candidate) => candidate.id === item.id,
-                          );
-                          // The display title can be a chapter, and source_card_id
-                          // identifies a shelf card rather than the open chapter.
-                          const book =
-                            record?.source_type === "epub" &&
-                            record.source_id &&
-                            parseEpubItemIdFromSourceId(record.source_id)
-                              ? {
-                                  sourceId: record.source_id,
-                                  title: record.title.trim() || item.title,
-                                }
-                              : undefined;
-                          return (
-                            <StackedContinueCard
-                              key={item.id}
-                              item={item}
-                              imagePriority={
-                                index === priorityContinueCoverIndex
-                                  ? "high"
-                                  : undefined
+                    <h1 className="text-2xl font-bold tracking-tight text-text-primary sm:text-3xl lg:text-4xl">
+                      {t("navigation:dashboard.home.continueTitle")}
+                    </h1>
+                    <div
+                      className="navigation-content-entrance -mx-1 flex items-stretch gap-3 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-5 no-scrollbar sm:gap-4 sm:pb-2"
+                      data-testid="continue-items-rail"
+                    >
+                      {continueItems.slice(0, 5).map((item, index) => {
+                        const record = continueRecords.find(
+                          (candidate) => candidate.id === item.id,
+                        );
+                        // The display title can be a chapter, and source_card_id
+                        // identifies a shelf card rather than the open chapter.
+                        const book =
+                          record?.source_type === "epub" &&
+                          record.source_id &&
+                          parseEpubItemIdFromSourceId(record.source_id)
+                            ? {
+                                sourceId: record.source_id,
+                                title: record.title.trim() || item.title,
                               }
-                              book={book}
-                              disabled={resolvingAudiobookItemId === item.id}
-                              onOpen={() => openContinueItem(item, record)}
-                            />
-                          );
-                        })}
-                      </div>
-                    ) : null}
+                            : undefined;
+                        return (
+                          <StackedContinueCard
+                            key={item.id}
+                            item={item}
+                            imagePriority={
+                              index === priorityContinueCoverIndex
+                                ? "high"
+                                : undefined
+                            }
+                            book={book}
+                            disabled={resolvingAudiobookItemId === item.id}
+                            onOpen={() => openContinueItem(item, record)}
+                          />
+                        );
+                      })}
+                    </div>
                   </section>
-                )}
+                ) : null}
 
-                {!desktop &&
-                  !loading &&
-                  !error &&
-                  hasSourceData &&
-                  !sourcesError && (
-                    <NavSetupGuide
-                      key={setupStorageKey}
-                      storageKey={setupStorageKey}
-                      hasContent={!isNoHistoryAndAllSourcesEmpty}
-                      hasHistory={continueItems.length > 0}
-                      refreshing={summary.isRefreshing}
-                      onFindPodcast={() => openSetupDestination("podcast")}
-                      onOpenLibrary={openSetupLibrary}
-                      onRefresh={() => void loadDashboard()}
-                    />
-                  )}
                 <section>
                   {homeSourcesInitialLoading ? (
                     <NavCollectionsLoadingSkeleton />

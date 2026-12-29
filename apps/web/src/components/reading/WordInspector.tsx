@@ -277,36 +277,28 @@ const markdownComponents: Record<
 
 function WordInspectorFrame({
   label,
-  closeLabel,
+  closeButton,
   header,
   onClose,
   onUserActivity,
   reserveReviewSidebarSpace,
   htmlActive,
-  closePromptId,
-  showCloseButton,
   notice,
   children,
 }: {
   label: string;
-  closeLabel: string;
+  closeButton?: { label: string; promptId?: string; focusOnly?: boolean };
   header: ReactNode;
   onClose: () => void;
   onUserActivity?: () => void;
   reserveReviewSidebarSpace?: boolean;
   htmlActive?: boolean;
-  closePromptId?: string;
-  showCloseButton?: boolean;
   notice?: ReactNode;
   children: ReactNode;
 }) {
-  const isDesktop = useOptionalDesktopRuntime()?.isDesktop === true;
   const closeRef = useRef<HTMLButtonElement>(null);
-  // The nonmodal guide sample needs a pointer close action: it has no backdrop.
-  const isPractice = Boolean(closePromptId);
-  // Live Desktop dialogs dismiss on Escape or outside click. Their close icon
-  // stays hidden until the accessible button receives focus.
-  const showCloseIconAtRest = showCloseButton || isPractice || !isDesktop;
+  // The guide's nonmodal practice has no backdrop and focuses its close action.
+  const isPractice = Boolean(closeButton?.promptId);
   const dialogRef = useModalFocus<HTMLDivElement>({
     open: !isPractice,
     onClose,
@@ -334,6 +326,7 @@ function WordInspectorFrame({
         data-word-inspector
         role="dialog"
         aria-modal={isPractice ? undefined : true}
+        aria-keyshortcuts={isPractice ? undefined : "Escape"}
         aria-label={label}
         tabIndex={-1}
         className="relative w-full focus:outline-none md:w-[var(--word-inspector-width)]"
@@ -358,20 +351,22 @@ function WordInspectorFrame({
 
           <div className="relative z-10 flex shrink-0 items-center justify-between gap-2 border-b border-border-default bg-surface-raised/60 p-5">
             {header}
-            <button
-              ref={closeRef}
-              type="button"
-              aria-label={closeLabel}
-              aria-describedby={closePromptId}
-              onClick={onClose}
-              className={
-                showCloseIconAtRest
-                  ? `flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${closePromptId ? practiceTargetClass : ""}`
-                  : "sr-only focus:not-sr-only focus:grid focus:size-8 focus:shrink-0 focus:place-items-center focus:rounded-full focus:text-text-muted focus:ring-2 focus:ring-focus-ring"
-              }
-            >
-              <X aria-hidden="true" className="size-5" />
-            </button>
+            {closeButton && (
+              <button
+                ref={closeRef}
+                type="button"
+                aria-label={closeButton.label}
+                aria-describedby={closeButton.promptId}
+                onClick={onClose}
+                className={
+                  !closeButton.focusOnly
+                    ? `flex size-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raisedHover hover:text-text-primary ${closeButton.promptId ? practiceTargetClass : ""}`
+                    : "sr-only focus:not-sr-only focus:grid focus:size-8 focus:shrink-0 focus:place-items-center focus:rounded-full focus:text-text-muted focus:ring-2 focus:ring-focus-ring"
+                }
+              >
+                <X aria-hidden="true" className="size-5" />
+              </button>
+            )}
           </div>
 
           {children}
@@ -1078,13 +1073,18 @@ const LexicalWordInspector = ({
   return (
     <WordInspectorFrame
       label={t("dictionary:actions.lookupDialog", { term: selectedWord })}
-      closeLabel={t("dictionary:actions.closeDictionary")}
+      closeButton={
+        practice || example
+          ? {
+              label: t("dictionary:actions.closeDictionary"),
+              promptId: practice?.promptId,
+            }
+          : undefined
+      }
       onClose={onClose}
       onUserActivity={onUserActivity}
       reserveReviewSidebarSpace={reserveReviewSidebarSpace}
       htmlActive={htmlActive}
-      closePromptId={practice?.promptId}
-      showCloseButton={Boolean(example)}
       notice={
         showDictionaryFailure && (
           <DictionaryReadFailureNotice
@@ -1685,11 +1685,12 @@ function SentenceWordInspector({
 }: SentenceWordInspectorProps) {
   const { t } = useI18n();
   const scrollRef = useRef<HTMLDivElement>(null);
+  const isDesktop = useOptionalDesktopRuntime()?.isDesktop === true;
   const title = t("learning:reviewWorkspace.help");
   return (
     <WordInspectorFrame
       label={title}
-      closeLabel={t("common:actions.close")}
+      closeButton={{ label: t("common:actions.close"), focusOnly: isDesktop }}
       header={<h2 className="font-semibold text-text-primary">{title}</h2>}
       onClose={onClose}
       reserveReviewSidebarSpace={help.sceneKind === "review"}

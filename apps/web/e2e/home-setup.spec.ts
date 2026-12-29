@@ -6,7 +6,7 @@ import {
   installStrictApiMock,
 } from "./helpers/apiMock";
 
-test("new-user Home keeps setup optional and refreshes real inventory", async ({
+test("empty Home shares the welcome tour, remembers completion and shows new inventory", async ({
   page,
 }, testInfo) => {
   let hasBook = false;
@@ -38,63 +38,51 @@ test("new-user Home keeps setup optional and refreshes real inventory", async ({
       });
       return true;
     }
+    if (
+      url.pathname === "/api/podcast/categories" ||
+      url.pathname === "/api/podcast/trending"
+    ) {
+      await route.fulfill({ json: [] });
+      return true;
+    }
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     return fulfillNavBootstrapRoute(route, url);
   });
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.goto("/nav");
+  const welcome = page.getByRole("heading", {
+    name: "Learn English with books and podcasts",
+  });
+  const orbit = page.getByRole("button", { name: "Setup guide", exact: true });
+  await expect(welcome).toBeVisible();
+  await page.getByRole("button", { name: "Dictionary", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
   await expect(
-    page.getByRole("heading", { name: "Setup guide" }),
-  ).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveAttribute(
-    "aria-valuenow",
-    "0",
-  );
-  await expect(page.getByRole("button", { name: /Open Books/ })).toHaveCount(0);
+    page.getByRole("button", { name: "Choose a file" }),
+  ).toBeEnabled();
+  await page.getByRole("button", { name: "Skip to podcasts" }).click();
+  await page.getByRole("button", { name: "Not now", exact: true }).click();
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+  await expect(orbit).toBeVisible();
+  await page.reload();
+  await expect(orbit).toBeVisible();
   await page.screenshot({
     path: testInfo.outputPath("empty-home.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "Collapse setup guide" }).click();
-  await expect(page.getByRole("button", { name: "Add a book" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Expand setup guide" }).click();
-  await page.getByRole("button", { name: "I’ll do this later" }).click();
-  await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Show setup guide" }),
-  ).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveCount(0);
-  await page.getByRole("button", { name: "Show setup guide" }).click();
-  await page.getByRole("button", { name: "Add a book" }).click();
-  await expect(page.getByText("library/books", { exact: true })).toBeVisible();
-  await expect(page.getByRole("progressbar")).toHaveAttribute(
-    "aria-valuenow",
-    "0",
-  );
-  await page.screenshot({
-    path: testInfo.outputPath("book-instructions.png"),
-    fullPage: true,
-  });
+
   hasBook = true;
-  await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await expect(page.getByRole("progressbar")).toHaveAttribute(
-    "aria-valuenow",
-    "1",
-  );
-  await expect(
-    page.getByRole("button", { name: "Book One", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Open your library" }),
-  ).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  const book = page.getByRole("button", { name: "Book One", exact: true });
+  await expect(book).toBeVisible();
+  await expect(orbit).toHaveCount(0);
+  await expect(welcome).toHaveCount(0);
   await page.screenshot({
     path: testInfo.outputPath("content-ready.png"),
     fullPage: true,
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(
-    page.getByRole("button", { name: "Open your library" }),
-  ).toBeVisible();
+  await expect(book).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
