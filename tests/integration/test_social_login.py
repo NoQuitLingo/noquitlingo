@@ -28,7 +28,7 @@ from app.models.core.managed_storage_orm import ManagedObject
 from app.models.orm import User
 from app.services.core import social_login, social_providers
 from app.services.core.auth import create_token_pair, get_password_hash
-from app.services.core.signup_invites import issue_signup_invite
+from app.services.core.signup_invites import issue_signup_invite, revoke_signup_invite
 from app.services.policy.contract import Decision, Policies
 from tests.helpers import library_runtime
 from tests.helpers.social_provider_fixtures import (
@@ -56,7 +56,9 @@ def provider_edge(monkeypatch):
     return fake
 
 
-async def start(client, provider, channel="web", *, terms_version="1.0"):
+async def start(
+    client, provider, channel="web", *, terms_version="1.0", invitation_code=None
+):
     verifier = secrets.token_hex(32)
     response = await client.post(
         "/api/auth/social/start",
@@ -65,6 +67,11 @@ async def start(client, provider, channel="web", *, terms_version="1.0"):
             "channel": channel,
             "challenge": hashlib.sha256(verifier.encode()).hexdigest(),
             **({"terms_version": terms_version} if terms_version is not None else {}),
+            **(
+                {"invitation_code": invitation_code}
+                if invitation_code is not None
+                else {}
+            ),
         },
     )
     assert response.status_code == 200, response.text
@@ -471,13 +478,45 @@ async def test_mobile_provider_creation_requires_an_invite_but_returning_login_d
 
 
 @pytest.mark.asyncio
-async def test_mobile_invitation_continuation_is_retryable_and_single_use(
+async def test_browser_signup_binds_invitation_across_redirect_and_rechecks_on_finish(
     db_only_client, db_session, provider_edge, monkeypatch
 ):
     monkeypatch.setattr(settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
     client = db_only_client
-    started, proof = await start(client, "google", "android", terms_version=None)
-    receipt = await return_from_browser(client, "google", started, channel="android")
+    original = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
+    replacement = await issue_signup_invite(db_session, valid_for=timedelta(hours=1))
+    await db_session.commit()
+    started, proof = await start(client, "google", invitation_code=original)
+    assert original not in json.dumps(started)
+    assert await revoke_signup_invite(db_session, original)
+    await db_session.commit()
+    receipt = await return_from_browser(client, "google", started)
+    # A second code cannot replace the one bound to this browser attempt.
+    rejected = await finish(
+        client, proof, callback_receipt=receipt, invitation_code=replacement
+    )
+    assert (
+        rejected.status_code == 403
+        and rejected.json()["error"] == "auth.invite.invalid"
+    )
+    assert await db_session.scalar(select(User.id)) is None
+
+    started, proof = await start(client, "google", invitation_code=replacement)
+    receipt = await return_from_browser(client, "google", started)
+    accepted = await finish(client, proof, callback_receipt=receipt)
+    assert accepted.status_code == 200 and accepted.json()["account_created"] is True
+    assert not await revoke_signup_invite(db_session, replacement)
+
+
+@pytest.mark.parametrize("channel", ["android", "web"])
+@pytest.mark.asyncio
+async def test_invitation_continuation_is_retryable_and_single_use(
+    db_only_client, db_session, provider_edge, monkeypatch, channel
+):
+    monkeypatch.setattr(settings, "AUTH_INVITE_SIGNUP_ENABLED", True)
+    client = db_only_client
+    started, proof = await start(client, "google", channel, terms_version=None)
+    receipt = await return_from_browser(client, "google", started, channel=channel)
     challenge = await finish(
         client, proof, callback_receipt=receipt, allow_invitation_continuation=True
     )
@@ -605,7 +644,9 @@ async def test_discovery_advertises_email_and_provider_signup_separately(
         "invite_continuation_available": True,
     }
     web = await db_only_client.get("/api/auth/social/providers?channel=web")
-    assert web.json()["invite_continuation_available"] is False
+    assert web.json()["invite_continuation_available"] is True
+    desktop = await db_only_client.get("/api/auth/social/providers?channel=desktop")
+    assert desktop.json()["invite_continuation_available"] is False
 
 
 @pytest.mark.asyncio

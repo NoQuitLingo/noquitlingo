@@ -176,6 +176,9 @@ test("signup verifies email and opens Home without a reload or retry", async ({
     try {
       await nextVisit.goto("/login");
       await nextVisit
+        .getByRole("button", { name: "Sign in with email", exact: true })
+        .click();
+      await nextVisit
         .getByRole("textbox", { name: "Email address", exact: true })
         .fill(email);
       await nextVisit.getByLabel("Password", { exact: true }).fill(password);

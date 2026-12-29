@@ -102,6 +102,7 @@ export function useModalFocus<T extends HTMLElement>({
         const style = window.getComputedStyle(element);
         return (
           !element.hasAttribute("disabled") &&
+          element.tabIndex >= 0 &&
           !element.hidden &&
           !element.closest('[aria-hidden="true"]') &&
           style.display !== "none" &&

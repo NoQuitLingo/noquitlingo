@@ -261,6 +261,9 @@ async function run() {
 
     // Admit the account through the actual login owner, not injected tokens.
     await page.goto(`${BASE_URL}/login`, { waitUntil: "domcontentloaded" });
+    await page
+      .getByRole("button", { name: "Sign in with email", exact: true })
+      .click();
     await page.locator('input[type="email"]').fill(email);
     await page.locator('input[type="password"]').fill(password);
     await page.getByRole("button", { name: /^Sign in$/i }).click();

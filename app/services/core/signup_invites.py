@@ -78,10 +78,9 @@ async def check_signup_invite(db: AsyncSession, value: str) -> None:
     """Check availability without reserving an invitation or authorizing signup."""
     if not invite_signup_enabled():
         raise _invite_error()
-    code = require_invitation_code(value)
     available = await db.scalar(
         select(SignupInvite.expires_at).where(
-            SignupInvite.code_digest == _code_digest(code),
+            SignupInvite.code_digest == signup_invitation_digest(value),
             SignupInvite.expires_at > utc_now(),
         )
     )
@@ -89,13 +88,21 @@ async def check_signup_invite(db: AsyncSession, value: str) -> None:
         raise _invite_error()
 
 
+def signup_invitation_digest(value: str | None) -> str:
+    return _code_digest(require_invitation_code(value))
+
+
 async def consume_signup_invite(db: AsyncSession, code: str) -> None:
+    await consume_signup_invite_digest(db, _code_digest(code))
+
+
+async def consume_signup_invite_digest(db: AsyncSession, code_digest: str) -> None:
     # This delete commits only with the new account. A retry, cancellation, or
     # failed insert must not spend an invite. Only one concurrent attempt wins.
     redeemed = await db.scalar(
         delete(SignupInvite)
         .where(
-            SignupInvite.code_digest == _code_digest(code),
+            SignupInvite.code_digest == code_digest,
             SignupInvite.expires_at > utc_now(),
         )
         .returning(SignupInvite.code_digest)

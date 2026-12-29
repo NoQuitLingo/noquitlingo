@@ -7,11 +7,14 @@ import {
 } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import {
+  ApiError,
   authService,
   AuthRuntimeChangedError,
+  continueSocialSignup,
   getSocialSignInOptions,
   SIGNUP_TERMS_VERSION,
   finishSocialLogin,
+  finishSocialLoginWithInvitation,
   isSocialCancellation,
   type ProviderSession,
   type SocialProvider,
@@ -19,14 +22,19 @@ import {
 import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getReturningLoginBackend,
+  getServerHostLabel,
   getSignInErrorFeedback,
   readAccountOwnerSubject,
+  signupInviteErrorKey,
   socialSignInErrorKey,
   validateBackendOriginInput,
 } from "@noquitlingo/shared";
 
-import { AuthTopBar } from "../../components/layout/AuthTopBar";
-import { getDesktopWindowControls } from "../../components/layout/desktopTitlebar";
+import { AuthEntryFrame } from "./AuthEntry";
+import {
+  SignupInvitationEntry,
+  type SignupInvitationProps,
+} from "./SignupInvitationEntry";
 import { useAuth } from "../../context/AuthContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { useOptionalGlobalState } from "../../context/GlobalContext";
@@ -60,9 +68,8 @@ import {
   SignInConfigurationError,
 } from "./signInServer";
 import { LoginSurface, type LoginServerSettings } from "./LoginSurface";
-import { ProviderSignInButtons } from "./ProviderSignInButtons";
-import { SignupLegalNotice } from "./SignupLegalNotice";
 import {
+  browserInviteProviders,
   forgetBrowserProviderSignIn,
   providerReturnReceipt,
   startBrowserProviderSignIn,
@@ -110,6 +117,10 @@ export default function LoginPage() {
     options: Awaited<ReturnType<typeof getSocialSignInOptions>>;
   } | null>(null);
   const [providerPending, setProviderPending] = useState(false);
+  const [invitation, setInvitation] = useState<SignupInvitationProps | null>(
+    null,
+  );
+  useEffect(() => setInvitation(null), [location.key]);
   const [waitingForDesktopProvider, setWaitingForDesktopProvider] =
     useState(false);
   const routeActive = useRef(false);
@@ -120,6 +131,10 @@ export default function LoginPage() {
   const isAddAccountMode = isAddAccountLoginMode(location.search);
   const isReauthenticationMode =
     recovery !== null || location.state?.reauthenticate === true;
+  // Only the step goes in history. Browser Back and Forward keep the original
+  // return target and add-account mode, never the user's credentials.
+  const emailSelected =
+    !isReauthenticationMode && location.state?.emailSignIn === true;
   const afterSignIn = getLoginReturnPath(location.state?.returnTo);
   const updateSetting = useOptionalGlobalState()?.actions.updateSetting;
   const [savedAccountRegistry, setSavedAccountRegistry] = useState(() =>
@@ -142,6 +157,7 @@ export default function LoginPage() {
   const [registrationAvailability, setRegistrationAvailability] = useState<{
     origin: string;
     allowed: boolean;
+    requiresInvite: boolean;
   } | null>(null);
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
   const [backendOverrideEnabled, setBackendOverrideEnabled] = useState(
@@ -164,6 +180,14 @@ export default function LoginPage() {
     setSavedAccountRegistry(readAccountRegistry());
   }, []);
 
+  useEffect(() => {
+    if (emailSelected || isReauthenticationMode) return;
+    setPassword("");
+    setError(null);
+    setReviewOptionsForError(false);
+    dismissSignInNotice();
+  }, [emailSelected, isReauthenticationMode, dismissSignInNotice]);
+
   const runtime = useOptionalDesktopRuntime();
   const localOnly = runtime?.desktopRuntimeMode === "local-only";
   const desktop = isDesktopRuntime();
@@ -178,7 +202,7 @@ export default function LoginPage() {
     isReauthenticationMode || localOnly
       ? null
       : resolveSignupBackendOrigin(appliedConnectionSettings);
-  const registrationAllowed =
+  const emailSignup =
     registrationAvailability?.origin === registrationOrigin &&
     registrationAvailability.allowed;
 
@@ -193,7 +217,8 @@ export default function LoginPage() {
             origin: registrationOrigin,
             allowed:
               status.registration_allowed ||
-              (desktop && status.invite_signup_available === true),
+              status.invite_signup_available === true,
+            requiresInvite: status.invite_signup_available === true,
           });
         }
       },
@@ -202,12 +227,17 @@ export default function LoginPage() {
       },
     );
     return () => controller.abort();
-  }, [desktop, registrationOrigin]);
+  }, [registrationOrigin]);
 
   const savedActiveAccount = savedAccountRegistry.accounts.find(
     (account) => account.id === savedAccountRegistry.activeAccountId,
   );
   const websiteOrigin = getRuntimeOrigin();
+  // A self-hosted website's default is its own server, not the Cloud service.
+  const defaultServerHost =
+    desktop || websiteOrigin === "https://app.noquitlingo.com"
+      ? null
+      : getServerHostLabel(websiteOrigin);
   const providerOrigin =
     !loginWithProvider || localOnly
       ? null
@@ -227,10 +257,16 @@ export default function LoginPage() {
   const providers = (providerOptions?.providers ?? []).filter(
     (provider) => !recovery?.provider || recovery.provider === provider,
   );
+  const providerInvites =
+    !desktop &&
+    !isReauthenticationMode &&
+    browserInviteProviders(providerOptions).length > 0;
+  const registrationAllowed = emailSignup || providerInvites;
   const providerMayCreateAccount =
     !desktop &&
     !isReauthenticationMode &&
     providers.length > 0 &&
+    !providerInvites &&
     providerOptions?.providerRegistrationAllowed !== false;
   useEffect(() => {
     setProviderDiscovery(null);
@@ -361,6 +397,7 @@ export default function LoginPage() {
               returnTo: afterSignIn,
               addAccount: isAddAccountMode,
               previousAccount,
+              allowInvitationContinuation: providerInvites,
               termsVersion: providerMayCreateAccount
                 ? SIGNUP_TERMS_VERSION
                 : undefined,
@@ -411,8 +448,25 @@ export default function LoginPage() {
     window.history.replaceState(window.history.state, "", callbackPath);
     let fallback = "/login";
     let fallbackState:
-      { reauthenticate: boolean; returnTo: string } | undefined;
+      { reauthenticate?: boolean; returnTo: string } | undefined;
     let attempt: LoginAccountAttempt | undefined;
+    const leave = () => {
+      setInvitation(null);
+      navigate(fallback, { replace: true, state: fallbackState });
+    };
+    const fail = (failure: unknown) => {
+      if (
+        attempt &&
+        readAccountRegistry().activeAccountId === attempt.accountId
+      ) {
+        rollbackLoginAccountAttempt(attempt);
+        initializeAuthBaseUrlFromStorage();
+      }
+      if (onCallback()) {
+        showProviderError(failure);
+        leave();
+      }
+    };
     try {
       const pending = takeBrowserProviderSignIn();
       if (!pending) throw new Error("Sign-in expired.");
@@ -420,39 +474,49 @@ export default function LoginPage() {
       if (intent.kind === "delete") fallback = "/settings";
       else if (intent.kind === "reauthenticate")
         fallbackState = { reauthenticate: true, returnTo: intent.returnTo };
-      else if (intent.addAccount) fallback = "/login?mode=add-account";
+      else {
+        if (intent.addAccount) fallback = "/login?mode=add-account";
+        fallbackState = { returnTo: getLoginReturnPath(intent.returnTo) };
+      }
       const current = authService.captureLocalAdmissionGuard();
       const ownsIntent = () =>
         onCallback() &&
         current() &&
         readAccountRegistry().activeAccountId === intent.previousAccount &&
-        (intent.kind === "login" ||
-          authService.getSessionScope() === intent.scope);
+        (intent.kind === "login"
+          ? resolveSignupBackendOrigin() === origin
+          : authService.getSessionScope() === intent.scope);
       if (!ownsIntent()) throw new AuthRuntimeChangedError();
-      const session = await finishSocialLogin(
-        origin,
-        {
-          attempt_id: pending.attemptId,
-          verifier: pending.verifier,
-          callback_receipt: receipt,
-          expected_user_id:
-            intent.kind === "delete" || intent.kind === "reauthenticate"
-              ? Number(intent.subject)
-              : undefined,
-        },
-        controller.signal,
-      );
+      const payload = {
+        attempt_id: pending.attemptId,
+        verifier: pending.verifier,
+        callback_receipt: receipt,
+        expected_user_id:
+          intent.kind !== "login" ? Number(intent.subject) : undefined,
+      };
+      const result =
+        intent.kind === "login" && pending.inviteProvider
+          ? await finishSocialLoginWithInvitation(
+              origin,
+              pending.inviteProvider,
+              payload,
+              controller.signal,
+            )
+          : await finishSocialLogin(origin, payload, controller.signal);
       if (!ownsIntent()) throw new AuthRuntimeChangedError();
-      if (intent.kind === "delete") {
-        await loginWithProvider(session);
-        if (!ownsIntent()) throw new AuthRuntimeChangedError();
-        await authService.deleteAccount(null, intent.scope, ownsIntent);
-        if (onCallback()) {
-          const nextAccount = readAccountRegistry().activeAccountId;
-          if (!nextAccount) setUser?.(null);
-          navigate(nextAccount ? "/settings" : "/login", { replace: true });
+
+      const admit = async (session: ProviderSession) => {
+        if (intent.kind === "delete") {
+          await loginWithProvider(session);
+          if (!ownsIntent()) throw new AuthRuntimeChangedError();
+          await authService.deleteAccount(null, intent.scope, ownsIntent);
+          if (onCallback()) {
+            const nextAccount = readAccountRegistry().activeAccountId;
+            if (!nextAccount) setUser?.(null);
+            navigate(nextAccount ? "/settings" : "/login", { replace: true });
+          }
+          return;
         }
-      } else {
         if (intent.kind === "login") {
           attempt = beginLoginAccountAttempt({
             email: session.email,
@@ -463,16 +527,48 @@ export default function LoginPage() {
         await loginWithProvider(session);
         if (onCallback())
           navigate(getLoginReturnPath(intent.returnTo), { replace: true });
+      };
+
+      if ("continuation_id" in result) {
+        // The redirect is already spent. Only this mounted callback retains the
+        // verified handoff; neither history nor sessionStorage gets the grant.
+        setInvitation({
+          origin,
+          provider: result.provider,
+          rejected: pending.submittedInvitation,
+          onCancel: leave,
+          onSubmit: async (code, signal) => {
+            try {
+              if (!ownsIntent()) throw new AuthRuntimeChangedError();
+              const session = await continueSocialSignup(
+                origin,
+                {
+                  continuation_id: result.continuation_id,
+                  verifier: pending.verifier,
+                  terms_version: SIGNUP_TERMS_VERSION,
+                  invitation_code: code,
+                },
+                signal,
+              );
+              if (signal.aborted || !ownsIntent())
+                throw new AuthRuntimeChangedError();
+              await admit(session);
+            } catch (failure) {
+              if (
+                !attempt &&
+                (signupInviteErrorKey(failure) ||
+                  (failure instanceof ApiError && failure.status === 429))
+              )
+                throw failure;
+              fail(failure);
+            }
+          },
+        });
+        return;
       }
+      await admit(result);
     } catch (failure) {
-      if (attempt) {
-        rollbackLoginAccountAttempt(attempt);
-        initializeAuthBaseUrlFromStorage();
-      }
-      if (onCallback() && !(failure instanceof AuthRuntimeChangedError)) {
-        showProviderError(failure);
-        navigate(fallback, { replace: true, state: fallbackState });
-      }
+      fail(failure);
     } finally {
       providerFinish.current = null;
       providerBusy.current = false;
@@ -545,6 +641,7 @@ export default function LoginPage() {
 
     serverChanged.current = true;
     applyConnectionSettings(nextSettings);
+    setPassword("");
     dismissSignInNotice();
     setError(null);
     setReviewOptionsForError(false);
@@ -581,7 +678,7 @@ export default function LoginPage() {
   };
 
   const handleSubmit = async () => {
-    if (loading || providerBusy.current) return;
+    if (loading || switchingAccountId || providerBusy.current) return;
 
     setLoading(true);
     setError(null);
@@ -642,113 +739,108 @@ export default function LoginPage() {
     }
   };
 
+  if (invitation) return <SignupInvitationEntry {...invitation} />;
+
   const savedAccounts = savedAccountRegistry.accounts.filter(
     (account) =>
       desktop ||
       Boolean(savedAccountRegistry.tokensByAccountId[account.id]?.accessToken),
   );
-  const hasDesktopTitlebar = Boolean(getDesktopWindowControls());
-
   return (
-    <div
-      className={`custom-scrollbar relative flex h-screen items-start justify-center overflow-x-hidden overflow-y-auto bg-surface-canvas font-sans ${
-        hasDesktopTitlebar ? "px-6 pb-8 pt-20" : "px-6 py-8"
-      }`}
-      style={{ scrollbarGutter: "stable" }}
-    >
-      <AuthTopBar />
-      <div
-        className={`relative z-10 flex w-full max-w-[400px] shrink-0 justify-center ${
-          isAddAccountMode ? "my-8 sm:my-auto" : "my-auto"
-        }`}
-      >
-        <LoginSurface
-          providerPending={providerPending}
-          providerButtons={
-            providerOrigin && providers.length ? (
-              <>
-                {providerMayCreateAccount ? <SignupLegalNotice /> : null}
-                <ProviderSignInButtons
-                  providers={providers}
-                  disabled={loading || Boolean(switchingAccountId)}
-                  pending={providerPending}
-                  onPress={(provider) => void handleProviderLogin(provider)}
-                />
-                {waitingForDesktopProvider ? (
-                  <button
-                    type="button"
-                    className="self-center rounded-lg px-3 py-2 text-sm text-text-secondary hover:text-text-primary"
-                    onClick={() => providerStart.current?.abort()}
-                  >
-                    {t("common:actions.cancel")}
-                  </button>
-                ) : null}
-              </>
-            ) : null
-          }
-          state={{
-            activeSavedAccountId: savedAccountRegistry.activeAccountId,
-            advancedOpen: advancedOptionsOpen,
-            backendBaseUrl: recovery ? getAuthBaseUrl() : backendBaseUrl,
-            backendOverrideEnabled:
-              Boolean(recovery) || (backendOverrideEnabled && !pinnedCloud),
-            connectionError,
-            providerOnlyRecovery: Boolean(recovery?.provider),
-            desktopRecovery: recovery !== null,
-            email: recovery?.email ?? email,
-            error,
-            loading,
-            mode: isAddAccountMode
-              ? "add-account"
-              : isReauthenticationMode
-                ? "reauthenticate"
-                : "normal",
-            password,
-            registrationAllowed,
-            reviewOptionsForError,
-            savedAccounts,
-            savedAccountError,
-            switchingAccountId,
-          }}
-          actions={{
-            changeEmail: (value) => {
-              setEmail(value);
-              setError(null);
-              setReviewOptionsForError(false);
-            },
-            changePassword: (value) => {
-              setPassword(value);
-              setError(null);
-              setReviewOptionsForError(false);
-            },
-            closeAdvanced: () => {
-              setAdvancedOptionsOpen(false);
-              setSavedAccountError(null);
-            },
-            openAccountManager: () => navigate(afterSignIn, { replace: true }),
-            openAdvanced: () => setAdvancedOptionsOpen(true),
-            openRegistration: () => {
-              if (!registrationAllowed || loading || switchingAccountId) return;
-              if (isAddAccountMode || afterSignIn !== "/nav") {
-                navigate(
-                  isAddAccountMode
-                    ? buildAddAccountRegistrationPath()
-                    : "/register",
-                  {
-                    state: { returnTo: afterSignIn },
-                  },
-                );
-              } else {
-                navigate("/register");
+    <AuthEntryFrame>
+      <LoginSurface
+        provider={
+          providerOrigin && providers.length
+            ? {
+                providers,
+                mayCreateAccount: providerMayCreateAccount,
+                pending: providerPending,
+                onPress: (provider) => void handleProviderLogin(provider),
+                onCancel: waitingForDesktopProvider
+                  ? () => providerStart.current?.abort()
+                  : undefined,
               }
-            },
-            saveServerSettings: handleSaveServerSettings,
-            submit: () => void handleSubmit(),
-            useSavedAccount: (accountId) =>
-              void handleUseSavedAccount(accountId),
-          }}
-        />
-      </div>
-    </div>
+            : undefined
+        }
+        state={{
+          activeSavedAccountId: savedAccountRegistry.activeAccountId,
+          advancedOpen: advancedOptionsOpen,
+          backendBaseUrl: recovery ? getAuthBaseUrl() : backendBaseUrl,
+          backendOverrideEnabled:
+            Boolean(recovery) || (backendOverrideEnabled && !pinnedCloud),
+          connectionError,
+          defaultServerHost,
+          emailSelected,
+          providerOnlyRecovery: Boolean(recovery?.provider),
+          desktopRecovery: recovery !== null,
+          email: recovery?.email ?? email,
+          error,
+          loading,
+          mode: isReauthenticationMode
+            ? "reauthenticate"
+            : isAddAccountMode
+              ? "add-account"
+              : "normal",
+          password,
+          registrationAllowed,
+          requiresInvite:
+            providerInvites ||
+            (emailSignup && registrationAvailability?.requiresInvite === true),
+          reviewOptionsForError,
+          savedAccounts,
+          savedAccountError,
+          switchingAccountId,
+        }}
+        actions={{
+          selectEmail: () =>
+            navigate(
+              { pathname: location.pathname, search: location.search },
+              { state: { ...location.state, emailSignIn: true } },
+            ),
+          backToMethods: () => {
+            if (location.state?.fromSignup) {
+              navigate(
+                { pathname: location.pathname, search: location.search },
+                { replace: true, state: { returnTo: afterSignIn } },
+              );
+            } else navigate(-1);
+          },
+          changeEmail: (value) => {
+            setEmail(value);
+            setError(null);
+            setReviewOptionsForError(false);
+          },
+          changePassword: (value) => {
+            setPassword(value);
+            setError(null);
+            setReviewOptionsForError(false);
+          },
+          closeAdvanced: () => {
+            setAdvancedOptionsOpen(false);
+            setSavedAccountError(null);
+          },
+          openAccountManager: () => navigate(afterSignIn, { replace: true }),
+          openAdvanced: () => setAdvancedOptionsOpen(true),
+          openRegistration: () => {
+            if (!registrationAllowed || loading || switchingAccountId) return;
+            if (isAddAccountMode || afterSignIn !== "/nav") {
+              navigate(
+                isAddAccountMode
+                  ? buildAddAccountRegistrationPath()
+                  : "/register",
+                {
+                  state: { returnTo: afterSignIn },
+                },
+              );
+            } else {
+              navigate("/register");
+            }
+          },
+          saveServerSettings: handleSaveServerSettings,
+          submit: () => void handleSubmit(),
+          useSavedAccount: (accountId) => void handleUseSavedAccount(accountId),
+        }}
+      />
+    </AuthEntryFrame>
   );
 }

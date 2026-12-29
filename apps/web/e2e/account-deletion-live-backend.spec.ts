@@ -16,6 +16,9 @@ async function signIn(
   account: { email: string; password: string },
   destination: "/nav" | "/settings",
 ) {
+  await page
+    .getByRole("button", { name: "Sign in with email", exact: true })
+    .click();
   await page.locator('input[type="email"]').fill(account.email);
   await page.locator('input[type="password"]').fill(account.password);
   await page.getByRole("button", { name: "Sign in", exact: true }).click();

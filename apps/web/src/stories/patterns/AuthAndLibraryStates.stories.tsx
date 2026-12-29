@@ -125,12 +125,15 @@ const baseLoginState: LoginSurfaceState = {
   backendBaseUrl: "",
   backendOverrideEnabled: false,
   connectionError: null,
+  defaultServerHost: null,
+  emailSelected: false,
   email: "maya@example.com",
   error: null,
   loading: false,
   mode: "normal",
   password: "correct horse battery staple",
   registrationAllowed: true,
+  requiresInvite: false,
   reviewOptionsForError: false,
   savedAccounts: storySavedAccounts,
   savedAccountError: null,
@@ -149,6 +152,7 @@ function LoginFixture({
   const [state, setState] = useState<LoginSurfaceState>(() => ({
     ...baseLoginState,
     advancedOpen,
+    emailSelected: withError,
     error: withError
       ? "Unable to sign in. Check your connection and try again."
       : null,
@@ -161,6 +165,15 @@ function LoginFixture({
       <LoginSurface
         state={state}
         actions={{
+          selectEmail: () =>
+            setState((current) => ({ ...current, emailSelected: true })),
+          backToMethods: () =>
+            setState((current) => ({
+              ...current,
+              emailSelected: false,
+              password: "",
+              error: null,
+            })),
           changeEmail: (email) =>
             setState((current) => ({ ...current, email, error: null })),
           changePassword: (password) =>

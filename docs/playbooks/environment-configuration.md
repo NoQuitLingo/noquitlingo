@@ -92,7 +92,7 @@ Use the actual hostnames configured on that environment's existing widget. Keep
 the secret backend-only; do not compile it into Web, Mobile, or Desktop.
 `GET /api/auth/registration-status` publishes only the public requirements.
 `ALLOW_REGISTRATION=false` closes public signup. Only the separate, explicit
-[invite-only Mobile beta](user-administration.md#invite-only-mobile-beta) policy
+[invite-only signup](user-administration.md#invite-only-signup) policy
 can enable invited signup with that setting off. Missing or unsafe required
 configuration closes email signup without blocking existing accounts' login.
 With `DEBUG=false`, local hostnames and Cloudflare dummy keys cannot enable

@@ -9,8 +9,10 @@ import { Loader2 } from "lucide-react";
 import {
   authService,
   AuthRuntimeChangedError,
+  getSocialSignInOptions,
   SIGNUP_TERMS_VERSION,
   type RegistrationStatus,
+  type SocialProvider,
 } from "@noquitlingo/api";
 import { signupInviteErrorKey, useRetryCountdown } from "@noquitlingo/shared";
 import { useNavigate, useLocation, Link } from "react-router-dom";
@@ -21,8 +23,8 @@ import {
   AuthPanel,
 } from "../../components/layout/AuthPageFrame";
 import {
-  authHeadingClass,
-  authInputClass,
+  authInputBaseClass,
+  authSubmitBaseClass,
   authSubmitClass,
   authTextActionClass,
 } from "../../components/layout/authFormStyles";
@@ -50,6 +52,12 @@ import { useAuth } from "../../context/AuthContext";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { startDesktopOnboarding } from "../../features/desktop-onboarding/useDesktopHomeOnboarding";
 import { isDesktopRuntime } from "../../utils/desktopBridge";
+import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
+import { BackChevronIcon } from "../../components/ui/DirectionalIcons";
+import { AuthEntryFrame } from "./AuthEntry";
+import { browserInviteProviders } from "./browserProviderSignIn";
+import { InvitedSignupMethods } from "./InvitedSignupMethods";
+import { SignupInvitationEntry } from "./SignupInvitationEntry";
 import { RegistrationClosedPanel } from "./RegistrationClosedPanel";
 import { RegistrationChallenge } from "./RegistrationChallenge";
 import { SignupLegalNotice } from "./SignupLegalNotice";
@@ -90,13 +98,7 @@ const fields = [
     autoComplete: "new-password",
   },
 ] as const;
-const invitationField = {
-  name: "invitationCode",
-  labelKey: "auth:register.invitationLabel",
-  type: "password",
-  autoComplete: "off",
-} as const;
-type FieldName = (typeof fields)[number]["name"] | typeof invitationField.name;
+type FieldName = (typeof fields)[number]["name"];
 
 export default function RegisterPage() {
   const navigate = useNavigate();
@@ -105,6 +107,8 @@ export default function RegisterPage() {
   const returnTo = getLoginReturnPath(location.state?.returnTo);
   const loginPath = isAddAccount ? buildAddAccountLoginPath() : "/login";
   const loginState = { returnTo };
+  const backToLogin = () =>
+    navigate(loginPath, { replace: true, state: loginState });
   const localOnly =
     useOptionalDesktopRuntime()?.desktopRuntimeMode === "local-only";
   const origin = localOnly ? null : resolveSignupBackendOrigin();
@@ -116,8 +120,15 @@ export default function RegisterPage() {
     password: "",
     confirmPassword: "",
     username: "",
-    invitationCode: "",
   });
+  const [invitation, setInvitation] = useState<{
+    code: string;
+    current: () => boolean;
+  } | null>(null);
+  const [rejected, setRejected] = useState(false);
+  const [inviteProviders, setInviteProviders] = useState<
+    SocialProvider[] | null
+  >(null);
   const [fieldError, setFieldError] = useState<{
     field: FieldName;
     messageKey: MessageKey;
@@ -135,10 +146,10 @@ export default function RegisterPage() {
     status: RegistrationStatus;
   } | null>(null);
   const settings = availability?.origin === origin ? availability.status : null;
-  const inviteSignup =
-    isDesktopRuntime() && settings?.invite_signup_available === true;
-  const registrationOpen =
-    settings?.registration_allowed === true || inviteSignup;
+  const inviteSignup = settings?.invite_signup_available === true;
+  const emailSignup = settings?.registration_allowed === true || inviteSignup;
+  const providerSignup = Boolean(inviteProviders?.length);
+  const chooseEmail = emailSignup && location.state?.signupEmail === true;
   const retry = useRetryCountdown(
     origin ?? "",
     settings?.retry_after_seconds ?? 0,
@@ -149,13 +160,17 @@ export default function RegisterPage() {
   const submission = useRef<SignupSubmission | null>(null);
 
   useEffect(() => {
-    // The invitation is a bearer secret tied to this signup route and server.
-    setFormData((draft) =>
-      draft.invitationCode ? { ...draft, invitationCode: "" } : draft,
-    );
-    setFieldError((error) =>
-      error?.field === "invitationCode" ? null : error,
-    );
+    // Only the email step goes in browser history. Never transfer the code
+    // between sign-in servers, accounts or Add Account and ordinary signup.
+    setInvitation(null);
+    setRejected(false);
+  }, [origin, isAddAccount, sessionScope]);
+
+  useEffect(() => {
+    setLoading(false);
+    setTurnstileToken(null);
+    setFieldError(null);
+    setFormData((draft) => ({ ...draft, password: "", confirmPassword: "" }));
     return () => {
       submission.current?.controller.abort();
       submission.current = null;
@@ -167,6 +182,7 @@ export default function RegisterPage() {
     if (origin && submission.current?.handoffOrigin === origin) return;
     if (!submission.current) setLoading(false);
     setAvailability(null);
+    setInviteProviders(null);
     setTurnstileToken(null);
     setStatusError("");
     if (!origin) {
@@ -182,7 +198,24 @@ export default function RegisterPage() {
 
     void checkRegistrationStatus({ origin, signal })
       .then((status) => {
-        if (!signal.aborted) setAvailability({ origin, status });
+        if (signal.aborted) return;
+        setAvailability({ origin, status });
+        // Email eligibility includes Turnstile and mail readiness. Provider
+        // enrollment is a separate policy, only on the website's own origin.
+        if (
+          status.registration_allowed ||
+          isDesktopRuntime() ||
+          origin !== getRuntimeOrigin()
+        ) {
+          setInviteProviders([]);
+          return;
+        }
+        void getSocialSignInOptions(origin, "web", signal)
+          .then(browserInviteProviders)
+          .catch(() => [])
+          .then((providers) => {
+            if (!signal.aborted) setInviteProviders(providers);
+          });
       })
       .catch((caughtError) => {
         if (signal.aborted) return;
@@ -203,7 +236,12 @@ export default function RegisterPage() {
       });
 
     return () => controller.abort();
-  }, [location.key, origin, sessionScope, statusReloadVersion, t]);
+  }, [origin, sessionScope, statusReloadVersion, t]);
+
+  const rejectInvitation = () => {
+    setInvitation(null);
+    setRejected(true);
+  };
 
   const handleChange = (field: FieldName, value: string) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
@@ -229,7 +267,14 @@ export default function RegisterPage() {
       setStatusReloadVersion((value) => value + 1);
       return;
     }
-    if (!registrationOpen) return;
+    if (!emailSignup || (inviteSignup && !invitation)) return;
+    if (
+      resolveSignupBackendOrigin() !== origin ||
+      (invitation && !invitation.current())
+    ) {
+      backToLogin();
+      return;
+    }
     if (settings.turnstile_required && !turnstileToken) {
       addToast(t("auth:register.botCheck.required"), "warning");
       return;
@@ -241,14 +286,6 @@ export default function RegisterPage() {
       const control = form.elements.namedItem(field);
       if (control instanceof HTMLInputElement) control.focus();
     };
-    const invitationCode = formData.invitationCode.trim();
-    if (inviteSignup && !invitationCode) {
-      invalidateField(
-        "invitationCode",
-        "auth:register.errors.invitationRequired",
-      );
-      return;
-    }
     if (formData.username && !/^[A-Za-z0-9_-]{3,50}$/.test(formData.username)) {
       invalidateField("username", "auth:register.errors.invalidUsername");
       return;
@@ -289,14 +326,15 @@ export default function RegisterPage() {
           username: formData.username || null,
           turnstile_token: turnstileToken,
           terms_version: SIGNUP_TERMS_VERSION,
-          ...(inviteSignup ? { invitation_code: invitationCode } : {}),
+          ...(inviteSignup && invitation
+            ? { invitation_code: invitation.code }
+            : {}),
         },
         origin,
       );
       if (signal.aborted || !isStatusCurrent()) return;
-      if (inviteSignup)
-        setFormData((draft) => ({ ...draft, invitationCode: "" }));
       attempt.handoffOrigin = origin;
+      setInvitation(null);
       loginAttempt = beginLoginAccountAttempt({
         email,
         backendBaseUrl: origin,
@@ -322,14 +360,22 @@ export default function RegisterPage() {
         (!loginAttempt && !isStatusCurrent())
       )
         return;
-      const inviteError =
-        inviteSignup && !loginAttempt ? signupInviteErrorKey(err) : undefined;
-      if (inviteError) {
-        setFormData((draft) => ({ ...draft, invitationCode: "" }));
-        invalidateField("invitationCode", inviteError);
+      if (attempt.handoffOrigin) {
+        // Registration already committed. A failed automatic login cannot
+        // retry creation or ask for the spent invitation a second time.
+        addToast(t("auth:session.signInFailed"), "warning");
+        navigate(loginPath, {
+          replace: true,
+          state: { ...loginState, emailSignIn: true, fromSignup: true },
+        });
+        leavingSignup = true;
         return;
       }
-      if (!loginAttempt) retry.fail(err);
+      if (inviteSignup && signupInviteErrorKey(err)) {
+        rejectInvitation();
+        return;
+      }
+      retry.fail(err);
       const feedback = resolveWebActionFailure(
         err,
         {
@@ -353,17 +399,21 @@ export default function RegisterPage() {
     }
   };
 
-  if (localOnly || (settings && !registrationOpen)) {
+  if (
+    localOnly ||
+    (settings && inviteProviders && !emailSignup && !providerSignup)
+  ) {
     return (
       <AuthPageFrame>
-        <RegistrationClosedPanel
-          onBackToLogin={() => navigate(loginPath, { state: loginState })}
-        />
+        <RegistrationClosedPanel onBackToLogin={backToLogin} />
       </AuthPageFrame>
     );
   }
 
-  if (checkingStatus) {
+  if (
+    checkingStatus ||
+    (settings && !inviteProviders && (!inviteSignup || invitation))
+  ) {
     return (
       <AuthPageFrame>
         <div role="status" className="flex items-center justify-center gap-3">
@@ -417,8 +467,50 @@ export default function RegisterPage() {
     );
   }
 
+  if (origin && (inviteSignup || providerSignup) && !loading) {
+    if (!invitation) {
+      return (
+        <SignupInvitationEntry
+          key={JSON.stringify([origin, isAddAccount, sessionScope])}
+          origin={origin}
+          rejected={rejected}
+          onCancel={backToLogin}
+          onSubmit={(code) => {
+            if (!statusIsCurrent.current()) {
+              setStatusReloadVersion((value) => value + 1);
+              return;
+            }
+            setRejected(false);
+            setInvitation({ code, current: authService.captureRuntimeGuard() });
+          }}
+        />
+      );
+    }
+    if (inviteProviders?.length && !chooseEmail) {
+      return (
+        <InvitedSignupMethods
+          origin={origin}
+          providers={inviteProviders}
+          invitation={invitation}
+          returnTo={returnTo}
+          addAccount={isAddAccount}
+          onSignIn={backToLogin}
+          onRejected={rejectInvitation}
+          onEmail={
+            emailSignup
+              ? () =>
+                  navigate(
+                    { pathname: location.pathname, search: location.search },
+                    { state: { ...loginState, signupEmail: true } },
+                  )
+              : undefined
+          }
+        />
+      );
+    }
+  }
+
   const placeholders: Record<FieldName, string> = {
-    invitationCode: "",
     email: t("auth:login.email.placeholder"),
     username: "reader_123",
     password: t("auth:register.passwordPlaceholder"),
@@ -426,73 +518,81 @@ export default function RegisterPage() {
   };
 
   return (
-    <AuthPageFrame>
-      <AuthPanel aria-labelledby="registration-title" className="space-y-6">
+    <AuthEntryFrame>
+      <section aria-labelledby="registration-title" className="space-y-5">
+        {providerSignup && chooseEmail ? (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={() => navigate(-1)}
+            className="-ms-2 inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm text-text-secondary hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg"
+          >
+            <BackChevronIcon aria-hidden="true" className="size-5" />
+            {t("common:actions.back")}
+          </button>
+        ) : null}
         <h1
           id="registration-title"
-          className={`${authHeadingClass} text-center`}
+          className="break-words font-serif text-[26px] font-normal leading-8 text-text-primary [&:lang(zh)]:font-sans"
         >
           {t("auth:register.title")}
         </h1>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {(inviteSignup ? [invitationField, ...fields] : fields).map(
-            ({ name, labelKey, type, autoComplete }) => {
-              const invalid = fieldError?.field === name;
-              const isPassword = name === "password";
-              const hintId = `${name}-hint`;
-              const errorId = `${name}-error`;
-              const descriptionIds = [
-                invalid ? errorId : "",
-                isPassword ? hintId : "",
-              ]
-                .filter(Boolean)
-                .join(" ");
-              return (
-                <div key={name} className="space-y-1.5">
-                  <label
-                    htmlFor={name}
-                    className="block text-base font-semibold"
+        <form onSubmit={handleSubmit} className="space-y-3.5">
+          {fields.map(({ name, labelKey, type, autoComplete }) => {
+            const invalid = fieldError?.field === name;
+            const isPassword = name === "password";
+            const hintId = `${name}-hint`;
+            const errorId = `${name}-error`;
+            const descriptionIds = [
+              invalid ? errorId : "",
+              isPassword ? hintId : "",
+            ]
+              .filter(Boolean)
+              .join(" ");
+            return (
+              <div key={name} className="space-y-1">
+                <label
+                  htmlFor={name}
+                  className="block text-[11px] uppercase leading-[14px] tracking-wider text-text-secondary"
+                >
+                  {t(labelKey)}
+                </label>
+                <input
+                  id={name}
+                  name={name}
+                  type={type}
+                  autoComplete={autoComplete}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={formData[name]}
+                  onChange={(event) => handleChange(name, event.target.value)}
+                  required={name !== "username"}
+                  aria-invalid={invalid || undefined}
+                  aria-describedby={descriptionIds || undefined}
+                  className={`${authInputBaseClass} min-h-12 rounded-lg border-border-default bg-surface-card px-3.5 font-mono placeholder:text-sm`}
+                  placeholder={placeholders[name]}
+                />
+                {isPassword ? (
+                  <p
+                    id={hintId}
+                    className="pt-0.5 text-[12.25px] leading-[17.5px] text-text-secondary"
                   >
-                    {t(labelKey)}
-                  </label>
-                  <input
-                    id={name}
-                    name={name}
-                    type={type}
-                    autoComplete={autoComplete}
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    value={formData[name]}
-                    onChange={(event) => handleChange(name, event.target.value)}
-                    required={name !== "username"}
-                    maxLength={name === "invitationCode" ? 64 : undefined}
-                    aria-invalid={invalid || undefined}
-                    aria-describedby={descriptionIds || undefined}
-                    className={authInputClass}
-                    placeholder={placeholders[name]}
-                  />
-                  {isPassword ? (
-                    <p
-                      id={hintId}
-                      className="text-sm leading-6 text-text-secondary"
-                    >
-                      {t("auth:register.passwordHint")}
-                    </p>
-                  ) : null}
-                  {invalid ? (
-                    <p
-                      id={errorId}
-                      role="alert"
-                      className="text-sm leading-6 text-status-error-fg"
-                    >
-                      {t(fieldError.messageKey)}
-                    </p>
-                  ) : null}
-                </div>
-              );
-            },
-          )}
+                    {t("auth:register.passwordHint")}
+                  </p>
+                ) : null}
+                {invalid ? (
+                  <p
+                    id={errorId}
+                    role="alert"
+                    className="text-sm leading-6 text-status-error-fg"
+                  >
+                    {t(fieldError.messageKey)}
+                  </p>
+                ) : null}
+              </div>
+            );
+          })}
 
           {origin && settings?.turnstile_required ? (
             <RegistrationChallenge
@@ -510,18 +610,17 @@ export default function RegisterPage() {
               {t("auth:verification.wait", { seconds: retry.retrySeconds })}
             </p>
           ) : null}
-          <SignupLegalNotice />
           <button
             type="submit"
             aria-busy={loading}
             disabled={
               loading ||
               retry.retrySeconds > 0 ||
-              !registrationOpen ||
-              (inviteSignup && !formData.invitationCode.trim()) ||
+              !emailSignup ||
+              (inviteSignup && !invitation) ||
               (settings?.turnstile_required && !turnstileToken)
             }
-            className={authSubmitClass}
+            className={`${authSubmitBaseClass} min-h-11 rounded-lg text-sm font-bold uppercase tracking-wider disabled:bg-action-secondary-bg disabled:text-text-secondary`}
           >
             {loading ? (
               <Loader2
@@ -535,19 +634,20 @@ export default function RegisterPage() {
                 : "auth:register.actions.create",
             )}
           </button>
+          <SignupLegalNotice />
         </form>
 
-        <footer className="border-t border-border-default pt-2 text-center text-base text-text-secondary">
+        <footer className="text-center text-sm text-text-secondary">
           {t("auth:register.existingAccount")}{" "}
           <Link
             to={loginPath}
             state={loginState}
-            className={authTextActionClass}
+            className="inline-flex min-h-11 items-center rounded-md text-text-primary hover:underline focus-visible:outline-brand"
           >
             {t("auth:register.actions.signIn")}
           </Link>
         </footer>
-      </AuthPanel>
-    </AuthPageFrame>
+      </section>
+    </AuthEntryFrame>
   );
 }

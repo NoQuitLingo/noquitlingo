@@ -71,7 +71,10 @@ test("Google and Apple complete real app sign-in, cancellation and Apple account
   await expect(
     page.getByRole("button", { name: "Continue with Apple" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Sign in with email" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
   await expect
     .poll(() =>
       google

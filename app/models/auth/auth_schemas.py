@@ -185,6 +185,8 @@ class SocialLoginProviders(BaseModel):
 class SocialLoginStart(BaseModel):
     provider: SocialProvider
     channel: SocialChannel
+    # Browser redirects cannot retain a plaintext invitation in client memory.
+    invitation_code: str | None = Field(default=None, max_length=64, repr=False)
     challenge: str = Field(pattern=r"^[a-f0-9]{64}$", repr=False)
     terms_version: str | None = Field(default=None, min_length=1, max_length=32)
     model_config = {"extra": "forbid"}

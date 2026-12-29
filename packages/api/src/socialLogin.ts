@@ -171,7 +171,7 @@ export async function finishSocialLogin(
   return validateProviderSession(tokens, origin, payload.expected_user_id);
 }
 
-// Only an opted-in mobile client can receive a challenge instead of tokens.
+// Only opted-in Web and Mobile sign-ins can receive a challenge instead of tokens.
 export async function finishSocialLoginWithInvitation(
   origin: string,
   provider: SocialProvider,

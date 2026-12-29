@@ -159,6 +159,9 @@ async function signInAndUpload(
   credentials: Awaited<ReturnType<typeof account>>["credentials"],
 ) {
   await page.goto("/login");
+  await page
+    .getByRole("button", { name: "Sign in with email", exact: true })
+    .click();
   await page.locator('input[type="email"]').fill(credentials.email);
   await page.locator('input[type="password"]').fill(credentials.password);
   await page.getByRole("button", { name: /sign in/i }).click();

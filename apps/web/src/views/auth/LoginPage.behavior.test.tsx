@@ -21,6 +21,8 @@ const authMocks = vi.hoisted(() => ({
   takeBrowserProviderSignIn: vi.fn(),
   signInWithDesktopProvider: vi.fn(),
   finishSocialLogin: vi.fn(),
+  finishSocialLoginWithInvitation: vi.fn(),
+  continueSocialSignup: vi.fn(),
   register: vi.fn(),
   navigate: vi.fn(),
   updateSetting: vi.fn(),
@@ -83,6 +85,8 @@ vi.mock("@noquitlingo/api", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@noquitlingo/api")>()),
   getSocialSignInOptions: authMocks.getSocialSignInOptions,
   finishSocialLogin: authMocks.finishSocialLogin,
+  finishSocialLoginWithInvitation: authMocks.finishSocialLoginWithInvitation,
+  continueSocialSignup: authMocks.continueSocialSignup,
 }));
 
 vi.mock("./browserProviderSignIn", async (importOriginal) => ({
@@ -127,6 +131,16 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+function renderEmailLogin() {
+  return render(
+    <MemoryRouter
+      initialEntries={[{ pathname: "/login", state: { emailSignIn: true } }]}
+    >
+      <LoginPage />
+    </MemoryRouter>,
+  );
+}
+
 function sendSignupProof(frame: HTMLIFrameElement, token: string) {
   const url = new URL(frame.src);
   act(() =>
@@ -159,6 +173,8 @@ describe("LoginPage behavior", () => {
     authMocks.takeBrowserProviderSignIn.mockReset();
     authMocks.signInWithDesktopProvider.mockReset();
     authMocks.finishSocialLogin.mockReset();
+    authMocks.finishSocialLoginWithInvitation.mockReset();
+    authMocks.continueSocialSignup.mockReset();
     authMocks.navigate.mockReset();
     authMocks.updateSetting.mockReset();
     authMocks.beginLoginAccountAttempt.mockReset();
@@ -277,6 +293,143 @@ describe("LoginPage behavior", () => {
       );
     },
   );
+
+  it.each(["email", "google"])(
+    "checks the invitation before choosing %s and keeps the code out of navigation",
+    async (method) => {
+      const user = userEvent.setup();
+      const origin = "https://website.example";
+      authMocks.checkRegistrationStatus.mockResolvedValue({
+        registration_allowed: false,
+        invite_signup_available: true,
+      });
+      authMocks.getSocialSignInOptions.mockResolvedValue({
+        providers: ["google", "apple"],
+        providerInviteSignupAvailable: true,
+        inviteContinuationAvailable: true,
+      });
+      const check = vi
+        .spyOn(authService, "checkSignupInvitation")
+        .mockResolvedValue(undefined);
+      try {
+        render(
+          <MemoryRouter
+            initialEntries={[
+              {
+                pathname: "/register",
+                search: "?mode=add-account",
+                state: { returnTo: "/settings" },
+              },
+            ]}
+          >
+            <ToastProvider>
+              <RegisterPage />
+            </ToastProvider>
+          </MemoryRouter>,
+        );
+        const input = await screen.findByLabelText(
+          "Enter your invitation code",
+        );
+        expect(screen.queryByRole("button", { name: /google/i })).toBeNull();
+        await user.type(input, " first-invite ");
+        await user.click(screen.getByRole("button", { name: "Continue" }));
+        expect(check).toHaveBeenCalledWith(
+          origin,
+          { invitation_code: "first-invite" },
+          expect.any(AbortSignal),
+        );
+        const email = await screen.findByRole("button", {
+          name: "Continue with email",
+        });
+        expect(
+          email.compareDocumentPosition(
+            screen.getByRole("link", { name: "Terms of Use" }),
+          ) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        if (method === "email") {
+          await user.click(email);
+          expect(authMocks.navigate).toHaveBeenCalledExactlyOnceWith(
+            { pathname: "/register", search: "?mode=add-account" },
+            { state: { returnTo: "/settings", signupEmail: true } },
+          );
+          return;
+        }
+        await user.click(screen.getByRole("button", { name: /google/i }));
+        expect(authMocks.startBrowserProviderSignIn).toHaveBeenCalledWith(
+          "google",
+          {
+            kind: "login",
+            addAccount: true,
+            previousAccount: null,
+            returnTo: "/settings",
+            allowInvitationContinuation: true,
+            termsVersion: "1.0",
+          },
+          expect.any(Function),
+          expect.any(AbortSignal),
+          "first-invite",
+        );
+      } finally {
+        check.mockRestore();
+      }
+    },
+  );
+
+  it("continues an unlinked sign-in with the original verifier instead of authorizing twice", async () => {
+    const user = userEvent.setup();
+    const origin = "https://website.example";
+    const verifier = "a".repeat(64);
+    const session = { email: "reader@example.com", user_id: 42, origin };
+    authMocks.loginWithProvider = vi.fn().mockResolvedValue(undefined);
+    authMocks.getSocialSignInOptions.mockResolvedValue({
+      providers: ["google"],
+    });
+    authMocks.takeBrowserProviderSignIn.mockReturnValue({
+      intent: { kind: "login", previousAccount: null, returnTo: "/reading" },
+      attemptId: "b".repeat(43),
+      verifier,
+      inviteProvider: "google",
+    });
+    authMocks.finishSocialLoginWithInvitation.mockResolvedValue({
+      continuation_id: "c".repeat(43),
+      provider: "google",
+    });
+    authMocks.continueSocialSignup.mockResolvedValue(session);
+    render(
+      <MemoryRouter
+        initialEntries={["/login#provider-return=" + "d".repeat(43)]}
+      >
+        <ToastProvider>
+          <LoginPage />
+        </ToastProvider>
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByRole("heading", { name: "No account found" }),
+    ).toBeVisible();
+    expect(authMocks.activateAccountById).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await user.type(
+      screen.getByLabelText("Enter your invitation code"),
+      "fixture-invite",
+    );
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    expect(authMocks.continueSocialSignup).toHaveBeenCalledExactlyOnceWith(
+      origin,
+      {
+        continuation_id: "c".repeat(43),
+        verifier,
+        invitation_code: "fixture-invite",
+        terms_version: "1.0",
+      },
+      expect.any(AbortSignal),
+    );
+    expect(authMocks.startBrowserProviderSignIn).not.toHaveBeenCalled();
+    expect(authMocks.loginWithProvider).toHaveBeenCalledWith(session);
+    expect(authMocks.navigate).toHaveBeenCalledWith("/reading", {
+      replace: true,
+    });
+  });
 
   it("discovers Desktop providers on the selected server and admits the callback to that server", async () => {
     const origin = "https://self-hosted.example.com";
@@ -485,11 +638,13 @@ describe("LoginPage behavior", () => {
           expect(authMocks.rollbackLoginAccountAttempt).toHaveBeenCalledWith({
             accountId: "account-1",
           });
-          expect(authMocks.navigate).not.toHaveBeenCalled();
-          expect(
-            await screen.findByRole("button", { name: "Create account" }),
-          ).toBeDisabled();
-          expect(screen.getByTitle("Security check")).not.toBe(frame);
+          expect(authMocks.navigate).toHaveBeenCalledWith(
+            "/login?mode=add-account",
+            {
+              replace: true,
+              state: { returnTo, emailSignIn: true, fromSignup: true },
+            },
+          );
         }
       } finally {
         authService.setSessionScope(previousScope);
@@ -499,7 +654,7 @@ describe("LoginPage behavior", () => {
   );
 
   it.each(["connected", "web", "local-only"])(
-    "offers invite-only signup only on connected Desktop (%s)",
+    "offers invited email signup on Web and connected Desktop but not Local-Only (%s)",
     async (mode) => {
       if (mode !== "web")
         window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
@@ -524,7 +679,7 @@ describe("LoginPage behavior", () => {
       });
       expect(
         Boolean(screen.queryByRole("button", { name: "Create account" })),
-      ).toBe(mode === "connected");
+      ).toBe(mode !== "local-only");
       expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(
         mode === "local-only" ? 0 : 1,
       );
@@ -559,6 +714,9 @@ describe("LoginPage behavior", () => {
     const security = vi
       .spyOn(authService, "getSecurityRetry")
       .mockResolvedValue({ retry_after_seconds: 0 });
+    const check = vi
+      .spyOn(authService, "checkSignupInvitation")
+      .mockResolvedValue(undefined);
     try {
       render(
         <MemoryRouter initialEntries={["/register"]}>
@@ -569,13 +727,27 @@ describe("LoginPage behavior", () => {
       );
       const invite = await screen.findByLabelText("Enter your invitation code");
       expect(invite).toHaveAttribute("type", "password");
-      const create = screen.getByRole("button", { name: "Create account" });
+      expect(screen.queryByTitle("Security check")).toBeNull();
+      await user.type(invite, "old-invite");
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      expect(check).toHaveBeenCalledWith(
+        origin,
+        { invitation_code: "old-invite" },
+        expect.any(AbortSignal),
+      );
+      const create = await screen.findByRole("button", {
+        name: "Create account",
+      });
+      expect(create).toBeDisabled();
+      expect(
+        create.compareDocumentPosition(
+          screen.getByRole("link", { name: "Terms of Use" }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       const frame = (await screen.findByTitle(
         "Security check",
       )) as HTMLIFrameElement;
       sendSignupProof(frame, "first-proof");
-      expect(create).toBeDisabled();
-      await user.type(invite, "old-invite");
       await user.type(screen.getByLabelText("Email *"), "new@test.com");
       await user.type(screen.getByLabelText("Password *"), "Password123");
       await user.type(
@@ -593,16 +765,21 @@ describe("LoginPage behavior", () => {
       expect(
         await screen.findByText("Check your invitation code and try again."),
       ).toBeVisible();
-      expect(invite).toHaveValue("");
+      const correction = screen.getByLabelText("Enter your invitation code");
+      expect(correction).toHaveValue("");
       expect(authMocks.activateAccountById).not.toHaveBeenCalled();
 
-      await user.type(invite, " new-invite ");
-      expect(create).toBeDisabled();
+      await user.type(correction, " new-invite ");
+      await user.click(screen.getByRole("button", { name: "Continue" }));
+      const retry = await screen.findByRole("button", {
+        name: "Create account",
+      });
+      expect(retry).toBeDisabled();
       sendSignupProof(
         (await screen.findByTitle("Security check")) as HTMLIFrameElement,
         "second-proof",
       );
-      await user.click(create);
+      await user.click(retry);
       expect(authMocks.register).toHaveBeenLastCalledWith(
         expect.objectContaining({
           invitation_code: "new-invite",
@@ -619,6 +796,7 @@ describe("LoginPage behavior", () => {
       });
       expect(screen.queryByText("Raw server response")).not.toBeInTheDocument();
     } finally {
+      check.mockRestore();
       security.mockRestore();
     }
   });
@@ -659,21 +837,17 @@ describe("LoginPage behavior", () => {
       }),
     );
 
-    render(
-      <MemoryRouter>
-        <LoginPage />
-      </MemoryRouter>,
-    );
+    renderEmailLogin();
 
     expect(
       screen.getByRole("button", {
-        name: /self-hosted server self-hosted\.example\.com/i,
+        name: /Accounts & servers self-hosted\.example\.com/i,
       }),
     ).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
     await user.type(screen.getByLabelText("Password"), "secret-password");
-    await user.click(screen.getByRole("button", { name: /sign in/i }));
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 
     await waitFor(() =>
       expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
@@ -684,7 +858,7 @@ describe("LoginPage behavior", () => {
   });
 
   it.each([
-    ["https://cloud.example", "NoQuitLingo service"],
+    ["https://cloud.example", "NoQuitLingo Cloud"],
     ["https://previous.example", "Self-hosted server"],
   ])(
     "labels the Desktop Cloud pin at %s without changing its destination",
@@ -697,18 +871,12 @@ describe("LoginPage behavior", () => {
         JSON.stringify({ backendOverrideEnabled: true, backendBaseUrl: pin }),
       );
 
-      render(
-        <MemoryRouter>
-          <LoginPage />
-        </MemoryRouter>,
-      );
+      renderEmailLogin();
       await user.click(
-        screen.getByRole("button", { name: /open sign-in options/i }),
+        screen.getByRole("button", { name: /accounts & servers/i }),
       );
       expect(screen.getByRole("radio", { name: choice })).toBeChecked();
-      await user.click(
-        screen.getByRole("button", { name: "Close sign-in options" }),
-      );
+      await user.click(screen.getByRole("button", { name: "Close dialog" }));
       await user.type(
         screen.getByLabelText(/email address/i),
         "a@example.test",
@@ -738,11 +906,7 @@ describe("LoginPage behavior", () => {
     });
     try {
       const user = userEvent.setup();
-      render(
-        <MemoryRouter>
-          <LoginPage />
-        </MemoryRouter>,
-      );
+      renderEmailLogin();
       await user.type(
         screen.getByLabelText(/email address/i),
         "reader@test.com",
@@ -766,11 +930,7 @@ describe("LoginPage behavior", () => {
       vi.stubEnv("VITE_OFFICIAL_CLOUD_API_ORIGIN", "");
       try {
         const user = userEvent.setup();
-        render(
-          <MemoryRouter>
-            <LoginPage />
-          </MemoryRouter>,
-        );
+        renderEmailLogin();
         await user.type(
           screen.getByLabelText(/email address/i),
           "reader@test.com",
@@ -867,31 +1027,32 @@ describe("LoginPage behavior", () => {
     expect(brandRail?.className ?? "").not.toContain("left-3");
   });
 
-  it("omits redundant branding and the decorative footer", () => {
+  it("starts on Welcome and puts only the email step in navigation state", async () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/login"]}>
         <LoginPage />
       </MemoryRouter>,
     );
 
-    expect(
-      screen.queryByText("NoQuitLingo English Platform"),
-    ).not.toBeInTheDocument();
-    expect(screen.queryByText(/^NoQuitLingo$/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/SYSTEM_READY/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Welcome" })).toBeVisible();
+    expect(screen.getByText("NoQuitLingo")).toBeVisible();
+    expect(screen.queryByLabelText("Password")).toBeNull();
+    await userEvent.click(
+      screen.getByRole("button", { name: "Sign in with email" }),
+    );
+    expect(authMocks.navigate).toHaveBeenCalledWith(
+      { pathname: "/login", search: "" },
+      { state: { emailSignIn: true } },
+    );
   });
 
   it("uses the mobile-aligned sign-in hierarchy and password control", async () => {
     const user = userEvent.setup();
 
-    render(
-      <MemoryRouter>
-        <LoginPage />
-      </MemoryRouter>,
-    );
+    renderEmailLogin();
 
     expect(
-      screen.getByRole("heading", { name: "Sign in" }),
+      screen.getByRole("heading", { name: "Sign in with email" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByText("Continue where you left off."),
@@ -924,11 +1085,7 @@ describe("LoginPage behavior", () => {
   it("explains missing credentials without submitting", async () => {
     const user = userEvent.setup();
 
-    render(
-      <MemoryRouter>
-        <LoginPage />
-      </MemoryRouter>,
-    );
+    renderEmailLogin();
 
     await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 
@@ -942,15 +1099,11 @@ describe("LoginPage behavior", () => {
     const user = userEvent.setup();
     authMocks.login.mockRejectedValueOnce(new Error("Invalid credentials"));
 
-    render(
-      <MemoryRouter>
-        <LoginPage />
-      </MemoryRouter>,
-    );
+    renderEmailLogin();
 
     await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
     await user.type(screen.getByLabelText("Password"), "wrong-password");
-    await user.click(screen.getByRole("button", { name: /sign in/i }));
+    await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 
     expect(
       await screen.findByText("Email or password is incorrect."),
@@ -970,16 +1123,12 @@ describe("LoginPage behavior", () => {
     const loginRequest = deferred<void>();
     authMocks.login.mockReturnValueOnce(loginRequest.promise);
 
-    render(
-      <MemoryRouter>
-        <LoginPage />
-      </MemoryRouter>,
-    );
+    renderEmailLogin();
 
     await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
     await user.type(screen.getByLabelText("Password"), "secret-password");
 
-    const submitButton = screen.getByRole("button", { name: /sign in/i });
+    const submitButton = screen.getByRole("button", { name: /^sign in$/i });
     await user.click(submitButton);
 
     await waitFor(() => expect(submitButton).toBeDisabled());
@@ -999,11 +1148,7 @@ describe("LoginPage behavior", () => {
     const user = userEvent.setup();
     authMocks.login.mockRejectedValueOnce(new Error("Network request failed"));
 
-    render(
-      <MemoryRouter>
-        <LoginPage />
-      </MemoryRouter>,
-    );
+    renderEmailLogin();
 
     await user.type(screen.getByLabelText(/email address/i), "admin@test.com");
     await user.type(screen.getByLabelText("Password"), "secret-password");
@@ -1018,7 +1163,7 @@ describe("LoginPage behavior", () => {
       screen.getByRole("button", { name: "Review sign-in options" }),
     );
     expect(
-      screen.getByRole("dialog", { name: "Sign-in options" }),
+      screen.getByRole("dialog", { name: "Accounts & servers" }),
     ).toBeInTheDocument();
   });
 
@@ -1037,7 +1182,7 @@ describe("LoginPage behavior", () => {
     );
 
     await user.click(
-      screen.getByRole("button", { name: /open sign-in options/i }),
+      screen.getByRole("button", { name: /accounts & servers/i }),
     );
     await user.click(screen.getByRole("radio", { name: "Self-hosted server" }));
     await user.type(
@@ -1078,7 +1223,7 @@ describe("LoginPage behavior", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(
       screen.getByRole("button", {
-        name: /self-hosted server learn\.example\.com/i,
+        name: /Accounts & servers learn\.example\.com/i,
       }),
     ).toBeInTheDocument();
   });
@@ -1093,7 +1238,7 @@ describe("LoginPage behavior", () => {
     );
 
     await user.click(
-      screen.getByRole("button", { name: /open sign-in options/i }),
+      screen.getByRole("button", { name: /accounts & servers/i }),
     );
     await user.click(screen.getByRole("radio", { name: "Self-hosted server" }));
     await user.type(
@@ -1151,10 +1296,10 @@ describe("LoginPage behavior", () => {
     expect(screen.queryByText("reader@test.com")).not.toBeInTheDocument();
 
     await user.click(
-      screen.getByRole("button", { name: /open sign-in options/i }),
+      screen.getByRole("button", { name: /accounts & servers/i }),
     );
 
-    expect(screen.getByText("Accounts on this device")).toBeInTheDocument();
+    expect(screen.getByText("Saved Accounts")).toBeInTheDocument();
     expect(screen.getByText("active@test.com")).toBeInTheDocument();
     expect(screen.getByText("reader@test.com")).toBeInTheDocument();
 
@@ -1201,14 +1346,14 @@ describe("LoginPage behavior", () => {
     );
 
     const optionsButton = screen.getByRole("button", {
-      name: /open sign-in options/i,
+      name: /accounts & servers/i,
     });
     const root = optionsButton.closest(".custom-scrollbar");
 
     await user.click(optionsButton);
 
     expect(screen.getByText("reader-3@test.com")).toBeInTheDocument();
-    const dialog = screen.getByRole("dialog", { name: "Sign-in options" });
+    const dialog = screen.getByRole("dialog", { name: "Accounts & servers" });
     expect(dialog.className).toContain("max-h-[92dvh]");
     const dialogScroller = screen
       .getByText("reader-3@test.com")
@@ -1218,13 +1363,9 @@ describe("LoginPage behavior", () => {
 
     expect(root?.className).toContain("overflow-y-auto");
     expect(root?.className).toContain("items-start");
-    expect(root?.className).toContain("h-screen");
-    expect(root?.className).toContain("custom-scrollbar");
-    expect(root).toHaveStyle({ scrollbarGutter: "stable" });
+    expect(root?.className).toContain("h-dvh");
 
-    await user.click(
-      screen.getByRole("button", { name: "Close sign-in options" }),
-    );
+    await user.click(screen.getByRole("button", { name: "Close dialog" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(document.body.style.overflow).toBe("");
   });

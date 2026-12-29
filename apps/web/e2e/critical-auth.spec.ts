@@ -164,13 +164,16 @@ test(
     await page.goto("/reading");
 
     await expect(
-      page.getByRole("heading", { name: "Sign in", exact: true }),
+      page.getByRole("heading", { name: "Welcome", exact: true }),
     ).toBeVisible();
     await expect(page).toHaveURL(/\/login/);
+    await page
+      .getByRole("button", { name: "Sign in with email", exact: true })
+      .click();
 
     await page.getByLabel("Email Address").fill("reader@example.com");
     await page.getByLabel("Password", { exact: true }).fill("secret123");
-    await page.getByRole("button", { name: /sign in/i }).click();
+    await page.getByRole("button", { name: /^sign in$/i }).click();
 
     await expect(page).toHaveURL(/\/reading(?:\?|$)/);
     await expect(page.getByText("No articles available")).toBeVisible();
@@ -188,10 +191,12 @@ test("login failure keeps the user on the login page with server feedback", asyn
   const { loginRequests } = await mockLoginFailureApis(page);
 
   await page.goto("/login");
-
+  await page
+    .getByRole("button", { name: "Sign in with email", exact: true })
+    .click();
   await page.getByLabel("Email Address").fill("reader@example.com");
   await page.getByLabel("Password", { exact: true }).fill("wrong-password");
-  await page.getByRole("button", { name: /sign in/i }).click();
+  await page.getByRole("button", { name: /^sign in$/i }).click();
 
   await expect(page.getByText("Email or password is incorrect.")).toBeVisible();
   await expect(page.getByLabel("Email Address")).toHaveValue(
@@ -218,7 +223,7 @@ test("development log bridge sends bounded diagnostics over the real browser tra
   });
   await page.goto("/login");
   await expect(
-    page.getByRole("heading", { name: "Sign in", exact: true }),
+    page.getByRole("heading", { name: "Welcome", exact: true }),
   ).toBeVisible();
   const sent = page.waitForRequest(
     (request) =>

@@ -237,6 +237,9 @@ test("real managed PDF renders through negotiation, resumes, and drains every st
     const alice = await account(request);
     const bob = await account(request);
     await page.goto("/login");
+    await page
+      .getByRole("button", { name: "Sign in with email", exact: true })
+      .click();
     await page.locator('input[type="email"]').fill(alice.credentials.email);
     await page
       .locator('input[type="password"]')

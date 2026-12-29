@@ -51,20 +51,20 @@ uv run python scripts/user_admin.py deactivate-user --user-id 2
 uv run python scripts/user_admin.py activate-user --user-id 2
 ```
 
-## Invite-only Mobile beta
+## Invite-only signup
 
-For PostgreSQL, use the normal maintenance upgrade through
-`61ea8832dcf0` before issuing codes. Managed local SQLite applies the equivalent
-schema change at startup. The upgrade invalidates pending email-bound invites;
-issue new codes for those testers. Existing accounts are unaffected.
+Use the normal PostgreSQL upgrade to the release head. Revision `61ea8832dcf0`
+invalidates legacy email-bound invitations; reissue those codes. Web provider
+signup requires the additional attempt binding in `39b46ab313ce`. Managed local
+SQLite applies the equivalent changes at startup. Existing accounts are unaffected.
 
-For compatible Mobile and connected Desktop builds, configure the tester-facing App with
+For compatible Web, Mobile and connected Desktop builds, configure the App with
 `ALLOW_REGISTRATION=false` and `AUTH_INVITE_SIGNUP_ENABLED=true`. For first-time
 Apple/Google signup, also set `AUTH_SOCIAL_ALLOW_REGISTRATION=true` and configure
 the [providers](provider-sign-in.md). Keep existing email verification and bot
-protection settings. Invite mode exposes email signup in compatible Mobile and
-connected Desktop builds; browser Web and older clients still see public signup
-as closed. Local-Only Desktop does not use server signup.
+protection settings. Invite mode does not open public signup. Connected Desktop
+supports invited email signup but only signs in existing provider accounts.
+Local-Only Desktop does not use server signup.
 
 On installed Self-host, edit `/opt/noquitlingo/shared/.env` and
 [recreate App](environment-configuration.md#self-host-quoting-and-reload-semantics).
@@ -90,14 +90,13 @@ sudo noquitlingo compose exec app python /app/scripts/user_admin.py revoke-invit
 Each issuance prints a new independent code; it doesn't send mail. Codes aren't
 tied to an email: whoever has the code can use it once, so share it privately
 with one tester. It expires after 72 hours by default (`--hours` accepts 1–168).
-Testers paste it into the native invitation popup and stay on the Mobile
-Sign in screen. They can select **Sign in with Apple** (including Hide My
-Email), **Continue with Google**, or **Create account** to sign up by email,
-depending on what the server offers. Going back from the email form keeps the
-code for that server. If testers dismiss the popup or the server rejects the
-code, **Enter your invitation code** opens it again. On connected Desktop,
-choose **Create account** and enter the code in the signup form for the selected
-server. Returning sign-in never spends a code.
+Choose **Create account** and enter the code. The check does not reserve or
+spend it. Web and Mobile offer the available signup methods after the check;
+with only email enabled, the email form opens directly. Web provider signup
+requires the website's own server. If you sign in with an unlinked provider
+first, choose whether to create an account or use another sign-in method.
+You have five minutes to complete invited signup without authorizing again.
+Returning sign-in never spends a code.
 
 The App stores only each code's keyed digest and expiration and deletes it in
 the same transaction as the account and Terms record. `revoke-invite` prompts

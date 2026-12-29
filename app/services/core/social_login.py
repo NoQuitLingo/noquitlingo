@@ -32,9 +32,9 @@ from app.services.core.auth import AuthenticatedUser
 from app.services.core.email_verification import email_verification_available
 from app.services.core.observability import ApplicationError
 from app.services.core.signup_invites import (
-    consume_signup_invite,
+    consume_signup_invite_digest,
     invite_signup_enabled,
-    require_invitation_code,
+    signup_invitation_digest,
 )
 from app.services.core.signup_terms import require_signup_terms
 from app.services.policy import Admission
@@ -71,6 +71,13 @@ def digest(value: str) -> str:
 async def start(
     sessions, request: SocialLoginStart, config: upstream.Provider
 ) -> SocialLoginStarted:
+    invitation_digest = None
+    if request.invitation_code is not None:
+        if request.channel != "web":
+            raise upstream.invalid()
+        # A full-page redirect loses the in-memory draft. Bind only the digest;
+        # do not reserve the code or change returning sign-in.
+        invitation_digest = signup_invitation_digest(request.invitation_code)
     attempt_id, nonce = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     url = config.authorization_url(attempt_id, nonce)
     async with open_async_session(sessions) as db:
@@ -90,6 +97,7 @@ async def start(
                 redirect_uri=config.redirect_uri,
                 challenge=request.challenge,
                 terms_version=request.terms_version,
+                invitation_digest=invitation_digest,
                 expires_at=now + ATTEMPT_TTL,
             )
         )
@@ -254,6 +262,7 @@ async def _finish(
                     SocialLoginAttempt.nonce,
                     SocialLoginAttempt.callback_code,
                     SocialLoginAttempt.terms_version,
+                    SocialLoginAttempt.invitation_digest,
                 )
             )
         ).one_or_none()
@@ -290,6 +299,7 @@ async def _finish(
             request.expected_user_id,
             attempt.terms_version,
             invitation_code,
+            invitation_digest=attempt.invitation_digest,
             allow_registration=attempt.channel != "desktop",
             admission=admission,
         )
@@ -304,7 +314,7 @@ async def _finish(
             or not isinstance(request, SocialLoginFinish)
             or not request.allow_invitation_continuation
             or request.expected_user_id is not None
-            or attempt.channel not in {"ios", "android"}
+            or attempt.channel not in {"web", "ios", "android"}
             or not provider_invite_signup_available()
         ):
             raise
@@ -363,7 +373,7 @@ async def continue_signup(
                 SocialLoginAttempt.id == request.continuation_id,
                 SocialLoginAttempt.flow == "invite",
                 SocialLoginAttempt.surface == surface,
-                SocialLoginAttempt.channel.in_(("ios", "android")),
+                SocialLoginAttempt.channel.in_(("web", "ios", "android")),
                 SocialLoginAttempt.provider.in_(("google", "apple")),
                 SocialLoginAttempt.challenge == digest(request.verifier),
                 SocialLoginAttempt.expires_at > utc_now(),
@@ -486,6 +496,7 @@ async def _admit_account(
     *,
     allow_registration: bool,
     admission: Admission | None,
+    invitation_digest: str | None = None,
     invite_signup_only: bool = False,
 ) -> SocialLoginResult:
     now = utc_now()
@@ -516,9 +527,9 @@ async def _admit_account(
             raise upstream.social_error(
                 "registration_closed", 403, "Provider registration is closed."
             )
-        invite = require_invitation_code(invitation_code) if invite_signup else None
-        if invite is not None:
-            await consume_signup_invite(db, invite)
+        if invite_signup:
+            invite = invitation_digest or signup_invitation_digest(invitation_code)
+            await consume_signup_invite_digest(db, invite)
         email = await _available_signup_email(db, claims.email)
         needs_verification = (
             settings.AUTH_EMAIL_VERIFICATION_ENABLED and not claims.email_authoritative

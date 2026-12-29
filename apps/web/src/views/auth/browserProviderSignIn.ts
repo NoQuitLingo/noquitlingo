@@ -1,8 +1,10 @@
 import {
   AuthRuntimeChangedError,
+  isSocialProvider,
   isSocialReceipt,
   startSocialLogin,
   type SocialProvider,
+  type SocialSignInOptions,
 } from "@noquitlingo/api";
 import { getRuntimeOrigin } from "../../utils/runtimeOrigin";
 
@@ -15,6 +17,7 @@ type LoginIntent = {
   returnTo: string;
   addAccount: boolean;
   termsVersion?: string;
+  allowInvitationContinuation?: boolean;
 };
 type ReauthenticateIntent = {
   kind: "reauthenticate";
@@ -31,6 +34,15 @@ interface PendingSignIn {
   verifier: string;
   expires: number;
   intent: Intent;
+  inviteProvider?: SocialProvider;
+  submittedInvitation?: boolean;
+}
+
+export function browserInviteProviders(options: SocialSignInOptions | null) {
+  return options?.providerInviteSignupAvailable &&
+    options.inviteContinuationAvailable
+    ? options.providers
+    : [];
 }
 
 export function providerReturnReceipt(hash: string): string | null {
@@ -58,7 +70,12 @@ export async function startBrowserProviderSignIn(
   intent: Intent,
   current: () => boolean,
   signal?: AbortSignal,
+  invitationCode?: string,
 ) {
+  const inviteProvider =
+    intent.kind === "login" && intent.allowInvitationContinuation
+      ? provider
+      : undefined;
   const { verifier, challenge } = await createProviderAttemptProof();
   if (!current() || signal?.aborted) throw new AuthRuntimeChangedError();
   const started = await startSocialLogin(
@@ -68,6 +85,7 @@ export async function startBrowserProviderSignIn(
       challenge,
       provider,
       terms_version: intent.kind === "login" ? intent.termsVersion : undefined,
+      invitation_code: inviteProvider ? invitationCode : undefined,
     },
     signal,
   );
@@ -78,10 +96,12 @@ export async function startBrowserProviderSignIn(
     attemptId: started.attemptId,
     verifier,
     intent,
+    inviteProvider,
+    submittedInvitation: Boolean(invitationCode),
     expires: Date.now() + MAX_AGE,
   };
   // A full-page system-browser flow works with pop-up blocking and with Apple
-  // form_post. No session tokens or provider codes are ever put in this store.
+  // form_post. Never serialize an invitation, session token, or provider code.
   window.sessionStorage.setItem(KEY, JSON.stringify(pending));
   window.location.assign(started.url);
 }
@@ -104,6 +124,9 @@ export function takeBrowserProviderSignIn(): PendingSignIn | null {
       /^[a-f0-9]{64}$/.test(pending.verifier) &&
       Number.isFinite(pending.expires) &&
       pending.expires > Date.now() &&
+      (pending.inviteProvider === undefined ||
+        (pending.intent?.kind === "login" &&
+          isSocialProvider(pending.inviteProvider))) &&
       (pending.intent?.kind === "login" ||
         ((pending.intent?.kind === "delete" ||
           pending.intent?.kind === "reauthenticate") &&

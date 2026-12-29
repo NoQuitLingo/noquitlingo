@@ -360,6 +360,9 @@ test("Books uses one negotiated prepared-cover GET and live authorization surviv
     await useServerPronunciation(request, alice.headers);
     await page.goto("/login");
     await page
+      .getByRole("button", { name: "Sign in with email", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Email address", exact: true })
       .fill(alice.credentials.email);
     await page

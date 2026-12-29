@@ -13,6 +13,7 @@ const SIGN_IN_REQUESTS = new Set([
   "GET /api/auth/registration-status",
   "GET /api/auth/social/providers",
   "POST /api/auth/register",
+  "POST /api/auth/invitations/check",
   "GET /api/auth/security-retry",
   "POST /api/auth/security-retry",
   "POST /api/auth/social/start",

@@ -28,7 +28,10 @@ export default createFixtureActivityScenario({
       async waitUntil({ page, waitForPrimary }) {
         await page.waitForURL((url) => url.pathname === "/login");
         await page
-          .getByRole("heading", { name: "Add Account", exact: true })
+          .getByRole("heading", {
+            name: "Sign in to another account",
+            exact: true,
+          })
           .waitFor();
         await waitForPrimary({
           sourceId: "web:product-journey",
@@ -57,7 +60,9 @@ export default createFixtureActivityScenario({
       },
       async waitUntil({ page, waitForPrimary }) {
         await page.waitForURL((url) => url.pathname === "/register");
-        await page.getByRole("heading", { name: /Join NoQuitLingo/ }).waitFor();
+        await page
+          .getByRole("heading", { name: "Create account", exact: true })
+          .waitFor();
         await waitForPrimary({
           sourceId: "web:product-journey",
           domain: "account",

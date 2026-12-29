@@ -557,6 +557,8 @@ def _validate_database(
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")
+            if revision < 49:
+                required["social_login_attempts"].remove("invitation_digest")
             if revision < 48:
                 from app.db.social_login_v2 import BINDING_COLUMNS
 

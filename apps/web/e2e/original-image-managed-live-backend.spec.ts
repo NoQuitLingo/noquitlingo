@@ -380,6 +380,9 @@ test("prose originals use sparse negotiated Blob delivery while a large original
     await useServerPronunciation(request, alice.headers);
     await page.goto("/login");
     await page
+      .getByRole("button", { name: "Sign in with email", exact: true })
+      .click();
+    await page
       .getByRole("textbox", { name: "Email address", exact: true })
       .fill(alice.credentials.email);
     await page

@@ -52,13 +52,16 @@ test("renders seeded EPUB CSS semantics through the real Web stack", async ({
   });
 
   await page.goto("/login");
-  await page.getByRole("button", { name: /open sign-in options/i }).click();
+  await page.getByRole("button", { name: /Accounts & servers/i }).click();
   await page.getByRole("radio", { name: "Self-hosted server" }).click();
   await page.getByLabel("Server address").fill(backendOrigin!);
   await page.getByRole("button", { name: "Save server" }).click();
+  await page
+    .getByRole("button", { name: "Sign in with email", exact: true })
+    .click();
   await page.locator('input[type="email"]').fill(email);
   await page.locator('input[type="password"]').fill(password);
-  await page.getByRole("button", { name: /sign in/i }).click();
+  await page.getByRole("button", { name: /^sign in$/i }).click();
   await page.waitForURL("**/nav");
   await expect(
     page.getByRole("heading", { name: "Home", exact: true }),

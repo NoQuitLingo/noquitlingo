@@ -8,7 +8,7 @@ export function LegalDocumentLink({ document }: { document: LegalDocument }) {
       href={LEGAL_DOCUMENTS[document]}
       target="_blank"
       rel="noopener noreferrer"
-      className="underline underline-offset-2 hover:text-text-primary focus-visible:outline-brand"
+      className="inline-block max-w-full break-words underline underline-offset-2 hover:text-text-primary focus-visible:outline-brand"
     >
       {t(
         document === "terms"
@@ -21,7 +21,7 @@ export function LegalDocumentLink({ document }: { document: LegalDocument }) {
 
 export function SignupLegalNotice() {
   return (
-    <p className="text-sm leading-5 text-text-secondary">
+    <p className="px-2 text-center text-[12.25px] leading-[17.5px] text-text-secondary [&_a]:font-medium [&_a]:text-text-primary">
       <SignupLegalNoticeText
         terms={<LegalDocumentLink document="terms" />}
         privacy={<LegalDocumentLink document="privacy" />}

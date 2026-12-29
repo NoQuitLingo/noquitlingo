@@ -34,7 +34,8 @@ def test_web_image_copies_only_required_workspace_source() -> None:
         for pattern in ("apps/*/package.json", "packages/*/package.json")
         for path in Path(".").glob(pattern)
     }
-    required_sources = set()
+    # The auth heading imports this root asset outside the workspace packages.
+    required_sources = {"assets/brand/noquitlingo-app-icon-dark.svg"}
     pending = ["@noquitlingo/web"]
     while pending:
         manifest_path = workspace_manifests[pending.pop()]

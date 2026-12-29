@@ -285,6 +285,10 @@ def _record_older_schema(database, revision):
         if revision < 7:
             db.execute("DROP TABLE content_upload_claims")
             db.execute("DROP TABLE content_upload_assets")
+        if revision < 49:
+            db.execute(
+                "ALTER TABLE social_login_attempts DROP COLUMN invitation_digest"
+            )
         if revision < 48:
             for column in ("surface", "flow", "client_id", "redirect_uri"):
                 db.execute(f"ALTER TABLE social_login_attempts DROP COLUMN {column}")
@@ -386,6 +390,7 @@ def _record_older_schema(database, revision):
         44,
         45,
         47,
+        48,
         LOCAL_SCHEMA_REVISIONS[-1][0],
     ],
 )
@@ -443,9 +448,13 @@ async def test_coordinator_installs_identity_notes_outbox_and_owned_content(
         ).fetchall()
         assert history[: len(original_history)] == original_history
         assert [tuple(row[:2]) for row in history] == list(LOCAL_SCHEMA_REVISIONS)
-        assert {"surface", "flow", "client_id", "redirect_uri"} <= {
-            row[1] for row in db.execute("PRAGMA table_info(social_login_attempts)")
-        }
+        assert {
+            "surface",
+            "flow",
+            "client_id",
+            "redirect_uri",
+            "invitation_digest",
+        } <= {row[1] for row in db.execute("PRAGMA table_info(social_login_attempts)")}
         assert db.execute("SELECT count(*) FROM signup_invites").fetchone() == (0,)
         assert [
             (row[1], row[5]) for row in db.execute("PRAGMA table_info(signup_invites)")

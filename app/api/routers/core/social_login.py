@@ -76,7 +76,7 @@ async def list_providers(channel: SocialChannel, request: Request):
         and social_login.provider_registration_allowed(),
         email_invite_signup_available=signup.invite_signup_available,
         provider_invite_signup_available=invite_signup,
-        invite_continuation_available=invite_signup and channel in {"ios", "android"},
+        invite_continuation_available=invite_signup,
     )
 
 

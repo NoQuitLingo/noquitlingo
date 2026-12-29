@@ -8,7 +8,7 @@ Connected Desktop discovers providers on its selected backend and opens the syst
 
 Use a public HTTPS origin with no path or trailing slash (for example, `https://app.example.com`). For Web, serve the SPA and `/api` there, including direct loads of `/login`. For a separate browser SPA, allow its exact origin in the backend's `CORS_ALLOWED_ORIGINS`. Connected Desktop sends sign-in requests through its native transport; do not add the packaged renderer to the browser allowlist for those requests. The callbacks must accept public requests at their configured paths and preserve Apple’s form POST body. Exclude callback query strings, form bodies, and authorization headers from access logs. The supplied gateway logs `$uri` without the query string.
 
-Place the following on the **backend** (`.env` or your service’s secret store), not in Vite, Expo public variables, or the client build. Leave unused provider fields blank. Put `AUTH_SOCIAL_ALLOW_REGISTRATION=true` **and** `ALLOW_REGISTRATION=true` on a test deployment to provision first-time provider accounts. In production this is an explicit policy choice: provider-verified signup is separate from the password-signup Turnstile flow. Turning either flag off leaves returning provider users able to sign in. Accounts are identified by the provider’s stable subject, not by email; a collision with an existing account requires signing in the original way. There is no automatic linking or merge. In [invite-only Mobile beta](user-administration.md#invite-only-mobile-beta) mode, leave `ALLOW_REGISTRATION=false` and enable `AUTH_SOCIAL_ALLOW_REGISTRATION` only to let invited testers create provider accounts; returning sign-in needs neither signup flag.
+Place the following on the **backend** (`.env` or your service’s secret store), not in Vite, Expo public variables, or the client build. Leave unused provider fields blank. Put `AUTH_SOCIAL_ALLOW_REGISTRATION=true` **and** `ALLOW_REGISTRATION=true` on a test deployment to provision first-time provider accounts. In production this is an explicit policy choice: provider-verified signup is separate from the password-signup Turnstile flow. Turning either flag off leaves returning provider users able to sign in. Accounts are identified by the provider’s stable subject, not by email; a collision with an existing account requires signing in the original way. There is no automatic linking or merge. In [invite-only signup](user-administration.md#invite-only-signup) mode, leave `ALLOW_REGISTRATION=false` and enable `AUTH_SOCIAL_ALLOW_REGISTRATION` only to let invited testers create provider accounts; returning sign-in needs neither signup flag.
 
 ```dotenv
 AUTH_SOCIAL_PUBLIC_ORIGIN=https://app.example.com
@@ -32,6 +32,14 @@ uv run python -c "from cryptography.fernet import Fernet; print(Fernet.generate_
 ```
 
 The mobile scheme must match the installed build (`noquitlingo` for the normal build; for an isolated variant, check `pnpm --dir apps/mobile exec expo config --type public` with that variant’s environment). Do not point a publicly authorized client at a local or ephemeral callback. Use separate provider credentials and a stable HTTPS hostname for staging when possible.
+
+For invited Web signup, deploy the additive `social_login_attempts.invitation_digest`
+migration before the API and update Web with it. The server binds the keyed
+digest to the short-lived attempt before the full-page redirect; do not put
+invitation codes in URLs, browser storage, or logs. The final account transaction
+still checks eligibility, expiration and one-use redemption. An unlinked identity
+can instead receive a five-minute, verifier-bound signup continuation on Web or
+Mobile. Reauthentication, deletion and Desktop sign-in cannot use that path.
 
 ## 2. Google Cloud / Google Auth Platform
 

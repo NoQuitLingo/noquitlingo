@@ -72,6 +72,9 @@ async function account(request: APIRequestContext) {
 async function signIn(page: Page, user: Awaited<ReturnType<typeof account>>) {
   await page.goto("/login");
   await page
+    .getByRole("button", { name: "Sign in with email", exact: true })
+    .click();
+  await page
     .getByRole("textbox", { name: "Email address", exact: true })
     .fill(user.credentials.email);
   await page

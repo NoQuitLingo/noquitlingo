@@ -14053,6 +14053,8 @@ export interface components {
              * @enum {string}
              */
             channel: "web" | "ios" | "android" | "desktop";
+            /** Invitation Code */
+            invitation_code?: string | null;
             /** Challenge */
             challenge: string;
             /** Terms Version */

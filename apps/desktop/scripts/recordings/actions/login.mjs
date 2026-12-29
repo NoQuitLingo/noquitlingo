@@ -31,6 +31,9 @@ export async function preparePasswordLogin({
     );
   };
   assertLoginPage();
+  await page
+    .getByRole("button", { name: /^(Sign in with email|使用邮箱登录)$/i })
+    .click();
 
   const emailField = page
     .locator('input[type="email"]')

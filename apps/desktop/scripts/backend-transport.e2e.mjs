@@ -129,6 +129,18 @@ try {
     await read(`${preview}/api/auth/social/providers?channel=desktop`),
     "ok",
   );
+  assert.equal(
+    await page.evaluate(async (base) => {
+      const response = await fetch(`${base}/api/auth/invitations/check`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ invitation_code: "fixture-invite" }),
+      });
+      return response.text();
+    }, preview),
+    "ok",
+  );
+  await assert.rejects(read(`${preview}/api/auth/invitations/check`));
   await page.evaluate(() => {
     document.cookie = "renderer=private; Path=/";
   });

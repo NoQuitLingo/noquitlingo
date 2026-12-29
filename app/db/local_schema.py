@@ -70,6 +70,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (46, "bearer-signup-invites-v2"),
     (47, "learning-language-v1"),
     (48, "provider-sign-in-v2"),
+    (49, "provider-invitation-digest-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1301,6 +1302,20 @@ async def ensure_local_sqlite_schema(
                 from app.db.social_login_v2 import upgrade_social_login_v2
 
                 await conn.run_sync(upgrade_social_login_v2)
+            elif revision == 49:
+                columns = {
+                    row[1]
+                    for row in await conn.execute(
+                        text("PRAGMA table_info(social_login_attempts)")
+                    )
+                }
+                if "invitation_digest" not in columns:
+                    await conn.execute(
+                        text(
+                            "ALTER TABLE social_login_attempts "
+                            "ADD COLUMN invitation_digest VARCHAR(64)"
+                        )
+                    )
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

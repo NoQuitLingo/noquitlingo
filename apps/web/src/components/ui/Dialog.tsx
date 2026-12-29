@@ -23,7 +23,8 @@ const dialogLayouts = {
       "gap-3 rounded-b-2xl border-t border-border bg-surface-raised/80 p-5",
   },
   "responsive-sheet": {
-    backdrop: "bg-text-primary/55 backdrop-blur-sm",
+    backdrop:
+      "bg-[rgb(var(--color-overlay-scrim-rgb)_/_0.55)] backdrop-blur-sm",
     panel:
       "overflow-hidden rounded-t-[28px] border border-border-subtle bg-surface-raised shadow-2xl outline-none slide-in-from-bottom-4 sm:rounded-[28px] sm:zoom-in-95",
     header: "gap-4 border-b border-border-subtle px-5 py-4 sm:px-6 sm:py-5",

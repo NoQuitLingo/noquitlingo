@@ -100,6 +100,9 @@ async function signIn(
   destination: "/nav" | "/settings",
 ) {
   await page
+    .getByRole("button", { name: "Sign in with email", exact: true })
+    .click();
+  await page
     .getByRole("textbox", { name: "Email address", exact: true })
     .fill(user.credentials.email);
   await page
@@ -503,9 +506,9 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
       .getByRole("button", { name: "Add Account", exact: true })
       .click();
     await expect(page).toHaveURL(/\/login\?/);
-    await page.getByRole("button", { name: /^Open sign-in options\./ }).click();
+    await page.getByRole("button", { name: /Accounts & servers/ }).click();
     const options = page.getByRole("dialog", {
-      name: "Sign-in options",
+      name: "Accounts & servers",
       exact: true,
     });
     await expect(
@@ -515,7 +518,7 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
     await expect(page.locator('img[src^="blob:"]')).toHaveCount(0);
     expect(browserReads.slice(beforeLogin)).toEqual([]);
     await options
-      .getByRole("button", { name: "Close sign-in options", exact: true })
+      .getByRole("button", { name: "Close dialog", exact: true })
       .click();
     completed.push(phase);
 
@@ -615,12 +618,12 @@ test("real avatar picker, normalized private bytes, replacement and saved-accoun
     await page.getByRole("button", { name: "Log out", exact: true }).click();
     await page.waitForURL("**/login");
     await expect(
-      page.getByRole("button", { name: "Sign in", exact: true }),
+      page.getByRole("button", { name: "Sign in with email", exact: true }),
     ).toBeVisible();
     await retired([restored]);
     await expect(page.locator('img[src^="blob:"]')).toHaveCount(0);
     const afterLogout = browserReads.length;
-    await page.getByRole("button", { name: /^Open sign-in options\./ }).click();
+    await page.getByRole("button", { name: /Accounts & servers/ }).click();
     await expect(
       options.getByText(bob.credentials.email, { exact: true }),
     ).toBeVisible();
