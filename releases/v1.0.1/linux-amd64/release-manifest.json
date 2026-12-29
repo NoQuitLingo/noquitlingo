@@ -1,0 +1,32 @@
+{
+  "manifest_version": 2,
+  "runtime_contract": "single-host-v1",
+  "release": {
+    "version": "v1.0.1",
+    "source_commit": "79e23079c505fbd501937819ec6c4aba50bdfd39",
+    "source_dirty": false,
+    "created_at": "2026-12-29T17:33:59Z",
+    "platform": "linux/amd64"
+  },
+  "runtime": {
+    "minimum_noquitlingo_version": "1.0.33"
+  },
+  "images": {
+    "app": {
+      "ref": "noquitlingo/app@sha256:6d3937f446e76a321580b73cff8c183b1b9ebdcaaf3c4f7c309e2e0b6fdfd05f",
+      "image_id": "sha256:43c11de07cd455ba297db1b7d0f4ec309ffede510c032a7aee87b761332d5bc5"
+    },
+    "gateway": {
+      "ref": "noquitlingo/gateway@sha256:8939a1ea48935e7d982532665ced1bc4107b036cccaea0519f03c21220198699",
+      "image_id": "sha256:b014a68ba26dcc0872a2a5485a1e7658c9d5e744ba0e6024e282c915eb110e7a"
+    },
+    "postgres": {
+      "ref": "postgres@sha256:a14efa697bb582f59212a4f2005ba9429e8d5d1211c0473420c5355b81413006",
+      "image_id": "sha256:14ade0acda6af2a51c3d6710bc2b8a16f12e58eb147907ec754ae7c332cb8178",
+      "major": 17
+    }
+  },
+  "database": {
+    "alembic_revision": "39b46ab313ce"
+  }
+}
