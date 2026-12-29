@@ -432,7 +432,7 @@ Current Activity／analytics 延续已有确认事件边界：选来源、选句
 
 Android 性能使用同一条 18 步路径，先通过功能重放，再同时采集 React／Hermes 与 Perfetto。基线及最终两轮均完整通过。修正回调引用与折叠条目的读取挂载后，仅由打开回调变化造成的章节卡重渲染从 46 次降为 0，最慢 React 提交从约 572ms 降为两轮均约 389ms。开发版仍有长提交，原生帧尾延迟也有波动；这些是诊断结果，不代表发布版帧率或性能预算已达标。
 
-覆盖限制：活动索引手势同时按系统返回未单独录制；横屏请求后应用仍保持竖屏，因此没有横屏验收结论；最终 iOS 图标检查未重跑此前的 reader／大字体路径。所有 profiler 已停止，设备设置已恢复。详细运行证据保存在忽略目录 `.local/review-workspace-validation/`，本地验收报告为 `docs/reports/2026-11-14-review-workspace-verification.md`；它们及含真实内容的原型均不随产品发布。
+覆盖限制：活动索引手势同时按系统返回未单独录制；横屏请求后应用仍保持竖屏，因此没有横屏验收结论；最终 iOS 图标检查未重跑此前的 reader／大字体路径。所有 profiler 已停止，设备设置已恢复。详细运行证据保存在忽略目录 `.local/review-workspace-validation/`，本地验收报告为 `docs/reports/2026-12-19-reading-library/2026-11-14-review-workspace-verification.md`；它们及含真实内容的原型均不随产品发布。
 
 ## 11. 上下文覆盖记录
 
