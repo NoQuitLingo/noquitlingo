@@ -100,7 +100,7 @@
     "downloading": "正在下載更新…",
     "installing": "正在安裝更新…",
     "failed": "更新失敗，仍可使用目前的版本。",
-    "serverTooOld": "請聯絡管理員升級伺服器。",
+    "serverTooOld": "需要較新版本的伺服器。",
     "clientTooOld": "此伺服器需要較新的應用程式版本。",
     "unknown": "暫時無法確認與此伺服器的相容性。",
     "noUpgrade": "找不到相容的更新。請向管理員確認應用程式和伺服器應搭配使用的版本。",

@@ -74,6 +74,7 @@
       "close": "Đóng",
       "tryAgain": "Thử lại",
       "ok": "OK",
+      "viewUpdate": "Xem bản cập nhật {{version}}",
       "updateNow": "Cập nhật ngay",
       "restartNow": "Cài đặt và khởi động lại",
       "later": "Để sau"

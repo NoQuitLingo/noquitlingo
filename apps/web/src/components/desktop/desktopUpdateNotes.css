@@ -1,0 +1,40 @@
+/* Let the list shrink without scrolling the disclosure or the actions. */
+.desktop-update-notes[open]::details-content {
+  display: contents;
+}
+
+.desktop-update-notes ul {
+  container-type: scroll-state;
+}
+
+.desktop-update-notes ul::-webkit-scrollbar-thumb {
+  background: rgb(var(--color-text-primary-rgb) / 0.32);
+}
+
+/* Fade clipped lines only while there is more to read in that direction. */
+.desktop-update-notes ul::before,
+.desktop-update-notes ul::after {
+  display: block;
+  position: sticky;
+  pointer-events: none;
+}
+
+@container scroll-state(scrollable: top) {
+  .desktop-update-notes ul::before {
+    content: "";
+    top: 0;
+    height: 0.875rem;
+    margin-bottom: -0.875rem;
+    background: linear-gradient(var(--color-surface-raised), transparent);
+  }
+}
+
+@container scroll-state(scrollable: bottom) {
+  .desktop-update-notes ul::after {
+    content: "";
+    bottom: 0;
+    height: 1.5rem;
+    margin-top: -1.5rem;
+    background: linear-gradient(transparent, var(--color-surface-raised));
+  }
+}

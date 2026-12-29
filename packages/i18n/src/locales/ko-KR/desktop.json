@@ -74,6 +74,7 @@
       "close": "닫기",
       "tryAgain": "다시 시도",
       "ok": "확인",
+      "viewUpdate": "{{version}} 업데이트 보기",
       "updateNow": "지금 업데이트",
       "restartNow": "설치 후 다시 시작",
       "later": "나중에"

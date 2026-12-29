@@ -74,6 +74,7 @@
       "close": "关闭",
       "tryAgain": "重试",
       "ok": "确定",
+      "viewUpdate": "查看 {{version}} 更新",
       "updateNow": "立即更新",
       "restartNow": "安装并重启",
       "later": "稍后"

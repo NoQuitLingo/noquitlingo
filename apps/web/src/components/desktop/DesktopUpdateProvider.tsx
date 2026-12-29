@@ -21,6 +21,7 @@ import { useDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import {
   DesktopUpdates,
   isUpdating,
+  serverRequirement,
   UpdateBlockers,
   type UserUpdateCommand,
 } from "../../context/desktopUpdates";
@@ -31,7 +32,6 @@ import { DesktopUpdatePrompt } from "./DesktopUpdatePrompt";
 const checkResult = {
   compatible: "settings:updates.current",
   client_too_old: "settings:updates.noUpgrade",
-  server_too_old: "settings:updates.serverTooOld",
   unknown: "settings:updates.unknown",
 } as const;
 
@@ -47,14 +47,16 @@ function UpdateSession({
   api: NonNullable<DesktopApi["updates"]>;
   children: ReactNode;
 }) {
-  const { formatter, t } = useI18n();
+  const { formatter, formatMessage, t } = useI18n();
   const desktop = useDesktopRuntime();
   const auth = useAuth();
   const [state, setState] = useState<UpdateState | null>(null);
   const [blocked, setBlocked] = useState(0);
+  // A requested notice may still be deferred by playback or a dialog.
+  const [notice, setNotice] = useState<HTMLElement | null>(null);
   const [choice, setChoice] = useState<{
     version: string;
-    open: boolean;
+    action: "check" | "review" | "dismiss";
   } | null>(null);
   const sequence = useRef(0);
   const previousContext = useRef<{
@@ -161,7 +163,7 @@ function UpdateSession({
   }, [context, dispatch, owner, override, ready, supported]);
 
   function review(version: string) {
-    setChoice({ version, open: true });
+    setChoice({ version, action: "review" });
   }
 
   function run(command: UserUpdateCommand, fromMenu = false) {
@@ -174,7 +176,7 @@ function UpdateSession({
     const failed = (result?: UpdateState) => {
       if (!current()) return;
       if (command.type === "install")
-        setChoice({ version: command.version, open: false });
+        setChoice({ version: command.version, action: "dismiss" });
       if (result?.issue === "limited") {
         const time = result.retryAt;
         showScopedToast(
@@ -212,7 +214,7 @@ function UpdateSession({
               autoDismiss: true,
               label: t("settings:updates.check"),
               onClick: () => {
-                if (current()) run({ type: "check" });
+                if (current()) run({ type: "check" }, fromMenu);
               },
             }
           : undefined,
@@ -228,12 +230,14 @@ function UpdateSession({
         ) {
           failed(next);
         } else if (checking && next.phase === "available" && next.version) {
-          review(next.version);
+          setChoice({ version: next.version, action: "check" });
         } else if (checking && next.phase === "unpublished") {
           showScopedToast(t("desktop:updater.unpublished"), "info");
         } else if (checking && next.phase === "current") {
           showScopedToast(
-            t(checkResult[next.compatibility]),
+            next.compatibility === "server_too_old"
+              ? formatMessage(serverRequirement(next))
+              : t(checkResult[next.compatibility]),
             next.compatibility === "compatible" ? "success" : "info",
           );
         }
@@ -251,14 +255,15 @@ function UpdateSession({
   useEffect(() => api.onCheckRequested?.(() => requestCheck()), [api]);
 
   const version = state?.version;
-  const selection = choice?.version === version ? choice : null;
+  const action = choice && choice.version === version ? choice.action : null;
   const installing = state && isUpdating(state.phase);
   const present =
-    state?.phase === "available" && (selection?.open ?? state.prompt);
+    state?.phase === "available" &&
+    (action ? action !== "dismiss" : state.prompt);
   return (
     <UpdateBlockers.Provider value={supported ? setBlocked : null}>
       <DesktopUpdates.Provider
-        value={ready && state ? { state, run, review } : null}
+        value={ready && state ? { state, notice, run, review } : null}
       >
         {children}
         {ready &&
@@ -268,13 +273,16 @@ function UpdateSession({
           !auth.recoveryPending && (
             <DesktopUpdatePrompt
               key={version}
+              noticeRef={setNotice}
               state={state}
               version={version}
-              manual={Boolean(selection?.open)}
+              intent={
+                action === "check" || action === "review" ? action : "automatic"
+              }
               blocked={blocked > 0}
               onClose={() => {
                 if (installing) return;
-                setChoice({ version, open: false });
+                setChoice({ version, action: "dismiss" });
                 if (!state.mandatory) run({ type: "later", version });
               }}
               onInstall={() => run({ type: "install", version })}

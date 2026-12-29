@@ -100,7 +100,7 @@
     "downloading": "Téléchargement de la mise à jour…",
     "installing": "Installation de la mise à jour…",
     "failed": "Échec de la mise à jour. La version actuelle est toujours installée.",
-    "serverTooOld": "Demandez à votre administrateur de mettre à jour le serveur.",
+    "serverTooOld": "Une version plus récente du serveur est nécessaire.",
     "clientTooOld": "Ce serveur nécessite une version plus récente de l’application.",
     "unknown": "Impossible de confirmer la compatibilité avec ce serveur.",
     "noUpgrade": "Aucune mise à jour compatible n’a été trouvée. Demandez à votre administrateur quelles versions de l’application et du serveur utiliser ensemble.",

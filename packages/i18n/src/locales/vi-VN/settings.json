@@ -100,7 +100,7 @@
     "downloading": "Đang tải bản cập nhật…",
     "installing": "Đang cài đặt bản cập nhật…",
     "failed": "Cập nhật không thành công. Phiên bản hiện tại vẫn được cài đặt.",
-    "serverTooOld": "Hãy yêu cầu quản trị viên cập nhật máy chủ.",
+    "serverTooOld": "Cần phiên bản máy chủ mới hơn.",
     "clientTooOld": "Máy chủ này yêu cầu phiên bản ứng dụng mới hơn.",
     "unknown": "Không thể xác nhận khả năng tương thích với máy chủ này.",
     "noUpgrade": "Không tìm thấy bản cập nhật tương thích. Hãy hỏi quản trị viên xem phiên bản ứng dụng và máy chủ nào có thể dùng cùng nhau.",

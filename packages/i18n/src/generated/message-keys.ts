@@ -1221,6 +1221,7 @@ export const MESSAGE_KEYS = [
   "desktop:updater.actions.restartNow",
   "desktop:updater.actions.tryAgain",
   "desktop:updater.actions.updateNow",
+  "desktop:updater.actions.viewUpdate",
   "desktop:updater.checkFailedDetail",
   "desktop:updater.checkFailedMessage",
   "desktop:updater.checkFailedTitle",

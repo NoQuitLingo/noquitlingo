@@ -74,6 +74,7 @@
       "close": "閉じる",
       "tryAgain": "もう一度試す",
       "ok": "OK",
+      "viewUpdate": "バージョン {{version}} の更新内容を確認",
       "updateNow": "今すぐ更新",
       "restartNow": "インストールして再起動",
       "later": "後で"

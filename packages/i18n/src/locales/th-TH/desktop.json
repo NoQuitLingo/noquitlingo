@@ -74,6 +74,7 @@
       "close": "ปิด",
       "tryAgain": "ลองอีกครั้ง",
       "ok": "ตกลง",
+      "viewUpdate": "ดูการอัปเดต {{version}}",
       "updateNow": "อัปเดตตอนนี้",
       "restartNow": "ติดตั้งและเปิดแอปใหม่",
       "later": "ภายหลัง"

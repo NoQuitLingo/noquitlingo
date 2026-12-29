@@ -74,6 +74,7 @@
       "close": "Tutup",
       "tryAgain": "Coba lagi",
       "ok": "Oke",
+      "viewUpdate": "Lihat pembaruan {{version}}",
       "updateNow": "Perbarui sekarang",
       "restartNow": "Instal dan mulai ulang",
       "later": "Nanti"

@@ -74,6 +74,7 @@
       "close": "Schließen",
       "tryAgain": "Erneut versuchen",
       "ok": "OK",
+      "viewUpdate": "Update {{version}} ansehen",
       "updateNow": "Jetzt aktualisieren",
       "restartNow": "Installieren und neu starten",
       "later": "Später"

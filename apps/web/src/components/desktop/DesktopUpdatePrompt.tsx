@@ -1,12 +1,23 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useId,
+  useState,
+  useSyncExternalStore,
+  type Ref,
+} from "react";
 import { DEFAULT_UI_LOCALE } from "@noquitlingo/i18n";
 import { useI18n } from "@noquitlingo/i18n/react";
 import type { UpdateState } from "@noquitlingo/shared/updates";
-import { isUpdating } from "../../context/desktopUpdates";
+import {
+  isUpdating,
+  serverRequirement,
+  updateProgressLabels,
+} from "../../context/desktopUpdates";
 import { webAudioOwnership } from "../../services/WebAudioOwnership";
 import { webUsageActivity } from "../../telemetry/invitationActivity";
 import { Button } from "../ui";
 import { CornerNotice, useScopedToast } from "../ui/Toast";
+import "./desktopUpdateNotes.css";
 
 function subscribeActivity(listener: () => void) {
   const offActivity = webUsageActivity.subscribe(listener);
@@ -31,44 +42,48 @@ function stoppingPoint() {
   return activity.naturalStop ? "ready" : "idle";
 }
 
-export function LatestReleaseRequirement({ state }: { state: UpdateState }) {
-  const { t } = useI18n();
+function LatestReleaseRequirement({ state }: { state: UpdateState }) {
+  const { formatMessage } = useI18n();
   const { latestVersion, latestMinimumServerVersion, version } = state;
+  // An older compatible offer can coexist with a newer, blocked release.
   if (
-    !latestVersion ||
-    !latestMinimumServerVersion ||
-    latestVersion === version ||
-    (!version && state.compatibility !== "server_too_old")
+    state.compatibility !== "server_too_old" &&
+    (!version ||
+      !latestVersion ||
+      !latestMinimumServerVersion ||
+      latestVersion === version)
   )
     return null;
   return (
-    <p className="text-sm text-text-secondary">
-      {t("settings:about.releaseRequiresServer", {
-        release: latestVersion,
-        minimum: latestMinimumServerVersion,
-      })}
+    <p role="status" className="text-sm text-text-secondary">
+      {formatMessage(serverRequirement(state))}
     </p>
   );
 }
 
 type PromptProps = {
+  noticeRef: Ref<HTMLElement>;
   state: UpdateState;
   version: string;
-  manual: boolean;
+  intent: "automatic" | "check" | "review";
   blocked: boolean;
   onClose(): void;
   onInstall(): void;
 };
 
 export function DesktopUpdatePrompt({
+  noticeRef,
   state,
   version,
-  manual,
+  intent,
   blocked,
   onClose,
   onInstall,
 }: PromptProps) {
   const { locale, t } = useI18n();
+  const titleId = useId();
+  const notesId = useId();
+  const manual = intent !== "automatic";
   const activity = useSyncExternalStore(subscribeActivity, stoppingPoint);
   const busy = blocked || activity === "busy";
   const progress = isUpdating(state.phase);
@@ -106,21 +121,16 @@ export function DesktopUpdatePrompt({
   const lines = [locale, locale.split("-")[0], DEFAULT_UI_LOCALE, "en"]
     .map((language) => highlights?.[language])
     .find((entry) => entry?.length);
-  const phase = state.phase;
-  const status =
-    phase === "verifying" || phase === "restarting"
-      ? t(`desktop:updater.${phase}`)
-      : phase === "downloading" || phase === "installing"
-        ? t(`settings:updates.${phase}`)
-        : null;
   return (
     <CornerNotice>
       <section
-        aria-label={t("settings:updates.title")}
-        className="pointer-events-auto max-h-[min(65dvh,32rem)] w-[min(24rem,100%)] space-y-3 overflow-y-auto rounded-2xl border border-border-default bg-surface-raised p-5 text-start text-sm text-text-primary shadow-soft"
+        ref={noticeRef}
+        tabIndex={-1}
+        aria-labelledby={titleId}
+        className="pointer-events-auto flex max-h-[min(calc(200dvh/3),32rem)] w-fit max-w-[min(24rem,100%)] flex-col gap-3 overflow-y-auto overscroll-contain rounded-2xl border border-border-default bg-surface-raised p-5 text-start text-sm text-text-primary shadow-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
       >
         <div role="status" aria-atomic="true" className="space-y-1">
-          <h3 className="text-base font-semibold">
+          <h3 id={titleId} className="text-base font-semibold">
             {progress
               ? t("settings:screen.version", { version })
               : t(
@@ -130,9 +140,24 @@ export function DesktopUpdatePrompt({
                   { version },
                 )}
           </h3>
-          <p className="text-text-secondary">
-            {status ?? t("settings:updates.restart")}
-          </p>
+          {progress ? (
+            // One grid cell reserves the widest and tallest translated phase.
+            <p className="grid text-text-secondary [overflow-wrap:anywhere]">
+              {Object.entries(updateProgressLabels).map(([phase, key]) => (
+                <span
+                  key={phase}
+                  aria-hidden={phase !== state.phase}
+                  className="col-start-1 row-start-1 aria-hidden:invisible"
+                >
+                  {t(key)}
+                </span>
+              ))}
+            </p>
+          ) : (
+            <p className="text-text-secondary">
+              {t("settings:updates.restart")}
+            </p>
+          )}
         </div>
         {!progress && (
           <>
@@ -143,20 +168,29 @@ export function DesktopUpdatePrompt({
             ) : null}
             <LatestReleaseRequirement state={state} />
             {lines && (
-              <details>
-                <summary className="cursor-pointer font-medium">
+              <details
+                open={intent === "review"}
+                className="desktop-update-notes flex flex-col open:min-h-12"
+              >
+                <summary
+                  id={notesId}
+                  className="shrink-0 cursor-pointer font-medium"
+                >
                   {t("settings:about.whatsNew")}
                 </summary>
-                <ul className="mt-2 list-disc space-y-1 ps-5 text-text-secondary [overflow-wrap:anywhere]">
+                <ul
+                  aria-labelledby={notesId}
+                  className="-me-3 mt-2 min-h-0 list-disc space-y-1 overflow-y-auto overscroll-contain pe-2 text-text-secondary [overflow-wrap:anywhere] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                >
                   {lines.map((line, index) => (
-                    <li key={index} dir="auto">
+                    <li key={index} dir="auto" className="ms-5">
                       {line}
                     </li>
                   ))}
                 </ul>
               </details>
             )}
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <Button type="button" onClick={onInstall}>
                 {t("desktop:updater.actions.updateNow")}
               </Button>
