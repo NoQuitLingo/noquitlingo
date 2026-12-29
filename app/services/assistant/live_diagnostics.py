@@ -96,6 +96,7 @@ class LiveDiagnostics:
         self.client_write_at: float | None = None
         self.last_append_at: float | None = None
         self.last_event_at: float | None = None
+        self.last_camera_write: float | None = None
         self.controls: Counter[str] = Counter()
         self.events: Counter[str] = Counter()
         self._reset_window()
@@ -106,6 +107,7 @@ class LiveDiagnostics:
         self.max_control_ms = self.max_write_ms = 0
         self.max_append_ms = self.max_late_ms = 0
         self.peak_queue_ms = self.dropped_ms = self.quiet_dropped_ms = 0
+        self.silence_catchup_ms = 0
         self.fill_bytes = self.appends = 0
         self.mic_wire_bytes = self.output_wire_bytes = 0
 
@@ -134,6 +136,18 @@ class LiveDiagnostics:
             error_type=type(exc).__name__,
             code=code if isinstance(code, int) else None,
             **details,
+        )
+
+    def camera_written(self, jpeg_bytes: int):
+        self.last_camera_write = time.monotonic()
+        self.event("camera_written", jpeg_bytes=jpeg_bytes)
+
+    def response_started(self, camera_writes: int):
+        # This is write timing, not proof that the model used an image.
+        self.event(
+            "response_started",
+            camera_writes=camera_writes,
+            camera_age_ms=_age_ms(time.monotonic(), self.last_camera_write),
         )
 
     def begin_control(self, kind: str):
@@ -196,6 +210,7 @@ class LiveDiagnostics:
             max_append_ms=self.max_append_ms,
             max_pacer_late_ms=self.max_late_ms,
             peak_queue_ms=self.peak_queue_ms,
+            silence_catchup_ms=self.silence_catchup_ms,
             dropped_ms=self.dropped_ms,
             quiet_dropped_ms=self.quiet_dropped_ms,
             provider_audio=self.provider_audio.take(now),

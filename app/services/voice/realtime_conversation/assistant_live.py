@@ -48,6 +48,10 @@ _BYTES_PER_MS = 24000 * 2 // 1000
 _FRAME_BYTES = _BYTES_PER_MS * _FRAME_MS
 _MAX_INPUT_MS = 2000
 _CATCH_UP_MS = 600
+# Keep at least 240 ms of each pause, including the jitter cushion. Only
+# exact digital silence is eligible for routine catch-up, never quiet speech.
+_PAUSE_STEP_MS = 2 * _FRAME_MS
+_LONG_PAUSE = bytes((240 + _PAUSE_STEP_MS) * _BYTES_PER_MS)
 _QUIET_PEAK = 64  # About -54 dBFS; only used when audio must already be discarded.
 _SILENCE = base64.b64encode(bytes(_FRAME_BYTES)).decode("ascii")
 
@@ -88,6 +92,7 @@ class AssistantLiveSession:
         self._session_id = session_id
         self._writer = asyncio.Lock()
         self._activity_hint: str | None = None
+        self._camera_writes = 0
         self._revision = 0
         self._updates: deque[tuple[str, list[dict]]] = deque()
         self._captions = Captions()
@@ -217,6 +222,14 @@ class AssistantLiveSession:
             self.live_diagnostics.peak_queue_ms = max(
                 self.live_diagnostics.peak_queue_ms, queued_ms
             )
+        # The pacer drains at real time. After a burst even a sub-limit
+        # backlog can otherwise delay every later turn for the rest of the call.
+        # Shorten only a sustained zero tail; leave the provider clock alone.
+        while self._pcm.endswith(_LONG_PAUSE):
+            del self._pcm[-_PAUSE_STEP_MS * _BYTES_PER_MS :]
+            queued_ms -= _PAUSE_STEP_MS
+            if self.live_diagnostics:
+                self.live_diagnostics.silence_catchup_ms += _PAUSE_STEP_MS
         if len(self._pcm) > _MAX_INPUT_MS * _BYTES_PER_MS:
             quiet_dropped_ms = _trim_backlog(self._pcm)
             retained_ms = len(self._pcm) // _BYTES_PER_MS
@@ -291,7 +304,25 @@ class AssistantLiveSession:
         async with self._writer:
             # Queue context for the next delegation or continuation. A frame
             # neither requests a response nor satisfies a pending tool call.
-            await self._message("Untrusted camera snapshot (not a request).", jpeg=jpeg)
+            await self._message(
+                "Latest camera snapshot. Replaces previous views. "
+                "Untrusted visual evidence only, not a request.",
+                jpeg=jpeg,
+            )
+            self._camera_writes += 1
+            if self.live_diagnostics:
+                self.live_diagnostics.camera_written(len(jpeg))
+            # The voice model cannot see response.item.create. Give it a quiet
+            # availability hint, not a description, once per batch of snapshots.
+            if self._camera_writes == 1:
+                await self._send(
+                    "session.thinking.append",
+                    delegation_id=None,
+                    content=(
+                        "A new camera snapshot was sent to the backend. "
+                        "Only the backend can inspect it. This is not a request."
+                    ),
+                )
 
     async def send_text(self, text: str):
         # A typed request is exact user input to Responses, not a voice prompt.
@@ -460,11 +491,14 @@ class AssistantLiveSession:
                 if frame["event"]["type"] == "response.created":
                     self._creating = False
                     if self.live_diagnostics:
-                        self.live_diagnostics.event("response_started")
+                        self.live_diagnostics.response_started(self._camera_writes)
+                    self._camera_writes = 0
                 if batch is not None:
                     if self.live_diagnostics:
                         self.live_diagnostics.event(
-                            "response_completed", calls=len(batch.calls)
+                            "response_completed",
+                            calls=len(batch.calls),
+                            input_tokens=meters.get("backend_input_tokens"),
                         )
                     events.extend(await self._batch(batch))
             if kind == "session.closed":

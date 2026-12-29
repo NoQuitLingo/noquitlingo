@@ -669,8 +669,13 @@ unknown, not zero. Do not sum cumulative snapshots or infer duration from PCM.
 A cellular stall can release several seconds of 16 kHz microphone PCM at once.
 GPT-Live socket admission starts with 96 KiB of credit, refills at 96 KiB/s
 and banks at most 384 KiB. This is not a playback buffer. The adapter still
-sends one 40 ms frame at a time. When the queue exceeds two seconds, keep the
-newest 600 ms intact, shorten very quiet stretches in the older audio first,
+sends one 40 ms frame at a time. After a burst, a real-time pacer alone cannot
+drain accumulated delay. Shorten runs of **digital zero** at the end of the
+unsubmitted queue in 80 ms steps, retaining at least 240 ms of that pause.
+This never speeds up the provider clock. Compare `queued_ms` across subsequent
+turns and `silence_catchup_ms` to see the effect. Count emergency trimming
+separately: if the queue still exceeds two seconds, keep the newest 600 ms
+intact, shorten very quiet stretches in the older audio first,
 then shed the oldest excess to leave at least 600 ms of headroom. Compare
 `dropped_ms` with `quiet_dropped_ms` to see how much could not be recovered
 by shortening quiet stretches. A client close handshake must not keep the
@@ -691,7 +696,11 @@ socket write does not establish device playback. Compare packet totals with
 the phone before attributing losses to the player. For `client_write` failures,
 check `client_write_ms` and `local_ping_timeout`: true means the server sent a
 keepalive timeout close; missing or null is inconclusive. A generic 1006 alone
-does not establish which end interrupted delivery. Never log media, transcript
+does not establish which end interrupted delivery. For camera questions,
+`camera_written` counts a successful image item write. At `response_started`,
+`camera_writes` counts writes since the previous response start and
+`camera_age_ms` measures time since the latest write. Neither these timings
+nor total `input_tokens` at completion prove image recognition. Never log media, transcript
 text, identifiers, provider payloads or peer-supplied close reasons. Disable
 the flag and restart when finished.
 
@@ -758,8 +767,16 @@ After an explicit Share gesture, device permission and preview readiness,
 
 Images are untrusted observations, not instructions. A frame alone never starts a
 response. For GPT-Live a typed request, a spoken delegation or a valid tool
-continuation runs the backend; the delegate's answer and what the voice model
-actually says must be checked separately. Sharing does not affect tool selection.
+continuation runs the backend. The voice model does not receive the JPEG on this
+WebSocket. After the first successful image write since the previous delegated
+response started, send it one quiet `session.thinking.append` availability hint.
+Further snapshots replace the view for visual questions without another hint
+until the next `response.created`. Do not send `response.create` for a photo.
+The voice model should delegate any request that depends on visual information,
+including follow-ups and corrections, regardless of wording. Use the newest
+available snapshot and distinguish a missing view from unreadable details.
+Check the delegate's answer and what the voice model actually says separately.
+Sharing does not affect tool selection.
 Stopping prevents future sends but cannot recall already submitted images from
 the active conversation. Reattachment and upstream replacement revoke the grant;
 both require a fresh Share gesture.
