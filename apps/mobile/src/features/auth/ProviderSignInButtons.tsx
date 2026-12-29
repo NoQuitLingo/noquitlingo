@@ -100,6 +100,7 @@ export function SignInMethodButton({
       style={({ pressed }) => [
         actionStyles.button,
         method === "apple" &&
+          Platform.OS !== "android" &&
           colorScheme === "light" &&
           actionStyles.appleLightOutline,
         (pressed || disabled) && actionStyles.dimmed,

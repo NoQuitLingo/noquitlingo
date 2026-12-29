@@ -265,7 +265,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
         >
           <SafeAreaView
             accessibilityViewIsModal
-            edges={["bottom"]}
+            edges={isAndroid ? ["left", "right", "bottom"] : ["bottom"]}
             style={themedStyles.modalSheet}
           >
             <View style={themedStyles.modalHeader}>
@@ -1098,6 +1098,9 @@ export function LoginSurface({
   );
 }
 
+const isAndroid = Platform.OS === "android";
+const sheetPadding = isAndroid ? 16 : 20;
+
 const styles = createThemedStyles(({ colors }) => ({
   page: {
     overflow: "hidden",
@@ -1407,7 +1410,7 @@ const styles = createThemedStyles(({ colors }) => ({
     alignItems: "center",
     flex: 1,
     justifyContent: "flex-end",
-    paddingHorizontal: 12,
+    paddingHorizontal: isAndroid ? 0 : 12,
   },
   modalSheet: {
     backgroundColor: colors.surface.raised,
@@ -1415,7 +1418,7 @@ const styles = createThemedStyles(({ colors }) => ({
     borderCurve: "continuous",
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
-    borderWidth: 1,
+    borderWidth: isAndroid ? 0 : 1,
     maxHeight: "92%",
     maxWidth: 520,
     overflow: "hidden",
@@ -1427,8 +1430,8 @@ const styles = createThemedStyles(({ colors }) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     paddingBottom: 16,
-    paddingHorizontal: 20,
-    paddingTop: 20,
+    paddingHorizontal: sheetPadding,
+    paddingTop: sheetPadding,
   },
   modalTitle: {
     color: colors.text.primary,
@@ -1451,10 +1454,10 @@ const styles = createThemedStyles(({ colors }) => ({
     flexShrink: 1,
   },
   modalContent: {
-    gap: 24,
-    paddingBottom: 28,
-    paddingHorizontal: 20,
-    paddingTop: 20,
+    gap: isAndroid ? 16 : 24,
+    paddingBottom: isAndroid ? 16 : 28,
+    paddingHorizontal: sheetPadding,
+    paddingTop: sheetPadding,
   },
   modalSection: {
     gap: 13,
@@ -1480,7 +1483,7 @@ const styles = createThemedStyles(({ colors }) => ({
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: "row",
     gap: 12,
-    minHeight: 56,
+    minHeight: isAndroid ? 48 : 56,
     paddingHorizontal: 15,
     paddingVertical: 12,
   },
@@ -1490,7 +1493,7 @@ const styles = createThemedStyles(({ colors }) => ({
   optionTitle: {
     color: colors.text.primary,
     flex: 1,
-    fontSize: 16,
+    fontSize: isAndroid ? 14 : 16,
     fontWeight: "500",
   },
   savedAccountRow: {
@@ -1516,9 +1519,10 @@ const styles = createThemedStyles(({ colors }) => ({
   savedAccountEmail: {
     color: colors.text.primary,
     flexShrink: 1,
-    fontFamily: "Inter-Bold",
-    fontSize: 13,
     lineHeight: 18,
+    ...(isAndroid
+      ? { fontSize: 14, fontWeight: "500" }
+      : { fontSize: 13, fontFamily: "Inter-Bold" }),
   },
   savedAccountBackend: {
     color: colors.text.muted,

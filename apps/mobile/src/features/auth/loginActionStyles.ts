@@ -1,4 +1,4 @@
-import { StyleSheet } from "react-native";
+import { Platform, StyleSheet } from "react-native";
 import {
   appleOnBlackColors,
   appleOnWhiteColors,
@@ -6,14 +6,18 @@ import {
 } from "../../../../../packages/ui-tokens/assets/provider-sign-in/brandColors";
 import { createThemedStyles } from "../../theme/mobileTheme";
 
+const isAndroid = Platform.OS === "android";
+
 export const loginActionStyles = createThemedStyles(
   ({ colors, colorScheme }) => ({
     button: {
       alignItems: "center",
       backgroundColor: colors.surface.raised,
-      borderColor: colors.border.strong,
+      borderColor: isAndroid
+        ? providerBrandColors.google[colorScheme].border
+        : colors.border.strong,
       borderCurve: "continuous",
-      borderRadius: 14,
+      borderRadius: isAndroid ? 8 : 14,
       borderWidth: 1,
       flexDirection: "row",
       justifyContent: "center",
@@ -24,8 +28,10 @@ export const loginActionStyles = createThemedStyles(
     label: {
       color: colors.text.primary,
       flexShrink: 1,
-      fontSize: 17,
+      fontSize: isAndroid ? 14 : 17,
       fontWeight: "500",
+      // Google Sans's extra Android font padding would exceed the 52 dp row.
+      includeFontPadding: false,
       marginVertical: 8,
     },
     dimmed: { opacity: 0.65 },
