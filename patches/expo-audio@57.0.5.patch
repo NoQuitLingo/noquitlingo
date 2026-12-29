@@ -356,18 +356,19 @@ index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..814ec9303b0fd14cdeaa64eaaa87aebc
 +  @Field var androidReadDurationMs: Int? = null
  }
 diff --git a/android/src/main/java/expo/modules/audio/AudioStream.kt b/android/src/main/java/expo/modules/audio/AudioStream.kt
-index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9ea2ef064 100644
+index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..2c000d02c6090d0c72c78ccdfe96c742244e4622 100644
 --- a/android/src/main/java/expo/modules/audio/AudioStream.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioStream.kt
-@@ -1,9 +1,15 @@
+@@ -1,9 +1,16 @@
  package expo.modules.audio
- 
+
  import android.Manifest
 +import android.media.AudioDeviceCallback
 +import android.media.AudioDeviceInfo
  import android.media.AudioFormat
 +import android.media.AudioManager
  import android.media.AudioRecord
++import android.media.AudioRouting
  import android.media.MediaRecorder
 +import android.os.Build
 +import android.os.Handler
@@ -375,23 +376,23 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
  import androidx.annotation.RequiresPermission
  import expo.modules.kotlin.AppContext
  import expo.modules.kotlin.jni.NativeArrayBuffer
-@@ -33,20 +39,23 @@
- 
+@@ -33,20 +40,23 @@
+
  class AudioStream(
    appContext: AppContext,
 -  private val options: AudioStreamOptions
 +  private val options: AudioStreamOptions,
 +  private val callAudio: AudioManager? = null
  ) : SharedObject(appContext) {
- 
+
    val id: String = java.util.UUID.randomUUID().toString()
- 
+
    private var audioRecord: AudioRecord? = null
    private var captureJob: Job? = null
 +  private var unsubscribeRoute: (() -> Unit)? = null
-+  private var speakerRequested = false
++  @Volatile private var speakerRequested = false
    private val coroutineScope = CoroutineScope(Dispatchers.IO)
- 
+
    var sampleRate: Int = 0
      private set
    var channels: Int = 0
@@ -399,14 +400,31 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 -  var isStreaming: Boolean = false
 +  @Volatile var isStreaming: Boolean = false
      private set
- 
+
    private var startTimeNanos: Long = 0
-@@ -74,20 +83,45 @@
+@@ -61,6 +71,7 @@
+     val recorder = createAudioRecord(config)
+
+     try {
++      callAudio?.let { CallAudioRoute.preferInput(it, recorder, false) }
+       recorder.startRecording()
+     } catch (e: IllegalStateException) {
+       recorder.release()
+@@ -74,20 +85,54 @@
      audioRecord = recorder
      startTimeNanos = System.nanoTime()
      isStreaming = true
+-    emitStatus()
 +    try {
-+      unsubscribeRoute = callAudio?.let { CallAudioRoute.observe(it, ::emitStatus) }
++      unsubscribeRoute = callAudio?.let { manager ->
++        CallAudioRoute.observe(manager, recorder) { devicesChanged ->
++          if (isStreaming && audioRecord === recorder) {
++            if (devicesChanged && !speakerRequested) CallAudioRoute.selectSpeaker(manager, false)
++            CallAudioRoute.preferInput(manager, recorder, speakerRequested)
++            emitStatus()
++          }
++        }
++      }
 +      emitStatus()
 +      startCaptureLoop(recorder, config)
 +    } catch (e: RuntimeException) {
@@ -414,7 +432,8 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 +      throw e
 +    }
 +  }
-+
+
+-    startCaptureLoop(recorder, config)
 +  fun setSpeakerEnabled(enabled: Boolean) {
 +    val manager = callAudio
 +    check(isStreaming && manager != null && manager.mode == AudioManager.MODE_IN_COMMUNICATION) {
@@ -422,11 +441,10 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 +    }
 +    CallAudioRoute.selectSpeaker(manager, enabled)
 +    speakerRequested = enabled
-     emitStatus()
--
--    startCaptureLoop(recorder, config)
++    audioRecord?.let { CallAudioRoute.preferInput(manager, it, enabled) }
++    emitStatus()
    }
- 
+
    fun stop() {
      if (!isStreaming) return
      isStreaming = false
@@ -453,9 +471,10 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 +      }
 +    }
    }
- 
+
    private fun resolveAudioConfig(): ResolvedAudioConfig {
-@@ -125,12 +159,16 @@
+@@ -124,6 +169,10 @@
+     val channelCount = if (options.channels == 2) 2 else 1
      val desiredBufferSize = sampleRate * channelCount * bytesPerSample * DEFAULT_BUFFER_DURATION_MS / 1000
      val bufferSize = maxOf(resolvedMinBuffer, desiredBufferSize)
 +    // Shorten blocking reads, not the recorder's scheduling headroom.
@@ -465,16 +484,15 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 
      return ResolvedAudioConfig(
        sampleRate = sampleRate,
-       channelCount = channelCount,
-       channelConfig = channelConfig,
+@@ -132,30 +181,37 @@
        audioEncoding = audioEncoding,
        bytesPerSample = bytesPerSample,
        bufferSize = bufferSize,
 -      readSize = desiredBufferSize
 +      readSize = readSize
      )
-@@ -138,24 +176,31 @@
- 
+   }
+
    @RequiresPermission(Manifest.permission.RECORD_AUDIO)
    private fun createAudioRecord(config: ResolvedAudioConfig): AudioRecord {
 -    val recorder = AudioRecord(
@@ -491,6 +509,11 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
      )
 -
 -    if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+-      recorder.release()
+-      throw AudioStreamInitializationException(
+-        "Failed to initialize AudioRecord. " +
+-          "Ensure microphone permission is granted by calling requestRecordingPermissionsAsync() before starting the stream. " +
+-          "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
 +    audioSources.forEach { audioSource ->
 +      val recorder = AudioRecord(
 +        audioSource,
@@ -498,31 +521,24 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 +        config.channelConfig,
 +        config.audioEncoding,
 +        config.bufferSize
-+      )
+       )
 +      if (recorder.state == AudioRecord.STATE_INITIALIZED) {
 +        return recorder
 +      }
-       recorder.release()
--      throw AudioStreamInitializationException(
--        "Failed to initialize AudioRecord. " +
--          "Ensure microphone permission is granted by calling requestRecordingPermissionsAsync() before starting the stream. " +
--          "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
--      )
--    }
--
++      recorder.release()
+     }
+
 -    return recorder
-+    }
-+
 +    throw AudioStreamInitializationException(
 +      "Failed to initialize AudioRecord. " +
 +        "Ensure microphone permission is granted by calling requestRecordingPermissionsAsync() before starting the stream. " +
 +        "If the permission is already granted, another app or AudioRecorder may be holding the microphone."
 +    )
    }
- 
+
    private fun startCaptureLoop(recorder: AudioRecord, config: ResolvedAudioConfig) {
-@@ -184,10 +229,9 @@
- 
+@@ -184,10 +240,21 @@
+
    private fun emitStatus() {
      appContext?.mainQueue?.launch {
 -      emit(
@@ -530,12 +546,24 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 -        mapOf("isStreaming" to isStreaming)
 -      )
 +      val status = mutableMapOf<String, Any>("isStreaming" to isStreaming)
-+      callAudio?.let { status["speakerActive"] = isStreaming && CallAudioRoute.isSpeaker(it) }
++      callAudio?.let { manager ->
++        status["speakerActive"] = isStreaming && CallAudioRoute.isSpeaker(manager)
++        if (isStreaming) {
++          // Report the actual recorder route, not the requested device or a headset name.
++          val input = audioRecord?.routedDevice
++          status["bluetoothAvailable"] = CallAudioRoute.hasBluetooth(manager)
++          status["bluetoothOutput"] = CallAudioRoute.bluetoothOutput(manager)
++          if (input != null) {
++            status["bluetoothInput"] = CallAudioRoute.isBluetooth(input)
++            status["builtinInput"] = input.type == AudioDeviceInfo.TYPE_BUILTIN_MIC
++          }
++        }
++      }
 +      emit(AUDIO_STREAM_STATUS, status)
      }
    }
- 
-@@ -212,3 +256,51 @@
+
+@@ -212,3 +279,107 @@
      stop()
    }
  }
@@ -549,9 +577,57 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 +      manager.isSpeakerphoneOn
 +    }
 +
++  fun isBluetooth(device: AudioDeviceInfo?): Boolean =
++    device?.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
++      device?.type == AudioDeviceInfo.TYPE_BLE_HEADSET
++
++  fun hasBluetooth(manager: AudioManager): Boolean =
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++      manager.availableCommunicationDevices.any(::isBluetooth)
++    } else {
++      manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any(::isBluetooth)
++    }
++
++  fun bluetoothOutput(manager: AudioManager): Boolean =
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) isBluetooth(manager.communicationDevice)
++    else manager.isBluetoothScoOn
++
++  fun preferInput(manager: AudioManager, recorder: AudioRecord, speaker: Boolean) {
++    // Android selects the paired source with setCommunicationDevice. Some
++    // devices still keep AudioRecord on the handset until explicitly routed.
++    val type = when {
++      speaker -> null
++      Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
++        manager.communicationDevice?.takeIf(::isBluetooth)?.type
++      manager.isBluetoothScoOn -> AudioDeviceInfo.TYPE_BLUETOOTH_SCO
++      else -> null
++    }
++    val source = type?.let { selected ->
++      manager.getDevices(AudioManager.GET_DEVICES_INPUTS).singleOrNull { it.type == selected }
++    }
++    if (recorder.preferredDevice?.id != source?.id) {
++      try {
++        recorder.setPreferredDevice(source)
++      } catch (_: IllegalArgumentException) {
++        // It may have disappeared between enumeration and selection.
++        recorder.setPreferredDevice(null)
++      }
++    }
++  }
++
 +  fun selectSpeaker(manager: AudioManager, enabled: Boolean) {
 +    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
 +      if (!enabled) {
++        val current = manager.communicationDevice
++        // Preserve an already selected external route. A2DP is media-only.
++        if (current != null && current.type != AudioDeviceInfo.TYPE_BUILTIN_EARPIECE &&
++          current.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER) return
++        val headset = manager.availableCommunicationDevices.firstOrNull(::isBluetooth)
++        try {
++          if (headset != null && manager.setCommunicationDevice(headset)) return
++        } catch (_: IllegalArgumentException) {
++          // A concurrent disconnect must not take down capture.
++        }
 +        manager.clearCommunicationDevice()
 +        return
 +      }
@@ -572,19 +648,27 @@ index 8ecdcc126876853204ba8b92ec4ccfaef6faadb0..528076dcad4f34322759e6d65d83d7d9
 +    }
 +  }
 +
-+  fun observe(manager: AudioManager, onChange: () -> Unit): () -> Unit {
++  fun observe(manager: AudioManager, recorder: AudioRecord, onChange: (Boolean) -> Unit): () -> Unit {
 +    val main = Handler(Looper.getMainLooper())
-+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-+      val listener = AudioManager.OnCommunicationDeviceChangedListener { onChange() }
++    val input = AudioRouting.OnRoutingChangedListener { onChange(false) }
++    val devices = object : AudioDeviceCallback() {
++      override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) =
++        onChange(addedDevices.any(::isBluetooth))
++      override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) =
++        onChange(removedDevices.any(::isBluetooth))
++    }
++    val removeOutput: (() -> Unit)? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
++      val listener = AudioManager.OnCommunicationDeviceChangedListener { onChange(false) }
 +      manager.addOnCommunicationDeviceChangedListener({ command -> main.post(command) }, listener)
-+      return { manager.removeOnCommunicationDeviceChangedListener(listener) }
++      ({ manager.removeOnCommunicationDeviceChangedListener(listener) })
++    } else null
++    manager.registerAudioDeviceCallback(devices, main)
++    recorder.addOnRoutingChangedListener(input, main)
++    return {
++      recorder.removeOnRoutingChangedListener(input)
++      manager.unregisterAudioDeviceCallback(devices)
++      removeOutput?.invoke()
 +    }
-+    val listener = object : AudioDeviceCallback() {
-+      override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) = onChange()
-+      override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) = onChange()
-+    }
-+    manager.registerAudioDeviceCallback(listener, main)
-+    return { manager.unregisterAudioDeviceCallback(listener) }
 +  }
 +}
 diff --git a/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt b/android/src/main/java/expo/modules/audio/BaseAudioPlayer.kt
