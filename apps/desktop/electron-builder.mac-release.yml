@@ -7,6 +7,7 @@ mac:
   notarize: false
   # Preserve these helpers' own signatures instead of granting Electron entitlements.
   signIgnore:
+    - /Contents/Resources/comic-ocr/darwin-arm64/comic-ocr$
     - /Contents/Resources/backend/noquitlingo-(backend|dictionary-service)$
     - /Contents/Resources/mdict/darwin/arm64/mdict-host$
 dmg:

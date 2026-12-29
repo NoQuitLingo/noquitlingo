@@ -20,7 +20,8 @@ export function invalidateWebOcrResults() {
   void getWebClientCache().invalidate(["ocr-result"]);
 }
 
-export type PageOcrRequestOptions = RequestInit & PageOcrReadOptions;
+export type PageOcrRequestOptions = RequestInit &
+  PageOcrReadOptions & { languageHint?: string };
 
 export async function readWebPageOcr(
   sourceId: string,
@@ -29,7 +30,8 @@ export async function readWebPageOcr(
   options: PageOcrRequestOptions = {},
 ) {
   const runtime = captureWebOcrRuntime();
-  const { onCached, onLive, onExpired, signal, ...init } = options;
+  const { onCached, onLive, onExpired, signal, languageHint, ...init } =
+    options;
   const result = await readPageOcr(
     getWebClientCache(),
     (path, request) => {
@@ -39,7 +41,7 @@ export async function readWebPageOcr(
         headers.set(name, value);
       return authFetch(path, { ...init, ...request, headers });
     },
-    { sourceId, pageIndex, documentRevision },
+    { sourceId, pageIndex, documentRevision, languageHint },
     {
       signal,
       onCached: (response) => {

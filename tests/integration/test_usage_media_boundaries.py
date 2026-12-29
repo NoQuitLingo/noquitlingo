@@ -841,7 +841,7 @@ async def test_ocr_dimensions_and_pages_funded_before_actual_submission(
         "ocr",
         "paddle_official",
         "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs",
-        "PaddleOCR-VL-1.6",
+        "PaddleOCR-VL-1.8",
         "ocr_page_v1",
         ["pages"],
         protocol="ocr_page",

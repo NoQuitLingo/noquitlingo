@@ -119,6 +119,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      "@noquitlingo/api":
+        specifier: workspace:*
+        version: link:../../packages/api
       "@noquitlingo/i18n":
         specifier: workspace:*
         version: link:../../packages/i18n

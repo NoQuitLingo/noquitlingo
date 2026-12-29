@@ -187,8 +187,9 @@ Page rules:
 
 - Supported target kind is `page` only.
 - Canonical target identity is the same stable source id plus a 0-based page index from `metadata.page_refs`.
-- The page trigger is `manual_current_target`. Whole-comic jobs use the separate
+- The page trigger is `manual_current_target`. Server whole-comic jobs use the separate
   `manual_item_batch` trigger and require `features.ocr.comic_item_jobs`.
+- [Desktop device scans](content-ocr-runtime.md#desktop-contract) are explicit local actions. They use the same page identity and reader geometry. Whole-book device scans do not create server jobs. Local word lookup uses a linked dictionary and does not submit selection events to the server.
 - OCR results may render an image overlay only when normalized geometry is trusted in original-image pixel coordinates.
 - Region/line OCR must use a token chooser before dictionary lookup; direct word taps require provider-backed word geometry.
 - OCR lookup logging starts only after an explicit token or phrase selection and uses the real Comic `source_type` / `source_id` provenance.
@@ -214,6 +215,16 @@ Endpoint:
 ```http
 GET /api/content/asset?source_id=comic:{item_id}:0&path=pages/{index}
 ```
+
+For desktop OCR of an admitted managed comic, include `original=true` and
+`document_revision=sha256:<64 lowercase hex>` on this page request. Accept
+only HTTP 200 with `X-Content-Original-Revision` equal to the requested
+revision. An older server may ignore the flag and return an optimized page.
+Reject responses missing this confirmation. The original stream uses a
+verified page lease and private no-store delivery, without the display cache
+key. Covers, unmanaged archives and arbitrary asset paths are excluded.
+The helper accepts JPEG, PNG, WebP, GIF or BMP up to 50 MiB, 40 million pixels
+and 65,535 pixels per dimension. A smaller configured page byte limit applies.
 
 Rules:
 

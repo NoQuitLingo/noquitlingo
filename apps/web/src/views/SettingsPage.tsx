@@ -139,6 +139,7 @@ import { DictionaryImportPanel } from "./settings/DictionaryImportPanel";
 import { ClientCacheSettingsPanel } from "./settings/ClientCacheSettingsPanel";
 import { AssistantBetaSettings } from "./settings/AssistantBetaSettings";
 import { NanoPreparationRow } from "./settings/NanoPreparationRow";
+import { ComicOcrSettings } from "./settings/ComicOcrSettings";
 import { PodcastTranscriptionSettings } from "./settings/PodcastTranscriptionSettings";
 import { UsageAnalyticsPanel } from "./settings/UsageAnalyticsPanel";
 import { AiPermissionsPanel } from "./settings/AiPermissionsPanel";
@@ -832,6 +833,7 @@ const SettingsPage = () => {
   const betaOptInAvailable = useBetaOptInAvailable();
   const podcastAudioRelayAllowed = usePodcastAudioRelayAllowed();
   const podcastTranscription = getDesktopPodcastTranscription();
+  const comicOcr = window.noQuitLingoDesktop?.comicOcr;
   const profileRevalidationStartedRef = useRef(false);
   const [desktopInfoLoading, setDesktopInfoLoading] = useState(true);
   const [desktopInfo, setDesktopInfo] = useState<DesktopRuntimeInfo | null>(
@@ -2957,6 +2959,10 @@ const SettingsPage = () => {
                       className="bg-surface-card border border-border rounded-lg px-4 py-2 text-sm text-text-primary focus:outline-none focus:border-action-primary-bg w-full md:w-[22rem] max-w-full font-mono"
                     />
                   </SettingsRow>
+                ) : null}
+
+                {comicOcr && !desktopRuntime?.loading ? (
+                  <ComicOcrSettings api={comicOcr} />
                 ) : null}
               </SettingsSection>
             ) : null}

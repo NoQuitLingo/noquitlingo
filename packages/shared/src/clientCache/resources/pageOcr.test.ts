@@ -129,6 +129,23 @@ describe("completed page OCR resource", () => {
     expect(() => projectPageOcrResponse(input, identity)).toThrow();
   });
 
+  it("retains only the exact language-qualified v1 normalizer for the manifest", () => {
+    const tagged = { ...identity, languageHint: "en" };
+    const input = ready();
+    input.result.normalization_signature = "content-ocr-normalizer:v1:lang=en";
+    const projected = projectPageOcrResponse(input, tagged);
+    expect(projected.result?.normalization_signature).toBe(
+      input.result.normalization_signature,
+    );
+    expect(pageOcrResource(vi.fn(), tagged).validate(projected)).toBe(true);
+    expect(() => projectPageOcrResponse(input, identity)).toThrow();
+    expect(() =>
+      projectPageOcrResponse(input, { ...identity, languageHint: "ja" }),
+    ).toThrow();
+    input.result.normalization_signature = "content-ocr-normalizer:v2:lang=en";
+    expect(() => projectPageOcrResponse(input, tagged)).toThrow();
+  });
+
   it("validates no_text and PDF with the same exact page contract", () => {
     const input = ready();
     input.status = input.result.status = "no_text";

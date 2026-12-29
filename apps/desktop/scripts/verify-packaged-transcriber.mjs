@@ -1,13 +1,52 @@
+import { execFileSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { readdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { listPackage } from "@electron/asar";
 import { transcriberTarget } from "../src/main/podcastTranscription/native/platform.mjs";
 
+export function verifyComicHelper(dir, platform, runProbe = false) {
+  const helper = platform === "win32" ? "comic-ocr.exe" : "comic-ocr";
+  const expected = [
+    "Apache-2.0.txt",
+    "MODEL-NOTICES.txt",
+    "RUST-NOTICES.txt",
+    helper,
+  ];
+  assert.deepEqual(readdirSync(dir).sort(), expected.sort());
+  for (const file of expected) {
+    const stat = statSync(join(dir, file));
+    assert(
+      stat.isFile() && stat.size,
+      `Invalid packaged comic OCR file: ${file}`,
+    );
+    if (file === helper && platform !== "win32") assert(stat.mode & 0o111);
+  }
+  // Only launch a freshly built binary. Static .deb inspection must not run
+  // anything from the archive, which might target another CPU architecture.
+  if (runProbe) {
+    assert.equal(
+      execFileSync(join(dir, helper), ["--version"], {
+        encoding: "utf8",
+        timeout: 15000,
+      }).trim(),
+      "comic-ocr 0.1.0",
+    );
+  }
+}
+
 // Check the actual artifact without requiring a local native build to inspect it.
-export function verifyPackagedTranscriber(resources, platform, arch) {
+export function verifyPackagedTranscriber(
+  resources,
+  platform,
+  arch,
+  { runProbe = false } = {},
+) {
   const target = transcriberTarget(platform, arch);
   assert(target, `Unsupported packaged transcriber: ${platform}-${arch}`);
+  const comic = join(resources, "comic-ocr");
+  assert.deepEqual(readdirSync(comic), [target.folder]);
+  verifyComicHelper(join(comic, target.folder), platform, runProbe);
   const root = join(resources, "podcast-transcriber");
   assert.deepEqual(readdirSync(root), [target.folder]);
   const worker = join(root, target.folder);
@@ -48,7 +87,7 @@ export function verifyPackagedTranscriber(resources, platform, arch) {
   }
   for (const path of listPackage(join(resources, "app.asar"))) {
     assert.doesNotMatch(path, weights, `Unexpected bundled model: ${path}`);
-    assert.doesNotMatch(path, /[/\\]podcast-transcriber[/\\]/);
+    assert.doesNotMatch(path, /[/\\](podcast-transcriber|comic-ocr)[/\\]/);
   }
   return worker;
 }
@@ -65,6 +104,7 @@ export function afterPack({ appOutDir, electronPlatformName, packager }) {
     packager.getResourcesDir(appOutDir),
     process.platform,
     process.arch,
+    { runProbe: true },
   );
   const staged = join(
     packager.projectDir,

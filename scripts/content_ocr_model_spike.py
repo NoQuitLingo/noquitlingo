@@ -27,7 +27,14 @@ ARCHIVE_EXTENSIONS = {".cbz", ".zip", ".epub"}
 UNSUPPORTED_ARCHIVE_EXTENSIONS = {".cbr", ".rar"}
 SANITIZED_RAW_SKIP_KEYS = {"img", "input_img", "output_img"}
 API_JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
-API_MODEL = "example-test-token-e5f33c38aade"  # gitleaks:allow -- public model identifier
+API_MODEL = "PaddleOCR-VL-1.8"
+API_PROVIDER = "paddleocr-vl-1-8-official-api"
+LOCAL_VL_PIPELINES = {
+    "paddleocr-vl": "v1.8",
+    "paddleocr-vl-1-8": "v1.8",
+    "paddleocr-vl-1-6": "v1.6",
+    "paddleocr-vl-1": "v1",
+}
 
 
 def sanitize_artifact_string(value: str) -> str:
@@ -151,7 +158,7 @@ def load_env_value(name: str) -> str | None:
     return None
 
 
-def official_vl16_api_payload() -> dict[str, Any]:
+def official_vl_api_payload() -> dict[str, Any]:
     return {
         "markdownIgnoreLabels": [
             "header",
@@ -165,6 +172,7 @@ def official_vl16_api_payload() -> dict[str, Any]:
         "useDocOrientationClassify": False,
         "useDocUnwarping": False,
         "useLayoutDetection": True,
+        "useLayoutDeform": False,
         "useChartRecognition": False,
         "useSealRecognition": True,
         "useOcrForImageBlock": True,
@@ -573,23 +581,14 @@ def official_vl16_python_omitted_keys() -> list[str]:
     return ["merge_tables", "relevel_titles", "restructure_pages"]
 
 
-def create_paddleocr_vl(pipeline_version: str = "v1", init_kwargs: dict[str, Any] | None = None) -> Any:
+def create_paddleocr_vl(pipeline_version: str = "v1.8", init_kwargs: dict[str, Any] | None = None) -> Any:
     try:
         from paddleocr import PaddleOCRVL  # type: ignore
     except Exception as exc:  # pragma: no cover - local spike diagnostics
         raise RuntimeError(f"PaddleOCRVL import failed: {exc}") from exc
 
-    errors: list[str] = []
-    kwargs = init_kwargs or {}
-    constructors = [lambda: PaddleOCRVL(pipeline_version=pipeline_version, **kwargs)]
-    if not kwargs:
-        constructors.append(lambda: PaddleOCRVL())
-    for constructor in constructors:
-        try:
-            return constructor()
-        except Exception as exc:
-            errors.append(str(exc))
-    raise RuntimeError("PaddleOCRVL initialization failed: " + " | ".join(errors))
+    # Never label a run as an older baseline after retrying on the default model.
+    return PaddleOCRVL(pipeline_version=pipeline_version, **(init_kwargs or {}))
 
 
 def extract_text_fragments(value: Any, fragments: list[str] | None = None) -> list[str]:
@@ -790,7 +789,7 @@ def require_requests() -> Any:
 def submit_official_api_job(sample: ExtractedSample, token: str, timeout_seconds: int) -> tuple[str, dict[str, Any]]:
     requests = require_requests()
     headers = {"Authorization": f"bearer {token}"}
-    data = {"model": API_MODEL, "optionalPayload": json.dumps(official_vl16_api_payload(), ensure_ascii=False)}
+    data = {"model": API_MODEL, "optionalPayload": json.dumps(official_vl_api_payload(), ensure_ascii=False)}
     with sample.image_path.open("rb") as handle:
         response = requests.post(
             API_JOB_URL,
@@ -984,7 +983,7 @@ def normalize_official_api_result(records: list[dict[str, Any]], sample: Extract
         "text": text,
         "regions": regions,
         "diagnostics": {
-            "provider": "example-test-token-d866a5fef538",
+            "provider": API_PROVIDER,
             "latency_ms": round(latency_ms, 1),
             "dropped_items": 0,
             "preprocessing": [],
@@ -998,7 +997,7 @@ def normalize_official_api_result(records: list[dict[str, Any]], sample: Extract
 
 def save_official_api_outputs(records: list[dict[str, Any]], output_dir: Path, sample_id: str, timeout_seconds: int) -> None:
     requests = require_requests()
-    sample_output_dir = output_dir / "api-output" / "example-test-token-d866a5fef538" / sample_id
+    sample_output_dir = output_dir / "api-output" / API_PROVIDER / sample_id
     sample_output_dir.mkdir(parents=True, exist_ok=True)
     page_num = 0
     for record in records:
@@ -1044,7 +1043,7 @@ def run_official_api(sample: ExtractedSample, output_dir: Path, args: argparse.N
     raw_result = {
         "job_url": API_JOB_URL,
         "model": API_MODEL,
-        "optional_payload": official_vl16_api_payload(),
+        "optional_payload": official_vl_api_payload(),
         "job_id": job_id,
         "submit_response": submit_payload,
         "done_response": done_payload,
@@ -1111,11 +1110,11 @@ def run(args: argparse.Namespace) -> int:
         manifest["vl16_official_init_kwargs"] = official_vl16_init_kwargs()
         manifest["vl16_official_predict_kwargs"] = official_vl16_predict_kwargs()
         manifest["vl16_official_python_omitted_keys"] = official_vl16_python_omitted_keys()
-    if args.provider == "example-test-token-d866a5fef538":
+    if args.provider == API_PROVIDER:
         manifest["official_api"] = {
             "job_url": API_JOB_URL,
             "model": API_MODEL,
-            "optional_payload": official_vl16_api_payload(),
+            "optional_payload": official_vl_api_payload(),
             "token_source": "BAIDU_AISTUDIO_ACCESS_TOKEN",
         }
     provider_instance = None
@@ -1130,12 +1129,22 @@ def run(args: argparse.Namespace) -> int:
             provider_instance = create_easyocr()
         except Exception as exc:  # pragma: no cover - local spike diagnostics
             provider_init_error = str(exc)
-    elif args.provider in {"paddleocr-vl", "paddleocr-vl-1-6", "example-test-token-6a3b41e99473"}:
+    elif args.provider in LOCAL_VL_PIPELINES:
         try:
-            provider_instance = create_paddleocr_vl(
-                "v1.6" if args.provider in {"paddleocr-vl-1-6", "example-test-token-6a3b41e99473"} else "v1",
-                official_vl16_init_kwargs() if args.vl16_official_payload else None,
-            )
+            version = LOCAL_VL_PIPELINES[args.provider]
+            init_kwargs = official_vl16_init_kwargs() if args.vl16_official_payload else {}
+            if version in {"v1.6", "v1.8"}:
+                init_kwargs.update(
+                    use_layout_detection=True,
+                    use_doc_orientation_classify=False,
+                    use_doc_unwarping=False,
+                    use_ocr_for_image_block=True,
+                    format_block_content=True,
+                    use_queues=False,
+                )
+            if version == "v1.8":
+                init_kwargs["use_layout_deform"] = False
+            provider_instance = create_paddleocr_vl(version, init_kwargs)
         except Exception as exc:  # pragma: no cover - local spike diagnostics
             provider_init_error = str(exc)
 
@@ -1197,7 +1206,7 @@ def run(args: argparse.Namespace) -> int:
                 }
             except Exception as exc:  # pragma: no cover - local spike diagnostics
                 sample_record["providers"][args.provider] = {"status": "failed", "error": str(exc)}
-        elif args.provider in {"paddleocr-vl", "paddleocr-vl-1-6", "example-test-token-6a3b41e99473"}:
+        elif args.provider in LOCAL_VL_PIPELINES:
             try:
                 if provider_instance is None:
                     raise RuntimeError(provider_init_error or "PaddleOCR-VL initialization failed")
@@ -1225,7 +1234,7 @@ def run(args: argparse.Namespace) -> int:
                 }
             except Exception as exc:  # pragma: no cover - local spike diagnostics
                 sample_record["providers"][args.provider] = {"status": "failed", "error": str(exc)}
-        elif args.provider == "example-test-token-d866a5fef538":
+        elif args.provider == API_PROVIDER:
             try:
                 normalized, raw_result = run_official_api(sample, output_dir, args)
                 raw_path = output_dir / "raw" / args.provider / f"{sample.candidate.sample_id}.json"
@@ -1266,17 +1275,15 @@ def parse_args() -> argparse.Namespace:
         choices=[
             "paddleocr",
             "easyocr",
-            "paddleocr-vl",
-            "paddleocr-vl-1-6",
-            "example-test-token-6a3b41e99473",
-            "example-test-token-d866a5fef538",
+            *LOCAL_VL_PIPELINES,
+            API_PROVIDER,
         ],
         default=None,
     )
     parser.add_argument(
         "--vl16-official-payload",
         action="store_true",
-        help="Use the PaddleOCR-VL 1.6 parameter preset copied from the official API payload",
+        help="Compare with the historical 1.6 API tuning preset on the selected local model",
     )
     parser.add_argument("--api-timeout-seconds", type=int, default=1800)
     parser.add_argument("--api-request-timeout-seconds", type=int, default=120)

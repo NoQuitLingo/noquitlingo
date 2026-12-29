@@ -25,16 +25,21 @@ async function fixture(t, fetch, statfs = files.statfs, platform = "win32") {
     "node:path": path,
     "./native/platform.mjs": runtimePlatform,
   };
-  const { PodcastModels, modelCatalog, modelsOverlap } = loadDesktopTs(
-    "main/podcastTranscription/models.ts",
+  const filesRuntime = loadDesktopTs(
+    "main/modelFiles.ts",
     {
       ...dependencies,
-      "./huggingFaceCache": loadDesktopTs(
+      "./podcastTranscription/huggingFaceCache": loadDesktopTs(
         "main/podcastTranscription/huggingFaceCache.ts",
         dependencies,
         globals,
       ),
     },
+    globals,
+  );
+  const { PodcastModels, modelCatalog, modelsOverlap } = loadDesktopTs(
+    "main/podcastTranscription/models.ts",
+    { ...dependencies, "../modelFiles": filesRuntime },
     globals,
   );
   // Substitute the three bytes "abc" only in this test's isolated module.

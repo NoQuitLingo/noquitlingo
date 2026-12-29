@@ -76,6 +76,7 @@ DIAGNOSTIC_EXPOSE_HEADERS = [
     "X-NoQuitLingo-Local-Retention",
     "X-NoQuitLingo-Content-Key",
     "X-NoQuitLingo-Content-Revision",
+    "X-Content-Original-Revision",
     "Content-Length",
     "Content-Range",
     "Accept-Ranges",

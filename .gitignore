@@ -107,6 +107,7 @@ apps/mobile/build-*.apk
 
 # Generated native desktop sidecars (built per platform/architecture).
 /apps/desktop/resources/podcast-transcriber/
+/apps/desktop/resources/comic-ocr/
 /apps/desktop/resources/backend/noquitlingo-backend
 /apps/desktop/resources/backend/noquitlingo-dictionary-service
 /apps/desktop/resources/backend/noquitlingo-backend.exe

@@ -287,8 +287,11 @@ class ContentOcrService:
                 db, user_id=user_id, resolved=resolved
             )
             await self._close_db_before_provider_work(db)
+            # Provider creation is lazy and does not load a model. Respect an
+            # injected provider as well as the configured provider for jobs.
+            provider = getattr(self._get_ocr_provider(), "paddle_vl_provider", None)
             if stored is not None and can_reuse_paddle_vl_result(
-                stored.engine_signature
+                stored.engine_signature, provider=provider
             ):
                 await self._cache_store.set(cache_key, stored)
                 return ContentOcrResponse(
@@ -299,7 +302,7 @@ class ContentOcrService:
                 )
             cached = await self._cache_store.get(cache_key)
             if cached is not None and can_reuse_paddle_vl_result(
-                cached.engine_signature
+                cached.engine_signature, provider=provider
             ):
                 return ContentOcrResponse(
                     status=cached.status,

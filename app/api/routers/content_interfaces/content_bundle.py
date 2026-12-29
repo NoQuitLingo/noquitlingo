@@ -1093,12 +1093,20 @@ async def get_content_asset(
     if_range: str | None = Header(default=None, alias="If-Range"),
     managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
     read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
+    original: bool = False,
 ):
     """Return asset bytes for a source item (image/audio dependent on provider)."""
     parsed = parse_source_id(source_id)
     if not parsed:
         raise HTTPException(status_code=400, detail="Invalid source_id format")
     normalized_range_header = range_header if isinstance(range_header, str) else None
+
+    if original:
+        if parsed.source_type != SourceType.COMIC.value:
+            raise HTTPException(
+                status_code=400, detail="Original requires a comic page"
+            )
+        managed_comic_read.validate_original_request(path, document_revision)
 
     if parsed.source_type == SourceType.COMIC.value:
         managed_id = (
@@ -1118,6 +1126,10 @@ async def get_content_asset(
                 path=path,
             )
             await _close_content_db_session_before_file_work(db)
+            if original:
+                return await managed_comic_read.comic_original_response(
+                    managed_files, read, is_head=is_head
+                )
             if path in {"cover-thumb", "cover-large"}:
                 return await managed_byte_response(
                     read.image,
@@ -1144,6 +1156,9 @@ async def get_content_asset(
                     if isinstance(if_none_match, str)
                     else None,
                 )
+        if original:
+            # The legacy display path may reopen an archive or optimize a page.
+            raise managed_comic_read.comic_error("content.not_found", 404)
         if path == "cover-thumb":
             cover_metadata = await get_indexed_comic_cover_thumbnail_metadata(
                 db,
@@ -1471,6 +1486,7 @@ async def head_content_asset(
     if_range: str | None = Header(default=None, alias="If-Range"),
     managed_files: Annotated[ManagedFiles | None, Depends(get_managed_files)] = None,
     read_stack: Annotated[AsyncExitStack, Depends(get_content_read_stack)] = None,
+    original: bool = False,
 ):
     return await get_content_asset(
         source_id,
@@ -1479,6 +1495,7 @@ async def head_content_asset(
         range_header=range_header,
         user_id=user_id,
         db=db,
+        original=original,
         is_head=True,
         session_factory=session_factory,
         if_none_match=if_none_match,

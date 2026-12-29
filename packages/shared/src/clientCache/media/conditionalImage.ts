@@ -137,49 +137,12 @@ export async function fetchConditionalImage(options: {
               throw new CacheReadError("delivery-terminal");
             return { status: "not-modified", cacheable, ...validators };
           }
-          let bytes: Uint8Array;
-          if (response.body?.getReader) {
-            const reader = response.body.getReader();
-            const chunks: Uint8Array[] = [];
-            let size = 0;
-            let cancellation: Promise<void> | undefined;
-            const abort = () => {
-              cancellation ??= reader.cancel().catch(() => undefined);
-            };
-            signal.addEventListener("abort", abort, { once: true });
-            try {
-              while (true) {
-                const part = await reader.read();
-                if (signal.aborted) throw new CacheReadError("obsolete");
-                if (part.done) break;
-                size += part.value.byteLength;
-                if (size > limits.maxEntryBytes) {
-                  abort();
-                  throw new CacheReadError("invalid-response");
-                }
-                chunks.push(part.value);
-              }
-              bytes = new Uint8Array(size);
-              let offset = 0;
-              for (const chunk of chunks) {
-                bytes.set(chunk, offset);
-                offset += chunk.byteLength;
-              }
-            } catch (error) {
-              if (imageSession.managed) abort();
-              throw error;
-            } finally {
-              signal.removeEventListener("abort", abort);
-              if (imageSession.managed) await cancellation;
-              reader.releaseLock();
-            }
-          } else {
-            // Legacy native fetch has no streaming body. Do not buffer an unbounded
-            // response without a declared length; direct-image fallback remains usable.
-            if (length === null) throw new CacheReadError("unavailable");
-            bytes = new Uint8Array(await response.arrayBuffer());
-          }
-          if (signal.aborted) throw new CacheReadError("obsolete");
+          const bytes = await readBoundedImageBytes(
+            response,
+            signal,
+            limits.maxEntryBytes,
+            imageSession.managed,
+          );
           const mime = sniffCachedImage(bytes, limits);
           const declared = response.headers
             .get("Content-Type")
@@ -241,4 +204,60 @@ export async function fetchConditionalImage(options: {
       ? cacheReadErrorForStatus(status)
       : new CacheReadError("unavailable");
   }
+}
+
+/** Shared transport bound for raster cache reads and transient native originals.
+ * Callers validate the transport, length headers, and allowed formats separately. */
+export async function readBoundedImageBytes(
+  response: Response,
+  signal: AbortSignal,
+  maxEntryBytes: number,
+  managed = false,
+) {
+  let bytes: Uint8Array;
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    let cancellation: Promise<void> | undefined;
+    const abort = () => {
+      cancellation ??= reader.cancel().catch(() => undefined);
+    };
+    signal.addEventListener("abort", abort, { once: true });
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (signal.aborted) throw new CacheReadError("obsolete");
+        if (part.done) break;
+        size += part.value.byteLength;
+        if (size > maxEntryBytes) {
+          abort();
+          throw new CacheReadError("invalid-response");
+        }
+        chunks.push(part.value);
+      }
+      bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+    } catch (error) {
+      if (managed) abort();
+      throw error;
+    } finally {
+      signal.removeEventListener("abort", abort);
+      if (managed) await cancellation;
+      reader.releaseLock();
+    }
+  } else {
+    // Legacy native fetch has no streaming body. Do not buffer an unbounded
+    // response without a declared length; direct-image fallback remains usable.
+    if (!response.headers.has("Content-Length"))
+      throw new CacheReadError("unavailable");
+    bytes = new Uint8Array(await response.arrayBuffer());
+  }
+  if (signal.aborted) throw new CacheReadError("obsolete");
+
+  return bytes;
 }

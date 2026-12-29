@@ -279,7 +279,9 @@ async def scan_with_usage(provider, image, media_type, **kwargs):
     runtime = get_usage_runtime()
     if not runtime.hosted:
         return await provider.scan_image(image, media_type, **kwargs)
+    from app.services.content.ocr.paddle_vl_normalizer import PADDLE_VL_MODEL
     from app.services.content.ocr.paddle_vl_official_api import (
+        API_JOB_URL,
         PaddleOcrVlOfficialApiProvider,
     )
     from app.services.content.ocr.paddle_vl_local import PaddleOcrVlLocalProvider
@@ -287,11 +289,11 @@ async def scan_with_usage(provider, image, media_type, **kwargs):
     if isinstance(provider, PaddleOcrVlOfficialApiProvider):
         binding = (
             "paddle_official",
-            "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs",
-            "PaddleOCR-VL-1.6",
+            API_JOB_URL,
+            PADDLE_VL_MODEL,
         )
     elif isinstance(provider, PaddleOcrVlLocalProvider):
-        binding = ("paddle_local", "local://ocr/paddle", "PaddleOCR-VL-1.6")
+        binding = ("paddle_local", "local://ocr/paddle", PADDLE_VL_MODEL)
     else:
         raise usage_error("temporarily_unavailable", feature="ocr")
     name, endpoint, model = binding

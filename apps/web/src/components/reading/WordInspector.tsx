@@ -94,7 +94,7 @@ interface DictionarySourcePayload {
 
 interface InspectorData extends Pick<
   SharedInspectorData,
-  "lookupOwnership" | "learningLanguage"
+  "lookupOwnership" | "learningLanguage" | "dictionaryReason"
 > {
   word?: string;
   lookupPolicy?: "local-only" | "selected-online";
@@ -936,8 +936,17 @@ const LexicalWordInspector = ({
   const activeSourceReadFailed =
     sourceReadFailed(activeDictionarySource) &&
     !usableDefinitions.some((tab) => tab.key === effectiveTab);
+  const missingComicDictionary =
+    lookupSourceMeta?.sourceType === "comic" &&
+    typedInspectorData?.lookupPolicy === "local-only" &&
+    typedInspectorData.dictionaryReason === "missing_resource" &&
+    !typedInspectorData.sources?.length &&
+    lookupReadFailed &&
+    !waitingForDictionary;
   const showDictionaryFailure =
-    !waitingForDictionary && (lookupReadFailed || activeSourceReadFailed);
+    !missingComicDictionary &&
+    !waitingForDictionary &&
+    (lookupReadFailed || activeSourceReadFailed);
   const htmlActive =
     activeDictionarySource?.body?.kind === "html" &&
     activeDictionarySource?.source?.origin === "device";
@@ -1612,6 +1621,21 @@ const LexicalWordInspector = ({
                   ) : null,
                 )}
               </div>
+            </div>
+          ) : missingComicDictionary ? (
+            <div className="flex flex-col items-center justify-center gap-3 p-8 text-center text-sm text-text-secondary">
+              <BookOpen
+                aria-hidden="true"
+                className="h-8 w-8 text-text-muted"
+              />
+              <p role="status">{t("dictionary:lookup.noLocal")}</p>
+              <a
+                href="/settings/device-dictionaries"
+                onClick={onClose}
+                className="rounded px-3 py-2 font-medium text-action-primary-bg hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+              >
+                {t("common:actions.openSettings")}
+              </a>
             </div>
           ) : typedInspectorData?.dictionaryState ===
             "unavailable" ? null : dictionaryUnavailable ? (

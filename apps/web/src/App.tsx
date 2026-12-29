@@ -14,6 +14,7 @@ import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";
 import { LibraryHubShell } from "./components/library/LibraryHubShell";
 import { FeatureRoute } from "./components/FeatureRoute";
 import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
+import { resetDeviceComicBatch } from "./views/comic/deviceComicBatch";
 import { resetWebComicOcrRuntime } from "./api/comic";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import { AnalyticsRuntimeHost } from "./telemetry/AnalyticsRuntimeHost";
@@ -216,7 +217,10 @@ function BooksLibraryRoute() {
 function AppRoutes() {
   const comicsEnabled = useFeatureEnabled("comics", "comic-ocr-runtime");
   useEffect(() => {
-    if (!comicsEnabled) resetWebComicOcrRuntime();
+    if (!comicsEnabled) {
+      resetWebComicOcrRuntime();
+      resetDeviceComicBatch();
+    }
   }, [comicsEnabled]);
   const { pathname } = useLocation();
   const isDev = import.meta.env.DEV;

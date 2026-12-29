@@ -13,7 +13,7 @@ description: Use when configuring, packaging, deploying, or debugging Content OC
 `provider_factory.py` selects providers and `content_ocr_service.py` owns scans.
 API routes delegate to this package and the App-owned OCR runtime.
 
-For new scans the [account snapshot](api-client.md#backend-capabilities) must
+For new server scans the [account snapshot](api-client.md#backend-capabilities) must
 offer `features.ocr.state === "available"`; whole-comic jobs additionally require
 `comic_item_jobs === true`. Do not embed server provider details in document
 metadata. The backend checks account access and provider configuration before
@@ -103,20 +103,23 @@ HTTP bytes and projected regions/text, in addition to per-domain/total quotas.
 
 Paddle's engine signature includes `paddle-vl-parser:v2` for inert plain-text
 extraction from formatted/table blocks. New explicit scans (including jobs)
-reuse Paddle results only when this parser signature matches; both durable and
-in-memory old results require reacquisition. Status reads still return historical
-saved evidence unchanged. The existing engine-signature uniqueness key saves a
-new parser result alongside old evidence; do not delete rows or rewrite saved
-text to repair normalization. Keep both Paddle providers and scan-cache admission
-on the same parser version when this representation changes.
+reuse only a result from the requested provider, model and parser version.
+Local CPU and GPU share the same provider. The API has a separate identity.
+Both the memory and database checks reject 1.6 results, including those with
+the current parser suffix. Status reads still return historical evidence.
+A failed rescan leaves the last completed result available. The existing
+engine-signature uniqueness key saves new results alongside old evidence.
+Do not delete rows or rewrite saved text to repair normalization. Keep both
+Paddle providers and scan-cache admission on the same parser version when this
+representation changes.
 
 Consumer rollout and device acceptance remain tracked in the implementation
 plan; this contract alone does not demonstrate Web/Mobile cache-first rendering.
 
 `CONTENT_OCR_PROVIDER` is the main provider switch.
 
-- `local`: in-process PaddleOCR-VL 1.6 Python provider. It lazy-imports Paddle only on scan, prefers GPU when available, falls back to CPU, and never calls remote OCR automatically.
-- `official_api`: explicit remote PaddleOCR-VL Official API provider. Requires `BAIDU_AISTUDIO_ACCESS_TOKEN`; current page images are sent to the provider.
+- `local`: in-process PaddleOCR-VL 1.8 Python provider. It lazy-imports Paddle only on scan, prefers GPU when available, falls back to CPU, and never calls remote OCR automatically.
+- `official_api`: explicit remote AI Studio PaddleOCR-VL 1.8 provider. Requires `BAIDU_AISTUDIO_ACCESS_TOKEN`; current page images are sent to the provider.
 - `disabled`: OCR is intentionally off and scan requests should return HTTP 503 with an actionable message.
 - `fake`: test/dev only. Do not document as a normal user-facing mode.
 
@@ -140,7 +143,7 @@ GPU users should install manually according to the PaddlePaddle hardware/CUDA ma
 ```powershell
 uv sync
 uv pip install paddlepaddle-gpu==3.2.1 -i https://www.paddlepaddle.org.cn/packages/stable/cu126/
-uv pip install -U "paddleocr[doc-parser]>=3.6.0"
+uv pip install -U "paddleocr[doc-parser]>=3.8.0,<3.9.0"
 ```
 
 Do not install both `paddlepaddle` and `paddlepaddle-gpu` in the same environment.
@@ -175,7 +178,10 @@ Region IDs, reading order and block geometry remain provider-owned; per-row line
 reuse that geometry rather than inventing cell boxes. Plain `text` blocks remain
 verbatim, including angle-bracket English comparisons and literal markup prose.
 
-- Full pipeline = layout analysis + VLM recognition.
+- The local CPU extra uses Python 3.13, PaddleOCR and PaddleX 3.8.x, and PaddlePaddle 3.2.1. Set the [pipeline version](https://www.paddleocr.ai/main/en/version3.x/pipeline_usage/PaddleOCR-VL.html) to `v1.8` to select PP-DocLayoutV4 and PaddleOCR-VL-1.8-0.9B.
+- Both providers recognize text in image blocks. Keep document rotation, unwarping and layout deformation off so the reader can use the original page coordinates.
+- The optional diagnostic `scripts/content_ocr_model_spike.py` accepts `--provider paddleocr-vl-1-8` or `--provider paddleocr-vl-1-6` for a local comparison. Use only authorized samples. The explicit `--provider paddleocr-vl-1-8-official-api` option uploads those pages.
+- To roll back, restore the previous backend build and its matching usage profile. Keep existing result rows.
 - vLLM/SGLang/FastDeploy service modes only move the VLM recognition stage to a service; layout analysis still runs in the PaddleOCR client environment.
 - Running the VLM component alone is not equivalent to full PaddleOCR-VL.
 - CLI `-i` can accept a single image, URL, image directory, or PDF.
@@ -194,11 +200,31 @@ shared pipeline must not be reused concurrently by a following request.
 
 ## Desktop Contract
 
-Packaged desktop uses a PyInstaller backend sidecar. That sidecar cannot be repaired by asking users to run `uv pip install` after installation.
+macOS and Linux packages can use the PyInstaller backend sidecar. Windows
+uses its connected backend. Device comic OCR runs independently of the Python
+provider and keeps model downloads and device results out of the backend.
+A device failure must never cause an automatic provider upload.
+
+The [desktop guide](../../apps/desktop/README.md#on-device-comic-ocr-in-desktop-dev)
+covers setup and real-model verification. Only a trusted loopback renderer with
+a staged Rust helper exposes device controls. The account's OCR lock still
+applies. Server unavailability and the server batch flag do not block device
+work. A batch reads original images sequentially and commits each completed
+page to the account's local store. A missing original may require a server
+download. Device scans never submit page images to a remote recognizer.
+
+The CPU helper uses OAR 0.12 with full PaddleOCR-VL 1.8 and PP-DocLayoutV4
+weights. It reads image blocks as well as captions and disables adjacent text
+merging to keep separate bubbles tappable. On hosts below 12 GiB of RAM,
+oversized recognition crops are limited to 784 × 784 pixels in area to bound
+attention memory. Detection and coordinates always use original pixels.
+The compact mode has a separate engine signature. Very small text in a
+large panel may differ between modes. A scanned region is a selectable block,
+not a word-level box. The helper stops after 90 seconds idle.
 
 - Standard packaged desktop must not assume local PaddleOCR-VL is bundled.
 - Packaged desktop should default or override to `CONTENT_OCR_PROVIDER=disabled` unless an OCR-capable runtime is intentionally shipped or configured.
-- Normal desktop users should use `official_api` or leave OCR disabled.
+- Users who select Server keep their configured server behavior. Enabling device OCR does not enable the Python provider.
 - Power users can use an external/managed backend with Paddle installed, or a future `cli` provider pointing at an external `paddleocr` executable/wrapper.
 
 Do not bundle GPU PaddleOCR-VL in the standard desktop installer without a separate size, native-library, CUDA, model-cache, PyInstaller, and support review.
@@ -251,10 +277,10 @@ Deferred path:
 ## Common Pitfalls
 
 - Official API multipart `model` must be the public protocol identifier
-  `PaddleOCR-VL-1.6`, matching the provider engine signature. It is not an access
-  token and must not be replaced by a secret-sanitization placeholder. Keep the
+  `PaddleOCR-VL-1.8`, matching the provider engine signature and any hosted
+  usage profile. Keep this public value out of secret redaction rules. Keep the
   model assertion in the submission contract test. See the official
-  [model-name contract](https://www.paddleocr.ai/main/en/version3.x/inference_deployment/serving/paddleocr_official_api/python.html#choose-models).
+  [AI Studio jobs API](https://ai.baidu.com/ai-doc/AISTUDIO/Mml7n69e7).
 
 - `CONTENT_OCR_PROVIDER=local` with no Paddle dependencies installed should fail at scan time with 503, not at backend import/startup.
 - Official API token errors and unknown provider values should also degrade to feature-level unavailable responses, not crash backend startup.

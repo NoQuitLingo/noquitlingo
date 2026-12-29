@@ -162,6 +162,7 @@ jobs:
           pnpm --filter @noquitlingo/desktop build
           pnpm --filter @noquitlingo/desktop build:mdict
           pnpm --filter @noquitlingo/desktop build:podcast-transcriber
+          pnpm --filter @noquitlingo/desktop build:comic-ocr
           pnpm --filter @noquitlingo/web build
 
       - name: Import Developer ID into a temporary keychain
@@ -189,6 +190,7 @@ jobs:
           unset IDENTITIES
           node scripts/build-sidecar-backend.mjs --mac-release
           codesign --force --timestamp --options runtime --keychain "$CSC_KEYCHAIN" --sign "$CSC_NAME" resources/mdict/darwin/arm64/mdict-host
+          codesign --force --timestamp --options runtime --keychain "$CSC_KEYCHAIN" --sign "$CSC_NAME" resources/comic-ocr/darwin-arm64/comic-ocr
           pnpm exec electron-builder --config electron-builder.mac-release.yml --mac dmg --arm64 --publish never
           codesign --verify --strict -R="anchor apple generic and certificate leaf = H\"$CSC_NAME\"" "release/$DMG"
 

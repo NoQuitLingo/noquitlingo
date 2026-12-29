@@ -30,6 +30,10 @@ extraResources:
       - "**/*"
   # FileSet roots exclude node_modules. Keep it below the platform directory.
   # Native packaging runs on the target host, checked by afterPack.
+  - from: resources/comic-ocr
+    to: comic-ocr
+    filter:
+      - "${platform}-${arch}/**/*"
   - from: resources/podcast-transcriber
     to: podcast-transcriber
     filter:

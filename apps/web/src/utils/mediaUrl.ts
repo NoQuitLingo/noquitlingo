@@ -242,6 +242,21 @@ export const buildContentAssetUrl = (
   });
 };
 
+/** Authenticated transport only. Older servers may ignore the original flag,
+ * so the caller must also verify the original revision response header. */
+export function comicOriginalPagePath(
+  sourceId: string,
+  documentRevision: string,
+  pageIndex: number,
+) {
+  return `/api/content/asset?${new URLSearchParams({
+    source_id: sourceId,
+    path: `pages/${pageIndex}`,
+    document_revision: documentRevision,
+    original: "true",
+  })}`;
+}
+
 /** Select only a revision-bound, explicitly advertised original. Old, large,
  * unsupported or malformed hints retain the existing authorized asset route. */
 export const buildContentImageUrl = (

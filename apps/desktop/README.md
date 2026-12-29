@@ -39,6 +39,37 @@ Dev uses the same native files as packaging, under
 worker or decoder changes. Startup does not compile code or download models.
 Use a loopback renderer and follow the [private transcription steps](#private-podcast-transcription).
 
+### On-device comic OCR in desktop dev
+
+Build the Rust CPU helper on the target OS using the Rust toolchain above.
+Restart the desktop app after staging the helper. Release builds stage it
+automatically. No model is included in the app.
+
+```bash
+pnpm --filter @noquitlingo/desktop build:comic-ocr
+pnpm dev:desktop
+```
+
+1. Enable **Comics** under **Settings → Beta features**. Open **Content & Playback → Comic OCR** and select **On this device**. The default is **Server**.
+2. Download **PaddleOCR-VL 1.8** (2.07 GB including PP-DocLayoutV4). The installer also checks the local Hugging Face cache. It verifies each file against a pinned size and SHA-256 digest.
+3. Open a comic, then **Reader tools → Scan page on this device**. Tap a region, then a word. Link a local dictionary in Settings for definitions. An offline scan requires an original page in cache.
+4. Use the comic card menu to scan a whole book. Closing the dialog keeps it running. Cancel and try again to skip completed pages. Quitting ends active work. Reopen the scan to resume.
+5. **Remove** deletes the shared model. **Clear saved scans** deletes this account's local comic results. Switching to Server leaves local results on disk.
+
+For a real-model regression run, build web, desktop and the helper. Use an
+English multi-page CBZ and a word on its first page. This launches a disposable
+local server with server OCR disabled, imports the CBZ, installs the weights
+in an isolated Electron profile, scans offline, selects the word, restarts
+Electron, checks saved results, cancels and resumes a batch, and removes the
+results and model. Omit `--batch` for a quick first-page check. Use a display
+or Xvfb on Linux. Set `HF_HUB_CACHE` to reuse predownloaded files.
+
+```bash
+pnpm --filter @noquitlingo/web build
+pnpm --filter @noquitlingo/desktop build
+uv run python scripts/comic_ocr_desktop_e2e.py example.cbz --expect morning --batch
+```
+
 ### Linux Chromium sandbox
 
 Maintainer runbook: `docs/playbooks/desktop-linux-sandbox-release.md`.

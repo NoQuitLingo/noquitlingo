@@ -3,6 +3,7 @@ import {
   startTransition,
   useCallback,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useMemo,
@@ -56,7 +57,18 @@ import { ApiError, authFetch } from "../../api/auth";
 import { useWebComicReadModel } from "./useWebComicReadModel";
 import { PageProgressChoice } from "../../components/reading/PageProgressChoice";
 import { getWebClientCache } from "../../lib/webClientCache";
-import { useOcrReadRefresh } from "@noquitlingo/shared";
+import { useCacheAdmission, useOcrReadRefresh } from "@noquitlingo/shared";
+import { ocrLanguageHint } from "@noquitlingo/shared/client-cache";
+import { useComicOcrProvider } from "../../utils/deviceComicOcr";
+import {
+  devicePage,
+  openDeviceComicScan,
+  readDeviceComicPage,
+  scanDeviceComicPage,
+  OriginalPageUnavailable,
+  ComicModelMissing,
+} from "../../api/deviceComicOcr";
+import { subscribeDeviceComicPages } from "./deviceComicBatch";
 import { BackIconButton } from "../../components/ui";
 import { setLexicalMastery } from "../../api/client";
 import {
@@ -259,6 +271,8 @@ export interface ComicReaderShellProps {
   ocrStatusMessage?: MessageDescriptor | null;
   studyWordSet?: Set<string>;
   onRequestOcrScan?: () => void;
+  deviceOcr?: boolean;
+  onCancelOcrScan?: () => void;
   onOcrTokenLookup?: (payload: ComicOcrLookupPayload) => void;
 }
 
@@ -696,12 +710,27 @@ export default function ComicReaderView() {
   const { itemId = "" } = useParams();
   useLearningAttempt("reading", getComicSourceId(itemId), Boolean(itemId));
   const model = useWebComicReadModel(getComicSourceId(itemId));
-  return <ComicReaderContent key={model.data.identity} model={model} />;
+  const { scope, epoch } = useCacheAdmission(getWebClientCache());
+  const provider = useComicOcrProvider(scope);
+  // Remount the lookup owner on a privacy change. Its delayed dictionary
+  // callbacks must never inherit a new provider's disclosure policy.
+  return (
+    <ComicReaderContent
+      key={`${model.data.identity}:${epoch}:${provider}`}
+      model={model}
+      deviceOcr={provider === "device"}
+      scope={scope}
+    />
+  );
 }
 
 function ComicReaderContent({
   model,
+  deviceOcr,
+  scope,
 }: {
+  deviceOcr: boolean;
+  scope: string | null;
   model: ReturnType<typeof useWebComicReadModel>;
 }) {
   const { t } = useI18n();
@@ -715,11 +744,20 @@ function ComicReaderContent({
 
   const bundle = model.data.manifest;
   const documentRevision = bundle?.metadata?.document_revision;
-  const canScanPage =
-    useClientCapabilities()?.features.ocr?.state === "available";
+  const offer = useClientCapabilities()?.features.ocr;
+  const canScanPage = deviceOcr
+    ? Boolean(
+        scope &&
+        window.noQuitLingoDesktop?.comicOcr &&
+        offer?.state !== "locked",
+      )
+    : offer?.state === "available";
+  const languageHint = ocrLanguageHint(bundle?.metadata);
+  const scanController = useRef<AbortController | null>(null);
   const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
     getWebClientCache(),
     documentRevision ? `${sourceId}:${documentRevision}` : null,
+    !deviceOcr,
   );
   const imageDeliveryUrls = bundle?.metadata?.image_delivery_urls;
   const getPageImageUrl = useCallback(
@@ -840,9 +878,37 @@ function ComicReaderContent({
     recordLookupInteraction,
     addToReview,
     learningLanguage: lookupLanguage,
-  } = useWordExplainer({ contentLanguage, contentRevision: documentRevision });
+  } = useWordExplainer({
+    contentLanguage,
+    contentRevision: documentRevision,
+    ...(deviceOcr
+      ? { lookupPolicy: "local-only" as const, logLookups: false }
+      : {}),
+  });
+  const dismissLookup = useEffectEvent(() => {
+    if (selectedWord) closeInspector();
+  });
+  useLayoutEffect(() => {
+    dismissLookup();
+    return () => scanController.current?.abort();
+  }, [sourceId, documentRevision, currentPage]);
+  useEffect(() => {
+    if (!deviceOcr || !scope) return;
+    return subscribeDeviceComicPages((page) => {
+      if (
+        page.scope === scope &&
+        page.sourceId === sourceId &&
+        page.documentRevision === documentRevision &&
+        page.pageIndex === currentPage &&
+        !scanController.current
+      )
+        refreshOcr();
+    });
+  }, [scope, sourceId, documentRevision, currentPage, deviceOcr, refreshOcr]);
   const lookupPage = contextualLookupSession?.context.selection.page_index;
-  const lookupOnPage = Boolean(selectedWord && lookupPage === currentPage);
+  const lookupOnPage = Boolean(
+    !deviceOcr && selectedWord && lookupPage === currentPage,
+  );
   const comicActivityContribution = useMemo(
     () =>
       sourceId
@@ -1006,11 +1072,29 @@ function ComicReaderContent({
 
     void (async () => {
       try {
+        if (deviceOcr) {
+          const key =
+            scope && bundle ? devicePage(scope, bundle, currentPage) : null;
+          const local = key
+            ? await readDeviceComicPage(key, controller.signal)
+            : null;
+          if (
+            !controller.signal.aborted &&
+            ocrRequestSeqRef.current === requestSeq
+          ) {
+            applyOcrResponse(
+              local ?? { source_id: sourceId, status: "missing" },
+              "status",
+            );
+          }
+          return;
+        }
         const response = await getComicOcrStatus(
           sourceId,
           currentPage,
           {
             signal: controller.signal,
+            languageHint,
             onExpired: () => {
               setCurrentOcrResult(null);
               refreshOcr();
@@ -1034,10 +1118,11 @@ function ComicReaderContent({
         ) {
           return;
         }
-        reportWebActionFailure(error, {
-          operation: "comic.ocr.status.load",
-          severity: "warning",
-        });
+        if (!deviceOcr)
+          reportWebActionFailure(error, {
+            operation: "comic.ocr.status.load",
+            severity: "warning",
+          });
         await handleDocumentFailure(error);
         if (ocrRequestSeqRef.current !== requestSeq) return;
         // An optional background check is not a failed user scan. Document
@@ -1050,6 +1135,10 @@ function ComicReaderContent({
     return () => controller.abort();
   }, [
     applyOcrResponse,
+    bundle,
+    scope,
+    deviceOcr,
+    languageHint,
     currentPage,
     documentRevision,
     loading,
@@ -1638,18 +1727,19 @@ function ComicReaderContent({
       regionId?: string,
       lookupOrigin?: LookupOrigin,
     ) => {
-      comicActivity.lookupOpened({
-        sourceId: "web:comic-reader",
-        resource: {
-          type: "comic",
-          id: sourceId,
-          title: bundle?.title,
-        },
-        pageIndex: currentPage,
-        term: keyWord || text,
-        sentence,
-        regionId,
-      });
+      if (!deviceOcr)
+        comicActivity.lookupOpened({
+          sourceId: "web:comic-reader",
+          resource: {
+            type: "comic",
+            id: sourceId,
+            title: bundle?.title,
+          },
+          pageIndex: currentPage,
+          term: keyWord || text,
+          sentence,
+          regionId,
+        });
       openLookup({
         text,
         sentence,
@@ -1668,7 +1758,7 @@ function ComicReaderContent({
         lookupOrigin,
       });
     },
-    [bundle?.title, currentPage, openLookup, sourceId],
+    [bundle?.title, currentPage, deviceOcr, openLookup, sourceId],
   );
 
   const handleOcrTokenLookup = useCallback(
@@ -1701,15 +1791,58 @@ function ComicReaderContent({
     setOcrStatus("scanning");
     setOcrStatusMessage(describeMessage("content:comic.ocrScanningCurrent"));
 
+    const controller = new AbortController();
+    scanController.current = controller;
+    let owner: ReturnType<typeof openDeviceComicScan> | undefined;
     try {
+      if (deviceOcr) {
+        if (!scope || !bundle) throw new Error();
+        owner = openDeviceComicScan(scope, controller);
+        const api = window.noQuitLingoDesktop?.comicOcr;
+        if (!api || !(await api.status()).installed)
+          throw new ComicModelMissing();
+        const response = await scanDeviceComicPage(
+          devicePage(scope, bundle, pageIndex),
+          bundle,
+          controller.signal,
+          owner.check,
+        );
+        if (ocrRequestSeqRef.current !== requestSeq) return;
+        closeInspector?.();
+        applyOcrResponse(response, "scan");
+        return;
+      }
       const response = await refreshCapabilitiesOnRejection(
-        scanComicOcrPage(sourceId, pageIndex, undefined, documentRevision),
+        scanComicOcrPage(
+          sourceId,
+          pageIndex,
+          undefined,
+          documentRevision,
+          languageHint,
+        ),
       );
       if (ocrRequestSeqRef.current !== requestSeq) return;
       applyOcrResponse(response, "scan");
     } catch (error) {
       if (ocrRequestSeqRef.current !== requestSeq) return;
 
+      if (deviceOcr) {
+        if (!controller.signal.aborted) await handleDocumentFailure(error);
+        if (ocrRequestSeqRef.current !== requestSeq) return;
+        setOcrStatus(currentOcrResult ? "ready" : "failed");
+        setOcrStatusMessage(
+          controller.signal.aborted
+            ? null
+            : describeMessage(
+                error instanceof OriginalPageUnavailable
+                  ? "content:comic.device.original"
+                  : error instanceof ComicModelMissing
+                    ? "content:comic.device.modelNeeded"
+                    : "content:comic.ocrScanFailed",
+              ),
+        );
+        return;
+      }
       const featureDenied =
         error instanceof ApiError && error.code === "feature.unavailable";
       if (!featureDenied) await handleDocumentFailure(error);
@@ -1723,10 +1856,18 @@ function ComicReaderContent({
             : "failed",
       );
       setOcrStatusMessage(getOcrRequestErrorMessage(error));
+    } finally {
+      owner?.close();
+      if (controller === scanController.current) scanController.current = null;
     }
   }, [
     applyOcrResponse,
     canScanPage,
+    deviceOcr,
+    scope,
+    bundle,
+    languageHint,
+    closeInspector,
     documentRevision,
     handleDocumentFailure,
     sourceId,
@@ -1803,6 +1944,10 @@ function ComicReaderContent({
         ocrStatusMessage={ocrStatusMessage}
         studyWordSet={studyWordSet}
         onRequestOcrScan={canScanPage ? handleRequestOcrScan : undefined}
+        deviceOcr={deviceOcr}
+        onCancelOcrScan={
+          deviceOcr ? () => scanController.current?.abort() : undefined
+        }
         onOcrTokenLookup={handleOcrTokenLookup}
         onBack={() => navigateBackOr(navigate, "/comic")}
         onBackToLibrary={() => navigate("/comic")}
@@ -1835,34 +1980,39 @@ function ComicReaderContent({
         onPageElement={setScrollPageElement}
         onScrollImageLoad={handleScrollImageLoad}
       />
-      <WordInspector
-        selectedWord={selectedWord}
-        inspectorData={inspectorData}
-        isInspecting={isInspecting}
-        onRetryDictionary={retryDictionary}
-        onClose={closeInspector}
-        onLookupInteraction={recordLookupInteraction}
-        onMarkAsKnown={handleMarkOcrWordKnown}
-        onAddToReview={addLookupTermToReview}
-        onLookupTerm={(term, origin) =>
-          openComicLookup(
-            term,
-            currentSentenceContext || term,
-            term,
-            undefined,
-            origin,
-          )
-        }
-        onUserActivity={recordInteraction}
-        currentSentenceContext={currentSentenceContext}
-        contextExplanation={contextExplanation}
-        isExplaining={isExplaining}
-        onExplainStyle={changeExplainStyle}
-        currentStyle={explainStyle}
-        lookupSourceMeta={{ sourceType: "comic", sourceId }}
-        contextualLookupSessionKey={contextualLookupSession?.key}
-        conversation={contextualLookupSession ? conversation : undefined}
-      />
+      {(!deviceOcr || inspectorData?.lookupPolicy === "local-only") && (
+        <WordInspector
+          showVocabularyActions={!deviceOcr}
+          selectedWord={selectedWord}
+          inspectorData={inspectorData}
+          isInspecting={isInspecting}
+          onRetryDictionary={retryDictionary}
+          onClose={closeInspector}
+          onLookupInteraction={recordLookupInteraction}
+          onMarkAsKnown={handleMarkOcrWordKnown}
+          onAddToReview={deviceOcr ? undefined : addLookupTermToReview}
+          onLookupTerm={(term, origin) =>
+            openComicLookup(
+              term,
+              currentSentenceContext || term,
+              term,
+              undefined,
+              origin,
+            )
+          }
+          onUserActivity={recordInteraction}
+          currentSentenceContext={currentSentenceContext}
+          contextExplanation={contextExplanation}
+          isExplaining={isExplaining}
+          onExplainStyle={changeExplainStyle}
+          currentStyle={explainStyle}
+          lookupSourceMeta={{ sourceType: "comic", sourceId }}
+          contextualLookupSessionKey={contextualLookupSession?.key}
+          conversation={
+            !deviceOcr && contextualLookupSession ? conversation : undefined
+          }
+        />
+      )}
     </>
   );
 }
@@ -1900,6 +2050,8 @@ export function ComicReaderShell({
   ocrStatusMessage = null,
   studyWordSet = new Set<string>(),
   onRequestOcrScan,
+  deviceOcr = false,
+  onCancelOcrScan,
   onOcrTokenLookup,
 }: ComicReaderShellProps) {
   const { formatMessage, formatter, t } = useI18n();
@@ -1957,13 +2109,15 @@ export function ComicReaderShell({
   );
   const ocrButtonLabel = ocrAvailableInMode
     ? t(ocrOverlayVisible ? "content:comic.ocrOn" : "content:comic.ocrOff")
-    : t(
-        ocrStatus === "failed" ||
-          ocrStatus === "unavailable" ||
-          ocrStatus === "no_text"
-          ? "content:comic.ocrRetry"
-          : "content:comic.ocrScan",
-      );
+    : deviceOcr
+      ? t("content:comic.device.page")
+      : t(
+          ocrStatus === "failed" ||
+            ocrStatus === "unavailable" ||
+            ocrStatus === "no_text"
+            ? "content:comic.ocrRetry"
+            : "content:comic.ocrScan",
+        );
 
   const closeSettings = () => {
     setSettingsOpen(false);
@@ -1992,7 +2146,12 @@ export function ComicReaderShell({
   useEffect(() => {
     setOcrOverlayVisible(ocrAvailableInMode && ocrOverlayDefaultVisible);
     setSelectedOcrRegion(null);
-  }, [currentPage, ocrAvailableInMode, ocrOverlayDefaultVisible]);
+  }, [
+    currentPage,
+    ocrAvailableInMode,
+    ocrOverlayDefaultVisible,
+    activeOcrResult,
+  ]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -2198,6 +2357,20 @@ export function ComicReaderShell({
                     {ocrButtonLabel}
                   </button>
                 ) : null}
+                {deviceOcr && ocrAvailableInMode && onRequestOcrScan ? (
+                  <button
+                    type="button"
+                    className={settingsChoiceClass(false)}
+                    disabled={ocrBusy}
+                    onClick={() => {
+                      setSelectedOcrRegion(null);
+                      closeSettings();
+                      onRequestOcrScan();
+                    }}
+                  >
+                    {t("content:comic.device.rescan")}
+                  </button>
+                ) : null}
               </div>
             ) : null}
           </div>
@@ -2231,6 +2404,15 @@ export function ComicReaderShell({
             className="pointer-events-none absolute left-1/2 top-3 z-50 w-[min(92vw,34rem)] -translate-x-1/2 rounded-2xl border border-border-default bg-surface-canvas/95 px-4 py-2 text-center text-xs font-semibold text-text-secondary shadow-xl backdrop-blur-xl"
           >
             {formatMessage(ocrStatusMessage)}
+            {ocrStatus === "scanning" && onCancelOcrScan && (
+              <button
+                type="button"
+                className="pointer-events-auto ms-3 text-action-primary-bg underline"
+                onClick={onCancelOcrScan}
+              >
+                {t("common:actions.cancel")}
+              </button>
+            )}
           </div>
         ) : null}
         <div className="absolute inset-x-4 top-4 bottom-4 overflow-hidden rounded-[1.75rem] border border-border-default bg-surface-card/90 shadow-2xl backdrop-blur-xl sm:inset-x-6 sm:top-5 sm:bottom-5 sm:rounded-[2rem]">

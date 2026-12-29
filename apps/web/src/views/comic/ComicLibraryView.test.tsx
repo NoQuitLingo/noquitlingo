@@ -18,6 +18,8 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
 } from "@noquitlingo/shared/client-cache";
+import { setComicOcrProvider } from "../../utils/deviceComicOcr";
+import { resetDeviceComicBatch } from "./deviceComicBatch";
 import { getWebI18nRuntime } from "../../i18n/webI18n";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
@@ -123,6 +125,56 @@ function view() {
     </MemoryRouter>,
   );
 }
+it("offers device scanning without server jobs and keeps a cancellable batch on the shelf", async ({
+  onTestFinished,
+}) => {
+  mocks.connected = true;
+  mocks.items = [{ id: "42", title: "Four Pages", page_count: 4 }];
+  const pending = Promise.withResolvers<{ installed: boolean }>();
+  const status = vi.fn().mockReturnValue(pending.promise);
+  vi.stubGlobal("noQuitLingoDesktop", { comicOcr: { status } });
+  setComicOcrProvider("comic-account", "device");
+  const fetch = vi
+    .spyOn(authService, "authFetch")
+    .mockImplementation(async () =>
+      Response.json({
+        schema_version: 1,
+        backend_version: null,
+        features: { ocr: { state: "unavailable", comic_item_jobs: false } },
+      }),
+    );
+  onTestFinished(() => {
+    resetDeviceComicBatch();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+  view();
+  fireEvent.click(
+    await screen.findByRole("button", { name: "More options for Four Pages" }),
+  );
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Scan whole comic on this device",
+    }),
+  );
+  expect(status).not.toHaveBeenCalled();
+  const dialog = () =>
+    within(
+      screen.getByRole("dialog", { name: "Scan whole comic on this device" }),
+    );
+  fireEvent.click(dialog().getByRole("button", { name: "OCR Scan" }));
+  expect(status).toHaveBeenCalledOnce();
+  fireEvent.click(dialog().getByRole("button", { name: "Close" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "OCR…" }));
+  fireEvent.click(dialog().getByRole("button", { name: "Cancel" }));
+  await act(async () => pending.resolve({ installed: true }));
+  expect(dialog().getByRole("status")).toHaveTextContent("OCR cancelled");
+  expect(
+    fetch.mock.calls.every(([path]) => path === "/api/client-capabilities"),
+  ).toBe(true);
+});
+
 it("starts a connected whole-comic job and shows its progress after reopening", async () => {
   mocks.connected = true;
   const sourceId = "comic:42:0";

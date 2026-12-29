@@ -73,6 +73,36 @@ const updates: NoQuitLingoDesktopApi["updates"] =
       }
     : undefined;
 
+function comic(action: string, ...args: unknown[]) {
+  return ipcRenderer.invoke(IPC_CHANNELS.comicOcr, action, ...args);
+}
+const comicOcr: NoQuitLingoDesktopApi["comicOcr"] =
+  process.isMainFrame &&
+  (location.protocol === "http:" || location.protocol === "https:") &&
+  process.argv.includes(`--noquitlingo-comic-ocr-origin=${location.origin}`)
+    ? {
+        setOwner: (scope) => comic("setOwner", scope),
+        status: () => comic("status"),
+        install: () => comic("install"),
+        cancelInstall: () => comic("cancelInstall"),
+        removeModel: () => comic("removeModel"),
+        clearResults: (scope) => comic("clearResults", scope),
+        read: (page) => comic("read", page),
+        scan: (page, id, bytes) => comic("scan", page, id, bytes),
+        cancel: (id) => comic("cancel", id),
+        subscribe: (listener) => {
+          const receive = (
+            _event: Electron.IpcRendererEvent,
+            status: Parameters<typeof listener>[0],
+          ) => listener(status);
+          ipcRenderer.on(IPC_CHANNELS.comicOcrProgress, receive);
+          return () => {
+            ipcRenderer.removeListener(IPC_CHANNELS.comicOcrProgress, receive);
+          };
+        },
+      }
+    : undefined;
+
 function podcastDevice(action: string, ...args: unknown[]) {
   return ipcRenderer.invoke(IPC_CHANNELS.podcastDevice, action, ...args);
 }
@@ -113,6 +143,7 @@ const podcastTranscription: NoQuitLingoDesktopApi["podcastTranscription"] =
     : undefined;
 
 contextBridge.exposeInMainWorld("noQuitLingoDesktop", {
+  ...(comicOcr ? { comicOcr } : {}),
   ...(podcastTranscription ? { podcastTranscription } : {}),
   ...(updates ? { updates } : {}),
   connectedOnly: process.argv.includes("--noquitlingo-connected-only"),

@@ -170,6 +170,7 @@ export type DesktopApi = {
   mediaCache?: NoQuitLingoDesktopApi["mediaCache"];
   clientCache?: NoQuitLingoDesktopApi["clientCache"];
   localData?: NoQuitLingoDesktopApi["localData"];
+  comicOcr?: NoQuitLingoDesktopApi["comicOcr"];
   podcastTranscription?: NoQuitLingoDesktopApi["podcastTranscription"];
   platform?: string;
   retryLoad?: () => void;

@@ -142,6 +142,32 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 describe("linked dictionary in existing Web inspector", () => {
+  it("explains how to add a local dictionary for private comic text without an online lookup", async () => {
+    render(
+      <WordInspector
+        {...base}
+        lookupSourceMeta={{ sourceType: "comic", sourceId: "comic:42:0" }}
+        inspectorData={{
+          word: "us",
+          lookupPolicy: "local-only",
+          found: false,
+          sources: [],
+          dictionaryState: "unavailable",
+          dictionaryReason: "missing_resource",
+        }}
+      />,
+    );
+    expect(
+      await screen.findByText(/No local dictionaries are available/),
+    ).toBeVisible();
+    expect(screen.getByRole("link", { name: "Open Settings" })).toHaveAttribute(
+      "href",
+      "/settings/device-dictionaries",
+    );
+    expect(screen.queryByText("Couldn't load definitions.")).toBeNull();
+    expect(getWordContexts).not.toHaveBeenCalled();
+    expect(getWordUsages).not.toHaveBeenCalled();
+  });
   it("resolves semantic Web CSS themes without rereading a mounted definition", async () => {
     const props = {
       ...base,

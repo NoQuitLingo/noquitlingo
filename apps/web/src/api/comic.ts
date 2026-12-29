@@ -319,6 +319,7 @@ function scheduleComicPageOcrPoll(
   sourceId: string,
   pageIndex: number,
   documentRevision?: string,
+  languageHint?: string,
 ): void {
   const key = comicPageOcrKey(sourceId, pageIndex, documentRevision);
   const runtime = currentComicOcrRuntime();
@@ -340,7 +341,7 @@ function scheduleComicPageOcrPoll(
       const response = await fetchComicOcrStatus(
         sourceId,
         pageIndex,
-        undefined,
+        { languageHint },
         documentRevision,
       );
       runtime.assert();
@@ -391,6 +392,7 @@ export const scanComicOcrPage = async (
   pageIndex: number,
   options?: RequestInit,
   documentRevision?: string,
+  languageHint?: string,
 ) => {
   const runtime = currentComicOcrRuntime();
   const response = (await apiPost(
@@ -420,14 +422,20 @@ export const scanComicOcrPage = async (
   });
   observeComicPageOcr(key, response);
   if (hasComicOcrTask(activityRef.taskId)) {
-    scheduleComicPageOcrPoll(sourceId, pageIndex, documentRevision);
+    scheduleComicPageOcrPoll(
+      sourceId,
+      pageIndex,
+      documentRevision,
+      languageHint,
+    );
   } else if (
     isExactDocumentRevision(documentRevision) &&
     (response.status === "ready" || response.status === "no_text")
   ) {
-    void readWebPageOcr(sourceId, pageIndex, documentRevision, options).catch(
-      () => {},
-    );
+    void readWebPageOcr(sourceId, pageIndex, documentRevision, {
+      ...options,
+      languageHint,
+    }).catch(() => {});
   }
   return response;
 };

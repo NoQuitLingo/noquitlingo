@@ -30,6 +30,7 @@ class _Pipeline:
 
     def predict(self, input, **kwargs):
         assert input
+        assert kwargs["use_queues"] is False
         return self.raw
 
 
@@ -37,6 +38,19 @@ def _png_bytes() -> bytes:
     stream = BytesIO()
     Image.new("RGB", (20, 20), "white").save(stream, format="PNG")
     return stream.getvalue()
+
+
+def test_local_pipeline_uses_18_layout_and_recognizes_artwork(monkeypatch):
+    runtime = paddle_vl_local._PaddleOcrVlRuntime()
+    monkeypatch.setattr(runtime, "_load", lambda: (None, lambda **kwargs: kwargs))
+    options = runtime.create_pipeline()
+    assert options["pipeline_version"] == "v1.8"
+    assert options["use_layout_detection"] is True
+    assert options["use_ocr_for_image_block"] is True
+    assert options["format_block_content"] is True
+    assert options["use_doc_orientation_classify"] is False
+    assert options["use_doc_unwarping"] is False
+    assert options["use_layout_deform"] is False
 
 
 @pytest.mark.asyncio
@@ -71,7 +85,7 @@ async def test_local_provider_uses_gpu_when_available(
     result = await provider.scan_image(_png_bytes(), "image/png")
 
     assert runtime.devices[0].startswith("gpu")
-    assert result.engine_signature == "paddleocr-vl-1.6:local:gpu:paddle-vl-parser:v2"
+    assert result.engine_signature == "paddleocr-vl-1.8:local:gpu:paddle-vl-parser:v2"
     assert result.regions[0].text == expected
 
 
@@ -95,7 +109,7 @@ async def test_local_provider_falls_back_to_cpu_when_gpu_init_fails(tmp_path):
     result = await provider.scan_image(_png_bytes(), "image/png")
 
     assert calls == ["gpu:0", "cpu"]
-    assert result.engine_signature == "paddleocr-vl-1.6:local:cpu:paddle-vl-parser:v2"
+    assert result.engine_signature == "paddleocr-vl-1.8:local:cpu:paddle-vl-parser:v2"
     assert result.regions[0].text == "CPU"
 
 

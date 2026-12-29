@@ -48,6 +48,8 @@ export const MAIN_IPC_CHANNELS = {
   downloadPodcastEpisodeToPath: "desktop:podcast-download-to-path",
   cancelPodcastEpisodeDownloadToPath: "desktop:podcast-download-cancel",
   podcastDownloadProgress: "desktop:podcast-download-progress",
+  comicOcr: "desktop:comic-ocr",
+  comicOcrProgress: "desktop:comic-ocr-progress",
   podcastDevice: "desktop:podcast-device",
   podcastDeviceProgress: "desktop:podcast-device-progress",
   podcastMediaFailure: "desktop:podcast-media-failure",

@@ -8,7 +8,10 @@ import {
   pdfManifestResource,
   type PdfManifest,
 } from "../../clientCache/resources/pdfManifest";
-import { pageOcrResource } from "../../clientCache/resources/pageOcr";
+import {
+  pageOcrResource,
+  ocrLanguageHint,
+} from "../../clientCache/resources/pageOcr";
 import { defineFeatureData } from "../registry";
 import { getLocalDataRuntime, type LocalDataRuntime } from "../runtime";
 import { projectedRecord, readRecord } from "../records";
@@ -39,6 +42,7 @@ export const visualData = defineFeatureData({
     },
   ],
   commands: [
+    { id: "device-scan", mode: "delegated", owner: "desktop-comic-ocr" },
     { id: "page-bookmark", mode: "delegated", owner: "page-progress" },
     {
       id: "scan",
@@ -95,6 +99,7 @@ export function registerVisualPreparation(
     revision: string,
     hints?: unknown,
   ) => string,
+  readServerComicOcr: () => boolean = () => true,
 ) {
   return runtime.registerRecipe({
     id: "visual:nearby",
@@ -147,14 +152,19 @@ export function registerVisualPreparation(
         { localOnly: pdf },
       );
       // GET only reads an already completed result; it never schedules OCR.
-      const ocr = pageOcrResource(request, {
-        sourceId: active.sourceId,
-        documentRevision: active.revision,
-        pageIndex: page.index,
-      });
-      await cache
-        .prefetch(ocr, { signal: context.signal })
-        .catch(() => undefined);
+      if (pdf || readServerComicOcr()) {
+        const ocr = pageOcrResource(request, {
+          sourceId: active.sourceId,
+          documentRevision: active.revision,
+          pageIndex: page.index,
+          languageHint: pdf
+            ? undefined
+            : ocrLanguageHint(manifest.data.metadata),
+        });
+        await cache
+          .prefetch(ocr, { signal: context.signal })
+          .catch(() => undefined);
+      }
       const more = offset + 1 < pages.length;
       await context.commit({
         origin: "remote",

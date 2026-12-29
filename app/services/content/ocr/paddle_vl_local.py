@@ -11,15 +11,17 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
 from app.services.content.ocr.paddle_vl_normalizer import (
-    PADDLE_VL_PARSER_SIGNATURE,
+    PADDLE_VL_VERSION,
+    paddle_vl_signature,
     normalize_paddle_vl_payload,
 )
 from app.services.content.ocr.providers import ContentOcrFileInput
 
-VL16_INIT_KWARGS = {
+VL18_INIT_KWARGS = {
     "use_doc_orientation_classify": False,
     "use_doc_unwarping": False,
     "use_layout_detection": True,
+    "use_layout_deform": False,
     "format_block_content": True,
     "use_ocr_for_image_block": True,
 }
@@ -27,7 +29,7 @@ VL16_INIT_KWARGS = {
 # Each scan supplies one image and already runs under the provider lock.
 # Keep layout and VLM inference on that worker: PaddleX's queued stages can
 # contend for Paddle's device/graph state even when app scans are serialized.
-VL16_PREDICT_KWARGS = {"use_queues": False}
+VL18_PREDICT_KWARGS = {"use_queues": False}
 
 
 class _PaddleOcrVlRuntime:
@@ -67,10 +69,14 @@ class _PaddleOcrVlRuntime:
 
     def create_pipeline(self):
         _, paddle_ocr_vl = self._load()
-        return paddle_ocr_vl(pipeline_version="v1.6", **VL16_INIT_KWARGS)
+        return paddle_ocr_vl(
+            pipeline_version=f"v{PADDLE_VL_VERSION}", **VL18_INIT_KWARGS
+        )
 
 
 class PaddleOcrVlLocalProvider:
+    paddle_vl_provider = "local"
+
     def __init__(
         self,
         *,
@@ -142,8 +148,10 @@ class PaddleOcrVlLocalProvider:
                         raw,
                         image_width=image_width,
                         image_height=image_height,
-                        provider="paddleocr-vl-1.6-local",
-                        engine_signature=f"paddleocr-vl-1.6:local:{_signature_device(device)}:{PADDLE_VL_PARSER_SIGNATURE}",
+                        provider=f"paddleocr-vl-{PADDLE_VL_VERSION}-local",
+                        engine_signature=paddle_vl_signature(
+                            f"local:{_signature_device(device)}"
+                        ),
                         latency_ms=latency_ms,
                     )
                 except Exception as exc:
@@ -182,7 +190,7 @@ class PaddleOcrVlLocalProvider:
             pipeline = self._pipeline_factory()
         raw = pipeline.predict(
             input=str(path),
-            **VL16_PREDICT_KWARGS,
+            **VL18_PREDICT_KWARGS,
         )
         self._pipeline = pipeline
         self._device = device

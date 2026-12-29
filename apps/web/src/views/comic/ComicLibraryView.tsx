@@ -36,7 +36,12 @@ import {
 
 import { refreshVisualReadingIndex } from "../../api/comic";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
-import { ComicBatchOcrDialog } from "./ComicBatchOcrDialog";
+import { useDeviceComicBatch } from "./deviceComicBatch";
+import { useComicOcrProvider } from "../../utils/deviceComicOcr";
+import {
+  ComicBatchOcrDialog,
+  DeviceComicBatchOcrDialog,
+} from "./ComicBatchOcrDialog";
 import { LibraryCollectionFilter } from "../../components/library/LibraryCollectionFilter";
 import { CoverRevealPlaceholder } from "../../components/ui/CoverRevealPlaceholder";
 import { LibraryEntryRemovalDialog } from "../../components/library/LibraryEntryRemovalDialog";
@@ -110,12 +115,18 @@ export default function ComicLibraryView() {
     (desktop.desktopRuntimeMode === "cloud" ||
       desktop.desktopRuntimeMode === "self-hosted");
   const ocr = useClientCapabilities(Boolean(scope && connected))?.features.ocr;
-  const canOcrComic =
-    ocr?.state === "available" && ocr.comic_item_jobs === true;
+  const deviceOcr = useComicOcrProvider(scope) === "device";
+  const batch = useDeviceComicBatch(deviceOcr ? scope : null);
+  const canOcrComic = deviceOcr
+    ? Boolean(
+        scope && window.noQuitLingoDesktop?.comicOcr && ocr?.state !== "locked",
+      )
+    : ocr?.state === "available" && ocr.comic_item_jobs === true;
   const [ocrItem, setOcrItem] = useState<{
     id: string;
     title: string;
     scope: string;
+    deviceOcr: boolean;
     epoch: number;
   } | null>(null);
   const keepOcrDialog = useContinuingClientOffer(
@@ -152,6 +163,13 @@ export default function ComicLibraryView() {
     queryClient: getWebClientReadQueryClient(),
   });
   const { items, isRefreshing: loading } = library.data;
+  const running = canOcrComic && batch?.status === "running" ? batch : null;
+  const scanningItem =
+    running &&
+    items.find(
+      (item, index) =>
+        `comic:${getComicItemId(item, index)}:0` === running.sourceId,
+    );
   const activeCollectionKey = searchParams.get("collection")?.trim() || null;
   const [librarySearchQuery, setLibrarySearchQuery] = useState("");
   const [indexError, setIndexError] = useState<{
@@ -450,6 +468,37 @@ export default function ComicLibraryView() {
                 }
                 actions={
                   <>
+                    {running && scanningItem && scope && (
+                      <button
+                        type="button"
+                        title={scanningItem.title}
+                        className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-border-default bg-surface-card px-3 text-sm font-medium tabular-nums text-text-primary hover:bg-surface-raisedHover focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-focus-ring/50"
+                        onClick={() =>
+                          setOcrItem({
+                            id: running.sourceId.slice("comic:".length, -2),
+                            title:
+                              scanningItem.title ||
+                              t("content:comic.defaultFormat"),
+                            scope,
+                            epoch,
+                            deviceOcr: true,
+                          })
+                        }
+                      >
+                        <ScanText aria-hidden="true" className="h-4 w-4" />
+                        {running.total
+                          ? t("content:comic.ocrProgress", {
+                              progress: formatter.formatNumber(
+                                (running.ready +
+                                  running.noText +
+                                  running.failed) /
+                                  running.total,
+                                { style: "percent", maximumFractionDigits: 0 },
+                              ),
+                            })
+                          : t("content:comic.ocrWorking")}
+                      </button>
+                    )}
                     {openComicPicker ? (
                       <WebContentUploadPickerButton
                         variant="primary"
@@ -586,10 +635,17 @@ export default function ComicLibraryView() {
                   if (canOcrComic && scope && canOpen) {
                     coverActions.push({
                       id: "ocr",
-                      label: t("content:comic.startOcr", { title }),
-                      tooltip: t("content:comic.ocrWholeComic"),
+                      label: deviceOcr
+                        ? t("content:comic.device.book")
+                        : t("content:comic.startOcr", { title }),
+                      tooltip: t(
+                        deviceOcr
+                          ? "content:comic.device.book"
+                          : "content:comic.ocrWholeComic",
+                      ),
                       icon: <ScanText className="size-4" aria-hidden="true" />,
-                      onSelect: () => setOcrItem({ id, title, scope, epoch }),
+                      onSelect: () =>
+                        setOcrItem({ id, title, scope, epoch, deviceOcr }),
                     });
                   }
                   coverActions.push({
@@ -693,14 +749,25 @@ export default function ComicLibraryView() {
       {keepOcrDialog &&
       ocrItem &&
       ocrItem.scope === scope &&
+      ocrItem.deviceOcr === deviceOcr &&
       ocrItem.epoch === epoch ? (
-        <ComicBatchOcrDialog
-          key={ocrItem.id}
-          canSubmit={canOcrComic}
-          sourceId={`comic:${ocrItem.id}:0`}
-          title={ocrItem.title}
-          onClose={() => setOcrItem(null)}
-        />
+        deviceOcr ? (
+          <DeviceComicBatchOcrDialog
+            key={ocrItem.id}
+            scope={ocrItem.scope}
+            sourceId={`comic:${ocrItem.id}:0`}
+            title={ocrItem.title}
+            onClose={() => setOcrItem(null)}
+          />
+        ) : (
+          <ComicBatchOcrDialog
+            key={ocrItem.id}
+            canSubmit={canOcrComic}
+            sourceId={`comic:${ocrItem.id}:0`}
+            title={ocrItem.title}
+            onClose={() => setOcrItem(null)}
+          />
+        )
       ) : null}
     </LibraryHubShell>
   );
