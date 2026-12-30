@@ -28,10 +28,10 @@ https://github.com/user-attachments/assets/9cb30180-c8ac-4469-8b15-bf1cbf0aa8ac
 
 Этот способ подойдёт, если вы хотите запустить NoQuitLingo локально или самостоятельно настраиваете обратный прокси-сервер. Используйте Docker Engine версии 28 или новее, чтобы опубликованный порт был доступен только с самого сервера.
 
-В пустом каталоге выполните следующие команды, чтобы скачать [compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml), запустить сервер и создать учётную запись администратора:
+В пустом каталоге выполните следующие команды, чтобы скачать [compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml), запустить сервер и создать учётную запись администратора:
 
 ```bash
-curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml &&
+curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml &&
   docker compose up -d --wait &&
   docker compose exec app python scripts/user_admin.py setup-admin
 ```
@@ -53,7 +53,7 @@ curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/downlo
 
 ```bash
 curl --fail --location --output noquitlingo-install.sh \
-  https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/noquitlingo-install.sh
+  https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/noquitlingo-install.sh
 ```
 
 После загрузки проверьте содержимое файла `noquitlingo-install.sh`. Затем выполните команду, чтобы запустить скрипт и перейти к пошаговой настройке:
@@ -106,7 +106,7 @@ sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
 
 ### Обновление сервера
 
-- **Docker Compose:** Сделайте резервную копию томов и замените `compose.yml` в том же каталоге на [последнюю версию файла](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml). По очереди выполните `docker compose pull`, `docker compose down` и `docker compose up -d --wait`. Никогда не добавляйте параметр `-v` к команде `down`: он удалит данные и учётные сведения.
+- **Docker Compose:** Сделайте резервную копию томов и замените `compose.yml` в том же каталоге на [последнюю версию файла](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml). По очереди выполните `docker compose pull`, `docker compose down` и `docker compose up -d --wait`. Никогда не добавляйте параметр `-v` к команде `down`: он удалит данные и учётные сведения.
 - **Мастер установки:** Если вы использовали старый установщик (например, v1.0.1 или v1.0.2), [один раз обновите Runtime](deploy/self-host/README.md#guided-updates), когда станет доступен установщик с Runtime 1.0.35 или новее. Тогда сервер сможет находить обновления независимо от метки **Latest** на GitHub. Выполните `sudo noquitlingo update`, а не `install`. См. также [резервное копирование и откат](deploy/self-host/README.md#rollback-backup-and-restore).
 - **Сборка из исходного кода:** [Обновление с помощью локальной сборки](deploy/self-host/README.md#update-from-a-local-release).
 

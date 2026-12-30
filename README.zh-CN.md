@@ -28,10 +28,10 @@ https://github.com/user-attachments/assets/c568cdc0-def6-45c3-8be7-404d5d4f50ee
 
 适合自行管理反向代理或想在本机试用的用户。请使用 Docker Engine 28 或更高版本，确保映射的端口仅限本机访问。
 
-进入一个空目录，下载 [compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml)，启动服务器并创建管理员账号：
+进入一个空目录，下载 [compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml)，启动服务器并创建管理员账号：
 
 ```bash
-curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml &&
+curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml &&
   docker compose up -d --wait &&
   docker compose exec app python scripts/user_admin.py setup-admin
 ```
@@ -53,7 +53,7 @@ curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/downlo
 
 ```bash
 curl --fail --location --output noquitlingo-install.sh \
-  https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/noquitlingo-install.sh
+  https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/noquitlingo-install.sh
 ```
 
 下载成功后，先检查 `noquitlingo-install.sh` 的内容，然后运行安装脚本并启动配置向导：
@@ -106,7 +106,7 @@ sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
 
 ### 更新服务器
 
-- **Docker Compose**：先备份数据卷，在原目录中用[最新文件](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml)替换 `compose.yml`。依次运行 `docker compose pull`、`docker compose down` 和 `docker compose up -d --wait`。不要给 `down` 加 `-v`，否则会删除数据和凭据。
+- **Docker Compose**：先备份数据卷，在原目录中用[最新文件](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml)替换 `compose.yml`。依次运行 `docker compose pull`、`docker compose down` 和 `docker compose up -d --wait`。不要给 `down` 加 `-v`，否则会删除数据和凭据。
 - **安装向导**：如果用的是旧版安装脚本（包括 v1.0.1 和 v1.0.2），请在包含 Runtime 1.0.35 或更高版本的安装脚本发布后，[更新一次 Runtime](deploy/self-host/README.md#guided-updates)。这样，服务器就能独立检查更新，不再依赖 GitHub 的 **Latest** 标记。请运行 `sudo noquitlingo update`，不要重新运行 `install`。另请参阅[备份与回滚](deploy/self-host/README.md#rollback-backup-and-restore)。
 - **源码构建**：[使用本地安装包更新](deploy/self-host/README.md#update-from-a-local-release)。
 
