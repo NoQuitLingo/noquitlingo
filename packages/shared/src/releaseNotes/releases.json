@@ -1,5 +1,56 @@
 [
   {
+    "id": "comic-tools-and-replay",
+    "versions": { "android": "1.1.2", "ios": "1.1.2" },
+    "highlights": {
+      "ar-SA": [
+        "أصبحت أدوات قراءة القصص المصوّرة تغطي مساحة أصغر من الصفحة، وأصبح شريط التشغيل أبسط أثناء التكرار."
+      ],
+      "de-DE": [
+        "Die Werkzeuge im Comic-Reader verdecken weniger von der Seite. Beim Wiederholen ist die Wiedergabeleiste übersichtlicher."
+      ],
+      "en-US": [
+        "Comic reader tools cover less of the page, and the player shows fewer distractions during repeats."
+      ],
+      "es-419": [
+        "Las herramientas de lectura de cómics tapan menos la página y el reproductor muestra menos información durante las repeticiones."
+      ],
+      "fr-FR": [
+        "Les outils de lecture de BD masquent moins la page et le lecteur audio est plus épuré pendant les répétitions."
+      ],
+      "hi-IN": [
+        "कॉमिक्स पढ़ते समय टूल अब पेज का कम हिस्सा ढकते हैं। ऑडियो दोहराते समय प्लेयर भी ज़्यादा साफ़ दिखता है।"
+      ],
+      "id-ID": [
+        "Alat baca komik kini menutupi lebih sedikit bagian halaman. Tampilan pemutar juga lebih ringkas saat audio diulang."
+      ],
+      "ja-JP": [
+        "マンガのツールがページを覆う範囲を小さくし、リピート再生中のプレーヤー表示をすっきりさせました。"
+      ],
+      "ko-KR": [
+        "만화 읽기 도구가 페이지를 덜 가리고, 반복 재생 중에는 플레이어 화면이 더 간결해졌어요."
+      ],
+      "pt-BR": [
+        "As ferramentas de leitura de quadrinhos cobrem menos a página, e o player fica mais simples durante as repetições."
+      ],
+      "ru-RU": [
+        "Инструменты для чтения комиксов теперь меньше заслоняют страницу, а при повторном воспроизведении на экране плеера меньше лишнего."
+      ],
+      "th-TH": [
+        "เครื่องมืออ่านการ์ตูนบังหน้าน้อยลง และหน้าจอเครื่องเล่นดูเรียบง่ายขึ้นเมื่อเล่นซ้ำ"
+      ],
+      "vi-VN": [
+        "Công cụ đọc truyện tranh che ít nội dung hơn và trình phát hiển thị gọn hơn khi phát lặp lại."
+      ],
+      "zh-CN": [
+        "漫画阅读工具遮挡的页面更少了，循环播放时的播放器界面也更简洁。"
+      ],
+      "zh-TW": [
+        "漫畫閱讀工具遮擋的頁面更少了，重複播放時的播放器介面也更簡潔。"
+      ]
+    }
+  },
+  {
     "id": "windows-update-center",
     "versions": { "desktop": "1.0.1" },
     "highlights": {
