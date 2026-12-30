@@ -232,6 +232,14 @@ jobs:
           node ../../node_modules/expo/bin/cli prebuild --platform ios --no-install --no-clean \
             --template "$GITHUB_WORKSPACE/node_modules/expo/template.tgz"
           cd ios
+          # Pin Microsoft's iOS framework for this generated project only.
+          ruby - <<'RUBY'
+          podfile = File.read('Podfile')
+          target = "target 'NoQuitLingo' do"
+          abort 'Expected one NoQuitLingo app target' unless podfile.scan(target).size == 1
+          pod = "  pod 'onnxruntime-c', :podspec => '../../../scripts/onnxruntime-c.podspec'"
+          File.write('Podfile', podfile.sub(target, "#{target}\n#{pod}"))
+          RUBY
           pod install --no-repo-update
           xcodebuild -quiet -workspace NoQuitLingo.xcworkspace -scheme NoQuitLingo \
             -configuration Release -destination 'generic/platform=iOS' \
