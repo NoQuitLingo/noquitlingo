@@ -84,7 +84,7 @@ def configure(
     *,
     protocol,
     unit="milliseconds",
-    beta_estimate=False,
+    caption_estimate=None,
     **limits,
 ):
     service, sessions, _ = ledger
@@ -124,11 +124,12 @@ def configure(
         }
         for name in meters
     ]
-    if beta_estimate:
+    if caption_estimate:
+        if caption_estimate == "beta_estimate":
+            profile["effective_until"] = "2026-11-01T00:00:00Z"
         profile.update(
-            status="beta_estimate",
+            status=caption_estimate,
             billing_entity="task",
-            effective_until="2026-11-01T00:00:00Z",
             rules_verified=False,
             max_work_verified=False,
         )
@@ -336,10 +337,12 @@ async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(
 
 
 @pytest.mark.parametrize(
-    ("daily", "monthly"), [(10000, 100000), (100000, 10000)], ids=["day", "month"]
+    ("daily", "monthly", "estimate"),
+    [(10000, 100000, "beta_estimate"), (100000, 10000, "fixed_estimate")],
+    ids=["day", "month"],
 )
 async def test_caption_modes_share_remaining_audio_after_a_clean_stop(
-    ledger, monkeypatch, daily, monthly
+    ledger, monkeypatch, daily, monthly, estimate
 ):
     endpoint = "wss://metering.ap-southeast-1.maas.aliyuncs.com/api-ws/v1/inference"
     model = "fun-asr-realtime"
@@ -355,7 +358,7 @@ async def test_caption_modes_share_remaining_audio_after_a_clean_stop(
         protocol="live_session",
         daily=daily,
         monthly=monthly,
-        beta_estimate=True,
+        caption_estimate=estimate,
     )
     first, second = FakeProviderSession(), FakeProviderSession()
     adapter = SimpleNamespace(

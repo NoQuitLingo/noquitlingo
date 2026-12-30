@@ -23,8 +23,9 @@ already-normalized quantities and is not proof of vendor billing rules.
 - `provider-prices.json`: each profile binds an account reference, endpoint,
   protocol, region, requested/returned models, plan and allowed options. All
   prices are exact decimal strings with an explicit denominator and unit.
-- `usage-fx.json`: USD per unit of the native currency, with an explicit version
-  and validity interval. No CNY conversion has been selected. USD is identity.
+- `usage-fx.json`: versioned USD per unit of the native currency. Set
+  `effective_from` and omit `effective_until` for a manually maintained rate.
+  An explicit end is exclusive. No CNY rate is supplied by default. USD is identity.
 - `usage-free-v1.json`: the four USD ceilings and per-feature model/quantity/rate
   limits. Missing or zero budget never means unlimited use.
 
@@ -36,15 +37,14 @@ external API cost is explicitly zero. Resource limits still apply. The status
 field and policy allowlist do not bypass backend credentials, feature switches,
 account eligibility, or atomic reservations.
 
-For text chat and Fun-ASR publisher URLs only, operators may instead choose
+For text chat, Fun-ASR publisher URLs and Singapore Fun-ASR captions, operators may choose
 `status: "fixed_estimate"` in the private catalog. Bind the actual account,
 endpoint, protocol and model, set `effective_from` (optionally `effective_until`),
 leave `rules_verified` and `max_work_verified` false, omit `off_peak` and specify
-positive rates for **every** required meter. Unknown quantity increments and
-minima may stay null: price the normalized tokens or billed seconds directly,
-without inventing vendor rounding or a minimum. Explicit internal increments
-and minima still apply. Allowlist the ID under `text_ai` or
-`publisher_transcription`, never under the general upload allowance.
+positive rates for **every** required meter. For chat and publisher URLs,
+unknown increments and minima may stay null: price the normalized tokens or
+billed seconds directly. Allowlist the ID under `text_ai`, `publisher_transcription`
+or `realtime_captions` respectively, never under the general upload allowance.
 
 The app checks spent amounts plus outstanding holds plus the new reservation
 against all four budgets. It reserves before submission and replaces the hold
@@ -53,16 +53,13 @@ hold. An estimated price does not make a provider receipt an estimate, or
 promise that the vendor's invoice will match. Older backends cannot read this
 status, including in historical snapshots.
 
-For a limited beta, an operator can explicitly allowlist an expiring
-`beta_estimate` only for Singapore `fun-asr-realtime` captions. The rate and
-quantity rules model cost from all submitted PCM; they are not a verified
-billing ceiling. Leave the verification flags false. Actual audio duration,
-not the rounded cost quantity, counts toward the user’s time quota. All paid
-gates and money holds still apply; unknown outcomes keep their holds. Compare
-the first applicable invoice with estimates before renewing the profile. An
-older backend does not accept this status. Keep it out of any bundle loaded by
-an older App, including on rollback, and use a compatible App to reconcile any
-attempts whose saved price snapshot includes this status.
+For Singapore `fun-asr-realtime` captions and dictation, specify an explicit
+increment and minimum for the decimal `audio_seconds` meter. Cost is estimated
+from submitted PCM; only actual audio duration counts toward the time quota.
+Existing `beta_estimate` profiles still require and honor their end date.
+To remove that deadline, switch to `fixed_estimate` and omit `effective_until`.
+Install a compatible reader before activating open-ended FX or fixed captions;
+retain it for settlement even if the policy is rolled back.
 
 Cost calculation prices a complete billing entity or cumulative target. It sums
 exact fractions, converts with the captured FX and rounds upward to whole

@@ -122,7 +122,11 @@ def snapshot_price(
         rate = next(
             (r for r in fx.rates if r.currency == profile.native_currency), None
         )
-        if rate is None or not rate.effective_from <= now < rate.effective_until:
+        if (
+            rate is None
+            or now < rate.effective_from
+            or (rate.effective_until is not None and now >= rate.effective_until)
+        ):
             raise PricingError("missing or expired FX")
         conversion = {"version": fx.version, **rate.model_dump(mode="json")}
     # Freeze one rate per meter. A legacy schedule must not affect new work.

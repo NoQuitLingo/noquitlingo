@@ -484,7 +484,7 @@ class MeteredLiveSession:
                     }
                     evidence = (
                         "estimated"
-                        if self.profile.status == "beta_estimate"
+                        if self.profile.status in {"beta_estimate", "fixed_estimate"}
                         or "connection_seconds" in quantities
                         else "authoritative_duration"
                     )

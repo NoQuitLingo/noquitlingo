@@ -289,6 +289,7 @@ def test_fixed_estimate_requires_an_explicit_binding_contract_and_positive_rates
         data["meters"][1]["rate"] = value
         with pytest.raises(ValidationError):
             make_snapshot(data)
+    # Captions still require explicit PCM rounding and minimum quantities.
     with pytest.raises(ValidationError):
         make_snapshot(fixed_estimate(beta_caption_data()))
 
@@ -324,6 +325,32 @@ def beta_caption_data():
         }
     ]
     return data
+
+
+def test_fixed_caption_and_fx_need_no_end_date():
+    data = beta_caption_data()
+    data.update(status="fixed_estimate", native_currency="CNY")
+    del data["effective_until"]
+    fx = FxConfig.model_validate_json(
+        json.dumps(
+            {
+                "version": "manual",
+                "rates": [
+                    {
+                        "currency": "CNY",
+                        "usd_per_unit": "0.14",
+                        "effective_from": "2026-12-30T00:00:00Z",
+                        "source": "synthetic test input",
+                    }
+                ],
+            }
+        )
+    )
+    with pytest.raises(PricingError, match="FX"):
+        make_snapshot(data, fx, now=NOW)
+    snapshot = make_snapshot(data, fx, now=datetime(2030, 1, 1, tzinfo=timezone.utc))
+    # Four rounded seconds at 0.0001 CNY, converted at the captured rate.
+    assert calculate_cost(snapshot, {"audio_seconds": "3.25"}).micro_usd == 56
 
 
 def test_beta_caption_price_can_be_allowlisted_but_expires(tmp_path):

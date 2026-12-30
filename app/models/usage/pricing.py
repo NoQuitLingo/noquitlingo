@@ -206,6 +206,23 @@ class PriceProfile(FileModel):
             and {meter.name for meter in self.meters} == {"audio_seconds"}
         )
 
+    @property
+    def is_fun_asr_caption_tariff(self) -> bool:
+        return (
+            self.feature == "realtime_captions"
+            and self.usage_contract == "pcm16_duration_v1"
+            and self.binding.provider == "fun_asr"
+            and self.binding.protocol == "live_session"
+            and self.binding.region == "ap-southeast-1"
+            and self.binding.requested_model == "fun-asr-realtime"
+            and self.billing_entity == "task"
+            and len(self.meters) == 1
+            and self.meters[0].name == "audio_seconds"
+            and self.meters[0].quantity_kind == "decimal"
+            and self.meters[0].quantity_increment is not None
+            and self.meters[0].minimum_quantity is not None
+        )
+
     @model_validator(mode="after")
     def valid_profile(self):
         decimal_value(self.minimum_native_amount)
@@ -245,8 +262,8 @@ class PriceProfile(FileModel):
                 and self.billing_entity in {"request", "response"}
                 and {meter.name for meter in self.meters} == CHAT_TOKEN_METERS
             )
-            if not (chat or self.is_publisher_tariff):
-                raise ValueError("fixed estimate requires chat or publisher receipts")
+            if not (chat or self.is_publisher_tariff or self.is_fun_asr_caption_tariff):
+                raise ValueError("unsupported fixed estimate contract")
             if (
                 self.binding.account_ref.lower() == "unbound"
                 or not self.binding.requested_model.strip()
@@ -270,18 +287,7 @@ class PriceProfile(FileModel):
                 "offered tariffs require resolved rates and quantity rules"
             )
         if self.status == "beta_estimate":
-            binding = self.binding
-            if (
-                self.feature != "realtime_captions"
-                or self.usage_contract != "pcm16_duration_v1"
-                or binding.provider != "fun_asr"
-                or binding.protocol != "live_session"
-                or binding.region != "ap-southeast-1"
-                or binding.requested_model != "fun-asr-realtime"
-                or self.billing_entity != "task"
-                or {(meter.name, meter.quantity_kind) for meter in self.meters}
-                != {("audio_seconds", "decimal")}
-            ):
+            if not self.is_fun_asr_caption_tariff:
                 raise ValueError("beta estimate is only for Singapore Fun-ASR captions")
             if (
                 self.effective_from is None
@@ -337,7 +343,7 @@ class FxRate(FileModel):
     currency: Literal["CNY"]
     usd_per_unit: str
     effective_from: datetime
-    effective_until: datetime
+    effective_until: datetime | None = None
     source: str
 
     @model_validator(mode="after")
@@ -345,11 +351,14 @@ class FxRate(FileModel):
         if decimal_value(self.usd_per_unit) <= 0:
             raise ValueError("FX must be positive")
         if any(
-            instant.utcoffset() is None
+            instant is not None and instant.utcoffset() is None
             for instant in (self.effective_from, self.effective_until)
         ):
             raise ValueError("FX timestamps require a timezone")
-        if self.effective_until <= self.effective_from:
+        if (
+            self.effective_until is not None
+            and self.effective_until <= self.effective_from
+        ):
             raise ValueError("invalid FX interval")
         return self
 

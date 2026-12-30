@@ -28,10 +28,12 @@ switch and the intended feature switches. Existing provider settings remain
 additional requirements. Each paid feature needs an exact provider binding, an
 eligible tariff, valid FX, bounded work, product allowances, rate and capacity
 limits, and all four USD budgets. An operator can select `fixed_estimate` for
-supported text and publisher-URL transcription without vendor invoice verification.
-This caps admission at internal prices, not the vendor's final invoice. It does
-not change the separate expiring `beta_estimate` for captions or relax `approved`
-validation. Reference prices and unset budgets do not authorize production traffic.
+supported text, publisher-URL transcription and Singapore Fun-ASR captions
+without vendor invoice verification. This caps admission at internal prices,
+not the vendor's final invoice. Omit `effective_until` on fixed estimates and
+manually maintained FX rates to keep them in force until replaced. Explicit
+end dates still apply; legacy `beta_estimate` captions still require one.
+Reference prices and unset budgets do not authorize production traffic.
 Non-text paid features start disabled. Static paths require a restart or recreate.
 Versioned bundles can change in place as described below. Neither mode requires
 a client-side usage preflight.
@@ -103,8 +105,9 @@ settlement or cancellation. A request pinned to an older policy must not reuse
 its unsubmitted holds on a new revision. A submitted attempt keeps its own
 snapshot of fixed meter rates, FX and allowance windows. Settlement uses
 reported quantities, not the response time or the vendor's discount calendar.
-Roll out a reader that supports `fixed_estimate` before enabling it. Rolling back
-policy is safe on that reader; older binaries cannot settle the new snapshots.
+Upgrade all readers before activating open-ended FX or fixed caption prices.
+A policy rollback needs a still-valid bundle; keep the compatible reader to
+settle existing snapshots.
 
 ## Request and accounting contracts
 
