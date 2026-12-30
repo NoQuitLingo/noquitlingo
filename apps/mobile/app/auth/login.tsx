@@ -14,6 +14,7 @@ import { useI18n } from "@noquitlingo/i18n/react";
 import {
   getReturningLoginBackend,
   getSignInErrorFeedback,
+  normalizeBackendOrigin,
   signupInviteErrorKey,
   socialSignInErrorKey,
   type AccountRegistry,
@@ -116,6 +117,9 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   );
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false);
   const [serverChanged, setServerChanged] = useState(false);
+  const [savedSignInOrigin, setSavedSignInOrigin] = useState<string | null>(
+    null,
+  );
   const [signupStep, setSignupStep] = useState<
     "welcome" | "invitation" | "methods" | ProviderInvitation
   >("welcome");
@@ -153,10 +157,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   );
   const router = useRouter();
   const navigation = useNavigation();
-  const selectedServer = resolveSignInServer(
-    backendOverrideEnabled,
-    backendBaseUrl,
-  );
+  // A saved profile targets its own deployment without rewriting the manual server preference.
+  const selectedServer = savedSignInOrigin
+    ? { ok: true as const, origin: savedSignInOrigin }
+    : resolveSignInServer(backendOverrideEnabled, backendBaseUrl);
   const discoveryOrigin =
     !isReauthenticationMode && selectedServer.ok ? selectedServer.origin : "";
   const providerOrigin = isReauthenticationMode
@@ -279,7 +283,7 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   }, [params.maestroLogin, setBackendBaseUrl, setBackendOverrideEnabled]);
 
   const resolveTargetBackendOrigin = async () => {
-    if (!isAddAccountMode && !serverChanged) {
+    if (!isAddAccountMode && !serverChanged && !savedSignInOrigin) {
       // Do not let a slow initial registry read turn a returning login into a
       // fresh connection on a different build default.
       const current = authService.captureRuntimeGuard();
@@ -514,31 +518,59 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
     }
   };
 
+  const savedAccounts =
+    savedAccountRegistry?.accounts.map((account) => ({
+      ...account,
+      signedOut:
+        !savedAccountRegistry.tokensByAccountId[account.id]?.accessToken,
+    })) ?? [];
+
   const handleUseSavedAccount = async (accountId: string) => {
     if (loading || switchingAccountId || providerAbort.current) {
       return;
     }
 
+    const account = savedAccounts.find((item) => item.id === accountId);
+    if (!account) return;
     setError(null);
     setConnectionError(null);
     setSavedAccountError(null);
     setSwitchingAccountId(accountId);
     try {
-      const registry = await activateMobileAccountById(accountId);
-      const selected = registry.activeAccountId === accountId;
-      const current = authService.captureLocalAdmissionGuard();
-      if (selected) await refreshUser();
-      if (!current() || !navigation.isFocused()) return;
-      // Refresh also resolves for a remembered profile with no usable session.
-      // Keep its selection for a subsequent returning password sign-in.
-      const { user, sessionScope } = useAuthStore.getState();
-      if (!selected || !user || !sessionScope) {
-        setSavedAccountRegistry(registry);
-        setSavedAccountError(t("auth:login.errors.savedSessionUnavailable"));
-        return;
+      // Don't retire a live account just to prefill another account's form.
+      if (!account.signedOut) {
+        const registry = await activateMobileAccountById(accountId);
+        if (registry.activeAccountId !== accountId) {
+          setSavedAccountRegistry(registry);
+          setSavedAccountError(t("auth:login.errors.savedSessionUnavailable"));
+          return;
+        }
+        const current = authService.captureLocalAdmissionGuard();
+        await refreshUser();
+        if (!current() || !navigation.isFocused()) return;
+        const { user, sessionScope } = useAuthStore.getState();
+        if (user && sessionScope) {
+          setInvitation();
+          const target =
+            authService.getReauthenticationEpisode() !== null
+              ? mobileRoutes.authReauthenticate()
+              : mobileRoutes.tabHome();
+          router.replace(target as never);
+          return;
+        }
+        // Refresh may have cleared expired credentials since activation.
+        const refreshed = await readMobileAccountRegistry();
+        if (!current() || !navigation.isFocused()) return;
+        setSavedAccountRegistry(refreshed);
       }
-      setInvitation();
-      router.replace(mobileRoutes.tabHome() as never);
+      const origin = normalizeBackendOrigin(
+        account.backendBaseUrl || detectExpoApiBaseUrl(),
+      );
+      setSavedSignInOrigin(origin);
+      setEmail(account.email);
+      setPassword("");
+      setAdvancedOptionsOpen(false);
+      return "sign-in" as const;
     } catch (accountError) {
       reportMobileActionFailure(accountError, {
         operation: "auth.saved_account.activate",
@@ -556,8 +588,6 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       setSwitchingAccountId(null);
     }
   };
-
-  const savedAccounts = savedAccountRegistry?.accounts ?? [];
 
   if (signupStep === "invitation" || typeof signupStep === "object") {
     const invitation = typeof signupStep === "object" ? signupStep : null;
@@ -593,6 +623,12 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       requiresInvite={acceptsInvites}
       allowEmailSignup={emailSignup}
       onCancelSignup={cancelSignup}
+      onBackToMethods={() => {
+        if (savedSignInOrigin) {
+          setSavedSignInOrigin(null);
+          setEmail("");
+        }
+      }}
       showCreateAccount={
         !choosingSignup &&
         !isReauthenticationMode &&
@@ -618,8 +654,10 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
       state={{
         activeSavedAccountId: savedAccountRegistry?.activeAccountId ?? null,
         advancedOpen: advancedOptionsOpen,
-        backendBaseUrl,
-        backendOverrideEnabled,
+        backendBaseUrl: savedSignInOrigin ?? backendBaseUrl,
+        backendOverrideEnabled: savedSignInOrigin
+          ? savedSignInOrigin !== detectExpoApiBaseUrl()
+          : backendOverrideEnabled,
         connectionError,
         email,
         error,
@@ -666,12 +704,13 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
         selectBackendMode: (custom) => {
           setPassword("");
           setError(null);
+          setSavedSignInOrigin(null);
           setServerChanged(true);
           setConnectionError(null);
           setBackendOverrideEnabled(custom);
         },
         submit: () => void handleLogin(),
-        useSavedAccount: (accountId) => void handleUseSavedAccount(accountId),
+        useSavedAccount: handleUseSavedAccount,
       }}
     />
   );

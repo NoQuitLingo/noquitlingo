@@ -2,6 +2,7 @@ import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   ApiError,
+  authService,
   RequestTimeoutError,
   type SocialProvider,
 } from "@noquitlingo/api";
@@ -896,29 +897,109 @@ describe("LoginScreen behavior", () => {
     });
   });
 
-  it("stays on sign-in when a saved profile refresh resolves without a user", async () => {
+  const savedReader = {
+    id: "acct-b",
+    email: "reader@test.com",
+    backendBaseUrl: "https://reader.example.com",
+  };
+
+  it("opens a signed-out saved account on its own server without reusing a password", async () => {
     loginMocks.signedInUser = null;
-    const account = {
-      id: "acct-b",
-      email: "reader@test.com",
-      backendBaseUrl: "https://reader.example.com",
-    };
     loginMocks.readMobileAccountRegistry.mockResolvedValue({
-      activeAccountId: null,
-      accounts: [account],
+      activeAccountId: savedReader.id,
+      accounts: [savedReader],
+      tokensByAccountId: {},
     });
+    renderWithProviders(<LoginScreen />);
+    chooseEmail();
+    fireEvent.changeText(screen.getByLabelText("Password"), "previous-draft");
+    fireEvent.press(screen.getByLabelText(/Open sign-in options/));
+    const row = await screen.findByTestId("login-saved-account-row-acct-b");
+    expect(screen.queryByText("Current")).toBeNull();
+    expect(screen.getByText("Signed out")).toBeTruthy();
+    expect(row.props.accessibilityLabel).toContain("Signed out");
+    fireEvent.press(row);
+    await waitFor(() =>
+      expect(screen.queryByText("Saved Accounts")).toBeNull(),
+    );
+    expect(loginMocks.activateMobileAccountById).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Email address").props.value).toBe(
+      savedReader.email,
+    );
+    expect(screen.getByLabelText("Password").props.value).toBe("");
+    expect(screen.getByText("reader.example.com")).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText("Password"), "new-draft");
+    fireEvent.press(screen.getByTestId("login-submit-button"));
+    await waitFor(() =>
+      expect(loginMocks.beginMobileLoginAccountAttempt).toHaveBeenCalledWith({
+        email: savedReader.email,
+        backendBaseUrl: savedReader.backendBaseUrl,
+      }),
+    );
+  });
+
+  it("opens email sign-in from welcome when refreshing a saved session returns no user", async () => {
+    loginMocks.signedInUser = null;
+    const registry = {
+      activeAccountId: null,
+      accounts: [savedReader],
+      tokensByAccountId: {
+        [savedReader.id]: {
+          accessToken: "stale",
+          refreshToken: "expired",
+          tokenExpiry: 1,
+        },
+      },
+    };
+    loginMocks.readMobileAccountRegistry
+      .mockResolvedValueOnce(registry)
+      .mockResolvedValue({
+        activeAccountId: savedReader.id,
+        accounts: [savedReader],
+        tokensByAccountId: {},
+      });
     loginMocks.activateMobileAccountById.mockResolvedValue({
-      activeAccountId: account.id,
-      accounts: [account],
+      ...registry,
+      activeAccountId: savedReader.id,
     });
     renderWithProviders(<LoginScreen />);
     fireEvent.press(screen.getByLabelText(/Open sign-in options/));
     fireEvent.press(await screen.findByLabelText(/Use reader@test.com/));
+    expect((await screen.findByLabelText("Email address")).props.value).toBe(
+      savedReader.email,
+    );
     expect(
-      await screen.findByText(/This saved session could not be used/),
-    ).toBeTruthy();
+      screen.queryByText(/This saved session could not be used/),
+    ).toBeNull();
     expect(loginMocks.refreshUser).toHaveBeenCalledOnce();
     expect(loginMocks.replace).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText(/Open sign-in options/));
+    expect(await screen.findByText("Signed out")).toBeTruthy();
+  });
+
+  it("uses sign-in again for an expired session with retained local access", async () => {
+    const episode = vi
+      .spyOn(authService, "getReauthenticationEpisode")
+      .mockReturnValue(1);
+    try {
+      loginMocks.readMobileAccountRegistry.mockResolvedValue({
+        activeAccountId: null,
+        accounts: [savedReader],
+        tokensByAccountId: {
+          [savedReader.id]: { accessToken: "stale", tokenExpiry: 1 },
+        },
+      });
+      renderWithProviders(<LoginScreen />);
+      fireEvent.press(screen.getByLabelText(/Open sign-in options/));
+      fireEvent.press(await screen.findByLabelText(/Use reader@test.com/));
+      await waitFor(() =>
+        expect(loginMocks.replace).toHaveBeenCalledWith(
+          expect.stringContaining("/auth/login?mode=reauthenticate"),
+        ),
+      );
+    } finally {
+      episode.mockRestore();
+    }
   });
 
   it("shows saved accounts in advanced options and switches to one", async () => {

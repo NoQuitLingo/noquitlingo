@@ -71,6 +71,7 @@ export type LoginSurfaceAccount = {
   backendBaseUrl: string;
   email: string;
   id: string;
+  signedOut?: boolean;
 };
 
 export type LoginSurfaceState = {
@@ -99,7 +100,7 @@ export type LoginSurfaceActions = {
   openRegistration: () => void;
   selectBackendMode: (custom: boolean) => void;
   submit: () => void;
-  useSavedAccount: (accountId: string) => void;
+  useSavedAccount: (accountId: string) => void | Promise<"sign-in" | void>;
 };
 
 export type LoginSurfaceProps = {
@@ -113,6 +114,7 @@ export type LoginSurfaceProps = {
   requiresInvite?: boolean;
   allowEmailSignup?: boolean;
   onCancelSignup?: () => void;
+  onBackToMethods?: () => void;
   signupNotice?: ReactNode;
   welcomeArtwork?: ReactNode;
 };
@@ -174,7 +176,11 @@ function ServerOption({
   );
 }
 
-function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
+function AdvancedSignInModal({
+  actions,
+  state,
+  onSelectAccount,
+}: LoginSurfaceProps & { onSelectAccount: (id: string) => void }) {
   const { t } = useI18n();
   const insets = useModalInsets(12);
   const { colors } = useMobileTheme();
@@ -319,6 +325,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                     <View style={themedStyles.optionGroup}>
                       {state.savedAccounts.map((account, index) => {
                         const isActive =
+                          !account.signedOut &&
                           account.id === state.activeSavedAccountId;
                         const isSwitching =
                           state.switchingAccountId === account.id;
@@ -336,9 +343,11 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                             : t("auth:login.options.use");
                         const accountStatus = isSwitching
                           ? t("auth:login.options.switching")
-                          : isActive
-                            ? t("auth:login.options.currentAccount")
-                            : t("auth:login.options.savedAccount");
+                          : account.signedOut
+                            ? t("auth:login.options.signedOut")
+                            : isActive
+                              ? t("auth:login.options.currentAccount")
+                              : t("auth:login.options.savedAccount");
 
                         return (
                           <Pressable
@@ -361,7 +370,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                             }}
                             disabled={isDisabled}
                             key={account.id}
-                            onPress={() => actions.useSavedAccount(account.id)}
+                            onPress={() => onSelectAccount(account.id)}
                             style={[
                               themedStyles.savedAccountRow,
                               isLast ? themedStyles.optionRowLast : null,
@@ -386,7 +395,7 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                                 >
                                   {accountHost}
                                 </Text>
-                                {isActive ? (
+                                {isActive || account.signedOut ? (
                                   <View
                                     style={themedStyles.currentAccountBadge}
                                   >
@@ -395,7 +404,9 @@ function AdvancedSignInModal({ actions, state }: LoginSurfaceProps) {
                                         themedStyles.currentAccountBadgeText
                                       }
                                     >
-                                      {t("auth:login.options.current")}
+                                      {account.signedOut
+                                        ? t("auth:login.options.signedOut")
+                                        : t("auth:login.options.current")}
                                     </Text>
                                   </View>
                                 ) : null}
@@ -645,6 +656,7 @@ export function LoginSurface({
   requiresInvite = false,
   allowEmailSignup = false,
   onCancelSignup,
+  onBackToMethods,
   signupNotice,
   welcomeArtwork,
 }: LoginSurfaceProps) {
@@ -704,12 +716,13 @@ export function LoginSurface({
   const backToMethods = useCallback(() => {
     Keyboard.dismiss();
     actions.changePassword("");
+    onBackToMethods?.();
     setEmailSelected(false);
     setEmailFocused(false);
     setPasswordFocused(false);
     setPasswordVisible(false);
     setValidationAttempted(false);
-  }, [actions]);
+  }, [actions, onBackToMethods]);
   const stepBack = isEmailLogin
     ? backToMethods
     : isSignup
@@ -1136,7 +1149,16 @@ export function LoginSurface({
         </ScrollView>
       </KeyboardAvoidingView>
       {!isReauthenticationMode ? (
-        <AdvancedSignInModal actions={actions} state={state} />
+        <AdvancedSignInModal
+          actions={actions}
+          state={state}
+          onSelectAccount={async (id) => {
+            if ((await actions.useSavedAccount(id)) !== "sign-in") return;
+            setPasswordVisible(false);
+            setValidationAttempted(false);
+            setEmailSelected(true);
+          }}
+        />
       ) : null}
     </View>
   );

@@ -506,6 +506,7 @@ export const MESSAGE_KEYS = [
   "auth:login.options.serverHelp",
   "auth:login.options.serverPlaceholder",
   "auth:login.options.serverTitle",
+  "auth:login.options.signedOut",
   "auth:login.options.switching",
   "auth:login.options.switchingTo",
   "auth:login.options.title",
