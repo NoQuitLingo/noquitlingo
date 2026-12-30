@@ -6,7 +6,7 @@ import tarfile
 
 import pytest
 
-from scripts import deploy_prod
+from scripts import deploy_app
 from scripts import deploy_website as website
 
 SHA = "a" * 40
@@ -14,24 +14,29 @@ SHA = "a" * 40
 
 @pytest.fixture
 def config(tmp_path):
-    app = {"host": "operator@jp.example", "remote_dir": "/srv/app", "use_sudo": True}
+    app = {
+        "host": "operator@preview.example",
+        "remote_dir": "/srv/app",
+        "use_sudo": True,
+        "environment": "staging",
+    }
     landing = {**app, "website_domain": "landing.example"}
     path = tmp_path / "deployment.json"
     path.write_text(
         json.dumps(
             {
-                "default_target": "jp",
+                "default_target": "preview",
                 "targets": {
-                    "jp": landing,
+                    "preview": landing,
                     "direct": {
                         **landing,
                         "use_sudo": False,
                         "website_domain": "direct.example",
                     },
-                    "dedicated": {**landing, "website_host": "site@jp.example"},
+                    "dedicated": {**landing, "website_host": "site@preview.example"},
                     "app-only": app,
                 },
-                "aliases": {"east": "jp"},
+                "aliases": {"east": "preview"},
             }
         ),
         encoding="utf-8",
@@ -83,9 +88,9 @@ def test_no_args_previews_even_with_a_default_target(config, transport, monkeypa
 @pytest.mark.parametrize(
     ("name", "expected_host", "expected_domain", "via_sudo"),
     [
-        ("east", "operator@jp.example", "landing.example", True),
-        ("direct", "operator@jp.example", "direct.example", False),
-        ("dedicated", "site@jp.example", "landing.example", False),
+        ("east", "operator@preview.example", "landing.example", True),
+        ("direct", "operator@preview.example", "direct.example", False),
+        ("dedicated", "site@preview.example", "landing.example", False),
     ],
 )
 def test_rollback_selects_login_and_website_domain(
@@ -113,7 +118,9 @@ def test_rollback_selects_login_and_website_domain(
 
 def test_remote_website_requires_configured_domain(config, transport, capsys):
     assert website.main(["--target", "app-only"], default_config=config) == 1
-    assert "Set website_domain for target app-only" in capsys.readouterr().err
+    assert (
+        "Set website_domain for the selected website target" in capsys.readouterr().err
+    )
     assert not transport
 
 
@@ -131,7 +138,7 @@ def test_render_gateway_uses_configured_domain_locally(
     monkeypatch.setenv("WEBSITE_REPO", str(site))
     monkeypatch.chdir(tmp_path)
 
-    def render(argv, *, cwd, check):
+    def render(argv, *, cwd, check, **kwargs):
         assert argv == [
             sys.executable,
             "build.py",
@@ -164,7 +171,7 @@ def test_failed_activation_does_not_report_verified_origin(config, monkeypatch, 
 
 @pytest.mark.parametrize(
     ("target_name", "upload_status"),
-    [("direct", 0), ("direct", 17), ("jp", 0), ("jp", 17)],
+    [("direct", 0), ("direct", 17), ("preview", 0), ("preview", 17)],
 )
 def test_publish_builds_and_uploads_before_activation(
     config, tmp_path, monkeypatch, target_name, upload_status
@@ -186,15 +193,15 @@ def test_publish_builds_and_uploads_before_activation(
     steps = []
     prompts = []
     password = "synthetic-password"
-    via_sudo = target_name == "jp"
+    via_sudo = target_name == "preview"
     domain = "landing.example" if via_sudo else "direct.example"
 
     def getpass(prompt):
         prompts.append(prompt)
         return password
 
-    monkeypatch.setattr(deploy_prod.sys.stdin, "isatty", lambda: True)
-    monkeypatch.setattr(deploy_prod.getpass, "getpass", getpass)
+    monkeypatch.setattr(deploy_app.sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(deploy_app.getpass, "getpass", getpass)
 
     def run(argv, **kwargs):
         if argv[0] == "git":
@@ -279,11 +286,11 @@ def test_publish_builds_and_uploads_before_activation(
     [
         ["publish", "website-staging"],
         ["--rollback", SHA],
-        ["--target", "jp", "--rollback", "short"],
+        ["--target", "preview", "--rollback", "short"],
         ["--origin-port", "8443"],
         ["--render-gateway", "landing.conf"],
-        ["--target", "jp", "--render-gateway", "landing.conf", "--rollback", SHA],
-        ["--target", "jp", "--origin-port", "65536"],
+        ["--target", "preview", "--render-gateway", "landing.conf", "--rollback", SHA],
+        ["--target", "preview", "--origin-port", "65536"],
     ],
 )
 def test_rejects_positional_syntax_and_incomplete_rollback(config, transport, args):

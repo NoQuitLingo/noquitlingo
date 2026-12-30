@@ -102,11 +102,10 @@ set backend-only `SENTRY_ENABLED=true`, an explicit HTTPS `SENTRY_DSN`,
 In self-host deployments, leave `SENTRY_RELEASE` blank to use the immutable
 `RELEASE_VERSION` supplied by the active Compose Release, including after rollback;
 this prevents an operator-maintained label from silently remaining on an old build.
-The environment currently named `prd` is **staging**; no hostname/DEBUG inference
-or infrastructure rename is performed. Use `production` only for the future real
-production deployment. Self-host operators must explicitly configure their own
-destination; no company DSN is shipped in source or images. Invalid/incomplete
-configuration disables reporting without taking down the product.
+Choose the environment explicitly; neither the hostname nor `DEBUG` determines
+it. Self-host operators must configure their own destination. No company DSN is
+shipped in source or images. Invalid or incomplete configuration disables
+reporting without taking down the product.
 
 An optional dedicated `SENTRY_PSEUDONYM_KEY` (at least 32 bytes) derives a stable
 HMAC account code after successful authentication, scoped by environment and

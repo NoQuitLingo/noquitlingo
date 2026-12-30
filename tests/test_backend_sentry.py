@@ -27,7 +27,7 @@ from tests.helpers.sentry import MemorySentryTransport, sentry_settings
         {"NOQUITLINGO_EMBEDDED_BACKEND": True},
         {"SENTRY_DSN": SecretStr("")},
         {"SENTRY_DSN": SecretStr("http://public@sentry.example.invalid/1")},
-        {"SENTRY_ENVIRONMENT": "prd"},
+        {"SENTRY_ENVIRONMENT": "unknown"},
         {"SENTRY_RELEASE": ""},
     ],
 )

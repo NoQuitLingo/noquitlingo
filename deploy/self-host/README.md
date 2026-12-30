@@ -286,11 +286,11 @@ standalone Compose or offline installs.
 After adopting a deployment-protocol-1 App/Gateway baseline, compatible
 backend-only updates keep the Gateway running and reload its destination.
 Copy `deploy/deployment-targets.example.json` to a private file outside Git,
-then configure your SSH target and staging directory. SSH keys remain in
-OpenSSH; target JSON does not store passwords. The local deployment Skill
-supplies its own Git-ignored configuration when used as the entrypoint.
-`--target` selects a configured target or alias; otherwise `default_target` is
-used. See [adding deployment targets](../../docs/playbooks/self-host-release.md#deployment-targets)
+then configure your SSH target, environment and upload directory. SSH keys
+remain in OpenSSH; target JSON does not store passwords. Keep the default on
+staging. Production requires an explicit `--target` and `--confirm-production`
+after authorization, including for health checks and drainage.
+See [adding deployment targets](../../docs/playbooks/self-host-release.md#deployment-targets)
 for fields, SSH/sudo setup and validation. This helper updates an existing
 PostgreSQL 17 installation and currently supports `linux/amd64`; initialize a
 fresh host with [First Install](#first-install) before using it.
@@ -301,9 +301,9 @@ deployment succeeds. This requires an interactive terminal.
 
 ```bash
 # In the source checkout; builds backend and reuses the current Gateway/Web:
-uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --blue-green
+uv run python scripts/deploy_app.py --config /private/deployment.json --target staging --blue-green
 # If old connections or jobs outlive the observation timeout, use the same target:
-uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
+uv run python scripts/deploy_app.py --config /private/deployment.json --target staging --drain --drain-timeout 900
 ```
 
 On the host use `noquitlingo update ... --blue-green [--drain-timeout 300]` and

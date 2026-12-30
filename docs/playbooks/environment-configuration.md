@@ -39,8 +39,8 @@ ALLOW_REGISTRATION=true
 Backend-only Sentry is **off by default**, including in the self-host template.
 Explicit opt-in requires `SENTRY_ENABLED=true`, a private backend `SENTRY_DSN`
 (HTTPS), `SENTRY_ENVIRONMENT=development|staging|production`, and exact
-`SENTRY_RELEASE`. The current host named `prd` must use `staging`, not `production`.
-No live settings or infrastructure names are inferred or changed by this feature.
+`SENTRY_RELEASE`. Choose the label for the service being monitored. Hostnames,
+deployment aliases and debug settings do not determine the environment.
 An optional separate `SENTRY_PSEUDONYM_KEY` (at least 32 bytes) enables Sentry-only
 account codes; do not reuse an auth or analytics secret. Local-Only and embedded
 backends remain hard-off regardless of these values. Do not expose these settings

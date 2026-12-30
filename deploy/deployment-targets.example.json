@@ -1,13 +1,15 @@
 {
-  "default_target": "production",
+  "default_target": "staging",
   "targets": {
     "production": {
+      "environment": "production",
       "host": "operator@production.example",
       "website_domain": "example.com",
       "remote_dir": "/home/operator/noquitlingo-releases",
       "use_sudo": true
     },
     "staging": {
+      "environment": "staging",
       "host": "noquitlingo-staging",
       "website_host": "site-publisher@staging.example",
       "website_domain": "preview.example.com",
@@ -16,6 +18,6 @@
     }
   },
   "aliases": {
-    "main": "production"
+    "preview": "staging"
   }
 }

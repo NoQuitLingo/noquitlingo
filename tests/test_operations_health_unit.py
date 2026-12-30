@@ -22,7 +22,7 @@ def configured(**values):
     )
 
 
-@pytest.mark.parametrize("environment", ["", "prd"])
+@pytest.mark.parametrize("environment", ["", "unknown"])
 def test_release_environment_is_not_inferred_from_sentry(environment):
     collector = operations_health.OperationsCounters(
         None,

@@ -22,11 +22,11 @@ $backendArgs = @(
 )
 
 if ($Https) {
-    Write-Host "Access via: https://192.168.0.100:8000"
+    Write-Host "Local access: https://localhost:8000" -ForegroundColor Green
     Write-Host "Note: Accept the security warning in your browser"
     $backendArgs += "--https"
 } else {
-    Write-Host "For mobile voice, generate cert: uv run python scripts/generate_cert.py"
+    Write-Host "For mobile voice, run: uv run python scripts/generate_cert.py --lan-ip <IPv4>"
     Write-Host "To enable HTTPS: ./scripts/dev.ps1 -Https"
 }
 

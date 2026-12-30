@@ -23,7 +23,7 @@ APP_ROOT = Path(__file__).resolve().parents[1]
 if __name__ == "__main__" and not __package__:
     sys.path.insert(0, str(APP_ROOT))
 
-from scripts.deploy_prod import (  # noqa: E402
+from scripts.deploy_app import (  # noqa: E402
     DeployError,
     DeploymentTarget,
     SSH_OPTIONS,
@@ -35,6 +35,7 @@ from scripts.deploy_prod import (  # noqa: E402
 REMOTE_ROOT = "/opt/noquitlingo/shared/landing"
 ACTIVATE_SCRIPT = APP_ROOT / "deploy/landing/activate.sh"
 COMMIT_SHA = re.compile(r"[0-9a-f]{40}")
+CREATE_NO_WINDOW = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
 
 
 def _website_checkout() -> Path:
@@ -42,15 +43,18 @@ def _website_checkout() -> Path:
         os.environ.get("WEBSITE_REPO") or APP_ROOT.parent / "noquitlingo-website"
     ).resolve()
     if not (site / "build.py").is_file() or not (site / "src/languages.json").is_file():
-        raise DeployError(
-            f"Website checkout not found at {site}. Set WEBSITE_REPO to its path."
-        )
+        raise DeployError("Website checkout not found. Set WEBSITE_REPO to its path.")
     return site
 
 
 def preview() -> int:
     site = _website_checkout()
-    subprocess.run([sys.executable, "build.py"], cwd=site, check=True)
+    subprocess.run(
+        [sys.executable, "build.py"],
+        cwd=site,
+        check=True,
+        creationflags=CREATE_NO_WINDOW,
+    )
     page = site / "dist/index.html"
     if not webbrowser.open(page.as_uri()):
         raise DeployError(f"No browser opened. Open {page} to preview the built site.")
@@ -69,7 +73,10 @@ def _render_gateway(domain: str, destination: Path) -> None:
         ],
         cwd=_website_checkout(),
         check=True,
+        capture_output=True,
+        creationflags=CREATE_NO_WINDOW,
     )
+    print("Wrote Gateway configuration for the selected website.")
 
 
 def _ssh(
@@ -103,8 +110,11 @@ def _ssh(
         stdin=stdin if password_input is None else None,
         input=password_input,
         capture_output=capture_output,
+        stdout=None if capture_output else subprocess.DEVNULL,
+        stderr=None if capture_output else subprocess.DEVNULL,
         timeout=timeout,
         check=True,
+        creationflags=CREATE_NO_WINDOW,
     )
 
 
@@ -141,7 +151,8 @@ def _stage_release(target: DeploymentTarget, *, domain: str) -> str:
             ["git", *args],
             cwd=site,
             env=env,
-            stdout=subprocess.PIPE,
+            capture_output=True,
+            creationflags=CREATE_NO_WINDOW,
             encoding="utf-8",
             errors="replace",
             check=True,
@@ -167,8 +178,15 @@ def _stage_release(target: DeploymentTarget, *, domain: str) -> str:
             "--output-dir",
             str(output),
         ]
-        subprocess.run(build, cwd=site, env=env, check=True)
-        subprocess.run([*build, "--check"], cwd=site, env=env, check=True)
+        for command in (build, [*build, "--check"]):
+            subprocess.run(
+                command,
+                cwd=site,
+                env=env,
+                check=True,
+                capture_output=True,
+                creationflags=CREATE_NO_WINDOW,
+            )
 
         # Finish the archive before SSH and pass it as binary stdin on every OS.
         with tarfile.open(fileobj=archive, mode="w:gz") as bundle:
@@ -232,7 +250,7 @@ fi
             try:
                 _ssh(target, f"rm -rf -- {source}", timeout=30)
             except (OSError, subprocess.SubprocessError):
-                print(f"Could not clean temporary upload {source}.", file=sys.stderr)
+                print("Could not clean the temporary website upload.", file=sys.stderr)
 
 
 def _activate_release(
@@ -248,6 +266,11 @@ def main(argv: list[str] | None = None, *, default_config: Path | None = None) -
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument(
         "--target", metavar="NAME", help="select an explicit deployment target or alias"
+    )
+    parser.add_argument(
+        "--confirm-production",
+        action="store_true",
+        help="Confirm approval for this explicit production or unclassified target",
     )
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument(
@@ -279,6 +302,7 @@ def main(argv: list[str] | None = None, *, default_config: Path | None = None) -
         args.rollback is not None
         or args.render_gateway is not None
         or args.config is not None
+        or args.confirm_production
         or args.origin_port is not None
     ):
         parser.error("these options require an explicit --target")
@@ -297,30 +321,38 @@ def main(argv: list[str] | None = None, *, default_config: Path | None = None) -
         config = args.config or default_config
         if config is None:
             parser.error("provide --config FILE when selecting a target")
-        target = load_deployment_target(config, args.target)
+        target = load_deployment_target(
+            config, args.target, confirm_production=args.confirm_production
+        )
         domain = target.website_domain
         if domain is None:
-            raise DeployError(f"Set website_domain for target {target.name}.")
+            raise DeployError("Set website_domain for the selected website target.")
         if args.render_gateway is not None:
             _render_gateway(domain, args.render_gateway)
             return 0
         target = _authorize_website_target(target)
-        print(f"Target: {target.name} ({target.host}), website: {domain}", flush=True)
+        print(f"Website environment: {target.environment_label}", flush=True)
         revision = args.rollback or _stage_release(target, domain=domain)
         _activate_release(
             target, revision, domain=domain, origin_port=args.origin_port or 443
         )
     except subprocess.CalledProcessError as exc:
-        if exc.stderr:
-            print(
-                exc.stderr.decode("utf-8", errors="replace").rstrip(), file=sys.stderr
-            )
+        print(f"Website command failed (exit {exc.returncode}).", file=sys.stderr)
         return exc.returncode
-    except (DeployError, OSError, tarfile.TarError, subprocess.TimeoutExpired) as exc:
+    except subprocess.TimeoutExpired:
+        print(
+            "Website command timed out. Verify the target state before retrying.",
+            file=sys.stderr,
+        )
+        return 1
+    except (OSError, tarfile.TarError) as exc:
+        print(f"Website operation failed ({type(exc).__name__}).", file=sys.stderr)
+        return 1
+    except DeployError as exc:
         print(exc, file=sys.stderr)
         return 1
 
-    print(f"Verified website {revision} at the HTTPS origin for {domain}.")
+    print(f"Verified website {revision} at the selected HTTPS origin.")
     return 0
 
 

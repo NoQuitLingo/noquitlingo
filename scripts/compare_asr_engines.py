@@ -412,12 +412,12 @@ def main() -> int:
     )
     parser.add_argument(
         "--audio",
-        default=r"D:\Music\asr_test\ALLE4302435693_15min.mp3",
+        required=True,
         help="Local audio path for Fun-ASR and faster-whisper.",
     )
     parser.add_argument(
         "--output-dir",
-        default=r"D:\Music\asr_test\asr_compare_outputs",
+        default=".local/asr-comparison",
         help="Directory to write outputs.",
     )
     parser.add_argument(

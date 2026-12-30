@@ -108,10 +108,9 @@ for its minimum. The App and Runtime have separate version numbers.
 
 ## Deployment targets
 
-The tracked helper `scripts/deploy_prod.py` requires an operator-owned JSON file
+The tracked helper `scripts/deploy_app.py` requires an operator-owned JSON file
 via `--config`. Copy [the example](../../deploy/deployment-targets.example.json)
-to an external or Git-ignored file. The local deployment Skill supplies its
-adjacent ignored `deployment.local.json`; an explicit `--config` overrides it.
+to an external or Git-ignored file. The example defaults to `staging`.
 
 To add a target:
 
@@ -127,9 +126,12 @@ To add a target:
    Put custom ports and keys in OpenSSH configuration. Staging
    paths allow letters, digits, `_`, `.`, `/` and `-`, without `.` or `..` path
    components; staging does not change the Runtime root `/opt/noquitlingo`.
-3. Optionally set `default_target` or add `aliases` mapping directly to existing
-   target names; aliases cannot shadow target names. `--target` overrides the
-   default. No Python changes are required.
+3. Set each target's `environment` to `development`, `staging` or `production`.
+   A target named exactly for its environment can omit this field. `self-hosted`
+   describes how the service runs, not its environment. Only use a non-production
+   target as `default_target`. `--target` overrides the default. Aliases point
+   directly to existing targets and cannot shadow names or contradict an
+   environment label.
 4. Initialize a fresh server using
    [Runtime installation and first install](../../deploy/self-host/README.md#install-runtime)
    before using this update helper. It reads an existing current Release and
@@ -138,8 +140,14 @@ To add a target:
 5. After an explicit request to verify that host, check the selected target:
 
    ```bash
-   uv run python scripts/deploy_prod.py --config /private/deployment.json --target staging --health --non-interactive
+   uv run python scripts/deploy_app.py --config /private/deployment.json --target staging --health --non-interactive
    ```
+
+After alias resolution, production requires both an explicit `--target` and
+`--confirm-production` on every invocation. Use this flag only with explicit
+approval for that operation. Unlabelled custom targets require the same
+precautions until classified. A confirmation on a development or staging target
+is rejected. `--non-interactive` does not bypass these checks.
 
 Target selection applies to normal deployment, `--blue-green`, `--drain`,
 `--health`, `--build-only` and `--manifest`; each invocation operates on one host.
@@ -182,9 +190,9 @@ use the tracked local helper with
 [operator-owned target configuration](#deployment-targets):
 
 ```bash
-uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --blue-green
+uv run python scripts/deploy_app.py --config /private/deployment.json --target staging --blue-green
 # Resume the same deployment after a migration failure, startup failure, or drain timeout.
-uv run python scripts/deploy_prod.py --config /private/deployment.json --target production --drain --drain-timeout 900
+uv run python scripts/deploy_app.py --config /private/deployment.json --target staging --drain --drain-timeout 900
 ```
 
 `--blue-green` builds the App and retains the exact previous Gateway/Web image
@@ -259,7 +267,7 @@ It checks uninterrupted HTTP probes, held SSE/download/WebSocket connections,
 physical background work, retained timeout/resume, repeated slot reuse, online
 schema expansion, App-only rollback and a solo restart. Synthetic routes and
 migration fixtures are scoped to the disposable test image.
-PRD acceptance can use an authenticated product WebSocket such as Voice Lab
+Staging acceptance can use an authenticated product WebSocket such as Voice Lab
 `/api/voice-lab/live/echo`, continuous readiness/authenticated HTTP probes, and
 `--drain-timeout 5` to prove retention before closing the connection and running
 `--drain`. Compare Gateway container/master and PostgreSQL identities before
@@ -320,7 +328,7 @@ shared reports.
 
 ## Build
 
-`scripts/deploy_prod.py` (including `--build-only`) pins the local `HEAD` commit
+`scripts/deploy_app.py` (including `--build-only`) pins the local `HEAD` commit
 and exports a temporary snapshot. The builder, Docker contexts, Alembic checks,
 and staged Runtime files all come from that snapshot. Commit the updated builder
 and migration tools before first use. Staged, unstaged, and untracked changes are
@@ -359,9 +367,9 @@ of that one binary, not a second distro implementation. Preserve the image's
 extraction when changing this tooling.
 
 The builder records the source commit and `release.source_dirty` in the
-manifest. The production helper builds from committed source and records
+manifest. The deployment helper builds from committed source and records
 `source_dirty=false`. The builder creates App and Gateway and keeps the supplied
-PostgreSQL binding. For production builds, the helper takes the binding from the
+PostgreSQL binding. The deployment helper takes the binding from the
 selected host's `noquitlingo status` (the Runtime pin must match the running image),
 not from an older Release manifest. The builder writes:
 
@@ -547,7 +555,7 @@ works with `--blue-green` and exact manifest retries that include a local image
 archive.
 
 ```bash
-uv run python scripts/deploy_prod.py --config /private/deployment.json --target staging --s3
+uv run python scripts/deploy_app.py --config /private/deployment.json --target staging --s3
 ```
 
 The deployment helper loads the configuration locally. It uses a unique key under
@@ -595,7 +603,7 @@ Starting with Runtime `1.0.19`, the first interactive install prints the
 admin creation or a skip. Run `sudo noquitlingo guide` to view them offline without
 reading the operator's `.env` or contacting the App.
 
-The production helper updates an existing installation. To offer the same
+The deployment helper updates an existing installation. To offer the same
 prompt after a successful full or backend-only deployment, add `--setup-admin`.
 It opens a separate SSH terminal on that target; sudo may prompt again. It
 does not pass account credentials through the helper, staging, or target JSON.

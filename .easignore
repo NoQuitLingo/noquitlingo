@@ -95,10 +95,16 @@ Dockerfile
 key.pem
 cert.pem
 *.pem
+deployment.local.json
+accounts.local.json
+accounts.local.md
+*-recovery.tar.gz*
+*-before-*.jsonl.gz
 *.jks
 *.keystore
 *.p8
 *.p12
+*.pfx
 *.key
 *.mobileprovision
 

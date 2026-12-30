@@ -14,7 +14,7 @@ from alembic.config import Config
 from alembic.script import ScriptDirectory
 import pytest
 
-from scripts import deploy_prod, self_host_migration_gate
+from scripts import deploy_app, self_host_migration_gate
 from scripts.self_host_migration_rehearsal import validate_path
 
 
@@ -510,7 +510,7 @@ def test_production_build_and_staging_use_only_committed_files(tmp_path, monkeyp
     shutil.copyfile(BUILD_SCRIPT, builder)
     runtime = checkout / "deploy/self-host"
     runtime.parent.mkdir()
-    deploy_prod._copy_runtime_source(REPO_ROOT / "deploy/self-host", runtime)
+    deploy_app._copy_runtime_source(REPO_ROOT / "deploy/self-host", runtime)
     sources = {
         "Dockerfile": "FROM scratch\n# committed context\n",
         "deploy/self-host/compose.yml": "services: {} # committed Runtime\n",
@@ -581,29 +581,29 @@ def test_production_build_and_staging_use_only_committed_files(tmp_path, monkeyp
     previous_manifest = tmp_path / "previous.json"
     _previous_manifest(previous_manifest, alembic_revision="previous")
     output_root = tmp_path / "output"
-    monkeypatch.setattr(deploy_prod, "REPO_ROOT", checkout)
-    monkeypatch.setattr(deploy_prod, "OUTPUT_ROOT", output_root)
-    monkeypatch.setattr(deploy_prod, "_powershell_executable", lambda: POWERSHELL)
+    monkeypatch.setattr(deploy_app, "REPO_ROOT", checkout)
+    monkeypatch.setattr(deploy_app, "OUTPUT_ROOT", output_root)
+    monkeypatch.setattr(deploy_app, "_powershell_executable", lambda: POWERSHELL)
     monkeypatch.setattr(
-        deploy_prod,
+        deploy_app,
         "_remote_current_manifest",
         lambda *args, **kwargs: json.loads(
             previous_manifest.read_text(encoding="utf-8")
         ),
     )
-    target = deploy_prod.DeploymentTarget("test", "test.invalid", "/stage")
+    target = deploy_app.DeploymentTarget("test", "test.invalid", "/stage")
     running_postgres = {
         "ref": "local-postgres:17-pinned",
         "image_id": "sha256:" + "7" * 64,
         "major": 17,
     }
-    runner = deploy_prod.CommandRunner()
-    assert deploy_prod._head_commit(runner) == commit
-    with deploy_prod._committed_source(runner, commit) as source:
+    runner = deploy_app.CommandRunner()
+    assert deploy_app._head_commit(runner) == commit
+    with deploy_app._committed_source(runner, commit) as source:
         assert not any(
             (source / name).exists() for name in (".git", "new.txt", "settings.private")
         )
-        descriptor = deploy_prod.build_release_descriptor(
+        descriptor = deploy_app.build_release_descriptor(
             runner,
             "v0.2.0",
             {
@@ -660,12 +660,12 @@ def test_production_build_and_staging_use_only_committed_files(tmp_path, monkeyp
                     )
                     assert not (staged_runtime / ".env").exists()
 
-        deploy_prod._stage_release(
+        deploy_app._stage_release(
             StageRecorder(),
             descriptor,
             target=target,
             source_root=source,
-            s3_archive=deploy_prod.S3ArchiveDownload(
+            s3_archive=deploy_app.S3ArchiveDownload(
                 "https://test.invalid/archive", "a" * 64, 100
             ),
         )
@@ -676,8 +676,8 @@ def test_production_build_and_staging_use_only_committed_files(tmp_path, monkeyp
         git("diff"),
         git("diff", "--cached"),
     ) == before
-    with pytest.raises(deploy_prod.DeployError, match="available locally"):
-        with deploy_prod._committed_source(runner, "f" * 40):
+    with pytest.raises(deploy_app.DeployError, match="available locally"):
+        with deploy_app._committed_source(runner, "f" * 40):
             pytest.fail("unavailable manifest commit must not fall back to HEAD")
 
 
@@ -763,9 +763,9 @@ def test_self_host_initial_baseline_bundles_pinned_postgres(
 
 
 def test_release_source_ignores_inherited_git_directory(tmp_path, monkeypatch):
-    expected = deploy_prod._head_commit(deploy_prod.CommandRunner())
+    expected = deploy_app._head_commit(deploy_app.CommandRunner())
     monkeypatch.setenv("GIT_DIR", str(tmp_path / "other.git"))
-    assert deploy_prod._head_commit(deploy_prod.CommandRunner()) == expected
+    assert deploy_app._head_commit(deploy_app.CommandRunner()) == expected
 
 
 @pytest.mark.skipif(

@@ -61,7 +61,7 @@ if __name__ == "__main__":
 
     if use_https and ssl_keyfile and ssl_certfile:
         logger.info("Starting with HTTPS (self-signed certificate)")
-        logger.info("Access via: https://192.168.0.100:8000")
+        logger.info("Local access: https://localhost:8000")
         logger.info("Note: Accept the security warning in your browser")
         uvicorn.run(
             **run_kwargs,
@@ -75,7 +75,7 @@ if __name__ == "__main__":
                 "WARNING: HTTPS requested but certificates (key.pem/cert.pem) not found."
             )
         logger.info(
-            "For mobile voice, generate cert: uv run python scripts/generate_cert.py"
+            "For mobile voice, run: uv run python scripts/generate_cert.py --lan-ip <IPv4>"
         )
         logger.info("To enable HTTPS: ./scripts/dev.ps1 -Https")
         uvicorn.run(**run_kwargs)

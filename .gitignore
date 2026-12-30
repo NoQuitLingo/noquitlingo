@@ -26,6 +26,11 @@ resources/*
 *.db-wal
 *.sqlite*
 *.pem
+deployment.local.json
+accounts.local.json
+accounts.local.md
+*-recovery.tar.gz*
+*-before-*.jsonl.gz
 *.key
 *.p8
 *.p12

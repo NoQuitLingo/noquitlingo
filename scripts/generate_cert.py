@@ -5,8 +5,24 @@ from cryptography.x509.oid import NameOID
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.backends import default_backend
+import argparse
 import datetime
 import ipaddress
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument(
+    "--lan-ip",
+    type=ipaddress.IPv4Address,
+    help="Optional LAN address for mobile development",
+)
+args = parser.parse_args()
+names = [
+    x509.DNSName("localhost"),
+    x509.IPAddress(ipaddress.IPv4Address("127.0.0.1")),
+    x509.IPAddress(ipaddress.IPv4Address("0.0.0.0")),
+]
+if args.lan_ip is not None:
+    names.append(x509.IPAddress(args.lan_ip))
 
 # Generate private key
 key = rsa.generate_private_key(
@@ -28,17 +44,7 @@ cert = (
     .serial_number(x509.random_serial_number())
     .not_valid_before(datetime.datetime.utcnow())
     .not_valid_after(datetime.datetime.utcnow() + datetime.timedelta(days=365))
-    .add_extension(
-        x509.SubjectAlternativeName(
-            [
-                x509.DNSName("localhost"),
-                x509.IPAddress(ipaddress.IPv4Address("127.0.0.1")),
-                x509.IPAddress(ipaddress.IPv4Address("192.168.0.100")),  # LAN IP
-                x509.IPAddress(ipaddress.IPv4Address("0.0.0.0")),
-            ]
-        ),
-        critical=False,
-    )
+    .add_extension(x509.SubjectAlternativeName(names), critical=False)
     .sign(key, hashes.SHA256(), default_backend())
 )
 
@@ -57,5 +63,5 @@ with open("cert.pem", "wb") as f:
     f.write(cert.public_bytes(serialization.Encoding.PEM))
 
 print("SSL certificates created: key.pem, cert.pem")
-print("Now run: uv run python -m app.main")
-print("Access via: https://192.168.0.100:8000 (accept the security warning)")
+print("Start HTTPS with: ./scripts/dev.ps1 -Https")
+print("Local access: https://localhost:8000")

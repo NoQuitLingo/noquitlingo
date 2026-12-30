@@ -72,7 +72,7 @@ else:
 
 
 NOQUITLINGO_BIN = "/usr/local/bin/noquitlingo"
-PRODUCTION_PLATFORM = "linux/amd64"
+DEPLOYMENT_PLATFORM = "linux/amd64"
 REMOTE_CURRENT_MANIFEST = "/opt/noquitlingo/current/release-manifest.json"
 REMOTE_ENV_FILE = "/opt/noquitlingo/shared/.env"
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -115,7 +115,7 @@ class DeployError(RuntimeError):
     """Raised when a deployment invariant is violated."""
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class DeploymentTarget:
     name: str
     host: str
@@ -125,6 +125,11 @@ class DeploymentTarget:
     website_host: str | None = field(default=None, kw_only=True)
     website_domain: str | None = field(default=None, kw_only=True)
     operator_profile: str | None = field(default=None, kw_only=True)
+    environment: str | None = field(default=None, kw_only=True)
+
+    @property
+    def environment_label(self) -> str:
+        return self.environment or "unclassified"
 
     def stage_path(self, version: str) -> str:
         if SEMVER_RE.fullmatch(version) is None:
@@ -166,11 +171,16 @@ def _target_website_domain(value: Any) -> str:
     return value.lower()
 
 
+DEPLOYMENT_ENVIRONMENTS = ("development", "staging", "production")
+
+
 def load_deployment_target(
     config_path: Path,
     target_name: str | None = None,
+    *,
+    confirm_production: bool = False,
 ) -> DeploymentTarget:
-    """Load operator-owned targets without embedding an environment in this module."""
+    """Resolve one target and enforce its approval policy before any host access."""
     try:
         config = json.loads(config_path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
@@ -206,11 +216,22 @@ def load_deployment_target(
                 "website_host",
                 "website_domain",
                 "operator_profile",
+                "environment",
             }
         ):
             raise DeployError(
-                "Target definitions accept only host, remote_dir, use_sudo, website_host, website_domain and operator_profile."
+                "Target definitions accept only host, remote_dir, use_sudo, website_host, "
+                "website_domain, operator_profile and environment."
             )
+        label = name.casefold()
+        implied = label if label in DEPLOYMENT_ENVIRONMENTS else None
+        environment = definition.get("environment", implied)
+        if "environment" in definition and environment not in DEPLOYMENT_ENVIRONMENTS:
+            raise DeployError(
+                "Expected environment development, staging or production."
+            )
+        if implied and environment != implied:
+            raise DeployError("Target name conflicts with its environment.")
         profile = definition.get("operator_profile")
         if "operator_profile" in definition and (
             not isinstance(profile, str)
@@ -248,6 +269,7 @@ def load_deployment_target(
             website_host=website_host,
             website_domain=website_domain,
             operator_profile=profile,
+            environment=environment,
         )
     for alias, destination in aliases.items():
         if (
@@ -259,6 +281,12 @@ def load_deployment_target(
             raise DeployError(
                 "Each alias must name one configured target without shadowing another target."
             )
+        label = alias.casefold()
+        if (
+            label in DEPLOYMENT_ENVIRONMENTS
+            and targets[destination].environment != label
+        ):
+            raise DeployError("Alias conflicts with its target environment.")
     selected = target_name if target_name is not None else config.get("default_target")
     if not isinstance(selected, str):
         raise DeployError(
@@ -269,7 +297,19 @@ def load_deployment_target(
         raise DeployError(
             "Unknown deployment target; check --target and the configuration."
         )
-    return targets[selected]
+    target = targets[selected]
+    # An unclassified legacy target is not evidence of a safe environment.
+    if target.environment in (None, "production"):
+        if target_name is None or not confirm_production:
+            raise DeployError(
+                "Production or unclassified targets require explicit --target and "
+                "--confirm-production after authorization."
+            )
+    elif confirm_production:
+        raise DeployError(
+            "--confirm-production does not match the selected environment."
+        )
+    return target
 
 
 @dataclass(frozen=True)
@@ -296,18 +336,23 @@ class CommandRunner:
         env: dict[str, str] | None = None,
         log_command: bool = True,
     ) -> subprocess.CompletedProcess[str]:
-        print(
-            f"  $ {shlex.join(command)}"
-            if log_command
-            else "  $ <private operator command>"
-        )
+        # Transport arguments include the operator login, private paths and host.
+        log_command = log_command and command[0] not in {"ssh", "scp"}
+        private_label = "<private operator command>"
+        print(f"  $ {shlex.join(command) if log_command else private_label}")
         # Binary stdin avoids Windows CRLF conversion of sudo passwords. Never
-        # log stdin. Only an explicit interactive command may inherit the terminal.
+        # log stdin. Do not let private SSH/SCP output bypass redaction by
+        # inheriting the terminal. Attended admin setup needs its own PTY.
+        output = (
+            None if log_command or interactive or capture_output else subprocess.DEVNULL
+        )
         try:
             result = subprocess.run(
                 command,
                 check=True,
                 capture_output=capture_output,
+                stdout=output,
+                stderr=output,
                 input=input_bytes,
                 stdin=None
                 if interactive or input_bytes is not None
@@ -315,13 +360,25 @@ class CommandRunner:
                 timeout=timeout,
                 cwd=cwd,
                 env=env,
+                creationflags=subprocess.CREATE_NO_WINDOW
+                if os.name == "nt" and not interactive
+                else 0,
             )
         except subprocess.CalledProcessError as exc:
+            if not log_command:
+                # Replacing .cmd alone leaves the private argv in .args and repr().
+                raise subprocess.CalledProcessError(
+                    exc.returncode, [private_label]
+                ) from None
             exc.stdout = self._decode(exc.stdout)
             exc.stderr = self._decode(exc.stderr)
             raise
+        except subprocess.TimeoutExpired as exc:
+            if not log_command:
+                raise subprocess.TimeoutExpired([private_label], exc.timeout) from None
+            raise
         return subprocess.CompletedProcess(
-            result.args,
+            result.args if log_command else [private_label],
             result.returncode,
             self._decode(result.stdout),
             self._decode(result.stderr),
@@ -370,7 +427,7 @@ def _compare_semver(left: str, right: str) -> int:
 
 
 def next_release_version(current: str, *, bump: str = "patch") -> str:
-    """Return the next production Release version after *current*.
+    """Return the next Release version after *current*.
 
     A patch bump finalizes a current pre-release (v0.3.1-rc.1 -> v0.3.1)
     and advances a stable Release (v0.3.1 -> v0.3.2). Major and minor bumps
@@ -378,9 +435,7 @@ def next_release_version(current: str, *, bump: str = "patch") -> str:
     """
     match = SEMVER_RE.fullmatch(current)
     if match is None:
-        raise DeployError(
-            f"Production current Release has invalid SemVer: {current!r}."
-        )
+        raise DeployError(f"Current Release has invalid SemVer: {current!r}.")
     if bump not in {"major", "minor", "patch"}:
         raise DeployError(
             f"Unsupported Release bump {bump!r}; use major, minor, or patch."
@@ -408,15 +463,15 @@ def validate_status(
 ) -> None:
     current_release = status.get("current_release")
     if not isinstance(current_release, str) or not current_release:
-        raise DeployError("Production status does not identify a current Release.")
+        raise DeployError("Target status does not identify a current Release.")
     if expected_version is not None and current_release != expected_version:
         raise DeployError(
             f"Current Release is {current_release}, expected {expected_version}."
         )
-    if status.get("platform") != PRODUCTION_PLATFORM:
-        raise DeployError("Production status reports an unexpected platform.")
+    if status.get("platform") != DEPLOYMENT_PLATFORM:
+        raise DeployError("Target status reports an unexpected platform.")
     if status.get("maintenance") is not False:
-        raise DeployError("Production remains in maintenance mode.")
+        raise DeployError("Target remains in maintenance mode.")
 
     expected_revision = status.get("expected_alembic_revision")
     observed_revision = status.get("observed_alembic_revision")
@@ -438,7 +493,7 @@ def validate_status(
 
     if require_healthy:
         if status.get("ingress_healthy") is not True:
-            raise DeployError("Production ingress is not healthy.")
+            raise DeployError("Target ingress is not healthy.")
         for label, expected_key, observed_key in (
             ("App image", "expected_app_image_id", "observed_app_image_id"),
             (
@@ -465,22 +520,18 @@ def validate_previous_manifest(
         or not isinstance(minimum := runtime.get("minimum_noquitlingo_version"), str)
         or not RUNTIME_VERSION_RE.fullmatch(minimum)
     ):
-        raise DeployError(
-            "Current production manifest requires a NoQuitLingo Runtime minimum."
-        )
+        raise DeployError("Current manifest requires a NoQuitLingo Runtime minimum.")
     release = manifest.get("release")
     database = manifest.get("database")
     if not isinstance(release, dict) or not isinstance(database, dict):
-        raise DeployError("Current production manifest is incomplete.")
+        raise DeployError("Current manifest is incomplete.")
     if release.get("version") != status.get("current_release"):
-        raise DeployError(
-            "Current production manifest does not match noquitlingo status."
-        )
-    if release.get("platform") != PRODUCTION_PLATFORM:
-        raise DeployError("Current production manifest reports an unexpected platform.")
+        raise DeployError("Current manifest does not match noquitlingo status.")
+    if release.get("platform") != DEPLOYMENT_PLATFORM:
+        raise DeployError("Current manifest reports an unexpected platform.")
     if database.get("alembic_revision") != status["expected_alembic_revision"]:
         raise DeployError(
-            "Current production manifest does not match the Release's Alembic revision in status."
+            "Current manifest does not match the Release's Alembic revision in status."
         )
 
 
@@ -557,14 +608,14 @@ def _authorize_sudo(
             raise  # SSH authentication/transport failure, not a sudo prompt.
         if not allow_prompt or not sys.stdin.isatty():
             raise DeployError(
-                f"{target.host} requires sudo authentication. Run in an interactive "
+                "The target requires sudo authentication. Run in an interactive "
                 "terminal for a hidden password prompt, or arrange approved "
                 "non-interactive sudo access. Nothing was built or uploaded."
             ) from exc
         try:
             with warnings.catch_warnings():
                 warnings.simplefilter("error", getpass.GetPassWarning)
-                password = getpass.getpass(f"Sudo password for {target.host}: ")
+                password = getpass.getpass("Sudo password for the selected target: ")
         except (EOFError, getpass.GetPassWarning) as prompt_error:
             raise DeployError(
                 "A terminal with hidden password input is required."
@@ -576,7 +627,7 @@ def _authorize_sudo(
             probe(target)
         except subprocess.CalledProcessError as auth_error:
             raise DeployError(
-                f"Sudo authentication/authorization failed for {target.host}; "
+                "Sudo authentication/authorization failed for the target; "
                 "nothing was built or uploaded."
             ) from auth_error
     return target
@@ -588,7 +639,7 @@ def _prepare_target(
     *,
     allow_prompt: bool = True,
 ) -> DeploymentTarget:
-    print(f"Target: {target.name} ({target.host}); staging: {target.remote_dir}")
+    print(f"Deployment environment: {target.environment_label}")
     target = _authorize_sudo(
         target,
         lambda candidate: _ssh(
@@ -610,7 +661,7 @@ def _prepare_target(
     ).stdout.strip()
     if platform not in {"x86_64", "amd64"}:
         raise DeployError(
-            f"Target requires {PRODUCTION_PLATFORM}; host reports {platform!r}."
+            f"Could not verify the required {DEPLOYMENT_PLATFORM} architecture."
         )
     return target
 
@@ -722,7 +773,10 @@ def _remote_status(
         privileged=True,
     )
     if result.stderr:
-        print(result.stderr, file=sys.stderr, end="")
+        print(
+            "Target status returned diagnostics; inspect them privately.",
+            file=sys.stderr,
+        )
     try:
         status = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
@@ -744,7 +798,7 @@ def _remote_status(
         or status.get("expected_gateway_image_id")
         != status.get("observed_gateway_image_id")
     ):
-        print("  Production health is degraded; continuing with a recovery deployment.")
+        print("  Target health is degraded; continuing with a recovery deployment.")
     return status
 
 
@@ -765,11 +819,9 @@ def _remote_current_manifest(
     try:
         manifest = json.loads(result.stdout)
     except json.JSONDecodeError as exc:
-        raise DeployError(
-            "Current production Release manifest is not valid JSON."
-        ) from exc
+        raise DeployError("Current Release manifest is not valid JSON.") from exc
     if not isinstance(manifest, dict):
-        raise DeployError("Current production Release manifest must be a JSON object.")
+        raise DeployError("Current Release manifest must be a JSON object.")
     validate_previous_manifest(manifest, status)
     return manifest
 
@@ -960,13 +1012,13 @@ def validate_release_descriptor(
         raise DeployError("New deployments require manifest_version 2.")
     if manifest.get("runtime_contract") != "single-host-v1":
         raise DeployError("New deployments require single-host-v1.")
-    if platform != PRODUCTION_PLATFORM:
+    if platform != DEPLOYMENT_PLATFORM:
         raise DeployError(
-            f"Production deployment requires {PRODUCTION_PLATFORM}, got {platform!r}."
+            f"Deployment requires {DEPLOYMENT_PLATFORM}, got {platform!r}."
         )
     if release["source_dirty"]:
         raise DeployError(
-            "Production deploys require a committed-source Release. "
+            "Deployments require a committed-source Release. "
             "Rebuild this dirty-source bundle from a commit."
         )
     commit = release["source_commit"]
@@ -1111,7 +1163,7 @@ def _prepare_reused_release(
             runner, descriptor, candidate, target_postgres, target_descriptor_root
         )
         print(
-            f"  Keeping {target.name}'s existing PostgreSQL image in its Release descriptor."
+            "  Keeping the target's existing PostgreSQL image in the Release descriptor."
         )
     elif postgres["image_id"] != target_postgres["image_id"]:
         raise DeployError(
@@ -1172,7 +1224,7 @@ def build_release_descriptor(
         else:
             prerelease_hint = " Omit the version to auto-select the next Release."
         raise DeployError(
-            f"Target Release {version} must be greater than production "
+            f"Target Release {version} must be greater than the current Release "
             f"{current_version}.{prerelease_hint}"
         )
     release_root = _expected_release_root(version)
@@ -1195,9 +1247,7 @@ def build_release_descriptor(
     previous_manifest["images"]["postgres"] = _target_postgres_binding(
         status, previous_manifest
     )
-    with tempfile.TemporaryDirectory(
-        prefix="noquitlingo-production-release-"
-    ) as temp_dir:
+    with tempfile.TemporaryDirectory(prefix="noquitlingo-target-release-") as temp_dir:
         previous_manifest_path = Path(temp_dir) / "previous-release-manifest.json"
         previous_manifest_path.write_text(
             json.dumps(previous_manifest, indent=2) + "\n",
@@ -1213,7 +1263,7 @@ def build_release_descriptor(
             "-Version",
             version,
             "-Platform",
-            PRODUCTION_PLATFORM,
+            DEPLOYMENT_PLATFORM,
             "-OutputRoot",
             str(OUTPUT_ROOT),
             "-PreviousManifest",
@@ -1452,7 +1502,7 @@ def verify_public_ingress(origin: str) -> None:
                 )
             if root_status != 200 or b"<html" not in root_body.lower():
                 raise DeployError("Public Web root did not return HTML.")
-            print(f"  Public ingress: {origin} (healthy)")
+            print("  Public ingress: healthy")
             return
         except (
             DeployError,
@@ -1464,7 +1514,10 @@ def verify_public_ingress(origin: str) -> None:
             last_error = exc
             if attempt < 3:
                 time.sleep(attempt * 5)
-    raise DeployError(f"Public ingress verification failed: {last_error}")
+    detail = (
+        last_error if isinstance(last_error, DeployError) else type(last_error).__name__
+    )
+    raise DeployError(f"Public ingress verification failed: {detail}")
 
 
 @dataclass(frozen=True)
@@ -1555,14 +1608,14 @@ def deploy_release(
         )
         if current_status.get("deployment"):
             raise DeployError(
-                "A backend deployment is unfinished; run deploy-prod.py --drain."
+                "A backend deployment is unfinished; run the same launcher with --drain."
             )
         if (
             current_status["observed_alembic_revision"]
             != initial_status["observed_alembic_revision"]
         ):
             raise DeployError(
-                "Production Alembic revision changed while preparing the Release."
+                "Target Alembic revision changed while preparing the Release."
             )
         if any(
             current_status.get(key) != initial_status.get(key)
@@ -1592,12 +1645,11 @@ def deploy_release(
             privileged=True,
         )
     except subprocess.CalledProcessError as exc:
-        remote_stage = target.stage_path(descriptor.version)
         raise DeployError(
             "Remote Runtime installation failed before the Release update "
-            f"(exit {exc.returncode}). Production remains on "
-            f"{initial_status['current_release']}; staging was retained at "
-            f"{remote_stage}. If the installer reports a substantive Runtime "
+            f"(exit {exc.returncode}). Target remains on "
+            f"{initial_status['current_release']}; transfer staging was retained. "
+            "If the installer reports a substantive Runtime "
             "content conflict, bump deploy/self-host/runtime-version."
         ) from exc
     update_command = [NOQUITLINGO_BIN, "update", remote_manifest]
@@ -1626,7 +1678,7 @@ def deploy_release(
     try:
         if operator and operator.requires_maintenance:
             confirm_maintenance(
-                f"Update {target.name} and its operator files with managed writers stopped?"
+                f"Update the {target.environment_label} target and its operator files with managed writers stopped?"
             )
             # A schema-changing update already backs up the source before migration.
             # Otherwise hold a verified backup of the *old* release before switching.
@@ -1645,7 +1697,7 @@ def deploy_release(
             _source_runtime_version(source_root),
         ):
             confirm_maintenance(
-                f"Update {target.name} to {descriptor.version}? This Runtime may enter maintenance and interrupt traffic."
+                f"Update the {target.environment_label} target to {descriptor.version}? This Runtime may enter maintenance and interrupt traffic."
             )
             run_update([*archive_option, "--yes"])
         else:
@@ -1655,7 +1707,7 @@ def deploy_release(
                 if blue_green or exc.returncode != MAINTENANCE_CONFIRMATION_REQUIRED:
                     raise
                 confirm_maintenance(
-                    f"Update {target.name} to {descriptor.version} in maintenance mode and interrupt traffic?"
+                    f"Update the {target.environment_label} target to {descriptor.version} in maintenance mode and interrupt traffic?"
                 )
                 run_update(["--yes"])
     except subprocess.CalledProcessError as exc:
@@ -1663,7 +1715,7 @@ def deploy_release(
             raise DeployError(
                 "New traffic is on the new App; old work is still draining. "
                 "Both containers and deployment staging were retained. "
-                "Continue with deploy-prod.py --drain (or noquitlingo drain on the server)."
+                "Continue using --drain on the same target (or noquitlingo drain on the server)."
             ) from exc
         raise
     _remote_status(runner, expected_version=descriptor.version, target=target)
@@ -1718,7 +1770,8 @@ def cleanup_local_deploy_artifacts(
 
 def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Build or reuse a committed-source Release and deploy it to one host."
+        description="Build or reuse a committed-source Release and deploy it to one host.",
+        allow_abbrev=False,
     )
     parser.add_argument(
         "--config",
@@ -1730,6 +1783,11 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
     parser.add_argument(
         "--target",
         help="Target or alias from the configuration (default: its default_target)",
+    )
+    parser.add_argument(
+        "--confirm-production",
+        action="store_true",
+        help="Confirm approval for this explicit production or unclassified target",
     )
     parser.add_argument(
         "--origin",
@@ -1750,7 +1808,7 @@ def _build_parser(*, default_config: Path | None = None) -> argparse.ArgumentPar
         "version",
         nargs="?",
         help=(
-            "New production SemVer to build and deploy; omit it to reuse a verified "
+            "New Release SemVer to build and deploy; omit it to reuse a verified "
             "bundle if compatible or select the next Release version"
         ),
     )
@@ -1885,7 +1943,9 @@ def main(
         parser.error("--s3 requires an image archive deployment")
 
     try:
-        configured_target = load_deployment_target(args.config, args.target)
+        configured_target = load_deployment_target(
+            args.config, args.target, confirm_production=args.confirm_production
+        )
         if policy_only and not configured_target.operator_profile:
             raise DeployError("The selected target has no operator profile.")
         if (
@@ -1906,7 +1966,6 @@ def main(
             allow_prompt=not args.non_interactive,
         )
         origin = _discover_origin(runner, target, args.origin)
-        print(f"Website: {origin}")
         if args.health:
             _remote_status(runner, expected_version=None, target=target)
             verify_public_ingress(origin)
@@ -1953,27 +2012,27 @@ def main(
                 )
             return 0
 
-        production_status = _remote_status(
+        target_status = _remote_status(
             runner,
             expected_version=None,
             require_healthy=policy_only,
             target=target,
         )
-        if production_status.get("deployment"):
+        if target_status.get("deployment"):
             raise DeployError(
-                "A backend deployment is unfinished; run deploy-prod.py --drain before building another Release."
+                "A backend deployment is unfinished; run the same launcher with --drain before building another Release."
             )
-        if production_status.get("postgres_major") != "17":
+        if target_status.get("postgres_major") != "17":
             raise DeployError(
-                "Normal deployment requires PostgreSQL 17 production; "
+                "Normal deployment requires PostgreSQL 17 on the target; "
                 "major-version upgrades are not supported."
             )
-        current = production_status["current_release"]
+        current = target_status["current_release"]
         if policy_only and operator_update:
             step = operator_update(runner, target, current, current, None)
             if step.requires_maintenance:
                 _confirm_maintenance(
-                    f"Update operator files on {target.name} with managed writers stopped?",
+                    f"Update operator files on the {target.environment_label} target with managed writers stopped?",
                     args.non_interactive,
                 )
                 rechecked = _remote_status(
@@ -1982,7 +2041,7 @@ def main(
                 if (
                     rechecked.get("deployment")
                     or rechecked["observed_alembic_revision"]
-                    != production_status["observed_alembic_revision"]
+                    != target_status["observed_alembic_revision"]
                 ):
                     raise DeployError("Target changed while confirming maintenance.")
                 _lifecycle(runner, target, "backup", "--defer-start", "--yes")
@@ -2011,7 +2070,7 @@ def main(
                 and not args.blue_green
             ):
                 descriptor = _reusable_verified_release(
-                    runner, commit, production_status["current_release"]
+                    runner, commit, target_status["current_release"]
                 )
             built_full_release = descriptor is None and not args.blue_green
             if descriptor is None:
@@ -2019,16 +2078,16 @@ def main(
                 if version is None:
                     bump = args.bump or "patch"
                     version = _select_auto_release_version(
-                        production_status["current_release"], bump=bump
+                        target_status["current_release"], bump=bump
                     )
                     print(
                         f"  Auto-selected Release: {version} "
-                        f"({bump} bump from {production_status['current_release']})."
+                        f"({bump} bump from {target_status['current_release']})."
                     )
                 descriptor = build_release_descriptor(
                     runner,
                     version,
-                    production_status,
+                    target_status,
                     target=target,
                     source_commit=commit,
                     source_root=source_root,
@@ -2053,7 +2112,7 @@ def main(
                 descriptor = _prepare_reused_release(
                     runner,
                     descriptor,
-                    production_status,
+                    target_status,
                     target,
                     target_descriptor_root=target_descriptor_root,
                 )
@@ -2081,7 +2140,7 @@ def main(
                 deploy_release(
                     runner,
                     descriptor,
-                    production_status,
+                    target_status,
                     target=target,
                     origin=origin,
                     source_root=source_root,

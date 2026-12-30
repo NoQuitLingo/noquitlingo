@@ -68,14 +68,14 @@ To [connect the Chrome extension](../../docs/playbooks/environment-configuration
 ## Preview, publish or roll back
 
 Run the [website launcher](../../scripts/deploy_website.py) from **this app
-repository**. With the local deployment skill installed, use PowerShell:
+repository**:
 
 ```powershell
 # Build and open a local preview; no server or clean checkout needed.
-uv run .\.agents\skills\deploy-to-prd\scripts\deploy-website.py
+uv run scripts/deploy_website.py
 # Publish to the named target, or restore a retained website commit.
-uv run .\.agents\skills\deploy-to-prd\scripts\deploy-website.py --target staging
-uv run .\.agents\skills\deploy-to-prd\scripts\deploy-website.py --target staging --rollback FULL_WEBSITE_COMMIT_SHA
+uv run scripts/deploy_website.py --config deployment.local.json --target staging
+uv run scripts/deploy_website.py --config deployment.local.json --target staging --rollback FULL_WEBSITE_COMMIT_SHA
 ```
 
 `--target` uses the app deployer's names, aliases, SSH `host`, and `use_sudo`.
@@ -88,9 +88,11 @@ needed and writes to the prepared directory under `/opt/noquitlingo/shared/landi
 A target with `website_host` instead uses that login without sudo; grant it
 access to the landing directory before publishing.
 
-There is no default remote target. Without the skill, run
-`uv run scripts/deploy_website.py` with `--config FILE --target NAME` for remote
-operations. See the [example configuration](../deployment-targets.example.json).
+There is no default remote target. Use an external or Git-ignored copy of the
+[example configuration](../deployment-targets.example.json). The same
+[target safeguards](../../docs/playbooks/self-host-release.md#deployment-targets)
+apply after alias resolution: production requires explicit authorization and
+`--target NAME --confirm-production`, including for rollback.
 
 Publishing requires Git, OpenSSH, and a clean, tested `../noquitlingo-website`
 checkout. For a different location, set `WEBSITE_REPO` to the checkout path

@@ -12,14 +12,17 @@ from types import SimpleNamespace
 import pytest
 
 
-SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "deploy_prod.py"
-_SPEC = spec_from_file_location("deploy_prod_under_test", SCRIPT)
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "deploy_app.py"
+_SPEC = spec_from_file_location("deploy_app_under_test", SCRIPT)
 assert _SPEC is not None and _SPEC.loader is not None
 _MODULE = module_from_spec(_SPEC)
 sys.modules[_SPEC.name] = _MODULE
 _SPEC.loader.exec_module(_MODULE)
 TARGET = _MODULE.DeploymentTarget(
-    "production", "operator@production.example", "/home/operator/noquitlingo-releases"
+    "development",
+    "operator@development.example",
+    "/home/operator/noquitlingo-releases",
+    environment="development",
 )
 
 
@@ -29,10 +32,10 @@ def deployment_config(tmp_path):
     config.write_text(
         json.dumps(
             {
-                "default_target": "production",
+                "default_target": "development",
                 "targets": {
-                    "production": {
-                        "host": "operator@production.example",
+                    "development": {
+                        "host": "operator@development.example",
                         "remote_dir": "/home/operator/noquitlingo-releases",
                     },
                     "staging": {
@@ -41,7 +44,7 @@ def deployment_config(tmp_path):
                         "use_sudo": True,
                     },
                 },
-                "aliases": {"main": "production"},
+                "aliases": {"local": "development"},
             }
         ),
         encoding="utf-8",
@@ -63,7 +66,7 @@ def forbid_unmocked_commands(monkeypatch):
     ("selected", "expected"),
     [
         (None, TARGET),
-        ("main", TARGET),
+        ("local", TARGET),
         (
             "staging",
             _MODULE.DeploymentTarget(
@@ -71,6 +74,7 @@ def forbid_unmocked_commands(monkeypatch):
                 "operator@staging.example",
                 "/srv/noquitlingo-staging",
                 use_sudo=True,
+                environment="staging",
             ),
         ),
     ],
@@ -99,7 +103,7 @@ def test_configuration_rejects_unsafe_or_unsupported_target_fields(
     deployment_config, changes
 ):
     config = json.loads(deployment_config.read_text())
-    config["targets"]["production"].update(changes)
+    config["targets"]["development"].update(changes)
     deployment_config.write_text(json.dumps(config), encoding="utf-8")
     with pytest.raises(_MODULE.DeployError):
         _MODULE.load_deployment_target(deployment_config)
@@ -107,7 +111,7 @@ def test_configuration_rejects_unsafe_or_unsupported_target_fields(
 
 def test_configuration_rejects_alias_shadowing(deployment_config):
     config = json.loads(deployment_config.read_text())
-    config["aliases"] = {"production": "staging"}
+    config["aliases"] = {"development": "staging"}
     deployment_config.write_text(json.dumps(config), encoding="utf-8")
     with pytest.raises(_MODULE.DeployError, match="alias"):
         _MODULE.load_deployment_target(deployment_config)
@@ -196,6 +200,7 @@ def test_health_routes_explicit_target_and_overrides_skill_configuration(
             "operator@staging.example",
             "/srv/noquitlingo-staging",
             use_sudo=True,
+            environment="staging",
         )
     ]
     assert origins == ["https://staging.example"]
@@ -204,7 +209,7 @@ def test_health_routes_explicit_target_and_overrides_skill_configuration(
 def test_shareable_example_is_valid():
     config = SCRIPT.parents[1] / "deploy/deployment-targets.example.json"
     target = _MODULE.load_deployment_target(config)
-    assert target.host == "operator@production.example"
+    assert target.host == "noquitlingo-staging"
     assert target.use_sudo is True
 
 
@@ -301,7 +306,7 @@ def test_empty_release_skeleton_is_rebuilt(
     assert "interrupted build" in capsys.readouterr().out
 
 
-def test_runtime_install_failure_explains_unchanged_production(
+def test_runtime_install_failure_explains_unchanged_target(
     monkeypatch,
 ) -> None:
     status = {
@@ -332,7 +337,7 @@ def test_runtime_install_failure_explains_unchanged_production(
         ),
     )
 
-    with pytest.raises(_MODULE.DeployError, match="Production remains on v0.3.0"):
+    with pytest.raises(_MODULE.DeployError, match="Target remains on v0.3.0"):
         _MODULE.deploy_release(
             SimpleNamespace(),
             descriptor,
@@ -1246,7 +1251,7 @@ def test_drain_cleans_retained_artifacts_only_after_health_verification(
             {"current_release": "v0.3.1", "deployment": None},
         ]
     )
-    monkeypatch.setattr(sys, "argv", ["deploy-prod", "--drain", "--non-interactive"])
+    monkeypatch.setattr(sys, "argv", ["deploy-app", "--drain", "--non-interactive"])
     monkeypatch.setattr(_MODULE, "_prepare_target", lambda runner, target, **kw: target)
     monkeypatch.setattr(
         _MODULE, "_discover_origin", lambda *args: "https://test.invalid"

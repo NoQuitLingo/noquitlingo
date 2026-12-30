@@ -364,12 +364,12 @@ def test_runtime_installer_refuses_same_version_content_drift(tmp_path: Path) ->
 def test_runtime_preflight_detects_template_conflict_before_install(
     tmp_path, monkeypatch
 ):
-    from scripts import deploy_prod
+    from scripts import deploy_app
 
     snapshot = tmp_path / "committed source"
-    source = snapshot / deploy_prod.RUNTIME_SOURCE
+    source = snapshot / deploy_app.RUNTIME_SOURCE
     source.parent.mkdir(parents=True)
-    deploy_prod._copy_runtime_source(RUNTIME_SOURCE, source)
+    deploy_app._copy_runtime_source(RUNTIME_SOURCE, source)
     version_file = source / "runtime-version"
     version_file.write_bytes(b"2.5.7\n")
     template = source / ".env.example"
@@ -400,18 +400,18 @@ def test_runtime_preflight_detects_template_conflict_before_install(
             check=True,
         )
 
-    monkeypatch.setattr(deploy_prod, "_ssh", local_bash)
-    target = deploy_prod.DeploymentTarget("fixture", "target.invalid", "/staging")
+    monkeypatch.setattr(deploy_app, "_ssh", local_bash)
+    target = deploy_app.DeploymentTarget("fixture", "target.invalid", "/staging")
 
     def check():
-        deploy_prod._check_target_runtime(None, snapshot, target=target)
+        deploy_app._check_target_runtime(None, snapshot, target=target)
 
     check()
     assert not root.exists()
     install()
     check()  # The installer stored LF; the exported template has CRLF.
     template.write_bytes(b"EXAMPLE=changed\n")
-    with pytest.raises(deploy_prod.DeployError, match=r"2\.5\.7.*\.env\.example"):
+    with pytest.raises(deploy_app.DeployError, match=r"2\.5\.7.*\.env\.example"):
         check()
     assert (root / "runtimes/2.5.7/.env.example").read_bytes() == b"EXAMPLE=initial\n"
     version_file.write_bytes(b"2.5.8\n")

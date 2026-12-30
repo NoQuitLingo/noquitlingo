@@ -95,7 +95,7 @@ class Settings(BaseSettings):
         return list(dict.fromkeys(str(item).strip().lower() for item in models))
 
     # Server error reports are operator opt-in, never client analytics consent.
-    # The environment currently named "prd" is staging; label it explicitly.
+    # Operators set the environment explicitly; never infer it from the host.
     SENTRY_ENABLED: bool = False
     SENTRY_DSN: SecretStr = SecretStr("")
     SENTRY_ENVIRONMENT: str = ""
