@@ -62,12 +62,13 @@ resources="$app/Contents/Resources"
 helpers=("$resources/backend/noquitlingo-backend" "$resources/backend/noquitlingo-dictionary-service" "$resources/mdict/darwin/$arch/mdict-host")
 for executable in "$app/Contents/MacOS/NoQuitLingo" "${helpers[@]}"; do
   [[ -x "$executable" ]]
-  lipo -verify_arch "$mach_arch" "$executable"
+  # Classic lipo treats every argument after -verify_arch as an architecture.
+  lipo "$executable" -verify_arch "$mach_arch"
 done
 # electron-builder signs native libraries in Resources along with the app.
 worker="$resources/podcast-transcriber/darwin-$arch"
 for library in "$worker"/*.dylib "$worker"/node_modules/@transcribe-cpp/*/*.dylib "$worker"/node_modules/@koromix/*/*/*.node; do
-  lipo -verify_arch "$mach_arch" "$library"
+  lipo "$library" -verify_arch "$mach_arch"
   if [[ "$1" == --release ]]; then
     verify_signer "$library"
   else
