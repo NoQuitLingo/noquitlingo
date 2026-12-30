@@ -1,11 +1,16 @@
 import { requireOptionalNativeModule } from "expo";
 import { Platform } from "react-native";
 import type {
+  AndroidApkAbi,
   AuthorizeUpdateInstall,
   UpdateOffer,
 } from "@noquitlingo/shared/updates";
 
-export type InstalledApk = { version: string; build: number };
+export type InstalledApk = {
+  version: string;
+  build: number;
+  arch: AndroidApkAbi;
+};
 
 interface ApkUpdatesModule {
   installation(): Promise<InstalledApk | null>;

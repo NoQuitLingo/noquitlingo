@@ -1,10 +1,11 @@
 // The release service is independent of the learning server's OpenAPI schema.
 export type UpdateChannel = "stable" | "preview";
+export type AndroidApkAbi = "arm64-v8a" | "armeabi-v7a" | "x86_64";
 export type UpdateTarget =
   | { platform: "windows"; arch: "x64"; distribution: "nsis" }
   | { platform: "macos"; arch: "arm64"; distribution: "zip" }
   | { platform: "linux"; arch: "x64"; distribution: "deb" }
-  | { platform: "android"; arch: "universal"; distribution: "apk" };
+  | { platform: "android"; arch: AndroidApkAbi; distribution: "apk" };
 
 type Installation = UpdateTarget & {
   installed_version: string;

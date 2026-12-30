@@ -111,7 +111,7 @@ function validateOffer(input: UpdateCheckRequest, offer: UpdateOffer) {
     windows: `noquitlingo-desktop-${offer.version}-win-x64.exe`,
     macos: `noquitlingo-desktop-${offer.version}-mac-arm64.zip`,
     linux: `noquitlingo-desktop-${offer.version}-linux-amd64.deb`,
-    android: `noquitlingo-android-v${offer.version}-${offer.build}.apk`,
+    android: `noquitlingo-android-v${offer.version}-${offer.build}-${input.arch}.apk`,
   }[input.platform];
   const expected = android
     ? [`${name}.sha256`]

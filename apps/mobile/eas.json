@@ -56,6 +56,9 @@
       },
       "android": {
         "buildType": "apk",
+        "gradleCommand": ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64",
+        "applicationArchivePath": "android/app/build/outputs/apk/release/app-arm64-v8a-release.apk",
+        "buildArtifactPaths": ["android/app/build/outputs/apk/release/*.apk"],
         "credentialsSource": "remote",
         "keystoreName": "NoQuitLingo App Signing"
       }

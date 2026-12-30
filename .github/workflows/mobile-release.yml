@@ -75,6 +75,9 @@ jobs:
             .build["github-release"].extends == "production" and
             (.build.production * .build["github-release"] |
               .autoIncrement == true and .android.buildType == "apk" and
+              .android.gradleCommand == ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64" and
+              .android.applicationArchivePath == "android/app/build/outputs/apk/release/app-arm64-v8a-release.apk" and
+              .android.buildArtifactPaths == ["android/app/build/outputs/apk/release/*.apk"] and
               .android.credentialsSource == "remote" and
               .android.keystoreName == "NoQuitLingo App Signing" and
               .env.EXPO_PUBLIC_OFFICIAL_APK_UPDATES == "true" and
@@ -93,6 +96,7 @@ jobs:
       cancel-in-progress: false
     outputs:
       build: ${{ steps.stage.outputs.build }}
+      manifest: ${{ steps.stage.outputs.manifest }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -119,7 +123,7 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build signed release APK with Expo
+      - name: Build signed release APKs with Expo
         working-directory: apps/mobile
         shell: bash
         env:
@@ -132,55 +136,26 @@ jobs:
           npx --yes eas-cli@28.2.0 build --platform android --profile github-release \
             --non-interactive --freeze-credentials --wait --json > "$RUNNER_TEMP/eas-android-build.json"
 
-      - name: Download and verify signed APK, then stage update bundle
+      - name: Verify the three signed APKs and stage one update bundle
         id: stage
         shell: bash
-        env:
-          EXPECTED_VERSION: ${{ needs.mobile-source.outputs.version }}
-          # Play app signing certificate, not the AAB upload certificate.
-          EXPECTED_CERT_SHA256: 4825df4493a885f5f957b609bdcea97f64a51660fbef3088765ac4b7005dadae
-          EXPECTED_PACKAGE: com.noquitlingo.practice
         run: |
-          apk_url=$(jq -er --arg sha "$GITHUB_SHA" '
+          set -euo pipefail
+          # The ordinary EAS install link is ARM64. Only the additional archive
+          # contains all ABI outputs from the same signing and version-code run.
+          archive_url=$(jq -er --arg sha "$GITHUB_SHA" '
             select(length == 1) | .[0]
             | select(.status == "FINISHED" and .platform == "ANDROID" and .gitCommitHash == $sha)
-            | (.artifacts.applicationArchiveUrl // .artifacts.buildUrl) | select(startswith("https://"))
+            | .artifacts.buildArtifactsUrl | select(startswith("https://"))
           ' "$RUNNER_TEMP/eas-android-build.json")
-          tmp_apk="$RUNNER_TEMP/android-release.apk"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            --retry 3 --output "$tmp_apk" "$apk_url"
-
-          build_tools="$ANDROID_HOME/build-tools/36.0.0"
-          certificates=$("$build_tools/apksigner" verify --print-certs "$tmp_apk")
-          actual_cert=$(awk '/^Signer #[0-9]+ certificate SHA-256 digest: / { print tolower($NF) }' <<< "$certificates")
-          if [[ "$actual_cert" != "$EXPECTED_CERT_SHA256" ]]; then
-            echo '::error::APK was not signed with the expected Android release certificate.'
-            exit 1
-          fi
-
-          metadata=$("$build_tools/aapt" dump badging "$tmp_apk")
-          package_info="^package: name='([^']*)' versionCode='([1-9][0-9]*)' versionName='([^']*)'"
-          if [[ ! "$metadata" =~ $package_info || "${BASH_REMATCH[1]}" != "$EXPECTED_PACKAGE" || "${BASH_REMATCH[3]}" != "$EXPECTED_VERSION" ]] ||
-            grep -q '^application-debuggable' <<< "$metadata"; then
-            echo '::error::Expected a non-debuggable NoQuitLingo APK matching the source version with a valid version code.'
-            exit 1
-          fi
-          version_code="${BASH_REMATCH[2]}"
-          if ! grep -Fq "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'" <<< "$metadata" ||
-            ! grep -Eq "^native-code: .*'arm64-v8a'" <<< "$metadata" || ! grep -Eq "^native-code: .*'x86_64'" <<< "$metadata"; then
-            echo '::error::Expected a universal direct APK with the native update permission.'
-            exit 1
-          fi
-
-          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            unzip -tq "$tmp_apk" "lib/$abi/libnoquitlingo_mdict_reader.so"
-          done
-
-          uv run scripts/build_update_manifest.py android --installer "$tmp_apk" \
-            --build "$version_code" --output "$RUNNER_TEMP/update"
+            --retry 3 --output "$RUNNER_TEMP/apks.tar.gz" "$archive_url"
+          uv run scripts/build_update_manifest.py android --apk-archive "$RUNNER_TEMP/apks.tar.gz" \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0" --output "$RUNNER_TEMP/update"
           cd "$RUNNER_TEMP/update"
-          sha256sum --strict --check "noquitlingo-android-v${EXPECTED_VERSION}-${version_code}.apk.sha256"
-          echo "build=$version_code" >> "$GITHUB_OUTPUT"
+          sha256sum --strict --check *.apk.sha256
+          echo "build=$(jq -er '.targets[0].build' update-manifest.json)" >> "$GITHUB_OUTPUT"
+          echo "manifest=$(sha256sum update-manifest.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
       - name: Upload verified Android update bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -305,10 +280,11 @@ jobs:
       actions: read
       contents: write
     steps:
-      - name: Verify both installers and create one draft without checking out code
+      - name: Verify installers and create one draft without checking out code
         env:
           GH_TOKEN: ${{ github.token }}
           APK_BUILD: ${{ needs.build-apk.outputs.build }}
+          APK_MANIFEST: ${{ needs.build-apk.outputs.manifest }}
           ATTESTED_IPA: ${{ needs.attest-ios.outputs.digest }}
           IPA_ARTIFACT: ${{ needs.build-ipa.outputs.artifact }}
         run: |
@@ -316,21 +292,28 @@ jobs:
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "update-$GITHUB_REF_NAME" --dir android
           gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$IPA_ARTIFACT" --dir ios
           version=${GITHUB_REF_NAME#mobile-v}
-          apk="noquitlingo-android-v$version-$APK_BUILD.apk"
           ipa="noquitlingo-ios-v$version-unsigned.ipa"
-          (
-            cd android
-            sha256sum "$apk" | cmp - "$apk.sha256"
-            jq -e --arg commit "$GITHUB_SHA" --arg version "$version" --arg build "$APK_BUILD" \
-              --arg apk "$apk" --arg sha "$(sha256sum "$apk" | cut -d' ' -f1)" \
-              --arg sidecar "$(sha256sum "$apk.sha256" | cut -d' ' -f1)" '
-              .platform == "android" and .arch == "universal" and .distribution == "apk" and
-              .commit == $commit and .version == $version and (.build | tostring) == $build and
+          printf '%s  %s\n' "$APK_MANIFEST" android/update-manifest.json | sha256sum --strict --check
+          jq -e --arg commit "$GITHUB_SHA" --arg version "$version" --arg build "$APK_BUILD" '
+            .schema == "noquitlingo.android.v1" and
+            [.targets[].arch] == ["arm64-v8a", "armeabi-v7a", "x86_64"] and
+            all(.targets[]; .platform == "android" and .distribution == "apk" and
+              .commit == $commit and .version == $version and (.build | tostring) == $build)
+          ' android/update-manifest.json >/dev/null
+          files=()
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            apk="noquitlingo-android-v$version-$APK_BUILD-$abi.apk"
+            (cd android && sha256sum "$apk" | cmp - "$apk.sha256")
+            jq -e --arg abi "$abi" --arg apk "$apk" \
+              --arg sha "$(sha256sum "android/$apk" | cut -d' ' -f1)" \
+              --arg sidecar "$(sha256sum "android/$apk.sha256" | cut -d' ' -f1)" '
+              .targets[] | select(.arch == $abi) |
               .installer.name == $apk and .installer.sha256 == $sha and
               (.assets | length) == 1 and .assets[0].name == ($apk + ".sha256") and
               .assets[0].sha256 == $sidecar
-            ' update-manifest.json >/dev/null
-          )
+            ' android/update-manifest.json >/dev/null
+            files+=("android/$apk" "android/$apk.sha256")
+          done
           (cd ios && sha256sum "$ipa" | cmp - "$ipa.sha256")
           printf '%s  %s\n' "$ATTESTED_IPA" "$ipa" | cmp - "ios/$ipa.sha256"
           tags=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq '.[].tag_name')
@@ -339,7 +322,16 @@ jobs:
             exit 1
           fi
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$GITHUB_REF_NAME" --jq .sha)" == "$GITHUB_SHA" ]] || { echo '::error::Release tag no longer matches the source revision'; exit 1; }
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          **Android:** Download one signed APK. Choose **arm64-v8a** for most phones and tablets.
+          - \`arm64-v8a\` — modern 64-bit ARM devices (recommended)
+          - \`armeabi-v7a\` — devices running 32-bit ARM Android
+          - \`x86_64\` — 64-bit Intel/AMD devices and emulators
+
+          **iOS:** Unsigned IPA, not an App Store or TestFlight build. Sign the iOS app and its Share extension with compatible provisioning profiles before installation.
+
+          Verify the checksums. Source: $GITHUB_SHA.
+          EOF
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --verify-tag --latest=false \
-            "android/$apk" "android/$apk.sha256" android/update-manifest.json "ios/$ipa" "ios/$ipa.sha256" \
-            --title "NoQuitLingo Mobile $version" \
-            --notes "Android: signed APK. iOS: unsigned IPA, not an App Store or TestFlight build. Verify the checksums. Sign the iOS app and its Share extension with compatible provisioning profiles before installation. Source: $GITHUB_SHA."
+            "${files[@]}" android/update-manifest.json "ios/$ipa" "ios/$ipa.sha256" \
+            --title "NoQuitLingo Mobile $version" --notes-file "$RUNNER_TEMP/notes.md"

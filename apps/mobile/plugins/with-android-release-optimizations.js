@@ -3,6 +3,7 @@ const path = require("node:path");
 const {
   AndroidConfig,
   CodeGenerator,
+  withAppBuildGradle,
   withDangerousMod,
   withGradleProperties,
 } = require("expo/config-plugins");
@@ -31,6 +32,29 @@ module.exports = function withAndroidReleaseOptimizations(config) {
         value,
       );
     }
+    return mod;
+  });
+
+  // Keep Play bundles and previews unchanged, even if the generated project
+  // is reused. The direct profile supplies the same ABI list to RN and Rust.
+  config = withAppBuildGradle(config, (mod) => {
+    mod.modResults.contents = CodeGenerator.mergeContents({
+      src: mod.modResults.contents,
+      tag: "noquitlingo-direct-apk-splits",
+      anchor: /^android\s*\{/,
+      offset: 1,
+      comment: "//",
+      newSrc: `    if (providers.environmentVariable('EAS_BUILD_PROFILE').orNull == 'github-release') {
+        splits {
+            abi {
+                enable true
+                reset()
+                include(*project.property('reactNativeArchitectures').toString().split(','))
+                universalApk false
+            }
+        }
+    }`,
+    }).contents;
     return mod;
   });
 
