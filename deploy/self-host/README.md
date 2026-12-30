@@ -11,7 +11,7 @@ Backend blue/green deployment additionally requires Python 3.10 or newer on the
 host. Source code, Git, Node.js, `uv`, and pnpm are not needed on the host.
 
 For a published release, [choose Docker Compose or the guided installer](../../README.md#run-your-own-server).
-The [stable self-host release](https://github.com/NoQuitLingo/noquitlingo/releases/tag/v1.0.2)
+The [stable self-host release](https://github.com/NoQuitLingo/noquitlingo/releases/tag/v1.0.3)
 provides both downloads and `SHA256SUMS`. `install-public.sh` in the source tree
 is a packaging template, not the installer.
 
@@ -275,7 +275,7 @@ of the installer. Check its hash against `SHA256SUMS` from the same release
 and review the script before running it:
 
 ```bash
-curl -fLo noquitlingo-install.sh https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/noquitlingo-install.sh
+curl -fLo noquitlingo-install.sh https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/noquitlingo-install.sh
 # After verification:
 sudo bash ./noquitlingo-install.sh && sudo noquitlingo update
 ```
