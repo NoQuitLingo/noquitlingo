@@ -11,11 +11,11 @@ import tarfile
 
 import pytest
 
-from scripts.build_self_host_downloads import build_release, build_runtime
+from scripts.build_self_host_downloads import build_downloads
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / "deploy" / "self-host"
-ORIGIN = "https://downloads.example.test/host"
+ORIGIN = "https://github.com/NoQuitLingo/noquitlingo/releases"
 
 
 @pytest.fixture
@@ -97,7 +97,7 @@ def descriptor(
 @pytest.fixture
 def assets(tmp_path, release_keys):
     output = tmp_path / "assets"
-    build_release(
+    build_downloads(
         output,
         release_keys[0],
         [descriptor(tmp_path / arch, arch) for arch in ("amd64", "arm64")],
@@ -105,20 +105,39 @@ def assets(tmp_path, release_keys):
     return output
 
 
-def test_public_installer_pins_a_repeatable_runtime_archive(tmp_path, release_keys):
-    output = tmp_path / "assets"
-    build_runtime(RUNTIME, output, ORIGIN, release_keys[1])
-    (archive,) = output.glob("runtime/*.tar.gz")
-    script = (output / "install.sh").read_text(encoding="utf-8")
-    original = archive.read_bytes()
-    assert f"{ORIGIN}/runtime/{archive.name}" in script
-    assert hashlib.sha256(original).hexdigest() in script
+def test_github_release_assets_are_complete_and_repeatable(
+    tmp_path, assets, release_keys
+):
+    names = {
+        "compose.yml",
+        "noquitlingo-install.sh",
+        "runtime.tar.gz",
+        "release-linux-amd64.tar.gz",
+        "release-linux-arm64.tar.gz",
+        "stable",
+    }
+    assert {path.name for path in assets.iterdir()} == names | {"SHA256SUMS"}
+    checksums = (assets / "SHA256SUMS").read_bytes()
+    assert checksums == b"".join(
+        f"{hashlib.sha256((assets / name).read_bytes()).hexdigest()}  {name}\n".encode()
+        for name in sorted(names)
+    )
+    compose = (assets / "compose.yml").read_text(encoding="utf-8")
+    assert "noquitlingo/app:v1.2.3" in compose
+    assert "noquitlingo/gateway:v1.2.3" in compose
+    assert "RELEASE_VERSION: v1.2.3" in compose
+    archive = assets / "runtime.tar.gz"
+    script = (assets / "noquitlingo-install.sh").read_text(encoding="utf-8")
+    assert f"{ORIGIN}/download/v1.2.3/runtime.tar.gz" in script
+    assert hashlib.sha256(archive.read_bytes()).hexdigest() in script
     assert "To install NoQuitLingo, run: sudo noquitlingo install" in script
     with tarfile.open(archive, "r:gz") as bundle:
         assert all(member.isfile() for member in bundle)
         trust = bundle.extractfile("release-source").read()
-        assert trust.splitlines()[0] == ORIGIN.encode("ascii")
-        assert b"BEGIN PUBLIC KEY" in trust
+        assert trust.splitlines() == [
+            ORIGIN.encode("ascii"),
+            *release_keys[1].read_bytes().splitlines(),
+        ]
         assert {
             "install-runtime.sh",
             "compose.guided.yml",
@@ -126,20 +145,55 @@ def test_public_installer_pins_a_repeatable_runtime_archive(tmp_path, release_ke
             "scripts/guided-gateway.sh",
         } <= set(bundle.getnames())
         assert b"PRIVATE KEY" not in trust
-    build_runtime(RUNTIME, output, ORIGIN, release_keys[1])
-    assert archive.read_bytes() == original
+    repeat = tmp_path / "repeat"
+    build_downloads(repeat, release_keys[0], [tmp_path / "arm64", tmp_path / "amd64"])
+    assert (repeat / "SHA256SUMS").read_bytes() == checksums
+    with pytest.raises(ValueError, match="empty output"):
+        build_downloads(
+            assets, release_keys[0], [tmp_path / "amd64", tmp_path / "arm64"]
+        )
+
+
+@pytest.fixture
+def runtime(tmp_path, assets):
+    source = tmp_path / "runtime-source"
+    with tarfile.open(assets / "runtime.tar.gz") as bundle:
+        bundle.extractall(source, filter="data")
+    return source
 
 
 @pytest.mark.skipif(os.name == "nt", reason="The Runtime targets Linux")
-def test_packaged_guide_works_offline_without_reading_host_settings(
-    tmp_path, release_keys
-):
-    build_runtime(RUNTIME, tmp_path, ORIGIN, release_keys[1])
-    (archive,) = tmp_path.glob("runtime/*.tar.gz")
-    runtime = tmp_path / "runtime-source"
-    with tarfile.open(archive) as bundle:
-        bundle.extractall(runtime, filter="data")
+def test_installer_moves_only_the_official_source_with_the_same_key(tmp_path, runtime):
+    host = tmp_path / "host"
+    host.mkdir()
+    source = host / "release-source"
+    expected = (runtime / "release-source").read_bytes()
+    legacy = expected.replace(
+        ORIGIN.encode(),
+        b"https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads",
+    )
+    env = {
+        "NOQUITLINGO_ROOT": str(host),
+        "NOQUITLINGO_BIN_PATH": str(tmp_path / "bin/cli"),
+    }
 
+    def install():
+        return subprocess.run(
+            ["bash", "install-runtime.sh"], cwd=runtime, env=env, capture_output=True
+        )
+
+    for other in (legacy.replace(b"NoQuitLingo/", b"another/"), legacy + b"changed\n"):
+        source.write_bytes(other)
+        assert install().returncode != 0
+        assert source.read_bytes() == other
+    source.write_bytes(legacy)
+    result = install()
+    assert result.returncode == 0, result.stderr
+    assert source.read_bytes() == expected
+
+
+@pytest.mark.skipif(os.name == "nt", reason="The Runtime targets Linux")
+def test_packaged_guide_works_offline_without_reading_host_settings(tmp_path, runtime):
     host = tmp_path / "host"
     binary = tmp_path / "bin/noquitlingo"
     env = {"NOQUITLINGO_ROOT": str(host), "NOQUITLINGO_BIN_PATH": str(binary)}
@@ -192,12 +246,12 @@ def test_public_channel_requires_two_matching_digest_pinned_descriptors(
     arm_tag_only = descriptor(tmp_path / "arm-tag", "arm64", pinned=False)
     output = tmp_path / "assets"
     with pytest.raises(ValueError, match="same Release"):
-        build_release(output, release_keys[0], [amd, arm_other_version])
+        build_downloads(output, release_keys[0], [amd, arm_other_version])
     with pytest.raises(ValueError, match="immutable SHA-256"):
-        build_release(output, release_keys[0], [amd, arm_tag_only])
+        build_downloads(output, release_keys[0], [amd, arm_tag_only])
     mixed = descriptor(tmp_path / "arm-mixed", "arm64", app_repository="example/app")
     with pytest.raises(ValueError, match="noquitlingo/app"):
-        build_release(output, release_keys[0], [amd, mixed])
+        build_downloads(output, release_keys[0], [amd, mixed])
     assert not (output / "stable").exists()
 
 
@@ -230,11 +284,9 @@ def shell(tmp_path):
 
 
 @pytest.fixture
-def online(assets, release_keys, shell):
+def online(assets, runtime, shell):
     run, host = shell
-    (host / "release-source").write_bytes(
-        ORIGIN.encode("ascii") + b"\n" + release_keys[1].read_bytes()
-    )
+    shutil.copyfile(runtime / "release-source", host / "release-source")
 
     # Substitute only transport and architecture; index verification uses real OpenSSL.
     def discover(arch):
@@ -245,8 +297,11 @@ def online(assets, release_keys, shell):
               local destination
               while [[ "$1" != --output ]]; do shift; done
               destination=$2
-              [[ "$3" == "$ORIGIN"/* ]] || return 1
-              cp -- "$ASSETS/${3#"$ORIGIN"/}" "$destination"
+              case "$3" in
+                "$ORIGIN/latest/download/stable"|"$ORIGIN/download/v1.2.3/release-linux-"*.tar.gz)
+                  cp -- "$ASSETS/${3##*/}" "$destination" ;;
+                *) return 1 ;;
+              esac
             }
             stage_release_descriptor '' "$NOQUITLINGO_ROOT"
             bootstrap_value "$STAGED_RELEASE" RELEASE_PLATFORM
@@ -277,7 +332,7 @@ def test_cli_selects_the_signed_descriptor_for_its_host(online, machine, platfor
     [
         ("stable", "Could not verify the release index"),
         (
-            "releases/v1.2.3/linux-amd64/release-bootstrap.env",
+            "release-linux-amd64.tar.gz",
             "did not match the signed index",
         ),
     ],
@@ -293,7 +348,7 @@ def test_tampered_downloads_do_not_become_a_release(online, asset, message):
     assert not list(host.glob(".release.*"))
 
 
-def test_generated_install_settings_survive_release_staging(shell, assets):
+def test_generated_install_settings_survive_release_staging(shell, tmp_path):
     run, host = shell
     result = run(
         """
@@ -304,7 +359,7 @@ def test_generated_install_settings_survive_release_staging(shell, assets):
         install_staged_release
         mv -- "$settings" "$NOQUITLINGO_ROOT/generated.env"
         """,
-        DESCRIPTOR=str(assets / "releases" / "v1.2.3" / "linux-amd64"),
+        DESCRIPTOR=str(descriptor(tmp_path / "local", "amd64")),
     )
     assert result.returncode == 0, result.stderr
     path = host / "generated.env"

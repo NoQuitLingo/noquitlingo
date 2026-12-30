@@ -374,19 +374,21 @@ require_online_release_source() {
 }
 
 fetch_stable_release() {
-  local base signature platform slug manifest_hash bootstrap_hash release_url key sig document
+  local base signature platform slug archive_hash archive_url member key sig document
   local -a catalog
   require_online_release_source
   require_command curl
   require_command openssl
   require_command sha256sum
+  require_command tar
+  require_command gzip
   IFS= read -r base < "$RELEASE_SOURCE" || fail "Cannot read the online release source."
   [[ "$base" == https://* ]] || fail "The online release source must use HTTPS."
   key="$STAGE_PARENT/channel-key.pem"
   sig="$STAGE_PARENT/channel.sig"
   document="$STAGE_PARENT/channel"
   tail -n +2 -- "$RELEASE_SOURCE" > "$key"
-  fetch_release_file "$base/stable" "$STAGE_PARENT/stable"
+  fetch_release_file "$base/latest/download/stable" "$STAGE_PARENT/stable"
   IFS= read -r signature < "$STAGE_PARENT/stable" || fail "The release index is empty."
   [[ "$signature" =~ ^[A-Za-z0-9+/]{86}==$ ]] || fail "Invalid release index signature."
   printf '%s' "$signature" | openssl base64 -d -A > "$sig"
@@ -394,23 +396,26 @@ fetch_stable_release() {
   openssl pkeyutl -verify -pubin -inkey "$key" -sigfile "$sig" -rawin -in "$document" \
     >/dev/null 2>&1 || fail "Could not verify the release index. Try again later."
   mapfile -t catalog < "$document"
-  [[ ${#catalog[@]} == 4 && "${catalog[0]}" == noquitlingo-release-index-v1 && \
+  [[ ${#catalog[@]} == 4 && "${catalog[0]}" == noquitlingo-release-index-v2 && \
     "${catalog[1]}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && \
-    "${catalog[2]}" =~ ^linux/amd64\ [0-9a-f]{64}\ [0-9a-f]{64}$ && \
-    "${catalog[3]}" =~ ^linux/arm64\ [0-9a-f]{64}\ [0-9a-f]{64}$ ]] || fail "Invalid stable release index."
+    "${catalog[2]}" =~ ^linux/amd64\ [0-9a-f]{64}$ && \
+    "${catalog[3]}" =~ ^linux/arm64\ [0-9a-f]{64}$ ]] || fail "Invalid stable release index."
   platform=$(host_platform) || exit "$?"
   if [[ "$platform" == linux/amd64 ]]; then
-    read -r slug manifest_hash bootstrap_hash <<< "${catalog[2]}"
+    read -r slug archive_hash <<< "${catalog[2]}"
   else
-    read -r slug manifest_hash bootstrap_hash <<< "${catalog[3]}"
+    read -r slug archive_hash <<< "${catalog[3]}"
   fi
+  # Latest may change mid-install. Only use the tag in the verified index.
   ONLINE_RELEASE_VERSION=${catalog[1]}
-  release_url="$base/releases/$ONLINE_RELEASE_VERSION/${slug//\//-}"
-  fetch_release_file "$release_url/release-manifest.json" "$STAGED_RELEASE/release-manifest.json"
-  fetch_release_file "$release_url/release-bootstrap.env" "$STAGED_RELEASE/release-bootstrap.env"
-  ( cd "$STAGED_RELEASE" && printf '%s  %s\n' \
-    "$manifest_hash" release-manifest.json "$bootstrap_hash" release-bootstrap.env \
-    | sha256sum --check --status ) || fail "Downloaded release files did not match the signed index."
+  archive_url="$base/download/$ONLINE_RELEASE_VERSION/release-${slug//\//-}.tar.gz"
+  fetch_release_file "$archive_url" "$STAGE_PARENT/release.tar.gz"
+  ( cd "$STAGE_PARENT" && printf '%s  release.tar.gz\n' "$archive_hash" | sha256sum --check --status ) || \
+    fail "Downloaded release archive did not match the signed index."
+  for member in release-manifest.json release-bootstrap.env; do
+    tar -xOzf "$STAGE_PARENT/release.tar.gz" -- "$member" > "$STAGED_RELEASE/$member" || \
+      fail "Could not read $member from the release archive."
+  done
 }
 
 stage_release_descriptor() {

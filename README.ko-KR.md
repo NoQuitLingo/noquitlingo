@@ -28,10 +28,10 @@ Linux 서버(x86-64 또는 ARM64)에 `curl`, Docker Engine, Docker Compose 2.30 
 
 로컬에서 사용하거나 리버스 프록시를 직접 관리할 때 적합합니다. 호스트에서만 포트에 접근할 수 있도록 Docker Engine 28 이상을 사용하세요.
 
-빈 디렉터리에서 다음 명령을 실행해 [compose.yml](deploy/compose/compose.yml)을 다운로드하고 서버를 시작한 다음 관리자 계정을 만드세요.
+빈 디렉터리에서 다음 명령을 실행해 [compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/compose.yml)을 다운로드하고 서버를 시작한 다음 관리자 계정을 만드세요.
 
 ```bash
-curl -fLo compose.yml https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/main/deploy/compose/compose.yml &&
+curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/compose.yml &&
   docker compose up -d --wait &&
   docker compose exec app python scripts/user_admin.py setup-admin
 ```
@@ -52,8 +52,8 @@ curl -fLo compose.yml https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/
 서버에서 쓰기 권한이 있는 디렉터리로 이동한 후 설치 스크립트를 다운로드하세요.
 
 ```bash
-curl --fail --output noquitlingo-install.sh \
-  https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads/install.sh
+curl --fail --location --output noquitlingo-install.sh \
+  https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/noquitlingo-install.sh
 ```
 
 다운로드가 완료되면 `noquitlingo-install.sh`의 내용을 확인한 후 다음 명령으로 설치 마법사를 시작하세요.
@@ -106,8 +106,8 @@ Android 기기에서 처음 두 링크는 Chrome으로 열고 Play 스토어에�
 
 ### 서버 업데이트
 
-- **Docker Compose:** 볼륨을 백업한 후 기존 디렉터리의 `compose.yml`을 [최신 파일](deploy/compose/compose.yml)로 교체하세요. `docker compose pull`, `docker compose down`, `docker compose up -d --wait`를 순서대로 실행하세요. `down`에 `-v`를 붙이면 데이터와 인증 정보가 삭제되므로 절대 사용하지 마세요.
-- **설치 마법사:** `sudo noquitlingo update`를 실행하세요. [백업 및 롤백](deploy/self-host/README.md#rollback-backup-and-restore)도 참고하세요.
+- **Docker Compose:** 볼륨을 백업한 후 기존 디렉터리의 `compose.yml`을 [최신 파일](https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/compose.yml)로 교체하세요. `docker compose pull`, `docker compose down`, `docker compose up -d --wait`를 순서대로 실행하세요. `down`에 `-v`를 붙이면 데이터와 인증 정보가 삭제되므로 절대 사용하지 마세요.
+- **설치 마법사:** v1.0.1에서 업데이트하는 경우 먼저 [설치 프로그램을 한 번 업데이트하세요](deploy/self-host/README.md#guided-updates). `sudo noquitlingo update`를 실행하세요. [백업 및 롤백](deploy/self-host/README.md#rollback-backup-and-restore)도 참고하세요.
 - **소스에서 빌드한 경우:** [로컬 릴리스로 업데이트하기](deploy/self-host/README.md#update-from-a-local-release)
 
 ## 주요 기능

@@ -10,11 +10,15 @@ Engine, Docker Compose 2.30 or newer, `cmp`, `gzip`, `realpath`, `sort`, `tar`, 
 Backend blue/green deployment additionally requires Python 3.10 or newer on the
 host. Source code, Git, Node.js, `uv`, and pnpm are not needed on the host.
 
+For a published release, [choose Docker Compose or the guided installer](../../README.md#run-your-own-server).
+The [latest self-host release](https://github.com/NoQuitLingo/noquitlingo/releases/latest)
+provides both downloads and `SHA256SUMS`. `install-public.sh` in the source tree
+is a packaging template, not the installer.
+
 ## Build a local release
 
-The standalone installer is not publicly available. `install-public.sh` is a
-packaging template, not an installer. Start with a trusted Git checkout of this
-repository. On a build machine matching the server architecture, use PowerShell
+Start with a trusted Git checkout of this repository. On a build machine
+matching the server architecture, use PowerShell
 7.2 or newer, `uv`, and Docker with Buildx and Linux containers. From the
 repository root, build your first release:
 
@@ -254,6 +258,30 @@ data, podcast cache, or backups. App updates also leave installed Runtime
 versions in place.
 
 ## Update
+
+### Guided updates
+
+Run `sudo noquitlingo update` for a guided installation. The CLI reads the signed
+`stable` index from the latest self-host GitHub Release and verifies the matching
+platform archive before using it. It does not replace the installed Runtime.
+
+**Upgrading from the v1.0.1 guided installer?** Before your first update to a
+newer release, [back up your data](#rollback-backup-and-restore) and download
+the new installer once. Check its hash against the release's `SHA256SUMS` and
+review it before running it:
+
+```bash
+curl -fLo noquitlingo-install.sh https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/noquitlingo-install.sh
+# After verification:
+sudo bash ./noquitlingo-install.sh && sudo noquitlingo update
+```
+
+Do not run `install` again or delete your existing installation. The new Runtime
+switches to GitHub Releases without changing the trusted signing key. If a later
+release requires a newer Runtime, repeat these steps. This does not apply to
+standalone Compose or offline installs.
+
+### Managed deployment helper
 
 After adopting a deployment-protocol-1 App/Gateway baseline, compatible
 backend-only updates keep the Gateway running and reload its destination.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Packaged as install.sh with a fixed Runtime URL and checksum. Do not run from source.
+# Packaged as noquitlingo-install.sh with a fixed Runtime URL and checksum. Do not run from source.
 set -euo pipefail
 
 archive_url='@RUNTIME_URL@'
@@ -31,4 +31,8 @@ curl --disable --fail --silent --show-error --location --proto '=https' --proto-
 mkdir "$work/runtime"
 tar -xzf "$work/runtime.tar.gz" -C "$work/runtime" --no-same-owner --no-same-permissions
 bash "$work/runtime/install-runtime.sh" "$work/runtime"
-printf '\nTo install NoQuitLingo, run: sudo noquitlingo install\n'
+if [[ -L "${NOQUITLINGO_ROOT:-/opt/noquitlingo}/current" ]]; then
+  printf '\nTo update NoQuitLingo, run: sudo noquitlingo update\n'
+else
+  printf '\nTo install NoQuitLingo, run: sudo noquitlingo install\n'
+fi

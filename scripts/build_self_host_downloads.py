@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build static Runtime and signed release assets without publishing them."""
+"""Stage one self-host GitHub Release, without publishing it."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ else:
 
 PLATFORMS = ("linux/amd64", "linux/arm64")
 PINNED_REF = re.compile(r"[a-z0-9][A-Za-z0-9._:/-]*@sha256:[0-9a-f]{64}")
-BASE_URL = re.compile(r"https://[A-Za-z0-9.-]+(?::[0-9]{1,5})?(?:/[A-Za-z0-9._-]+)*")
+RELEASES = "https://github.com/NoQuitLingo/noquitlingo/releases"
 # X.509 SubjectPublicKeyInfo prefix for an Ed25519 public key (RFC 8410).
 ED25519_SPKI = bytes.fromhex("302a300506032b6570032100")
 
@@ -53,27 +53,10 @@ def sha256(content: bytes) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
-def write_asset(path: Path, content: bytes, *, immutable: bool = False) -> None:
-    if immutable and path.exists():
-        if path.read_bytes() != content:
-            raise ValueError(
-                f"Release asset already exists with different bytes: {path}"
-            )
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as file:
-        temporary = Path(file.name)
-        file.write(content)
-    try:
-        temporary.chmod(0o644)
-        temporary.replace(path)
-    finally:
-        temporary.unlink(missing_ok=True)
-
-
 def public_key_pem(key: Path) -> bytes:
     der = subprocess.check_output(
-        ["openssl", "pkey", "-pubin", "-in", str(key), "-outform", "DER"]
+        ["openssl", "pkey", "-in", str(key), "-pubout", "-outform", "DER"],
+        stdin=subprocess.DEVNULL,
     )
     if not der.startswith(ED25519_SPKI) or len(der) != len(ED25519_SPKI) + 32:
         raise ValueError("The release source needs an Ed25519 public key.")
@@ -84,30 +67,7 @@ def public_key_pem(key: Path) -> bytes:
     )
 
 
-def build_runtime(source: Path, output: Path, base_url: str, public_key: Path) -> None:
-    base_url = base_url.rstrip("/")
-    if not BASE_URL.fullmatch(base_url) or any(
-        part in {".", ".."} for part in base_url.split("/")
-    ):
-        raise ValueError(
-            "The release base URL must be an HTTPS URL without a query or fragment."
-        )
-    version = (source / "runtime-version").read_text(encoding="utf-8").strip()
-    if not RUNTIME_VERSION_RE.fullmatch(version):
-        raise ValueError("Invalid Runtime version.")
-    install_script = source / "install-public.sh"
-    template = install_script.read_text(encoding="utf-8")
-    if any(
-        template.count(token) != 1 for token in ("@RUNTIME_URL@", "@RUNTIME_SHA256@")
-    ):
-        raise ValueError("Invalid public installer template.")
-    files = {
-        name: canonical_runtime_bytes((source / name).read_bytes())
-        for name in (*INSTALLED_RUNTIME_FILES, "install-runtime.sh")
-    }
-    files["release-source"] = (
-        base_url.encode("ascii") + b"\n" + public_key_pem(public_key)
-    )
+def archive_bytes(files: dict[str, bytes]) -> bytes:
     stream = io.BytesIO()
     with gzip.GzipFile(fileobj=stream, mode="wb", mtime=0) as compressed:
         with tarfile.open(
@@ -118,13 +78,41 @@ def build_runtime(source: Path, output: Path, base_url: str, public_key: Path) -
                 info.mode = 0o644
                 info.size = len(content)
                 archive.addfile(info, io.BytesIO(content))
-    data = stream.getvalue()
-    asset = f"runtime/noquitlingo-runtime-{version}.tar.gz"
-    install = template.replace("@RUNTIME_URL@", f"{base_url}/{asset}").replace(
-        "@RUNTIME_SHA256@", sha256(data)
-    )
-    write_asset(output / asset, data, immutable=True)
-    write_asset(output / "install.sh", install.encode("utf-8"))
+    return stream.getvalue()
+
+
+def runtime_assets(version: str, minimum: str, key: Path) -> dict[str, bytes]:
+    runtime = (RUNTIME_SOURCE / "runtime-version").read_text(encoding="utf-8").strip()
+    if not RUNTIME_VERSION_RE.fullmatch(runtime):
+        raise ValueError("Invalid Runtime version.")
+    if tuple(map(int, runtime.split("."))) < tuple(map(int, minimum.split("."))):
+        raise ValueError(f"Release {version} requires Runtime >= {minimum}.")
+    files = {
+        name: canonical_runtime_bytes((RUNTIME_SOURCE / name).read_bytes())
+        for name in (*INSTALLED_RUNTIME_FILES, "install-runtime.sh")
+    }
+    files["release-source"] = RELEASES.encode("ascii") + b"\n" + public_key_pem(key)
+    data = archive_bytes(files)
+    if len(data) > 2097152:
+        raise ValueError("Runtime archive exceeds the installer download limit.")
+    template = (RUNTIME_SOURCE / "install-public.sh").read_text(encoding="utf-8")
+    if any(
+        template.count(token) != 1 for token in ("@RUNTIME_URL@", "@RUNTIME_SHA256@")
+    ):
+        raise ValueError("Invalid public installer template.")
+    # The installer can outlive this release's time as GitHub Latest.
+    install = template.replace(
+        "@RUNTIME_URL@", f"{RELEASES}/download/{version}/runtime.tar.gz"
+    ).replace("@RUNTIME_SHA256@", sha256(data))
+    return {"runtime.tar.gz": data, "noquitlingo-install.sh": install.encode("utf-8")}
+
+
+def standalone_compose(version: str) -> bytes:
+    template = Path("deploy/compose/compose.yml").read_text(encoding="utf-8")
+    compose, count = re.subn(r"\$\{NOQUITLINGO_VERSION:-[^}]+\}", version, template)
+    if count != 3 or "NOQUITLINGO_VERSION" in compose:
+        raise ValueError("Unexpected standalone Compose version settings.")
+    return compose.encode("utf-8")
 
 
 def sign_index(index: bytes, key: Path) -> bytes:
@@ -150,10 +138,12 @@ def sign_index(index: bytes, key: Path) -> bytes:
     return base64.b64encode(signature) + b"\n" + index
 
 
-def build_release(output: Path, key: Path, descriptors: list[Path]) -> None:
+def build_downloads(output: Path, key: Path, descriptors: list[Path]) -> None:
     if key.resolve().is_relative_to(output.resolve()):
         raise ValueError("Keep the private key outside the output directory.")
-    assets = {}
+    if output.exists() and any(output.iterdir()):
+        raise ValueError("Use an empty output directory for each GitHub Release.")
+    archives = {}
     identity = None
     for descriptor in descriptors:
         manifest_path = descriptor / "release-manifest.json"
@@ -179,7 +169,7 @@ def build_release(output: Path, key: Path, descriptors: list[Path]) -> None:
         if identity is not None and identity != expected_identity:
             raise ValueError("Both architectures must describe the same Release.")
         identity = expected_identity
-        if platform in assets:
+        if platform in archives:
             raise ValueError(f"Duplicate {platform} Release descriptor.")
         if not uses_official_images(manifest["images"]):
             raise ValueError(
@@ -190,52 +180,46 @@ def build_release(output: Path, key: Path, descriptors: list[Path]) -> None:
                 raise ValueError(
                     f"{platform}: online Release images must use immutable SHA-256 references."
                 )
-        files = manifest_path.read_bytes(), bootstrap_path.read_bytes()
-        if any(len(content) > 65536 for content in files):
-            raise ValueError(
-                f"{platform}: Release descriptor exceeds the download limit."
-            )
-        assets[platform] = files
+        files = {
+            manifest_path.name: manifest_path.read_bytes(),
+            bootstrap_path.name: bootstrap_path.read_bytes(),
+        }
+        if any(len(content) > 65536 for content in files.values()):
+            raise ValueError(f"{platform}: Release descriptor exceeds the size limit.")
+        archives[platform] = archive_bytes(files)
+        if len(archives[platform]) > 65536:
+            raise ValueError(f"{platform}: Release archive exceeds the download limit.")
 
-    if set(assets) != set(PLATFORMS) or identity is None:
+    if set(archives) != set(PLATFORMS) or identity is None:
         raise ValueError(
             "Supply one Release descriptor for each of linux/amd64 and linux/arm64."
         )
-    version = identity[0]
-    rows = ["noquitlingo-release-index-v1", version]
+    version, _, minimum, _, _ = identity
+    assets = runtime_assets(version, minimum, key)
+    assets["compose.yml"] = standalone_compose(version)
+    rows = ["noquitlingo-release-index-v2", version]
     for platform in PLATFORMS:
-        manifest, bootstrap = assets[platform]
-        rows.append(f"{platform} {sha256(manifest)} {sha256(bootstrap)}")
-    signed = sign_index(("\n".join(rows) + "\n").encode("ascii"), key)
-    for platform, (manifest, bootstrap) in assets.items():
-        directory = output / "releases" / version / platform.replace("/", "-")
-        write_asset(directory / "release-manifest.json", manifest, immutable=True)
-        write_asset(directory / "release-bootstrap.env", bootstrap, immutable=True)
-    # Advance the channel only after both versioned descriptors exist.
-    write_asset(output / "stable", signed)
+        archive = archives[platform]
+        rows.append(f"{platform} {sha256(archive)}")
+        assets[f"release-{platform.replace('/', '-')}.tar.gz"] = archive
+    assets["stable"] = sign_index(("\n".join(rows) + "\n").encode("ascii"), key)
+    assets["SHA256SUMS"] = "".join(
+        f"{sha256(data)}  {name}\n" for name, data in sorted(assets.items())
+    ).encode("ascii")
+    output.mkdir(parents=True, exist_ok=True)
+    for name, data in assets.items():
+        with (output / name).open("xb") as file:
+            file.write(data)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    subparsers = parser.add_subparsers(dest="command", required=True)
-    runtime = subparsers.add_parser(
-        "runtime", help="build the Runtime archive and install.sh"
-    )
-    runtime.add_argument("--output", type=Path, required=True)
-    runtime.add_argument("--base-url", required=True)
-    runtime.add_argument("--public-key", type=Path, required=True)
-    release = subparsers.add_parser(
-        "release", help="build both descriptors and sign the stable index"
-    )
-    release.add_argument("--output", type=Path, required=True)
-    release.add_argument("--private-key", type=Path, required=True)
-    release.add_argument("descriptors", nargs=2, type=Path, metavar="RELEASE_DIRECTORY")
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--private-key", type=Path, required=True)
+    parser.add_argument("descriptors", nargs=2, type=Path, metavar="RELEASE_DIRECTORY")
     args = parser.parse_args()
     try:
-        if args.command == "runtime":
-            build_runtime(RUNTIME_SOURCE, args.output, args.base_url, args.public_key)
-        else:
-            build_release(args.output, args.private_key, args.descriptors)
+        build_downloads(args.output, args.private_key, args.descriptors)
     except (MetadataError, OSError, ValueError, subprocess.CalledProcessError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1

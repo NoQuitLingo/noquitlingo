@@ -44,11 +44,23 @@ for required in "${runtime_files[@]}"; do
 done
 
 release_source="$noquitlingo_root/release-source"
-if [[ -f "$source_root/release-source" && ( -e "$release_source" || -L "$release_source" ) ]]; then
-  if [[ -L "$release_source" || ! -f "$release_source" ]] || \
-    ! cmp -s -- "$source_root/release-source" "$release_source"; then
-    echo "An online release source is already configured; refusing to replace it." >&2
+install_source=false
+if [[ -f "$source_root/release-source" ]]; then
+  if [[ ! -e "$release_source" && ! -L "$release_source" ]]; then
+    install_source=true
+  elif [[ -L "$release_source" || ! -f "$release_source" ]]; then
+    echo "Invalid installed release source; refusing to replace it." >&2
     exit 1
+  elif ! cmp -s -- "$source_root/release-source" "$release_source"; then
+    # One-time move to GitHub Releases. Never change the installed trust key.
+    if [[ "$(head -n 1 "$release_source")" == https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads &&
+          "$(head -n 1 "$source_root/release-source")" == https://github.com/NoQuitLingo/noquitlingo/releases ]] &&
+      cmp -s <(tail -n +2 "$release_source") <(tail -n +2 "$source_root/release-source"); then
+      install_source=true
+    else
+      echo "An online release source is already configured; refusing to replace it." >&2
+      exit 1
+    fi
   fi
 fi
 
@@ -124,7 +136,7 @@ for required in "${runtime_files[@]}"; do
   }
 done
 
-if [[ -f "$source_root/release-source" && ! -e "$release_source" ]]; then
+if [[ "$install_source" == true ]]; then
   temporary_source=$(mktemp "$noquitlingo_root/.release-source.XXXXXX")
   trap 'rm -f -- "$temporary_source"' EXIT
   cp -- "$source_root/release-source" "$temporary_source"

@@ -26,10 +26,12 @@ updates.
 ## Standalone Compose
 
 Follow the [one-file installation](../../README.md#option-1-docker-compose).
-Keep the App and Gateway defaults in `deploy/compose/compose.yml` on the same
-published multi-platform version; `NOQUITLINGO_VERSION` selects both for local
-qualification. When cutting a release, verify both image tags before pointing
-the downloadable file at them. The signed installer channel is independent.
+Use `NOQUITLINGO_VERSION` with `deploy/compose/compose.yml` for local image
+qualification. The [release builder](#github-hosted-installer) puts the tested
+version into the downloadable `compose.yml` for both images and the App's
+version report. Verify both multi-platform tags before publishing. The stable
+URL is GitHub's `releases/latest/download/compose.yml`, not a floating Docker
+tag. The signed installer channel is independent.
 
 The password job runs before PostgreSQL. The init job uses the packaged
 database helper to provision roles and migrate to the image's Alembic head
@@ -498,19 +500,44 @@ Publishing images alone does not update downloads. Use a new Release version,
 stage both descriptors together and keep prior recovery archives: deleting a
 repository does not redirect an old digest to a different one.
 
-Publish the generated download files as ordinary Git files at the root of the `self-host-downloads` branch in `NoQuitLingo/noquitlingo`. No installer route is needed on the website or backend. The source file `deploy/self-host/install-public.sh` is a template, not the file users run.
-
-From the release source checkout, point `DIST` at a staging directory containing the previous distribution (empty for the first release). Keep the signing key outside it. Run `runtime` for a new Runtime, `release` for a new App Release, or both for the first publication:
+Package **one immutable GitHub Release** per stable self-host tag `vX.Y.Z` in
+`NoQuitLingo/noquitlingo`. Keep only source and templates on `main`. Do not
+commit generated downloads or run `deploy/self-host/install-public.sh` directly.
+From the reviewed checkout, supply the two verified platform descriptor
+directories, the existing Ed25519 signing key outside the checkout and an empty
+output directory outside Git. The builder derives the public key, never uploads
+anything and does not need Docker credentials.
 
 ```bash
-base=https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/self-host-downloads
-python scripts/build_self_host_downloads.py runtime --output "$DIST" --base-url "$base" --public-key "$RELEASE_PUBLIC_KEY"
-python scripts/build_self_host_downloads.py release --output "$DIST" --private-key "$RELEASE_PRIVATE_KEY" "$AMD64_RELEASE_DIR" "$ARM64_RELEASE_DIR"
+python scripts/build_self_host_downloads.py --output "$DIST" \
+  --private-key "$RELEASE_PRIVATE_KEY" "$AMD64_RELEASE_DIR" "$ARM64_RELEASE_DIR"
+(cd "$DIST" && sha256sum --check --strict SHA256SUMS)
 ```
 
-The README always links to `install.sh` on `self-host-downloads`. For a Runtime release, publish the regenerated installer and its new versioned archive in one commit. Keep previous archives: an older installer still expects its original SHA-256. For an App-only release, publish the new versioned descriptors and signed `stable` index together; neither the installer nor the README changes.
+Attach exactly `compose.yml`, `noquitlingo-install.sh`, `runtime.tar.gz`,
+`release-linux-amd64.tar.gz`, `release-linux-arm64.tar.gz`, `stable` and
+`SHA256SUMS` to the ordinary **draft** for the version in the descriptors.
+Keep Docker images on Docker Hub. Each platform archive contains just
+`release-manifest.json` and `release-bootstrap.env`; offline installs still use
+the extracted pair. Verify the draft target, tag, public key continuity,
+signature and all seven downloaded files before approval. Keep GitHub release
+immutability enabled. Never replace an already published asset.
 
-Restrict writes to the distribution branch and disallow force pushes: it supplies code users run as root. For a reproducible bootstrap, use a reviewed distribution commit SHA in place of `refs/heads/self-host-downloads` in the raw URL. This pins the installer, not future App updates; `sudo noquitlingo update` still verifies the signed `stable` index.
+**Reserve GitHub Latest for stable self-host releases.** Publish the approved
+self-host draft as Latest. Keep desktop and mobile releases on `--latest=false`
+through publication. Verify the public `releases/latest/download/` URLs for
+`compose.yml`, `noquitlingo-install.sh` and `stable` after publication. The
+HTTPS installer pins `releases/download/vX.Y.Z/runtime.tar.gz` by SHA-256. The
+CLI verifies the Ed25519-signed v2 `stable` index before fetching the host
+archive from **that exact tag**, and checks its hash before extracting either
+file. This avoids mixing releases if Latest moves during a download.
+
+At the first cutover, leave the current v1.0.1 installer reachable until the
+replacement is public. Existing guided installations must rerun the new
+installer once, then use `sudo noquitlingo update`, not `install`. The installer
+can move the official source only with the same trusted key. There is no
+branch fallback or parallel feed to update. Retiring the old branch breaks
+unmigrated clients and saved old installers; announce the change first.
 
 ### Private S3 relay
 
@@ -855,8 +882,10 @@ uv run pytest \
   tests/test_local_self_host_artifact_cleanup.py \
   tests/test_self_host_release_builder.py \
   tests/test_self_host_release_bundle.py \
+  tests/test_self_host_public_downloads.py \
   tests/test_self_host_runtime_installer.py -q
 uv run ruff check \
+  scripts/build_self_host_downloads.py \
   scripts/self_host_docker.py \
   scripts/self_host_migration_gate.py \
   scripts/self_host_migration_rehearsal.py \
