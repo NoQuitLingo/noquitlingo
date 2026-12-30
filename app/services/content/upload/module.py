@@ -2479,7 +2479,8 @@ class ContentUploadModule:
         work_dir: Path | None = None
         published: PublishedUpload | None = None
         outcome: _AudiobookClaimOutcome | None = None
-        publication_lock: asyncio.Lock | None = None
+        publication_scope = AsyncExitStack()
+        publication_locked = False
         workspace_scope = AsyncExitStack()
         phase = "validation"
         try:
@@ -2619,9 +2620,10 @@ class ContentUploadModule:
                 return
 
             if outcome.should_publish:
-                lock = self._audiobook_work_lock(outcome.asset_id)
-                await lock.acquire()
-                publication_lock = lock
+                await publication_scope.enter_async_context(
+                    self._audiobook_work_lock(outcome.asset_id)
+                )
+                publication_locked = True
                 if not await self._audiobook_generation_active(
                     outcome.asset_id, str(session_id), statuses={"publishing"}
                 ):
@@ -2742,7 +2744,7 @@ class ContentUploadModule:
             )
         finally:
             try:
-                if publication_lock is not None and outcome is not None:
+                if publication_locked and outcome is not None:
                     # Also find a publication whose atomic rename succeeded but
                     # whose return/next SQL phase failed. Never delete Ready or
                     # a different generation, including a freshly claimed retry.
@@ -2767,8 +2769,7 @@ class ContentUploadModule:
                 try:
                     await workspace_scope.aclose()
                 finally:
-                    if publication_lock is not None:
-                        publication_lock.release()
+                    await publication_scope.aclose()
 
     async def _prepare_managed_audiobook(self, inputs, input_kind, scope):
         files = self._files
