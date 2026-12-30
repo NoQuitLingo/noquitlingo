@@ -1026,6 +1026,60 @@ describe("PodcastDownloadsView", () => {
     );
   });
 
+  it.each([true, false])(
+    "polls a Cloud replacement despite cached completion and checks publication (available: %s)",
+    async (available) => {
+      vi.useFakeTimers();
+      mocks.usePodcast.mockReturnValue({
+        ...mocks.usePodcast(),
+        downloadState: {},
+      });
+      mocks.getEpisodesBatch.mockResolvedValue([
+        {
+          episode: {
+            id: 42,
+            title: "Science Hour",
+            audio_url: "https://example.com/science.mp3",
+            transcript_status: "completed",
+          },
+          feed: null,
+        },
+      ]);
+      mocks.getPodcastTranscriptionJobsBatch
+        .mockResolvedValueOnce({
+          jobs: {
+            42: { id: "replacement", episode_id: 42, status: "processing" },
+          },
+          transcripts: { 42: { revision: "old", available: true } },
+        })
+        .mockResolvedValue({
+          jobs: {},
+          transcripts: {
+            42: { revision: available ? "new" : "missing", available },
+          },
+        });
+
+      try {
+        render(
+          <MemoryRouter>
+            <PodcastDownloadsView />
+          </MemoryRouter>,
+        );
+        await vi.waitFor(() =>
+          expect(screen.getByText("Transcribing")).toBeInTheDocument(),
+        );
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(5000);
+        });
+        expect(mocks.getPodcastTranscriptionJobsBatch).toHaveBeenCalledTimes(2);
+        expect(screen.queryByText("Transcribing")).not.toBeInTheDocument();
+        expect(Boolean(screen.queryByText("Transcript Ready"))).toBe(available);
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("stops a hydrated transcription spinner after the durable job fails", async () => {
     vi.useFakeTimers();
     localStorage.setItem(

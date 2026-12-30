@@ -14,7 +14,10 @@ import { LOCAL_DATA_LIMITS } from "@noquitlingo/shared/local-data";
 import { getPodcastTranscriptionJobsBatch } from "../../api/podcast";
 import { reportWebActionFailure } from "../../utils/actionFailureReporting";
 import { getAuthSessionScope, subscribeAuthSessionScope } from "../../api/auth";
-import { resolveTranscriptVisualState } from "../../components/podcast/transcriptStatus";
+import {
+  isTranscriptActiveStatus,
+  resolveTranscriptVisualState,
+} from "../../components/podcast/transcriptStatus";
 import { useToast } from "../../components/ui";
 import { useGlobalState } from "../../context/GlobalContext";
 import { usePodcast, type PodcastEpisode } from "../../context/PodcastContext";
@@ -111,6 +114,13 @@ function usePrivatePodcastTranscripts(
   return { scope, ready: matched ?? empty, checking: Boolean(key && !matched) };
 }
 
+// Local actions have a status only. A server batch can also confirm whether a
+// transcript is actually published, independently of any replacement job.
+type TranscriptState = Record<
+  number,
+  string | { status?: string; available: boolean }
+>;
+
 type SavedJobCheck = { current: () => boolean } & (
   | { source: "favorites" }
   | { source: "downloads"; fallback: Record<number, string> }
@@ -120,9 +130,7 @@ type SavedJobCheck = { current: () => boolean } & (
 // indexed/cached rows and local UI patches must not start another read.
 export function useSavedPodcastJobCheck(
   remoteEpisodeIds: number[],
-  setTranscriptStatus: React.Dispatch<
-    React.SetStateAction<Record<number, string>>
-  >,
+  setTranscriptStatus: React.Dispatch<React.SetStateAction<TranscriptState>>,
 ) {
   const [check, requestCheck] = useState<SavedJobCheck>();
   useEffect(() => {
@@ -135,16 +143,23 @@ export function useSavedPodcastJobCheck(
             operation: "podcast.favorites.jobs.load",
             severity: "warning",
           });
-        return { jobs: {} };
+        return null;
       })
-      .then((jobs) => {
+      .then((batch) => {
         if (disposed || !check.current()) return;
-        const statuses = mapActiveTranscriptionJobsToTranscriptStatus(jobs);
-        if (check.source === "downloads") {
-          for (const id of remoteEpisodeIds)
-            statuses[id] ??= check.fallback[id];
+        const jobs = mapActiveTranscriptionJobsToTranscriptStatus(
+          batch ?? { jobs: {} },
+        );
+        const updates: TranscriptState = {};
+        for (const id of remoteEpisodeIds) {
+          const available = batch?.transcripts?.[id]?.available;
+          if (typeof available === "boolean")
+            updates[id] = { status: jobs[id], available };
+          else if (jobs[id]) updates[id] = jobs[id];
+          else if (check.source === "downloads")
+            updates[id] = check.fallback[id];
         }
-        setTranscriptStatus((previous) => ({ ...previous, ...statuses }));
+        setTranscriptStatus((previous) => ({ ...previous, ...updates }));
       });
     return () => {
       disposed = true;
@@ -211,9 +226,7 @@ export function usePodcastTranscripts(
     () => (remoteKey ? remoteKey.split(",").map(Number) : []),
     [remoteKey],
   );
-  const [transcriptStatus, setTranscriptStatus] = useState<
-    Record<number, string>
-  >({});
+  const [transcriptStatus, setTranscriptStatus] = useState<TranscriptState>({});
   const [retranscribingEpisodeIds, setRetranscribingEpisodeIds] = useState<
     Record<number, boolean>
   >({});
@@ -230,7 +243,12 @@ export function usePodcastTranscripts(
     });
   }, []);
   const resolveStatus = useCallback(
-    (episodeId: number, remoteStatus?: string, jobStatus?: string) => {
+    (
+      episodeId: number,
+      remoteStatus?: string,
+      jobStatus?: string,
+      published?: boolean,
+    ) => {
       if (deviceTask && episodeId === activeId) {
         if (deviceTask.operation === "retranscribe") return "retranscribing";
         return deviceTask.stage === "queued" ||
@@ -239,22 +257,24 @@ export function usePodcastTranscripts(
           : "processing";
       }
       if (ready.has(episodeId)) return "completed";
-      const localStatus = transcriptStatus[episodeId] ?? jobStatus;
-      const isRetranscribing =
-        showSharedJobStatus && retranscribingEpisodeIds[episodeId] === true;
-      // A published transcript can still be read even when an unrelated
-      // replacement job fails or we're not following Cloud job status.
-      if (
-        !isRetranscribing &&
-        (remoteStatus === "completed" || localStatus === "completed")
-      )
-        return "completed";
-      if (!showSharedJobStatus) return "none";
-      return resolveTranscriptVisualState({
-        remoteStatus,
-        localStatus,
-        isRetranscribing,
+      const saved = transcriptStatus[episodeId];
+      const { status, available } =
+        typeof saved === "string"
+          ? { status: saved, available: undefined }
+          : (saved ?? { status: jobStatus, available: published });
+      const readyToRead =
+        available ?? (remoteStatus === "completed" || status === "completed");
+      if (!showSharedJobStatus) return readyToRead ? "completed" : "none";
+      const state = resolveTranscriptVisualState({
+        remoteStatus: available === undefined ? remoteStatus : undefined,
+        localStatus: status,
+        isRetranscribing: retranscribingEpisodeIds[episodeId] === true,
       });
+      // A live job owns progress. Once it ends, a failed replacement can leave
+      // readable segments, and a completed job can leave none.
+      if (isTranscriptActiveStatus(state)) return state;
+      if (readyToRead) return "completed";
+      return state === "completed" ? "none" : state;
     },
     [
       activeId,

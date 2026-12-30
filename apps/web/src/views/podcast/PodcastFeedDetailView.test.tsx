@@ -743,6 +743,42 @@ describe("PodcastFeedDetailView", () => {
     expect(resolvePodcastReadAction).not.toHaveBeenCalled();
   });
 
+  it.each(["completed", "failed"])(
+    "removes stale ready status when a %s job has no publication",
+    async (status) => {
+      mocks.getFeedDetail.mockResolvedValue({
+        ...feedDetailResponse,
+        episodes: [
+          { ...feedDetailResponse.episodes[0], transcript_status: "completed" },
+        ],
+      });
+      const batch = createDeferred<Response>();
+      const request = cacheFixture.request.getMockImplementation()!;
+      cacheFixture.request.mockImplementation(
+        (path: string, init: RequestInit) =>
+          path.includes("transcription-jobs/batch")
+            ? batch.promise
+            : request(path, init),
+      );
+      renderDetail();
+      await screen.findByRole("button", { name: /enter intensive listening/i });
+      batch.resolve(
+        Response.json({
+          jobs: { 101: { id: "empty", episode_id: 101, status } },
+          transcripts: { 101: { revision: "missing", available: false } },
+        }),
+      );
+      expect(
+        await screen.findByRole("button", {
+          name:
+            status === "failed"
+              ? /retry/i
+              : "Generate transcript for intensive listening",
+        }),
+      ).toBeTruthy();
+    },
+  );
+
   it("marks a transcript request busy immediately and clears it after a failed preflight", async () => {
     const pending =
       createDeferred<Awaited<ReturnType<typeof resolvePodcastReadAction>>>();

@@ -155,30 +155,35 @@ export function usePodcastFeedJobs({
     query.isFetchedAfterMount,
     query.error,
   ]);
+  const live =
+    scope && ids.length && query.isFetchedAfterMount && !query.error
+      ? query.data
+      : undefined;
   const statuses = useMemo(
     () =>
-      scope && ids.length && query.isFetchedAfterMount && !query.error
+      live
         ? {
             ...Object.fromEntries(
-              Object.entries(query.data?.availability ?? {}).map(
-                ([id, available]) => [id, available ? "completed" : "none"],
-              ),
+              Object.entries(live.availability).map(([id, available]) => [
+                id,
+                available ? "completed" : "none",
+              ]),
             ),
             ...Object.fromEntries(
-              Object.entries(query.data?.jobs ?? {}).map(([id, job]) => [
+              Object.entries(live.jobs).map(([id, job]) => [
                 id,
                 job.status === "completed" &&
-                query.data?.availability[Number(id)] === false
+                live.availability[Number(id)] === false
                   ? "none"
                   : job.status,
               ]),
             ),
           }
         : {},
-    [scope, ids, query.data, query.error, query.isFetchedAfterMount],
+    [live],
   );
   return {
-    data: { statuses, failure: query.error },
+    data: { statuses, availability: live?.availability, failure: query.error },
     actions: { retry: query.refetch },
   };
 }

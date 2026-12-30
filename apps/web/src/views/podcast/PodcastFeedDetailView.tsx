@@ -966,8 +966,13 @@ export default function PodcastFeedDetailView() {
 
   const resolveEpisodeTranscriptStatus = useCallback(
     (episodeId: number, remoteStatus?: string) =>
-      resolveStatus(episodeId, remoteStatus, liveJobs.data.statuses[episodeId]),
-    [resolveStatus, liveJobs.data.statuses],
+      resolveStatus(
+        episodeId,
+        remoteStatus,
+        liveJobs.data.statuses[episodeId],
+        liveJobs.data.availability?.[episodeId],
+      ),
+    [resolveStatus, liveJobs.data.statuses, liveJobs.data.availability],
   );
   const emptyEpisodeMessage = getEmptyEpisodeMessage(
     episodeQuery,
