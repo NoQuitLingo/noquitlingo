@@ -29,13 +29,13 @@ const context = {
 } as const;
 const target = {
   platform: "android",
-  arch: "universal",
+  arch: "arm64-v8a",
   distribution: "apk",
   installed_version: "1.5.1",
   installed_build: 42,
   minimum_server_version: null,
 } as const;
-const apk = "noquitlingo-android-v1.6.1-43.apk";
+const apk = "noquitlingo-android-v1.6.1-43-arm64-v8a.apk";
 function file(name: string) {
   return {
     name,
@@ -48,7 +48,7 @@ function artifact(name: string, platform: "android" | "windows" = "android") {
   const windows = platform === "windows";
   return {
     ...file(name),
-    url: `https://downloads.noquitlingo.com/${windows ? "windows/x64" : "android/universal"}/stable/1.6.1/${name}`,
+    url: `https://downloads.noquitlingo.com/${windows ? "windows/x64" : "android/arm64-v8a"}/stable/1.6.1/${name}`,
     fallback_url: `https://github.com/NoQuitLingo/noquitlingo/releases/download/${windows ? "desktop" : "mobile"}-v1.6.1/${name}`,
   };
 }
@@ -62,7 +62,7 @@ const offer: UpdateOffer = {
 };
 const manifest: UpdateManifest = {
   platform: "android",
-  arch: "universal",
+  arch: "arm64-v8a",
   distribution: "apk",
   version: "1.6.1",
   build: 43,
@@ -351,7 +351,7 @@ it("requires an unmodified, unexpired signed payload for every recommendation an
 it("binds the exact target, release metadata and complete file inventory to the signature", async () => {
   for (const change of [
     { platform: "windows" },
-    { arch: "x64" },
+    { arch: "x86_64" },
     { distribution: "nsis" },
     { version: "1.6.2" },
     { build: 44 },

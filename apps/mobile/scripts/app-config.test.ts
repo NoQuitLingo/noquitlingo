@@ -48,7 +48,14 @@ describe("release identity", () => {
     });
     expect(build["github-release"]).toMatchObject({
       extends: "production",
-      android: { buildType: "apk" },
+      android: {
+        buildType: "apk",
+        gradleCommand:
+          ":app:assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64",
+        applicationArchivePath:
+          "android/app/build/outputs/apk/release/app-arm64-v8a-release.apk",
+        buildArtifactPaths: ["android/app/build/outputs/apk/release/*.apk"],
+      },
       env: { EXPO_PUBLIC_OFFICIAL_APK_UPDATES: "true" },
     });
     expect(build["preview-arm64"]).toMatchObject({
@@ -193,6 +200,26 @@ describe("Android release optimizations", () => {
     });
     // Expo enables the extension QR scanner by removing its opt-out property.
     expect(properties["expo.camera.barcode-scanner-enabled"]).toBeUndefined();
+  });
+
+  it("splits only the GitHub profile into standalone APKs on repeated prebuilds", async () => {
+    const optimize = require("../plugins/with-android-release-optimizations.js");
+    const prebuild = async (contents: string) => {
+      const modified = optimize(appConfig());
+      const result = await modified.mods.android.appBuildGradle({
+        ...modified,
+        modResults: { language: "groovy", contents },
+        modRequest: { platform: "android", modName: "appBuildGradle" },
+      });
+      return result.modResults.contents;
+    };
+    const script = await prebuild("android {\n    defaultConfig {}\n}\n");
+    expect(script).toContain(
+      "environmentVariable('EAS_BUILD_PROFILE').orNull == 'github-release'",
+    );
+    expect(script).toContain("project.property('reactNativeArchitectures')");
+    expect(script).toContain("universalApk false");
+    expect(await prebuild(script)).toBe(script);
   });
 
   it("adds scanner exceptions once and removes them if scanning returns", async ({

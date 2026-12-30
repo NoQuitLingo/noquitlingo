@@ -38,7 +38,11 @@ class ApkUpdatesModule : Module() {
         val installed = installedApk(context)
         // The process is replaced on successful installation, before onActivityResult.
         File(context.cacheDir, "apk-updates").listFiles()?.forEach { it.delete() }
-        mapOf("version" to installed.version, "build" to installed.build.toInt())
+        mapOf(
+          "version" to installed.version,
+          "build" to installed.build.toInt(),
+          "arch" to supportedApkAbi(),
+        )
       }.getOrNull()
     }
 

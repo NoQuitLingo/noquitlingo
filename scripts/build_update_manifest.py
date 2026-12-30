@@ -2,11 +2,7 @@
 # requires-python = ">=3.13"
 # dependencies = ["pydantic==2.13.4", "pyyaml==6.0.2"]
 # ///
-"""Preflight release inputs or stage one natively verified installer for Actions.
-
-Run with uv. The workflows check the native version and signing identity before
-staging; the Android build number is the versionCode read from that same APK.
-"""
+"""Preflight release inputs, stage a desktop installer or verify and stage the direct Android APKs."""
 
 import argparse
 import base64
@@ -15,9 +11,12 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
+import tarfile
 import tempfile
+import zipfile
 from typing import Annotated, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
@@ -27,6 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 
 Channel = Literal["stable", "preview"]
 Platform = Literal["windows", "macos", "linux", "android"]
+ANDROID_PACKAGE = "com.noquitlingo.practice"
+ANDROID_SIGNER = "4825df4493a885f5f957b609bdcea97f64a51660fbef3088765ac4b7005dadae"
+ANDROID_ABIS = ("arm64-v8a", "armeabi-v7a", "x86_64")
 DESKTOP_TARGETS = {
     "windows": ("x64", "nsis", "win-x64.exe"),
     "macos": ("arm64", "zip", "mac-arm64.zip"),
@@ -66,7 +68,7 @@ class UpdateManifest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     platform: Platform
-    arch: Literal["x64", "arm64", "universal"]
+    arch: Literal["x64", "arm64", "arm64-v8a", "armeabi-v7a", "x86_64"]
     distribution: Literal["nsis", "zip", "deb", "apk"]
     version: Version
     build: Build | None = None
@@ -83,12 +85,13 @@ class UpdateManifest(BaseModel):
 
     @model_validator(mode="after")
     def supported_target(self) -> Self:
-        expected = (
-            ("universal", "apk")
-            if self.platform == "android"
-            else DESKTOP_TARGETS[self.platform][:2]
-        )
-        if (self.arch, self.distribution) != expected:
+        if self.platform == "android":
+            supported = self.arch in ANDROID_ABIS and self.distribution == "apk"
+        else:
+            supported = (self.arch, self.distribution) == DESKTOP_TARGETS[
+                self.platform
+            ][:2]
+        if not supported:
             raise ValueError("Unsupported update target")
         return self
 
@@ -110,7 +113,9 @@ class UpdateManifest(BaseModel):
                 else set()
             )
         else:
-            installer = f"noquitlingo-android-v{self.version}-{self.build}.apk"
+            installer = (
+                f"noquitlingo-android-v{self.version}-{self.build}-{self.arch}.apk"
+            )
             required = {installer + ".sha256"}
         if self.installer.name != installer or names != required:
             raise ValueError("Unexpected release files")
@@ -129,10 +134,10 @@ def release_inputs(client: str, platform: str = "windows") -> tuple[str, dict]:
         target = dict(platform=platform, arch=arch, distribution=distribution)
     else:
         config = read_json("apps/mobile/app.json")["expo"]
-        if config["android"]["package"] != "com.noquitlingo.practice":
+        if config["android"]["package"] != ANDROID_PACKAGE:
             raise ValueError("Expected the NoQuitLingo Android package")
         minimum = config.get("extra", {}).get("minimumServerVersion")
-        target = dict(platform="android", arch="universal", distribution="apk")
+        target = dict(platform="android", distribution="apk")
 
     version = TypeAdapter(Version).validate_python(config["version"])
     tag = release_tag(target["platform"], version)
@@ -239,6 +244,92 @@ def windows_assets(
     return [describe(latest), describe(blockmap)]
 
 
+def verify_android_apk(path: Path, tools: Path, version: str, abi: str) -> int:
+    # Pin the app signing certificate (not the Play AAB upload certificate).
+    certificates = subprocess.check_output(
+        [tools / "apksigner", "verify", "--print-certs", path], text=True
+    )
+    signers = re.findall(
+        r"^Signer #\d+ certificate SHA-256 digest: (\w+)$", certificates, re.MULTILINE
+    )
+    if [s.lower() for s in signers] != [ANDROID_SIGNER]:
+        raise ValueError(f"Unexpected APK signer for {abi}")
+    metadata = subprocess.check_output(
+        [tools / "aapt", "dump", "badging", path], text=True
+    )
+    package = re.search(
+        r"^package: name='([^']+)' versionCode='([1-9]\d*)' versionName='([^']+)'",
+        metadata,
+        re.MULTILINE,
+    )
+    if (
+        not package
+        or package[1] != ANDROID_PACKAGE
+        or package[3] != version
+        or re.search(r"^application-debuggable", metadata, re.MULTILINE)
+        or "uses-permission: name='android.permission.REQUEST_INSTALL_PACKAGES'"
+        not in metadata
+    ):
+        raise ValueError(f"Unexpected direct release identity or permissions for {abi}")
+    with zipfile.ZipFile(path) as apk:
+        architectures = {
+            name.split("/")[1]
+            for name in apk.namelist()
+            if name.startswith("lib/") and name.endswith(".so")
+        }
+        if architectures != {abi}:
+            raise ValueError(f"Expected only {abi} native code")
+        for library in (
+            "libreactnative.so",
+            "libhermesvm.so",
+            "libonnxruntime.so",
+            "libnoquitlingo_mdict_reader.so",
+        ):
+            if apk.getinfo(f"lib/{abi}/{library}").file_size == 0:
+                raise ValueError(f"Empty {abi} library: {library}")
+        if apk.testzip() is not None:
+            raise ValueError(f"Corrupt {abi} APK contents")
+    return TypeAdapter(Build).validate_python(int(package[2]))
+
+
+def stage_android(archive: Path, tools: Path, inputs: dict, stage: Path) -> dict:
+    """Accept exactly one complete EAS build. Never extract archive paths or links."""
+    expected = {f"app-{abi}-release.apk": abi for abi in ANDROID_ABIS}
+    targets = {}
+    build = None
+    with tarfile.open(archive, "r|*") as bundle:
+        for entry in bundle:
+            if entry.isdir():
+                continue
+            abi = expected.pop(Path(entry.name).name, None)
+            if not abi or not entry.isreg() or not 0 < entry.size <= 512 * 1024 * 1024:
+                raise ValueError("Unexpected or duplicate EAS artifact")
+            path = stage / f"{abi}.apk"
+            with bundle.extractfile(entry) as src, path.open("xb") as dest:
+                shutil.copyfileobj(src, dest)
+            code = verify_android_apk(path, tools, inputs["version"], abi)
+            if build is not None and code != build:
+                raise ValueError("Android APKs have different version codes")
+            build = code
+            name = f"noquitlingo-android-v{inputs['version']}-{build}-{abi}.apk"
+            installer = describe(path.rename(stage / name))
+            checksum = stage / f"{name}.sha256"
+            checksum.write_bytes(f"{installer.sha256}  {name}\n".encode("ascii"))
+            targets[abi] = UpdateManifest(
+                **inputs,
+                arch=abi,
+                build=build,
+                installer=installer,
+                assets=[describe(checksum)],
+            ).model_dump()
+    if expected:
+        raise ValueError(f"Missing Android APKs: {', '.join(expected.values())}")
+    return {
+        "schema": "noquitlingo.android.v1",
+        "targets": [targets[abi] for abi in ANDROID_ABIS],
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("client", choices=("desktop", "android"))
@@ -246,7 +337,12 @@ def main() -> None:
     mode.add_argument("--check", action="store_true", help="Preflight before building")
     mode.add_argument("--output", type=Path, help="New directory for this bundle only")
     parser.add_argument("--installer", type=Path)
-    parser.add_argument("--build", type=int, help="Verified Android versionCode")
+    parser.add_argument(
+        "--apk-archive", type=Path, help="EAS additional build artifacts"
+    )
+    parser.add_argument(
+        "--build-tools", type=Path, help="Android SDK build-tools directory"
+    )
     parser.add_argument("--platform", choices=DESKTOP_TARGETS)
     args = parser.parse_args()
     if args.platform and args.client != "desktop":
@@ -260,37 +356,36 @@ def main() -> None:
                 stream.write(f"version={version}\ntag={tag}\n")
         return
 
-    if not args.installer or (args.client == "android") != (args.build is not None):
-        parser.error("Staging requires --installer and, for Android only, --build")
-    if args.client == "desktop":
+    android = args.client == "android"
+    if android:
+        if not args.apk_archive or not args.build_tools or args.installer:
+            parser.error("Android requires --apk-archive and --build-tools")
+    else:
+        if not args.installer or args.apk_archive or args.build_tools:
+            parser.error("Desktop requires --installer")
         name = f"noquitlingo-desktop-{version}-{DESKTOP_TARGETS[inputs['platform']][2]}"
         if args.installer.name != name:
             parser.error(f"Expected {name}")
-    else:
-        if args.installer.suffix != ".apk":
-            parser.error("Expected an APK installer")
-        name = f"noquitlingo-android-v{version}-{args.build}.apk"
 
     with tempfile.TemporaryDirectory(dir=args.output.parent) as directory:
         stage = Path(directory)
-        shutil.copyfile(args.installer, stage / name)
-        installer = describe(stage / name)
-        if inputs["platform"] == "windows":
-            assets = windows_assets(args.installer.parent, stage, installer, version)
-        elif args.client == "desktop":
-            assets = []
+        if android:
+            document = stage_android(args.apk_archive, args.build_tools, inputs, stage)
+            payload = json.dumps(document, indent=2, ensure_ascii=False)
         else:
-            checksum = stage / f"{name}.sha256"
-            checksum.write_bytes(f"{installer.sha256}  {name}\n".encode("ascii"))
-            assets = [describe(checksum)]
-        manifest = UpdateManifest(
-            **inputs, build=args.build, installer=installer, assets=assets
-        )
-        (stage / "update-manifest.json").write_bytes(
-            (manifest.model_dump_json(indent=2) + "\n").encode("utf-8")
-        )
+            shutil.copyfile(args.installer, stage / name)
+            installer = describe(stage / name)
+            assets = (
+                windows_assets(args.installer.parent, stage, installer, version)
+                if inputs["platform"] == "windows"
+                else []
+            )
+            payload = UpdateManifest(
+                **inputs, installer=installer, assets=assets
+            ).model_dump_json(indent=2)
+        (stage / "update-manifest.json").write_bytes((payload + "\n").encode("utf-8"))
         stage.rename(args.output)
-    print(f"Staged {manifest.tag}: {name} ({installer.size} bytes)")
+    print(f"Staged {tag} in {args.output}")
 
 
 if __name__ == "__main__":

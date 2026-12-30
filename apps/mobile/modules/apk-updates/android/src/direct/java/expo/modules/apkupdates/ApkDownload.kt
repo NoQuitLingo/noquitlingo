@@ -12,6 +12,7 @@ import java.net.SocketException
 import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
+import java.util.zip.ZipFile
 import okhttp3.Call
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -29,6 +30,11 @@ private val signatureFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
   PackageManager.GET_SIGNING_CERTIFICATES
 } else {
   PackageManager.GET_SIGNATURES
+}
+
+// Android orders these by preference and accounts for 32-bit-only Android on 64-bit CPUs.
+internal fun supportedApkAbi(): String = Build.SUPPORTED_ABIS.first {
+  it == "arm64-v8a" || it == "armeabi-v7a" || it == "x86_64"
 }
 
 internal data class Installation(val version: String, val build: Long)
@@ -89,8 +95,10 @@ internal class ApkDownload(
     require(sha256.matches(Regex("[a-f0-9]{64}")))
     require(version.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+(-beta\\.[1-9][0-9]*)?")))
     val channel = if (version.contains("-beta.")) "preview" else "stable"
-    val name = "noquitlingo-android-v${version}-${build}.apk"
-    require(primary == "https://downloads.noquitlingo.com/android/universal/$channel/$version/$name")
+    // Derive this again in native code; neither the offer nor JS selects the ABI.
+    val abi = supportedApkAbi()
+    val name = "noquitlingo-android-v$version-$build-$abi.apk"
+    require(primary == "https://downloads.noquitlingo.com/android/$abi/$channel/$version/$name")
     require(mirror == "https://github.com/NoQuitLingo/noquitlingo/releases/download/mobile-v$version/$name")
 
     try {
@@ -104,6 +112,12 @@ internal class ApkDownload(
     check(!cancelled)
     val candidate = requireNotNull(context.packageManager.getPackageArchiveInfo(file.path, signatureFlags))
     check(candidate.checkedIdentity() == Installation(version, build.toLong()))
+    ZipFile(file).use { apk ->
+      check(apk.getEntry("lib/$abi/libreactnative.so") != null)
+      check(apk.entries().asSequence().none {
+        it.name.startsWith("lib/") && it.name.endsWith(".so") && !it.name.startsWith("lib/$abi/")
+      })
+    }
   }
 
   private fun fetch(url: String, githubRedirect: Boolean = false) {

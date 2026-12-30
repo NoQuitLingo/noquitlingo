@@ -59,7 +59,7 @@ function createSession(installed: InstalledApk, started = false) {
     controller: createUpdateController({
       target: {
         platform: "android",
-        arch: "universal",
+        arch: installed.arch,
         distribution: "apk",
         installed_version: installed.version,
         installed_build: installed.build,
