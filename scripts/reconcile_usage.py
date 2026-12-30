@@ -33,10 +33,11 @@ async def run(args):
         "product_units",
     }
     if (
-        set(receipt) != required
+        not isinstance(receipt, dict)
+        or set(receipt) != required
         or receipt["terminated"] is not True
         or not isinstance(receipt["receipt_key"], str)
-        or not receipt["receipt_key"]
+        or not receipt["receipt_key"].strip()
     ):
         raise ValueError(
             "Require a complete final receipt with confirmed termination and a durable receipt key"
@@ -55,7 +56,8 @@ async def run(args):
         receipt_key=receipt["receipt_key"],
         reconcile=True,
     )
-    await service.finish(operation_id)
+    # Other attempts in a multi-call workflow can still own capacity.
+    await service.finish(operation_id, only_if_idle=True)
     print("Final receipt recorded; original pricing and allowance windows retained.")
 
 

@@ -15,7 +15,7 @@ from app.models.usage.orm import (
     UsagePause,
     UsageSubject,
 )
-from app.models.usage.pricing import MAX_I64, BudgetLimits, OffPeakRates
+from app.models.usage.pricing import MAX_I64, BudgetLimits
 from app.services.asr import resolve_asr_route
 from app.services.core.observability import ApplicationError
 from app.services.transcription import fun_asr_file
@@ -359,28 +359,22 @@ async def test_stale_guard_fences_only_admission(publisher):
     await _assert_money(service, user=0, shared=0, used=21)
 
 
-async def test_peak_hold_covers_discounted_submission_until_receipt(ledger):  # noqa: F811
+async def test_fixed_rate_survives_a_delayed_receipt(ledger):  # noqa: F811
     service, _, _ = ledger
-    config = usage_config(rate="7")
-    discount = OffPeakRates(
-        start_minute_utc=0, end_minute_utc=1, rates={"uncached_input_tokens": "3"}
-    )
-    profile = config.catalog.profiles[0].model_copy(update={"off_peak": discount})
-    service.configuration = replace(
-        config, catalog=config.catalog.model_copy(update={"profiles": (profile,)})
-    )
-    operation = await _begin(service, "discount", feature="text_ai")
+    service.configuration = usage_config(rate="7")
+    operation = await _begin(service, "fixed", feature="text_ai")
     quantities = {
         "uncached_input_tokens": 3,
         "cached_input_tokens": 0,
         "output_tokens": 0,
     }
     attempt = await service.reserve(
-        operation.id, attempt_key="text", profile_id=profile.id, quantities=quantities
+        operation.id, attempt_key="text", profile_id="test_text", quantities=quantities
     )
     assert attempt.reserved_micro_usd == 21
     await service.start(attempt.id)
     await _assert_money(service, user=21, shared=21)
-    service.clock = lambda: TEST_NOW + timedelta(minutes=1)
-    assert await service.settle(attempt.id, quantities=quantities) == 9
+    service.clock = lambda: TEST_NOW + timedelta(days=2, hours=5)
+    assert await service.settle(attempt.id, quantities=quantities) == 21
     await service.finish(operation.id)
+    await _assert_money(service, user=0, shared=0, used=21)

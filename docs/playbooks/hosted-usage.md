@@ -98,7 +98,8 @@ A prepared worker may use that revision once the marker changes, before the
 activation acknowledgment. The ledger checks the marker for admission, not for
 settlement or cancellation. A request pinned to an older policy must not reuse
 its unsubmitted holds on a new revision. A submitted attempt keeps its own
-snapshot, including the applicable pricing window.
+snapshot of fixed meter rates, FX and allowance windows. Settlement uses
+reported quantities, not the response time or the vendor's discount calendar.
 
 ## Request and accounting contracts
 
@@ -121,8 +122,10 @@ execution capacity until termination is proven. Recovery polls a durable saved
 vendor job reference without resubmitting work, including after process restart
 or feature disablement. A confirmed failed vendor task can release capacity
 while a possible charge remains reserved. Follow the receipt procedure in the
-configuration guide for independently verified corrections; connection closure
-alone is insufficient evidence.
+configuration guide for independently verified final bills and corrections.
+An uncertain attempt needs explicit termination and non-estimated evidence.
+Resolving it never releases a sibling attempt's holds or capacity; connection
+closure alone is insufficient evidence.
 
 The authenticated operation inspection/cancellation routes retain account
 ownership checks and `private, no-store` responses. There is no `GET /api/usage`:

@@ -106,7 +106,7 @@ def test_disjoint_cache_output_and_snapshot_survive_price_edit():
     assert cost.micro_usd == 425
 
 
-def test_off_peak_receipt_uses_submission_time_and_reserves_peak():
+def test_new_work_uses_fixed_rates_but_preserves_legacy_receipts():
     data = profile_data()
     data["off_peak"] = {
         "start_minute_utc": 1320,
@@ -119,17 +119,22 @@ def test_off_peak_receipt_uses_submission_time_and_reserves_peak():
         "cached_input_tokens": 1000,
         "output_tokens": 1000,
     }
-    for hour, expected in ((21, 1506), (22, 926), (0, 926), (4, 1506)):
+    for instant in (NOW, NOW.replace(day=31, hour=12)):
         snapshot = snapshot_price(
             profile,
             FxConfig(version="test"),
-            now=NOW.replace(hour=hour),
+            now=instant,
             catalog_version="test",
             bundle_hash="sample",
         )
         assert calculate_cost(snapshot, quantities, reservation=True).micro_usd == 1506
         receipt = PriceSnapshot.from_dict(snapshot.to_dict())
-        assert calculate_cost(receipt, quantities).micro_usd == expected
+        assert calculate_cost(receipt, quantities).micro_usd == 1506
+
+    # A pre-existing receipt already chose a rate; never reprice it.
+    saved = snapshot.to_dict()
+    saved.update(profile=data, off_peak=True)
+    assert calculate_cost(PriceSnapshot.from_dict(saved), quantities).micro_usd == 926
 
     data["off_peak"]["rates"]["output_tokens"] = "1.21"
     with pytest.raises(ValidationError, match="off-peak"):

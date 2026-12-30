@@ -139,7 +139,7 @@ class PriceBinding(FileModel):
 
 
 class OffPeakRates(FileModel):
-    """Daily UTC interval, inclusive start, exclusive end; may cross midnight."""
+    """Legacy data for existing bundle hashes and previously priced receipts."""
 
     start_minute_utc: int = Field(ge=0, lt=1440)
     end_minute_utc: int = Field(ge=0, lt=1440)
@@ -150,12 +150,6 @@ class OffPeakRates(FileModel):
         if self.start_minute_utc == self.end_minute_utc:
             raise ValueError("empty off-peak window")
         return self
-
-    def includes(self, minute: int) -> bool:
-        start, end = self.start_minute_utc, self.end_minute_utc
-        if start < end:
-            return start <= minute < end
-        return minute >= start or minute < end
 
 
 class PriceProfile(FileModel):

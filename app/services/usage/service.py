@@ -1019,14 +1019,13 @@ class UsageService:
                 and product_units is not None
                 and final
             )
-            payload_hash = content_hash(
-                {
+            if reconcile:
+                payload = {
                     "quantities": quantities,
                     "product_units": product_units,
                     "evidence": evidence,
                 }
-            )
-            if reconcile:
+                payload_hash = content_hash(payload)
                 receipt_hash = content_hash(receipt_key)
                 existing = await db.scalar(
                     sa.select(UsageAdjustment).where(
@@ -1038,7 +1037,11 @@ class UsageService:
                     if existing.payload_hash != payload_hash:
                         raise usage_error("operation_conflict")
                     return existing.corrected_cost["micro_usd"]
-                if attempt.state != "settled":
+                # A verified final receipt may also resolve a lost response.
+                # Never let an estimate or a still-running submission release it.
+                if attempt.state != "settled" and (
+                    attempt.state != "uncertain" or evidence == "estimated"
+                ):
                     raise usage_error("operation_conflict")
             elif attempt.state == "settled":
                 if attempt.observed_quantities != quantities:
@@ -1087,7 +1090,8 @@ class UsageService:
                         attempt_id=attempt.id,
                         receipt_hash=receipt_hash,
                         payload_hash=payload_hash,
-                        previous_cost=attempt.observed_cost,
+                        # No prior receipt is different from a zero-cost receipt.
+                        previous_cost=attempt.observed_cost or {},
                         corrected_cost=cost.to_dict(),
                         evidence=evidence,
                         created_at=self.clock(),
@@ -1215,10 +1219,19 @@ class UsageService:
                 await self._settle_allocations(db, operation.id, None, "action", 0)
             return True
 
-    async def finish(self, operation_id: str, *, result_ref: str | None = None):
+    async def finish(
+        self,
+        operation_id: str,
+        *,
+        result_ref: str | None = None,
+        only_if_idle: bool = False,
+    ):
         async with self._transaction() as (db, global_subject):
             operation = await db.get(UsageOperation, operation_id)
-            if operation is None or operation.capacity_state == "released":
+            if operation is None or (
+                operation.capacity_state == "released"
+                and operation.state != "uncertain"
+            ):
                 return
             attempts = list(
                 await db.scalars(
@@ -1231,7 +1244,16 @@ class UsageService:
                 a.state in {"reserved", "submission_started"} or a.capacity_held
                 for a in attempts
             ):
+                if only_if_idle:
+                    return
                 raise usage_error("operation_conflict")
+            unresolved = any(a.state == "uncertain" for a in attempts)
+            if operation.capacity_state == "released":
+                # Termination can be known before the final charge arrives.
+                if not unresolved:
+                    operation.state = "complete"
+                    operation.updated_at = self.clock()
+                return
             subject = await db.get(UsageSubject, operation.subject_id)
             if operation.capacity_state == "active":
                 subject.active_operations -= 1
@@ -1242,11 +1264,7 @@ class UsageService:
             else:
                 subject.queued_jobs -= 1
             operation.capacity_state = "released"
-            operation.state = (
-                "uncertain"
-                if any(a.state == "uncertain" for a in attempts)
-                else "complete"
-            )
+            operation.state = "uncertain" if unresolved else "complete"
             operation.result_ref = result_ref
             operation.updated_at = self.clock()
             if not operation.action_consumed:

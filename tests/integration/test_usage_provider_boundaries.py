@@ -2,6 +2,7 @@
 """Hosted adapter contracts against the same real SQLite/PostgreSQL ledger."""
 
 import asyncio
+import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -379,6 +380,72 @@ async def test_timeout_keeps_possible_cost_and_capacity_and_blocks_redelivery(le
         assert all(b.used == 0 and b.reserved > 0 for b in money)
 
 
+async def test_final_receipts_resolve_only_their_own_pending_attempt(
+    ledger, tmp_path, monkeypatch
+):
+    from scripts.reconcile_usage import run
+
+    service, sessions, _ = ledger
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    op = await service.begin(
+        account_key="1", feature="text_ai", idempotency_key="lost", fingerprint="lost"
+    )
+    qty = {"uncached_input_tokens": 0, "cached_input_tokens": 0, "output_tokens": 100}
+    attempts = []
+    for key in ("first", "second"):
+        attempt = await service.reserve(
+            op.id, attempt_key=key, profile_id="test_text", quantities=qty
+        )
+        await service.start(attempt.id)
+        attempts.append(attempt.id)
+    first, second = attempts
+    args = SimpleNamespace(receipt=tmp_path / "receipt.json")
+
+    async def record(attempt_id, *, terminated=True, evidence="invoice_adjusted"):
+        data = dict(
+            attempt_id=attempt_id,
+            receipt_key=f"invoice-{attempt_id}",
+            terminated=terminated,
+            evidence=evidence,
+            quantities=qty,
+            product_units=0,
+        )
+        args.receipt.write_text(json.dumps(data), encoding="utf-8")
+        await run(args)
+
+    with pytest.raises(ApplicationError):
+        await record(first)  # Still running.
+    await service.uncertain(first)
+    with pytest.raises(ValueError):
+        await record(first, terminated=False)
+    with pytest.raises(ApplicationError):
+        await record(first, evidence="estimated")
+    await record(first)
+    await record(first)
+    async with sessions() as db:
+        assert (await db.get(UsageOperation, op.id)).capacity_state == "active"
+        assert (await db.get(UsageAttempt, second)).capacity_held
+        money = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.unit == "micro_usd")
+        )
+        assert (money.used, money.reserved) == (120, 120)
+
+    # Known termination releases capacity, but does not imply a free response.
+    await service.uncertain(second, terminated=True)
+    await service.finish(op.id)
+    assert [item["attempt_id"] for item in await service.pending()] == [second]
+    await record(second)
+    assert not await service.pending()
+    async with sessions() as db:
+        operation = await db.get(UsageOperation, op.id)
+        assert (operation.state, operation.capacity_state) == ("complete", "released")
+        money = await db.scalars(
+            sa.select(UsageBucket).where(UsageBucket.unit == "micro_usd")
+        )
+        assert {(row.used, row.reserved) for row in money} == {(240, 0)}
+
+
 async def test_stream_usage_only_events_are_cumulative_and_settle_once(ledger):
     service, sessions, _ = ledger
     runtime = runtime_for(service)
@@ -633,17 +700,28 @@ async def test_workflow_funds_all_routing_lanes_before_submitting(ledger, monkey
     other.assert_not_awaited()
 
 
-def test_invalid_cache_partition_and_unknown_contract_are_rejected():
-    from tests.helpers.usage import usage_config
-
-    profile = usage_config().profile("test_text")
-    with pytest.raises(ValueError):
+async def test_invalid_cache_partition_and_unknown_contract_are_rejected(ledger):
+    service, _, _ = ledger
+    profile = service.configuration.profile("test_text")
+    assert normalize_chat_usage(receipt().usage, profile)["output_tokens"] == 300
+    with pytest.raises(ValueError, match="unsupported usage contract"):
         normalize_chat_usage(
-            {
+            receipt().usage, profile.model_copy(update={"usage_contract": "unknown"})
+        )
+
+    # A contradictory receipt must retain the hold.
+    runtime = runtime_for(service)
+    client, _ = fake_client(
+        receipt(
+            usage={
                 "prompt_tokens": 10,
                 "prompt_cache_hit_tokens": 11,
                 "completion_tokens": 5,
-            },
-            profile,
+            }
         )
-    assert normalize_chat_usage(receipt().usage, profile)["output_tokens"] == 300
+    )
+    async with owned_usage_scope("1", "bad-cache", "request", runtime=runtime):
+        with pytest.raises(ValueError):
+            await call(runtime, client)
+    pending = await service.pending()
+    assert len(pending) == 1 and pending[0]["reserved_micro_usd"] > 0

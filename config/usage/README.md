@@ -79,10 +79,11 @@ account; its binding must match the actual provider endpoint and model.
   in execution order. Each requires a distinct approved destination. Omit it
   to retain [existing routing](../../docs/playbooks/environment-configuration.md#unified-llm-endpoints-and-fallback).
   Each started attempt has its own cost; the first
-  submission consumes the action once. In a text tariff, `off_peak` supplies
-  `start_minute_utc` (inclusive), `end_minute_utc` (exclusive) and a `rates` map
-  for existing meters. A window can cross midnight. Unlisted meters keep their
-  base rates. Reserve at base rates; settle using the UTC window at submission.
+  submission consumes the action once. Use one fixed internal rate per meter.
+  Reservations and settlement use the same rates, regardless of time or day.
+  When a vendor offers discounts, the undiscounted rate is a conservative
+  budget estimate, not a prediction of the final invoice. Omit `off_peak`;
+  only previously recorded discounts are honored for old receipts.
 - A `publisher_transcription` entry separates publisher episodes from uploads
   without changing the client feature name. It uses `audio_transcription`
   catalog profiles with the publisher receipt contract. Omitting the entry
@@ -206,11 +207,14 @@ python scripts/reconcile_usage.py --receipt /private/final-provider-receipt.json
 The second command is an operator action with a final receipt containing exactly
 `attempt_id`, `receipt_key`, `terminated: true`, `evidence`, `quantities`, and
 `product_units`. Use a durable vendor/invoice receipt key and independently
-confirmed termination. A connection close is insufficient. The command records
-an immutable correction, uses the original tariff/FX/windows, and is idempotent
-for the same receipt. It never resubmits provider work. Retain expired provider
-credentials outside these files as needed to reconcile older account bindings.
+confirmed termination. A connection close is insufficient. A final receipt can
+resolve an uncertain attempt or correct a settled one, never a still-running
+submission. An estimate cannot clear uncertainty.
+The command records immutable evidence, uses the original tariff/FX/windows,
+and is idempotent for the same receipt. It never resubmits provider work.
+Retain expired provider credentials outside these files as needed to reconcile
+older account bindings.
 
-Commit and deploy the selected three files together through the existing backend
-and worker deployment procedure. Git commits alone do not reload running
-services. No additional service, UI or special deployment pipeline is required.
+Keep the three files together in protected operator storage, never in public
+Git. Static paths require a restart. For an opted-in versioned root, use the
+authenticated activation procedure; copying files alone is not activation.

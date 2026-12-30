@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from hashlib import sha256
@@ -125,19 +125,12 @@ def snapshot_price(
         if rate is None or not rate.effective_from <= now < rate.effective_until:
             raise PricingError("missing or expired FX")
         conversion = {"version": fx.version, **rate.model_dump(mode="json")}
-    utc = now.astimezone(timezone.utc)
-    serialized = profile.model_dump(mode="json")
-    # Older strict readers can still settle ordinary tariffs during an App
-    # rollout. A discount schedule, when present, requires a capable reader.
-    if profile.off_peak is None:
-        serialized.pop("off_peak")
+    # Freeze one rate per meter. A legacy schedule must not affect new work.
     return PriceSnapshot(
-        canonical_json(serialized),
+        canonical_json(profile.model_dump(mode="json", exclude={"off_peak"})),
         canonical_json(conversion),
         catalog_version,
         bundle_hash,
-        off_peak=profile.off_peak is not None
-        and profile.off_peak.includes(utc.hour * 60 + utc.minute),
     )
 
 
@@ -165,8 +158,8 @@ def calculate_cost(
         raise PricingError("invalid snapshot FX")
     if conversion["currency"] != profile.native_currency:
         raise PricingError("snapshot FX currency mismatch")
-    # The submission snapshot fixes the billing window. Holds always use peak
-    # rates, even when the submission or a preflight falls in a discount window.
+    # Honor a discount already recorded by an older worker, without consulting
+    # the clock or re-evaluating its schedule.
     discounts = (
         profile.off_peak.rates
         if not reservation and snapshot.off_peak and profile.off_peak is not None
