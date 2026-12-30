@@ -1,7 +1,7 @@
 [
   {
     "id": "windows-update-center",
-    "versions": { "desktop": "1.0.0" },
+    "versions": { "desktop": "1.0.1" },
     "highlights": {
       "ar-SA": [
         "في تطبيق سطح المكتب الرسمي، افتح «حول التطبيق» في الإعدادات للبحث عن تحديثات. اختر «التحديث الآن» لتثبيت التحديث وإعادة تشغيل التطبيق، أو «لاحقًا» للمتابعة."
@@ -53,8 +53,8 @@
   {
     "id": "offline-review-highlights-and-playback",
     "versions": {
-      "android": "1.1.0",
-      "ios": "1.1.0"
+      "android": "1.1.1",
+      "ios": "1.1.1"
     },
     "highlights": {
       "ar-SA": [
