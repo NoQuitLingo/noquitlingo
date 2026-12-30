@@ -20,6 +20,7 @@ from app.services.usage.pricing import (
     calculate_cost,
     snapshot_price,
 )
+from tests.helpers.usage import fixed_estimate
 
 NOW = datetime(2026, 10, 30, tzinfo=timezone.utc)
 ROOT = Path(__file__).resolve().parents[1]
@@ -77,12 +78,12 @@ def profile_data():
     }
 
 
-def make_snapshot(data=None, fx=None):
+def make_snapshot(data=None, fx=None, *, now=NOW):
     profile = PriceProfile.model_validate_json(json.dumps(data or profile_data()))
     return snapshot_price(
         profile,
         fx or FxConfig(version="test-v1"),
-        now=NOW,
+        now=now,
         catalog_version="test-v1",
         bundle_hash="test-hash",
     )
@@ -182,8 +183,12 @@ def test_duration_quantity_rounding_minimum_and_exact_fraction():
     assert calculate_cost(snapshot, {"audio_seconds": "0"}).micro_usd == 0
 
 
-def test_fx_is_explicit_and_captured():
+@pytest.mark.parametrize("estimated", [False, True])
+def test_fx_is_explicit_and_captured(estimated):
     data = profile_data()
+    if estimated:
+        data = fixed_estimate(data)
+        data.update(usage_contract="dashscope_chat_v1", billing_entity="response")
     data["native_currency"] = "CNY"
     with pytest.raises(PricingError, match="FX"):
         make_snapshot(data)
@@ -203,8 +208,11 @@ def test_fx_is_explicit_and_captured():
             }
         )
     )
+    snapshot = make_snapshot(data, fx)
+    with pytest.raises(PricingError, match="expired FX"):
+        make_snapshot(data, fx, now=fx.rates[0].effective_until)
     cost = calculate_cost(
-        make_snapshot(data, fx),
+        snapshot,
         {
             "uncached_input_tokens": 200,
             "cached_input_tokens": 800,
@@ -250,6 +258,8 @@ def test_extra_missing_fractional_meters_and_overflow_reject():
 def test_unapproved_expired_and_unknown_rule_cannot_admit():
     for changes in (
         {"status": "reference"},
+        {"status": "synthetic"},
+        {"status": "unresolved"},
         {"effective_until": "2026-10-29T00:00:00Z"},
     ):
         data = {**profile_data(), **changes}
@@ -259,6 +269,28 @@ def test_unapproved_expired_and_unknown_rule_cannot_admit():
     data["meters"][0]["quantity_increment"] = None
     with pytest.raises(ValidationError):
         make_snapshot(data)
+
+
+def test_fixed_estimate_requires_an_explicit_binding_contract_and_positive_rates():
+    data = fixed_estimate(profile_data())
+    for change in (
+        {"status": "approved"},
+        {"rules_verified": True},
+        {"max_work_verified": True},
+        {"effective_from": None},
+        {"binding": {**data["binding"], "account_ref": "unbound"}},
+        {"binding": {**data["binding"], "protocol": "live_session"}},
+        {"usage_contract": "unknown"},
+        {"meters": data["meters"][:-1]},
+    ):
+        with pytest.raises(ValidationError):
+            make_snapshot({**data, **change})
+    for value in (None, "0"):
+        data["meters"][1]["rate"] = value
+        with pytest.raises(ValidationError):
+            make_snapshot(data)
+    with pytest.raises(ValidationError):
+        make_snapshot(fixed_estimate(beta_caption_data()))
 
 
 def beta_caption_data():

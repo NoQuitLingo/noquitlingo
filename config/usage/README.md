@@ -36,6 +36,23 @@ external API cost is explicitly zero. Resource limits still apply. The status
 field and policy allowlist do not bypass backend credentials, feature switches,
 account eligibility, or atomic reservations.
 
+For text chat and Fun-ASR publisher URLs only, operators may instead choose
+`status: "fixed_estimate"` in the private catalog. Bind the actual account,
+endpoint, protocol and model, set `effective_from` (optionally `effective_until`),
+leave `rules_verified` and `max_work_verified` false, omit `off_peak` and specify
+positive rates for **every** required meter. Unknown quantity increments and
+minima may stay null: price the normalized tokens or billed seconds directly,
+without inventing vendor rounding or a minimum. Explicit internal increments
+and minima still apply. Allowlist the ID under `text_ai` or
+`publisher_transcription`, never under the general upload allowance.
+
+The app checks spent amounts plus outstanding holds plus the new reservation
+against all four budgets. It reserves before submission and replaces the hold
+with reported usage at the original rates and FX. Missing evidence retains the
+hold. An estimated price does not make a provider receipt an estimate, or
+promise that the vendor's invoice will match. Older backends cannot read this
+status, including in historical snapshots.
+
 For a limited beta, an operator can explicitly allowlist an expiring
 `beta_estimate` only for Singapore `fun-asr-realtime` captions. The rate and
 quantity rules model cost from all submitted PCM; they are not a verified
@@ -76,7 +93,7 @@ account; its binding must match the actual provider endpoint and model.
   `realtime_captions.dictation_max_seconds` further limits dictation within
   the same time and start counters as continuous captions.
 - `text_routes` selects one or both configured `primary` and `fallback` roles
-  in execution order. Each requires a distinct approved destination. Omit it
+  in execution order. Each requires a distinct eligible destination. Omit it
   to retain [existing routing](../../docs/playbooks/environment-configuration.md#unified-llm-endpoints-and-fallback).
   Each started attempt has its own cost; the first
   submission consumes the action once. Use one fixed internal rate per meter.
@@ -92,7 +109,8 @@ account; its binding must match the actual provider endpoint and model.
   Monday 00:00 UTC. `weekly_grace` can finish an episode only when the base
   allowance still has time left. Set `reserve_user_estimate` to hold the
   estimated duration cost against the individual budgets only; the platform
-  always holds the full provider bound. An underestimated episode settles in
+  always holds the full single-track request bound at the selected price.
+  An underestimated episode settles in
   full against its original windows, without carrying a deficit forward.
 
 ## Hosted Kitten Nano
@@ -133,7 +151,7 @@ bounded envelope first and cancels unused child reservations. With LLM fallback,
 it conservatively funds `workflows.<name>.max_attempts` slots for **each**
 selected endpoint before submitting anything. `max_attempts_per_operation`
 must cover their sum (twice the workflow bound for two endpoints), and budgets
-must cover both sets of holds. Each lane consumes only its exact approved
+must cover both sets of holds. Each lane consumes only its exact allowlisted
 profile; uncertain primary liability is never transferred to a backup. Unused
 slots are canceled on workflow completion. No sample values
 in documentation grant an allowance. Clients send one `Idempotency-Key` per

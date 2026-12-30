@@ -415,14 +415,15 @@ estimate MP3 length with at most four bounded Range reads (128 KiB total) in a
 episode, or stages a copy. If duration remains unknown, the job stops before
 submission; the episode ID and reason go to operations logs, not the notice.
 
-When usage enforcement is `on`, only the approved `publisher_url_transcription` /
-`fun_asr_publisher_duration_v1` profile can fund this path. The estimate
+When usage enforcement is `on`, this path requires a `publisher_url_transcription` /
+`fun_asr_publisher_duration_v1` profile. Use `approved` for verified pricing or
+`fixed_estimate` for internal pricing under `publisher_transcription`. The duration estimate
 checks episode and per-user audio allowance; it is **not** a hard maximum for
 publisher bytes. Fun-ASR fetches the original URL independently. The request
 has one file and selects one track with `channel_id: [0]`. The platform hold uses
 the [documented 12-hour input limit](https://help.aliyun.com/en/model-studio/asr-model/)
 and [per-track API contract](https://help.aliyun.com/en/model-studio/fun-asr-recorded-speech-recognition-http-api)
-with the approved price rules, not the RSS estimate or product limit. By default
+at the selected rate, not the RSS estimate or product limit. By default
 this is also the user hold. The optional [publisher allowance](../../config/usage/README.md#optional-policy-controls)
 can instead reserve estimated user cost and use a separate weekly counter. It
 never changes platform funding or allows an upload against the publisher counter.
@@ -433,9 +434,9 @@ the profile. No receipt means no guessed settlement or replacement submission
 while the task may still be running. Reconcile promptly; Alibaba's result link
 expires after 24 hours.
 
-This implementation does not approve an offer. Confirm the actual account and
-bound, tariff/FX, rounding/minimum, budget and per-user limits, privacy and
-consent before enabling hosted paid calls.
+Confirm the actual account, work limits, internal prices, FX, budgets, privacy
+and consent before enabling hosted paid calls. An internal estimate is not a
+verified vendor charge or maximum. Keep both verification flags false for it.
 
 The staging URL is not needed for publisher jobs. To transcribe the exact
 downloaded variant instead (for example, when publisher ads vary), deliberately

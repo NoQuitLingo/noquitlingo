@@ -602,15 +602,16 @@ class UsageService:
                 bundle_hash=self.configuration.content_hash,
             )
             bound = calculate_cost(snapshot, quantities, reservation=True).micro_usd
+            if profile.status == "fixed_estimate" and not bound:
+                raise PricingError("a fixed estimate requires a positive reservation")
             user = bound
             if limits.reserve_user_estimate:
                 seconds = (product_units + 999) // 1000
                 if (
                     feature != "publisher_transcription"
                     or limits.unit != "milliseconds"
-                    or profile.feature != "audio_transcription"
-                    or profile.status != "approved"
-                    or profile.billing_entity != "task"
+                    or not profile.is_publisher_tariff
+                    or profile.status not in {"approved", "fixed_estimate"}
                     or set(quantities) != {"audio_seconds"}
                     or not 0 < seconds <= exact(quantities["audio_seconds"])
                 ):

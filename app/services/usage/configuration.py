@@ -8,7 +8,6 @@ from datetime import datetime
 from pathlib import Path
 
 from app.models.usage.pricing import (
-    FUN_ASR_PUBLISHER_USAGE_CONTRACT,
     FxConfig,
     PriceCatalog,
     PriceProfile,
@@ -95,12 +94,12 @@ def load_configuration_files(
             profile = profiles.get(profile_id)
             if profile is None or profile.feature != catalog_feature:
                 raise ConfigurationError(f"{feature}: invalid profile reference")
+            if feature == "audio_transcription" and profile.status == "fixed_estimate":
+                raise ConfigurationError(
+                    "fixed audio estimates require publisher_transcription"
+                )
             if publisher and (
-                limits.unit != "milliseconds"
-                or profile.binding.protocol != "publisher_url_transcription"
-                or profile.usage_contract != FUN_ASR_PUBLISHER_USAGE_CONTRACT
-                or profile.billing_entity != "task"
-                or {meter.name for meter in profile.meters} != {"audio_seconds"}
+                limits.unit != "milliseconds" or not profile.is_publisher_tariff
             ):
                 raise ConfigurationError(
                     "publisher transcription requires a task duration receipt"

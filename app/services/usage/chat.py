@@ -7,16 +7,10 @@ import json
 from types import SimpleNamespace
 from fractions import Fraction
 
+from app.models.usage.pricing import CHAT_TOKEN_METERS, CHAT_USAGE_CONTRACTS
 from app.services.core.ai_consent import has_bound_consent, require_live_consent
 from app.services.usage.runtime import durable_cleanup, get_usage_runtime
 from app.services.usage.service import usage_error
-
-SUPPORTED_CONTRACTS = {
-    "deepseek_chat_v1",
-    "openai_chat_v1",
-    "dashscope_chat_v1",
-    "minimax_chat_v1",
-}
 
 
 def _mark_submitted(exc: BaseException, *, upstream_failure: bool) -> None:
@@ -43,7 +37,7 @@ def _integer(value):
 
 def normalize_chat_usage(usage, profile):
     """Prompt includes cache; completion includes reasoning for these contracts."""
-    if profile.usage_contract not in SUPPORTED_CONTRACTS:
+    if profile.usage_contract not in CHAT_USAGE_CONTRACTS:
         raise ValueError("unsupported usage contract")
     total_input = _integer(_value(usage, "prompt_tokens"))
     output = _integer(_value(usage, "completion_tokens"))
@@ -70,16 +64,16 @@ def chat_reservation_bound(profile, input_tokens, output_tokens):
     """Cover every cached/uncached split, including separate meter rounding."""
     inputs = ("uncached_input_tokens", "cached_input_tokens")
     meters = {meter.name: meter for meter in profile.meters}
-    if profile.usage_contract not in SUPPORTED_CONTRACTS or meters.keys() != {
-        *inputs,
-        "output_tokens",
-    }:
+    if (
+        profile.usage_contract not in CHAT_USAGE_CONTRACTS
+        or meters.keys() != CHAT_TOKEN_METERS
+    ):
         raise usage_error("temporarily_unavailable", feature="text_ai")
     bound = dict.fromkeys(inputs, 0)
     bound["output_tokens"] = output_tokens
     if any(
-        Fraction(meters[name].quantity_increment) > 1
-        or Fraction(meters[name].minimum_quantity) > 1
+        Fraction(meters[name].quantity_increment or 1) > 1
+        or Fraction(meters[name].minimum_quantity or 0) > 1
         for name in inputs
     ):
         # A split can trigger two independent minima. Each side is bounded by
@@ -95,7 +89,7 @@ def chat_reservation_bound(profile, input_tokens, output_tokens):
 
 
 def chat_bound(messages, kwargs, profile, limits, *, workflow=None):
-    if profile.usage_contract not in SUPPORTED_CONTRACTS:
+    if profile.usage_contract not in CHAT_USAGE_CONTRACTS:
         raise usage_error("temporarily_unavailable", feature="text_ai")
     if set(kwargs) - {
         "model",

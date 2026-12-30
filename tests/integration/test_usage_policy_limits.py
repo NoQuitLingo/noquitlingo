@@ -1,6 +1,7 @@
 """Admission and receipt boundaries on the portable ledger, with synthetic rates."""
 
 import asyncio
+import json
 from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
@@ -20,8 +21,9 @@ from app.services.asr import resolve_asr_route
 from app.services.core.observability import ApplicationError
 from app.services.transcription import fun_asr_file
 from app.services.usage import publisher_transcription
+from app.services.usage.configuration import ConfigurationError, load_configuration
 from app.services.usage.service import UsageService, request_fingerprint, usage_error
-from tests.helpers.usage import TEST_NOW, usage_config
+from tests.helpers.usage import TEST_NOW, fixed_estimate, usage_config
 from tests.integration.test_usage_ledger import ledger  # noqa: F401
 from tests.integration.test_usage_media_boundaries import publisher_runtime  # noqa: F401
 
@@ -252,6 +254,71 @@ async def test_reprice_estimate_and_global_bound_atomically(
             sa.select(UsageBucket).where(UsageBucket.unit == "milliseconds")
         )
         assert (product.used, product.reserved) == (3750 if allowed else 0, 0)
+
+
+async def test_fixed_publisher_price_keeps_the_full_platform_hold(
+    publisher, tmp_path, monkeypatch
+):
+    service = publisher.service
+    config = _tariff(service.configuration, "7", user="0.000021", shared="0.302399")
+    catalog = config.catalog.model_dump(mode="json")
+    catalog["profiles"][0] = fixed_estimate(catalog["profiles"][0])
+    (tmp_path / "provider-prices.json").write_text(json.dumps(catalog))
+    (tmp_path / "usage-fx.json").write_text(config.fx.model_dump_json())
+    policy = config.policy.model_dump(mode="json")
+    limits = tmp_path / "usage-free-v1.json"
+    limits.write_text(json.dumps(policy))
+    with pytest.raises(ConfigurationError, match="publisher_transcription"):
+        load_configuration(tmp_path)  # This price cannot also fund uploads.
+    del policy["features"][AUDIO]
+    limits.write_text(json.dumps(policy))
+    service.configuration = load_configuration(tmp_path)
+
+    monkeypatch.setattr(
+        publisher_transcription,
+        "publisher_audio_milliseconds",
+        AsyncMock(return_value=2001),
+    )
+
+    async def provider(*args, **kwargs):
+        await _assert_money(service, user=21, shared=302400)
+        return fun_asr_file.FunAsrReceipt(
+            4,
+            3750,
+            {
+                "properties": {"original_duration_in_milliseconds": 3750},
+                "transcripts": [{"text": "Test."}],
+            },
+        )
+
+    submit = AsyncMock(side_effect=provider)
+    monkeypatch.setattr(fun_asr_file, "submit_and_read", submit)
+    inputs = dict(
+        episode_id=42,
+        owner="1",
+        route=resolve_asr_route(publisher.settings, "podcast_transcription"),
+        url="https://audio.example.invalid/episode",
+        rss_duration_seconds=None,
+    )
+    # Three estimated seconds fit the user budget. The 43,200-second platform
+    # reservation is one micro-USD short, so no request may reach the provider.
+    transcribe = publisher_transcription.transcribe_publisher_episode
+    with pytest.raises(ApplicationError) as denied:
+        await transcribe(**inputs, job_id="low")
+    assert denied.value.code == "usage.quota_exhausted"
+    submit.assert_not_awaited()
+    policy["budgets"].update(global_daily_usd="0.3024", global_monthly_usd="0.3024")
+    limits.write_text(json.dumps(policy))
+    service.configuration = load_configuration(tmp_path)
+    await transcribe(**inputs, job_id="funded")
+    submit.assert_awaited_once()
+    await _assert_money(service, user=0, shared=0, used=28)
+    async with service.sessions() as db:
+        weekly = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.unit == "milliseconds")
+        )
+        assert (weekly.used, weekly.reserved) == (3750, 0)
+        assert await db.get(UsagePause, "media") is None
 
 
 async def test_publisher_uses_split_counter_but_fences_legacy_jobs_and_uploads(

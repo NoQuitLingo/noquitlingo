@@ -17,6 +17,12 @@ from pydantic import (
 
 MAX_I64 = 2**63 - 1
 FUN_ASR_PUBLISHER_USAGE_CONTRACT = "fun_asr_publisher_duration_v1"
+CHAT_USAGE_CONTRACTS = frozenset(
+    {"deepseek_chat_v1", "openai_chat_v1", "dashscope_chat_v1", "minimax_chat_v1"}
+)
+CHAT_TOKEN_METERS = frozenset(
+    {"uncached_input_tokens", "cached_input_tokens", "output_tokens"}
+)
 Identifier = Annotated[
     str, StringConstraints(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$")
 ]
@@ -162,6 +168,7 @@ class PriceProfile(FileModel):
         "synthetic",
         "approved",
         "local_zero",
+        "fixed_estimate",
         "beta_estimate",
     ]
     binding: PriceBinding
@@ -182,7 +189,22 @@ class PriceProfile(FileModel):
 
     @property
     def offerable(self) -> bool:
-        return self.status in {"approved", "local_zero", "beta_estimate"}
+        return self.status in {
+            "approved",
+            "local_zero",
+            "fixed_estimate",
+            "beta_estimate",
+        }
+
+    @property
+    def is_publisher_tariff(self) -> bool:
+        return (
+            self.feature == "audio_transcription"
+            and self.binding.protocol == "publisher_url_transcription"
+            and self.usage_contract == FUN_ASR_PUBLISHER_USAGE_CONTRACT
+            and self.billing_entity == "task"
+            and {meter.name for meter in self.meters} == {"audio_seconds"}
+        )
 
     @model_validator(mode="after")
     def valid_profile(self):
@@ -213,7 +235,32 @@ class PriceProfile(FileModel):
                 raise ValueError(
                     "approved tariffs require verified rules, work bounds and applicability"
                 )
-        if self.offerable and any(
+        if self.status == "fixed_estimate":
+            # Internal prices apply to the adapter's normalized units, not a
+            # claim about the vendor's minima, rounding or final invoice.
+            chat = (
+                self.feature == "text_ai"
+                and self.binding.protocol == "chat_completions"
+                and self.usage_contract in CHAT_USAGE_CONTRACTS
+                and self.billing_entity in {"request", "response"}
+                and {meter.name for meter in self.meters} == CHAT_TOKEN_METERS
+            )
+            if not (chat or self.is_publisher_tariff):
+                raise ValueError("fixed estimate requires chat or publisher receipts")
+            if (
+                self.binding.account_ref.lower() == "unbound"
+                or not self.binding.requested_model.strip()
+                or not all(model.strip() for model in self.binding.returned_models)
+                or self.effective_from is None
+                or self.rules_verified
+                or self.max_work_verified
+                or self.off_peak is not None
+                or any(
+                    m.rate is None or decimal_value(m.rate) <= 0 for m in self.meters
+                )
+            ):
+                raise ValueError("invalid fixed estimate binding, rate or verification")
+        elif self.offerable and any(
             meter.rate is None
             or meter.quantity_increment is None
             or meter.minimum_quantity is None

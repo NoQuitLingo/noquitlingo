@@ -522,10 +522,10 @@ def configured_fallback(service, monkeypatch, *, attempts=4, workflow=False):
     from app.config import Settings
     from app.models.usage.pricing import PriceCatalog, UsagePolicy
     from app.services.core import llm
-    from tests.helpers.usage import text_profile, usage_config
+    from tests.helpers.usage import fixed_estimate, text_profile, usage_config
 
     base = usage_config(budget="0.1")
-    backup = text_profile()
+    backup = fixed_estimate(text_profile())
     backup["id"] = "test_backup"
     backup["binding"].update(
         provider="backup",

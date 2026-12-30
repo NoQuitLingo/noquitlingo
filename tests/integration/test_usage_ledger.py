@@ -391,17 +391,34 @@ async def test_cost_overrun_records_full_charge_and_pauses_profile(ledger):
 
 async def test_same_account_parallel_requests_share_user_money_across_clients(ledger):
     service, _, _ = ledger
-    service.configuration = usage_config(budget="0.01", user_budget="0.0012")
+    # 1,000 input + 500 output at the fixed rates cost 8 cents. Each client
+    # fits the 10-cent balance alone, but both cannot hold it at once.
+    service.configuration = usage_config(
+        budget="1", user_budget="0.10", rate="79.40", estimated=True
+    )
     operations = await asyncio.gather(
         begin(service, key="web"), begin(service, key="mobile")
     )
+    with pytest.raises(ApplicationError):
+        await service.reserve(
+            operations[0].id,
+            attempt_key="empty",
+            profile_id="test_text",
+            quantities=dict.fromkeys(BOUND, 0),
+        )
     results = await asyncio.gather(
         *(reserve(service, op) for op in operations), return_exceptions=True
     )
-    assert sum(not isinstance(r, Exception) for r in results) == 1
-    error = next(r for r in results if isinstance(r, Exception))
-    assert isinstance(error, ApplicationError)
+    (attempt,) = [r for r in results if not isinstance(r, Exception)]
+    (error,) = [r for r in results if isinstance(r, ApplicationError)]
     assert error.code == "usage.quota_exhausted"
+    denied = operations[results.index(error)]
+    assert attempt.reserved_micro_usd == 80_000
+    await service.start(attempt.id)
+    # The receipt costs 1.6 cents; the released balance now covers the other request.
+    actual = {**BOUND, "uncached_input_tokens": 200, "output_tokens": 100}
+    assert await service.settle(attempt.id, quantities=actual) == 16_000
+    assert (await reserve(service, denied)).reserved_micro_usd == 80_000
 
 
 async def test_cumulative_receipts_and_late_corrections_apply_only_delta(ledger):

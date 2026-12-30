@@ -62,8 +62,25 @@ def text_profile():
     }
 
 
-def usage_config(*, budget="0.0012", user_budget=None, rate=None, version="test-v1"):
+def fixed_estimate(profile):
+    return {
+        **profile,
+        "status": "fixed_estimate",
+        "rules_verified": False,
+        "max_work_verified": False,
+        "meters": [
+            {**meter, "quantity_increment": None, "minimum_quantity": None}
+            for meter in profile["meters"]
+        ],
+    }
+
+
+def usage_config(
+    *, budget="0.0012", user_budget=None, rate=None, version="test-v1", estimated=False
+):
     profile = text_profile()
+    if estimated:
+        profile = fixed_estimate(profile)
     if rate:
         profile["meters"][0]["rate"] = rate
         profile["revision"] = version
@@ -97,5 +114,5 @@ def usage_config(*, budget="0.0012", user_budget=None, rate=None, version="test-
     )
     fx = FxConfig(version=version)
     return UsageConfiguration(
-        catalog, fx, policy, content_hash({"version": version, "rate": rate})
+        catalog, fx, policy, content_hash({"version": version, "profile": profile})
     )

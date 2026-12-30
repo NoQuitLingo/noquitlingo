@@ -17,9 +17,17 @@ pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="session")
 
 
 def stage(
-    root, name, *, daily=7, rate="0.30", account="test", expired=False, routes=None
+    root,
+    name,
+    *,
+    daily=7,
+    rate="0.30",
+    account="test",
+    expired=False,
+    routes=None,
+    estimated=False,
 ):
-    config = usage_config(version=name, budget="0.05", rate=rate)
+    config = usage_config(version=name, budget="0.05", rate=rate, estimated=estimated)
     policy = config.policy.model_dump(mode="json")
     policy["features"]["text_ai"]["daily"] = daily
     policy["text_routes"] = routes
@@ -76,7 +84,7 @@ async def test_atomic_activation_stale_workers_and_receipt_survive_rollback(
     ledger, tmp_path
 ):
     _, sessions, _ = ledger
-    previous = stage(tmp_path, "before")
+    previous = stage(tmp_path, "before", estimated=True)
     updated = stage(tmp_path, "after", daily=1, rate="0.75")
     switch(tmp_path, previous)
     running = worker(tmp_path, sessions)
@@ -156,7 +164,7 @@ async def test_preparation_qualifies_selected_text_destinations(tmp_path):
     baseline = stage(tmp_path, "baseline")
     switch(tmp_path, baseline)
     runtime = worker(tmp_path, object())
-    selected = stage(tmp_path, "one", routes=["primary"])
+    selected = stage(tmp_path, "one", routes=["primary"], estimated=True)
     with pytest.raises(ConfigurationError):
         await runtime.reload_usage("usage-prepare", selected)
     binding = runtime.service.configuration.profile("test_text").binding
@@ -189,7 +197,7 @@ async def test_invalid_candidates_and_missing_marker_fail_closed_without_spoilin
         broken,
         "../other",
         stage(tmp_path, "other", account="wrong"),
-        stage(tmp_path, "expired", expired=True),
+        stage(tmp_path, "expired", expired=True, estimated=True),
     ):
         with pytest.raises(ConfigurationError):
             await runtime.reload_usage("usage-prepare", revision)

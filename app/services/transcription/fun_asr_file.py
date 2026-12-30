@@ -13,7 +13,7 @@ from .base import TranscriptionError
 
 PROTOCOL = "publisher_url_transcription"
 # Native file API: one input of <=12 hours; channel_id=[0] bills one track.
-# The approved price snapshot applies the qualified minimum and rounding rules.
+# The platform prices this full bound, even when the user hold uses a duration estimate.
 MAX_BILLABLE_SECONDS = 12 * 60 * 60
 WAIT_SECONDS = 60 * 60
 _TASK_JSON_LIMIT = 1024 * 1024

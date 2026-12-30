@@ -270,7 +270,7 @@ def configure(args):
 
 
 def write_configuration(args, settings):
-    from tests.helpers.usage import text_profile
+    from tests.helpers.usage import fixed_estimate, text_profile
 
     profiles = []
     features = {}
@@ -322,6 +322,8 @@ def write_configuration(args, settings):
         ]
         if feature == "text_ai":
             profile["meters"] = text_profile()["meters"]
+            if args.phase == "budget":
+                profile = fixed_estimate(profile)
         profiles.append(profile)
         limits = features.setdefault(
             feature,

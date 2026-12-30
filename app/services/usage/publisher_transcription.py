@@ -5,7 +5,6 @@ import logging
 
 from starlette.concurrency import run_in_threadpool
 
-from app.models.usage.pricing import FUN_ASR_PUBLISHER_USAGE_CONTRACT
 from app.services.asr import AsrRoute
 from app.services.content.podcast.podcast_duration_probe import (
     PodcastDurationUnavailable,
@@ -85,11 +84,8 @@ async def transcribe_publisher_episode(
         )
         profile, limits = runtime.profile(feature, **binding)
         if (
-            profile.feature != _FEATURE
+            not profile.is_publisher_tariff
             or profile.binding.endpoint != route.endpoint
-            or profile.usage_contract != FUN_ASR_PUBLISHER_USAGE_CONTRACT
-            or profile.billing_entity != "task"
-            or {meter.name for meter in profile.meters} != {"audio_seconds"}
             or limits.unit != "milliseconds"
             or not limits.max_input_units
             or not limits.max_duration_seconds
