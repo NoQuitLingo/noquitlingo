@@ -11,11 +11,17 @@ import tarfile
 
 import pytest
 
+from scripts import promote_self_host_release as promote
 from scripts.build_self_host_downloads import build_downloads
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = ROOT / "deploy" / "self-host"
 ORIGIN = "https://github.com/NoQuitLingo/noquitlingo/releases"
+POINTER = (
+    "https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/main/"
+    "deploy/self-host/stable-version"
+)
+RELEASE = f"{ORIGIN}/download/v1.2.3"
 
 
 @pytest.fixture
@@ -154,6 +160,87 @@ def test_github_release_assets_are_complete_and_repeatable(
         )
 
 
+def test_promote_verifies_public_files_against_the_trusted_channel(
+    assets, release_keys, monkeypatch
+):
+    files = {path.name: path.read_bytes() for path in assets.iterdir()}
+    release = {
+        "tag_name": "v1.2.3",
+        "id": 42,
+        "immutable": True,
+        "draft": False,
+        "prerelease": False,
+        "published_at": "2026-01-01T00:00:00Z",
+        "assets": [
+            {
+                "name": name,
+                "size": len(data),
+                "state": "uploaded",
+                "digest": "sha256:" + hashlib.sha256(data).hexdigest(),
+            }
+            for name, data in files.items()
+        ],
+    }
+    monkeypatch.setattr(promote, "download", lambda tag, name: files[name])
+    published = promote.published_assets("v1.2.3", release, 42)
+    with pytest.raises(ValueError, match="public key"):
+        promote.verify_downloads("v1.2.3", "1" * 40, published)
+    public = release_keys[1].read_bytes().replace(b"\r\n", b"\n")
+    monkeypatch.setattr(
+        promote, "PUBLIC_KEY_SHA256", hashlib.sha256(public).hexdigest()
+    )
+    promote.verify_downloads("v1.2.3", "1" * 40, published)
+    with pytest.raises(ValueError, match="Wrong source"):
+        promote.verify_downloads("v1.2.3", "2" * 40, published)
+    files["stable"] += b"\n"
+    with pytest.raises(ValueError, match="Public asset mismatch"):
+        promote.published_assets("v1.2.3", release, 42)
+
+
+def test_only_complete_published_stable_server_releases_are_eligible():
+    release = {
+        "tag_name": "v1.2.3",
+        "id": 42,
+        "draft": False,
+        "prerelease": False,
+        "immutable": True,
+        "published_at": "2026-01-01T00:00:00Z",
+        "assets": [],
+    }
+    for change in (
+        {"draft": True},
+        {"prerelease": True},
+        {"immutable": False},
+        {"id": 43},
+    ):
+        with pytest.raises(ValueError, match="published, immutable"):
+            promote.published_assets("v1.2.3", release | change, 42)
+    with pytest.raises(ValueError, match="asset set"):
+        promote.published_assets("v1.2.3", release, 42)
+
+
+def test_server_promotion_keeps_documented_downloads_in_sync(monkeypatch):
+    monkeypatch.chdir(ROOT)
+    current = (RUNTIME / "stable-version").read_text(encoding="ascii").strip()
+    assert all(
+        path.read_bytes() == data
+        for path, data in promote.promotion_changes(current).items()
+    )
+    target = f"v{int(current[1:].split('.')[0]) + 1}.0.0"
+    changes = promote.promotion_changes(target)
+    assert changes[Path("deploy/self-host/stable-version")] == f"{target}\n".encode()
+    for path in [*ROOT.glob("README*.md"), RUNTIME / "README.md"]:
+        data = changes[path.relative_to(ROOT)]
+        assert f"{ORIGIN}/download/{target}/noquitlingo-install.sh".encode() in data
+        assert f"{ORIGIN}/download/{current}/".encode() not in data
+        assert f"{ORIGIN}/latest".encode() not in data
+        if path.parent == ROOT:
+            assert f"{ORIGIN}/download/{target}/compose.yml".encode() in data
+    for tag in ("mobile-v1.2.3", "desktop-v1.2.3", "v1.2.3-beta.1", "v0.0.0"):
+        with pytest.raises(ValueError):
+            promote.promotion_changes(tag)
+
+
 @pytest.fixture
 def runtime(tmp_path, assets):
     source = tmp_path / "runtime-source"
@@ -289,19 +376,16 @@ def online(assets, runtime, shell):
     shutil.copyfile(runtime / "release-source", host / "release-source")
 
     # Substitute only transport and architecture; index verification uses real OpenSSL.
-    def discover(arch):
-        return run(
+    def discover(arch, pointer=b"v1.2.3\n"):
+        if pointer is not None:
+            (assets / "stable-version").write_bytes(pointer)
+        result = run(
             """
             uname() { [[ "$1" == -m ]]; printf '%s\\n' "$ARCH"; }
             curl() {
-              local destination
               while [[ "$1" != --output ]]; do shift; done
-              destination=$2
-              case "$3" in
-                "$ORIGIN/latest/download/stable"|"$ORIGIN/download/v1.2.3/release-linux-"*.tar.gz)
-                  cp -- "$ASSETS/${3##*/}" "$destination" ;;
-                *) return 1 ;;
-              esac
+              printf '%s\\n' "$3" >> "$NOQUITLINGO_ROOT/requests"
+              cp -- "$ASSETS/${3##*/}" "$2"
             }
             stage_release_descriptor '' "$NOQUITLINGO_ROOT"
             bootstrap_value "$STAGED_RELEASE" RELEASE_PLATFORM
@@ -309,22 +393,78 @@ def online(assets, runtime, shell):
             """,
             ARCH=arch,
             ASSETS=str(assets),
-            ORIGIN=ORIGIN,
         )
+        return result, (host / "requests").read_text(encoding="utf-8").splitlines()
 
     return discover, assets, host
 
 
 @pytest.mark.parametrize(
-    ("machine", "platform"), [("x86_64", "amd64"), ("aarch64", "arm64")]
+    ("machine", "platform", "pointer"),
+    [("x86_64", "amd64", b"v1.2.3\n"), ("aarch64", "arm64", b"v1.2.3")],
 )
-def test_cli_selects_the_signed_descriptor_for_its_host(online, machine, platform):
+def test_cli_selects_the_signed_descriptor_for_its_host(
+    online, machine, platform, pointer
+):
     discover, _, host = online
-    result = discover(machine)
+    result, requests = discover(machine, pointer)
     assert result.returncode == 0, result.stderr
+    assert requests == [
+        POINTER,
+        f"{RELEASE}/stable",
+        f"{RELEASE}/release-linux-{platform}.tar.gz",
+    ]
     assert result.stdout.splitlines()[0] == f"linux/{platform}"
     assert f"app:v1.2.3-{platform}@sha256:" in result.stdout
     assert not list(host.glob(".release.*"))
+
+
+def test_custom_source_discovers_its_own_stable_release(online):
+    discover, _, host = online
+    base = "https://example.org/releases"
+    source = host / "release-source"
+    source.write_bytes(source.read_bytes().replace(ORIGIN.encode(), base.encode()))
+    result, requests = discover("x86_64", None)
+    assert result.returncode == 0, result.stderr
+    assert requests == [
+        f"{base}/latest/download/stable",
+        f"{base}/download/v1.2.3/release-linux-amd64.tar.gz",
+    ]
+
+
+@pytest.mark.parametrize(
+    "pointer",
+    [
+        None,
+        b"",
+        b"1.2.3",
+        b"v1.02.3",
+        b"v1.2.3-rc1",
+        b"v1.2.3/../other",
+        b"v1.2.3\r\n",
+        b"v1.2.3\n\n",
+        b"v1.2.3\nv1.2.4",
+        b"v1.2.3\x00",
+    ],
+)
+def test_invalid_or_unavailable_pointer_stops_before_index_download(online, pointer):
+    discover, _, host = online
+    result, requests = discover("x86_64", pointer)
+    assert result.returncode != 0
+    message = (
+        "Could not download" if pointer is None else "Invalid stable version pointer"
+    )
+    assert message in result.stderr
+    assert requests == [POINTER]
+    assert not list(host.glob(".release.*"))
+
+
+def test_signed_tag_must_match_pointer_before_archive_download(online):
+    discover, _, _ = online
+    result, requests = discover("x86_64", b"v1.2.4\n")
+    assert result.returncode != 0
+    assert "does not match the stable version pointer" in result.stderr
+    assert requests == [POINTER, f"{ORIGIN}/download/v1.2.4/stable"]
 
 
 @pytest.mark.parametrize(
@@ -341,9 +481,10 @@ def test_tampered_downloads_do_not_become_a_release(online, asset, message):
     discover, assets, host = online
     path = assets / asset
     path.write_bytes(path.read_bytes() + b"\n")
-    result = discover("x86_64")
+    result, requests = discover("x86_64")
     assert result.returncode != 0
     assert message in result.stderr
+    assert requests[-1] == f"{RELEASE}/{asset}"
     assert not (host / "current").exists()
     assert not list(host.glob(".release.*"))
 

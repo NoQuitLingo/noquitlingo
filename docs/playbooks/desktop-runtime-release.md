@@ -234,7 +234,11 @@ independently of the learning server. The latter supplies compatibility informat
 only. Never pass its URL, credentials or account data to the catalog. The direct
 Android APK uses the same check with the `mobile-v*` release family and its own
 `update-manifest.json`. Enable GitHub release immutability **before publishing**
-either draft. A published release is not an update offer: activation is separate.
+either draft. After review, publish the exact client draft with
+`gh release edit "$TAG" --draft=false --latest=false`. The draft's own flag
+does not control a later UI publication. Keep Latest for older self-host
+Runtimes and [check server discovery](self-host-release.md#promote-the-server-after-publication).
+A published release is not an update offer: activation is separate.
 
 Clients verify the signed release proof against the installer and companion files.
 They recheck the offer before downloading and again before handing it to the OS.

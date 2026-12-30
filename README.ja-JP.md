@@ -28,10 +28,10 @@ Linux サーバー（x86-64 または ARM64）に `curl`、Docker Engine、Docke
 
 ローカルで使う場合や、リバースプロキシを自分で管理する場合に適しています。公開ポートへのアクセスをホスト内に限定するため、Docker Engine 28 以降を使用してください。
 
-空のディレクトリで次のコマンドを実行し、[compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/compose.yml) のダウンロード、サーバーの起動、管理者アカウントの作成を行います。
+空のディレクトリで次のコマンドを実行し、[compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml) のダウンロード、サーバーの起動、管理者アカウントの作成を行います。
 
 ```bash
-curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/compose.yml &&
+curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml &&
   docker compose up -d --wait &&
   docker compose exec app python scripts/user_admin.py setup-admin
 ```
@@ -53,7 +53,7 @@ HTTPS、バックアップ、更新の設定を案内に沿って進めたい場
 
 ```bash
 curl --fail --location --output noquitlingo-install.sh \
-  https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/noquitlingo-install.sh
+  https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/noquitlingo-install.sh
 ```
 
 ダウンロードが完了したら `noquitlingo-install.sh` の内容を確認し、次のコマンドでセットアップを開始します。
@@ -106,8 +106,8 @@ Android 端末の Chrome で最初の 2 つのリンクを開き、Play スト�
 
 ### サーバーを更新する
 
-- **Docker Compose：** ボリュームをバックアップし、同じディレクトリの `compose.yml` を[最新版](https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/compose.yml)に置き換えます。`docker compose pull`、`docker compose down`、`docker compose up -d --wait` の順に実行します。`down` に `-v` を付けるとデータと認証情報が削除されるため、付けないでください。
-- **対話式インストーラー：** v1.0.1 からの更新時のみ、先に[インストーラーを更新](deploy/self-host/README.md#guided-updates)してください。`sudo noquitlingo update` を実行します。[バックアップとロールバック](deploy/self-host/README.md#rollback-backup-and-restore)もご覧ください。
+- **Docker Compose：** ボリュームをバックアップし、同じディレクトリの `compose.yml` を[最新版](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/compose.yml)に置き換えます。`docker compose pull`、`docker compose down`、`docker compose up -d --wait` の順に実行します。`down` に `-v` を付けるとデータと認証情報が削除されるため、付けないでください。
+- **対話式インストーラー：** 旧版のインストーラー（v1.0.1、v1.0.2 など）を使った場合は、Runtime 1.0.35 以降を含むインストーラーが公開されたら、[Runtime を一度だけ更新](deploy/self-host/README.md#guided-updates)してください。GitHub の **Latest** ラベルに頼らずにサーバーの更新を確認できるようになります。`install` ではなく `sudo noquitlingo update` を実行してください。[バックアップとロールバック](deploy/self-host/README.md#rollback-backup-and-restore)もご覧ください。
 - **ソースからビルドした場合：** [ローカルでビルドしたリリースから更新する](deploy/self-host/README.md#update-from-a-local-release)
 
 ## 主な機能

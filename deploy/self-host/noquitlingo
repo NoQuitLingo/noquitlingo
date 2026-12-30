@@ -375,6 +375,8 @@ require_online_release_source() {
 
 fetch_stable_release() {
   local base signature platform slug archive_hash archive_url member key sig document
+  local LC_ALL=C pointer_version=''
+  local version_pattern='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
   local -a catalog
   require_online_release_source
   require_command curl
@@ -388,7 +390,19 @@ fetch_stable_release() {
   sig="$STAGE_PARENT/channel.sig"
   document="$STAGE_PARENT/channel"
   tail -n +2 -- "$RELEASE_SOURCE" > "$key"
-  fetch_release_file "$base/latest/download/stable" "$STAGE_PARENT/stable"
+  if [[ "$base" == https://github.com/NoQuitLingo/noquitlingo/releases ]]; then
+    fetch_release_file https://raw.githubusercontent.com/NoQuitLingo/noquitlingo/refs/heads/main/deploy/self-host/stable-version \
+      "$STAGE_PARENT/stable-version"
+    # Read through EOF, rejecting a NUL delimiter and removing at most one LF.
+    if IFS= read -r -d '' pointer_version < "$STAGE_PARENT/stable-version"; then
+      fail "Invalid stable version pointer: unexpected NUL."
+    fi
+    pointer_version=${pointer_version%$'\n'}
+    [[ "$pointer_version" =~ $version_pattern ]] || fail "Invalid stable version pointer."
+    fetch_release_file "$base/download/$pointer_version/stable" "$STAGE_PARENT/stable"
+  else
+    fetch_release_file "$base/latest/download/stable" "$STAGE_PARENT/stable"
+  fi
   IFS= read -r signature < "$STAGE_PARENT/stable" || fail "The release index is empty."
   [[ "$signature" =~ ^[A-Za-z0-9+/]{86}==$ ]] || fail "Invalid release index signature."
   printf '%s' "$signature" | openssl base64 -d -A > "$sig"
@@ -397,16 +411,17 @@ fetch_stable_release() {
     >/dev/null 2>&1 || fail "Could not verify the release index. Try again later."
   mapfile -t catalog < "$document"
   [[ ${#catalog[@]} == 4 && "${catalog[0]}" == noquitlingo-release-index-v2 && \
-    "${catalog[1]}" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ && \
+    "${catalog[1]}" =~ $version_pattern && \
     "${catalog[2]}" =~ ^linux/amd64\ [0-9a-f]{64}$ && \
     "${catalog[3]}" =~ ^linux/arm64\ [0-9a-f]{64}$ ]] || fail "Invalid stable release index."
+  [[ -z "$pointer_version" || "${catalog[1]}" == "$pointer_version" ]] || fail \
+    "Signed release index does not match the stable version pointer."
   platform=$(host_platform) || exit "$?"
   if [[ "$platform" == linux/amd64 ]]; then
     read -r slug archive_hash <<< "${catalog[2]}"
   else
     read -r slug archive_hash <<< "${catalog[3]}"
   fi
-  # Latest may change mid-install. Only use the tag in the verified index.
   ONLINE_RELEASE_VERSION=${catalog[1]}
   archive_url="$base/download/$ONLINE_RELEASE_VERSION/release-${slug//\//-}.tar.gz"
   fetch_release_file "$archive_url" "$STAGE_PARENT/release.tar.gz"

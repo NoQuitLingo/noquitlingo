@@ -1,6 +1,7 @@
 Dockerfile text eol=lf
 deploy/self-host/noquitlingo text eol=lf
 deploy/self-host/runtime-version text eol=lf
+deploy/self-host/stable-version text eol=lf
 *.sh text eol=lf
 *.yml text eol=lf
 *.yaml text eol=lf
