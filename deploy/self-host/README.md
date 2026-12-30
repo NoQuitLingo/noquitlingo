@@ -11,7 +11,7 @@ Backend blue/green deployment additionally requires Python 3.10 or newer on the
 host. Source code, Git, Node.js, `uv`, and pnpm are not needed on the host.
 
 For a published release, [choose Docker Compose or the guided installer](../../README.md#run-your-own-server).
-The [latest self-host release](https://github.com/NoQuitLingo/noquitlingo/releases/latest)
+The [stable self-host release](https://github.com/NoQuitLingo/noquitlingo/releases/tag/v1.0.2)
 provides both downloads and `SHA256SUMS`. `install-public.sh` in the source tree
 is a packaging template, not the installer.
 
@@ -261,25 +261,36 @@ versions in place.
 
 ### Guided updates
 
-Run `sudo noquitlingo update` for a guided installation. The CLI reads the signed
-`stable` index from the latest self-host GitHub Release and verifies the matching
-platform archive before using it. It does not replace the installed Runtime.
+Run `sudo noquitlingo update` for routine App updates. This leaves your Runtime
+unchanged. Check its version with `noquitlingo version`.
 
-**Upgrading from the v1.0.1 guided installer?** Before your first update to a
-newer release, [back up your data](#rollback-backup-and-restore) and download
-the new installer once. Check its hash against the release's `SHA256SUMS` and
-review it before running it:
+**Did you use an older guided installer (including v1.0.1 or v1.0.2)?** When
+the installer below includes Runtime `1.0.35` or later, refresh your Runtime
+once to find server updates independently of GitHub’s **Latest** label.
+The v1.0.2 installer can move v1.0.1 installations to GitHub Releases, but
+still relies on **Latest**.
+
+[Back up your data](#rollback-backup-and-restore) and download a fresh copy
+of the installer. Check its hash against `SHA256SUMS` from the same release
+and review the script before running it:
 
 ```bash
-curl -fLo noquitlingo-install.sh https://github.com/NoQuitLingo/noquitlingo/releases/latest/download/noquitlingo-install.sh
+curl -fLo noquitlingo-install.sh https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.2/noquitlingo-install.sh
 # After verification:
 sudo bash ./noquitlingo-install.sh && sudo noquitlingo update
 ```
 
-Do not run `install` again or delete your existing installation. The new Runtime
-switches to GitHub Releases without changing the trusted signing key. If a later
-release requires a newer Runtime, repeat these steps. This does not apply to
-standalone Compose or offline installs.
+Do not rerun `sudo noquitlingo install` or delete your installation. Repeat
+the refresh only if a later release requires a newer Runtime. These steps do
+not apply to standalone Compose or offline installs.
+
+For the official release source, Runtime `1.0.35` and later read the approved
+server tag as plain text from `deploy/self-host/stable-version` on `main` via
+GitHub Raw. The CLI fetches the `stable` index from that exact tag, verifies
+its signature with the same trusted public key, and requires the signed tag
+to match the approved tag. It then downloads your platform’s archive from
+that tag and checks its SHA-256 hash against the signed index. If any step
+fails, the update stops without falling back to **Latest** or another source.
 
 ### Managed deployment helper
 

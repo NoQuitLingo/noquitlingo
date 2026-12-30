@@ -1,0 +1,71 @@
+name: Promote self-host release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Already published stable server tag (vX.Y.Z)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    if: >-
+      github.repository == 'NoQuitLingo/noquitlingo' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease &&
+        startsWith(github.event.release.tag_name, 'v')) ||
+       (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    concurrency:
+      group: self-host-stable
+      cancel-in-progress: false
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+    steps:
+      # Use the trusted publisher on main, not scripts from the tagged release.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+      - name: Verify public release and prepare pinned downloads
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ID: ${{ github.event.release.id }}
+        run: |
+          args=()
+          if [[ -n "$RELEASE_ID" ]]; then args+=(--release-id "$RELEASE_ID"); fi
+          python scripts/promote_self_host_release.py "$TAG" "${args[@]}"
+      - name: Advance the server pointer and download links together
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -- deploy/self-host/stable-version deploy/self-host/README.md README*.md
+          if git diff --cached --quiet; then exit 0; fi
+          git diff --cached --check
+          git -c user.name='github-actions[bot]' \
+            -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m "chore(self-host): promote $TAG"
+          # A concurrent change on main must fail this push, never overwrite it.
+          git -c 'credential.helper=!gh auth git-credential' push origin HEAD:refs/heads/main
+      - name: Check legacy Runtime discovery
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [[ "$latest" != "$TAG" ]]; then
+            echo '::error::Check GitHub Latest for legacy Runtimes. Server promotion is independent.'
+            exit 1
+          fi

@@ -29,9 +29,9 @@ Follow the [one-file installation](../../README.md#option-1-docker-compose).
 Use `NOQUITLINGO_VERSION` with `deploy/compose/compose.yml` for local image
 qualification. The [release builder](#github-hosted-installer) puts the tested
 version into the downloadable `compose.yml` for both images and the App's
-version report. Verify both multi-platform tags before publishing. The stable
-URL is GitHub's `releases/latest/download/compose.yml`, not a floating Docker
-tag. The signed installer channel is independent.
+version report. Verify both multi-platform tags before publishing. The README
+links to `releases/download/vX.Y.Z/compose.yml` for the promoted server, not a
+floating Docker tag or the repository-wide Latest release.
 
 The password job runs before PostgreSQL. The init job uses the packaged
 database helper to provision roles and migrate to the image's Alembic head
@@ -509,8 +509,9 @@ stage both descriptors together and keep prior recovery archives: deleting a
 repository does not redirect an old digest to a different one.
 
 Package **one immutable GitHub Release** per stable self-host tag `vX.Y.Z` in
-`NoQuitLingo/noquitlingo`. Keep only source and templates on `main`. Do not
-commit generated downloads or run `deploy/self-host/install-public.sh` directly.
+`NoQuitLingo/noquitlingo`. Keep source, templates and the plain server version
+on `main`. Do not commit generated downloads or run
+`deploy/self-host/install-public.sh` directly.
 From the reviewed checkout, supply the two verified platform descriptor
 directories, the existing Ed25519 signing key outside the checkout and an empty
 output directory outside Git. The builder derives the public key, never uploads
@@ -525,27 +526,50 @@ python scripts/build_self_host_downloads.py --output "$DIST" \
 Attach exactly `compose.yml`, `noquitlingo-install.sh`, `runtime.tar.gz`,
 `release-linux-amd64.tar.gz`, `release-linux-arm64.tar.gz`, `stable` and
 `SHA256SUMS` to the ordinary **draft** for the version in the descriptors.
+Use `NoQuitLingo Server X.Y.Z` as the title, matching `NoQuitLingo Mobile X.Y.Z`
+and `NoQuitLingo Desktop X.Y.Z`. Keep the `v` in the server tag only. Put the
+summary in the release notes, not the title.
 Keep Docker images on Docker Hub. Each platform archive contains just
 `release-manifest.json` and `release-bootstrap.env`; offline installs still use
 the extracted pair. Verify the draft target, tag, public key continuity,
 signature and all seven downloaded files before approval. Keep GitHub release
 immutability enabled. Never replace an already published asset.
 
-**Reserve GitHub Latest for stable self-host releases.** Publish the approved
-self-host draft as Latest. Keep desktop and mobile releases on `--latest=false`
-through publication. Verify the public `releases/latest/download/` URLs for
-`compose.yml`, `noquitlingo-install.sh` and `stable` after publication. The
-HTTPS installer pins `releases/download/vX.Y.Z/runtime.tar.gz` by SHA-256. The
-CLI verifies the Ed25519-signed v2 `stable` index before fetching the host
-archive from **that exact tag**, and checks its hash before extracting either
-file. This avoids mixing releases if Latest moves during a download.
+#### Promote the server after publication
 
-At the first cutover, leave the current v1.0.1 installer reachable until the
-replacement is public. Existing guided installations must rerun the new
-installer once, then use `sudo noquitlingo update`, not `install`. The installer
-can move the official source only with the same trusted key. There is no
-branch fallback or parallel feed to update. Retiring the old branch breaks
-unmigrated clients and saved old installers; announce the change first.
+`deploy/self-host/stable-version` is a single `vX.Y.Z` line on `main`, **not**
+the next build version or `runtime-version`. Do not bump it in a release PR.
+After approval, publish the stable server draft as Latest for older CLIs.
+Keep `--latest=false` on the **final** publication of Desktop and Mobile drafts,
+not only on draft creation. Their releases never advance the server version.
+
+[Promote self-host release](../../.github/workflows/self-host-stable.yml) runs
+on publication. It checks the immutable server release, tag ancestry on `main`,
+public assets and signed index before updating the version and versioned README
+links in one non-forced commit. Only the public verification key is needed.
+Sync that commit back into `dev` before the next merge. A build, draft or
+failed verification leaves the old version in place.
+
+If a publish used `GITHUB_TOKEN` (no follow-up release event), a concurrent
+push won, or delivery failed, check the current `main` version and run the same
+workflow manually on `main` with the **already published** server tag. An
+older version is refused. If branch policy blocks the push, keep the policy:
+run `python scripts/promote_self_host_release.py vX.Y.Z` from a clean, up-to-date
+`main` checkout with the release tag, full history, GitHub CLI, curl and OpenSSL;
+review the resulting metadata-only change through the normal PR process.
+Verify the Raw version after caches refresh and the public legacy
+`releases/latest/download/` paths for `compose.yml`, `noquitlingo-install.sh`,
+`stable` and `SHA256SUMS`. Publication and promotion are separate operations.
+
+The installer pins `releases/download/vX.Y.Z/runtime.tar.gz` by SHA-256.
+Runtime 1.0.35+ reads the official version once from GitHub Raw, then verifies
+the Ed25519-signed v2 `stable` index **at that exact tag**, requires its version
+to match, and checks the platform archive hash before extraction. The plain
+line selects a release; it does not authorize its bytes. Never fall back to
+Latest on a failed official lookup. Keep the frozen `self-host-downloads`
+branch for the v1.0.1 installer and GitHub Latest for Runtime 1.0.34. To migrate,
+refresh the guided installer once with the same trusted key and use
+`sudo noquitlingo update`, not `install`. App updates do not replace the CLI.
 
 ### Private S3 relay
 
@@ -894,6 +918,7 @@ uv run pytest \
   tests/test_self_host_runtime_installer.py -q
 uv run ruff check \
   scripts/build_self_host_downloads.py \
+  scripts/promote_self_host_release.py \
   scripts/self_host_docker.py \
   scripts/self_host_migration_gate.py \
   scripts/self_host_migration_rehearsal.py \
