@@ -46,6 +46,13 @@ from app.services.usage.pricing import (
 logger = logging.getLogger(__name__)
 
 
+def public_feature(feature: str) -> str:
+    # Separate counters do not change the public transcription feature.
+    if feature in {"publisher_transcription", "podcast_clip"}:
+        return "audio_transcription"
+    return feature
+
+
 def usage_error(
     code: str, *, feature: str | None = None, reset_at=None, expected: bool = False
 ) -> ApplicationError:
@@ -66,10 +73,7 @@ def usage_error(
     }
     params = {}
     if feature:
-        # Publisher episodes have a distinct ledger, not a new client capability.
-        params["feature"] = (
-            "audio_transcription" if feature == "publisher_transcription" else feature
-        )
+        params["feature"] = public_feature(feature)
     if reset_at is not None:
         params["reset_at"] = reset_at.isoformat()
     retryable = code in {"rate_limited", "concurrency_limited"}
@@ -1149,14 +1153,35 @@ class UsageService:
             if terminated:
                 await self._release_attempt(db, attempt, operation, global_subject)
 
-    async def cancel_unsubmitted(self, attempt_id: str):
+    async def cancel_unsubmitted(self, attempt_id: str, *, before_handoff=False):
+        """Only the dispatch owner can prove a started attempt never reached the adapter."""
         async with self._transaction() as (db, global_subject):
             attempt = await db.get(UsageAttempt, attempt_id)
             if attempt is None or attempt.state == "cancelled":
                 return
-            if attempt.state != "reserved":
-                raise usage_error("operation_conflict")
             operation = await db.get(UsageOperation, attempt.operation_id)
+            if before_handoff and attempt.state == "submission_started":
+                if (
+                    attempt.provider_request_id
+                    or attempt.observed_quantities is not None
+                ):
+                    raise usage_error("operation_conflict")
+                # Actions are per operation. A fallback may never refund another
+                # attempt's submission, even when its result is still unknown.
+                sibling = await db.scalar(
+                    sa.select(UsageAttempt.id)
+                    .where(
+                        UsageAttempt.operation_id == operation.id,
+                        UsageAttempt.id != attempt.id,
+                        UsageAttempt.state.not_in(("reserved", "cancelled")),
+                    )
+                    .limit(1)
+                )
+                if not sibling and operation.action_consumed:
+                    await self._settle_allocations(db, operation.id, None, "action", 0)
+                    operation.action_consumed = False
+            elif attempt.state != "reserved":
+                raise usage_error("operation_conflict")
             await self._cancel_reserved(db, attempt, operation, global_subject)
 
     async def _cancel_reserved(self, db, attempt, operation, global_subject):

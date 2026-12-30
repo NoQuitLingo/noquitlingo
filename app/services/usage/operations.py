@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.usage.orm import UsageAccount, UsageAttempt, UsageOperation
 from app.models.usage.schemas import UsageOperationAttemptSchema, UsageOperationSchema
+from app.services.usage.service import public_feature
 
 
 async def operation_for_account(
@@ -36,12 +37,7 @@ async def operation_for_account(
     )
     return UsageOperationSchema(
         id=operation.id,
-        # Publisher episodes have a separate counter, not a new client feature.
-        feature=(
-            "audio_transcription"
-            if operation.feature == "publisher_transcription"
-            else operation.feature
-        ),
+        feature=public_feature(operation.feature),
         state=operation.state,
         capacity_state=operation.capacity_state,
         cancelable=operation.capacity_state != "released"

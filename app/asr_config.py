@@ -7,6 +7,12 @@ from typing import Literal, get_args
 
 from pydantic import SecretStr
 
+FUN_ASR_FLASH = "fun-asr-flash-2026-06-15"
+FUN_ASR_REALTIME_MODELS = {
+    "ap-southeast-1": ("fun-asr-realtime",),
+    "cn-beijing": ("fun-asr-realtime", "fun-asr-realtime-2026-02-28"),
+}
+
 AsrFeature = Literal[
     "live_cc", "dictation", "podcast_alignment", "clip", "podcast_transcription"
 ]

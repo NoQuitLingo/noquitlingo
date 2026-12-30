@@ -222,6 +222,7 @@ it("retries preparation against the same capture and pauses only when taking the
     capture_playback_rate: 1.5,
   });
   expect(result.current.state.segment).toMatchObject({
+    captureId: post.mock.calls[0][2].captureId,
     episodeId: 1,
     startSeconds: 100,
     endSeconds: 115,
@@ -347,11 +348,15 @@ it.each(["close", "source", "account"])(
   },
 );
 
-it("retains a safe quota error and permits an explicit retry", async () => {
+it("retains a safe quota error and reuses the key only for the same capture", async () => {
   const post = vi
-    .spyOn(podcastApi, "transcribeRecent")
-    .mockRejectedValueOnce({ code: "usage.quota_exhausted" })
-    .mockResolvedValueOnce(response);
+    .spyOn(authService, "authFetch")
+    .mockResolvedValueOnce(
+      Response.json({ error: "usage.quota_exhausted" }, { status: 429 }),
+    )
+    .mockImplementation(async () => Response.json(response));
+  const key = (index: number) =>
+    new Headers(post.mock.calls[index][1]?.headers).get("Idempotency-Key");
   const { result } = renderHook(() => usePodcastRecentTranscription(options()));
   await waitFor(() => expect(result.current.available).toBe(true));
   await act(() => result.current.transcribe());
@@ -359,7 +364,15 @@ it("retains a safe quota error and permits an explicit retry", async () => {
     status: "error",
     message: { id: "errors:usage.quotaExhausted" },
   });
+  expect(post).toHaveBeenCalledOnce();
+  expect(key(0)).toBeTruthy();
   await act(() => result.current.transcribe());
   expect(post).toHaveBeenCalledTimes(2);
+  expect(key(1)).toBe(key(0));
   expect(result.current.state.status).toBe("ready");
+
+  act(() => result.current.clear());
+  await act(() => result.current.transcribe());
+  expect(key(2)).toBeTruthy();
+  expect(key(2)).not.toBe(key(0));
 });

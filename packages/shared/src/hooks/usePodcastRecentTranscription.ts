@@ -301,6 +301,7 @@ function useRecentTranscriptionController(
                         : {}),
                     },
                     {
+                      captureId,
                       signal,
                       isCurrent: () => {
                         const offer =

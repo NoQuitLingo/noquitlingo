@@ -327,6 +327,24 @@ def beta_caption_data():
     return data
 
 
+def test_beijing_caption_tariff_is_not_a_singapore_alias_or_beta():
+    data = beta_caption_data()
+    data["binding"].update(
+        region="cn-beijing",
+        requested_model="fun-asr-realtime-2026-02-28",
+        returned_models=["fun-asr-realtime-2026-02-28"],
+    )
+    with pytest.raises(ValidationError):
+        make_snapshot(data)
+    data["status"] = "fixed_estimate"
+    assert (
+        calculate_cost(make_snapshot(data), {"audio_seconds": "1.1"}).micro_usd == 200
+    )
+    data["binding"]["region"] = "ap-southeast-1"
+    with pytest.raises(ValidationError):
+        make_snapshot(data)
+
+
 def test_fixed_caption_and_fx_need_no_end_date():
     data = beta_caption_data()
     data.update(status="fixed_estimate", native_currency="CNY")

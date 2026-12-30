@@ -260,6 +260,28 @@ async def test_same_account_competes_and_each_retry_needs_extra_money_not_an_act
         )
 
 
+async def test_cancel_before_handoff_cannot_refund_another_submission(ledger):
+    service, sessions, _ = ledger
+    operation = await begin(service)
+    first = await reserve(service, operation)
+    await service.start(first.id)
+    await service.settle(first.id, quantities=ACTUAL)
+    retry = await service.reserve(
+        operation.id,
+        attempt_key="retry",
+        profile_id="test_text",
+        quantities={**BOUND, "output_tokens": 100},
+    )
+    await service.start(retry.id)
+    await service.cancel_unsubmitted(retry.id, before_handoff=True)
+    await service.finish(operation.id)
+    async with sessions() as db:
+        action = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.meter == "text_ai:daily")
+        )
+        assert (action.used, action.reserved) == (1, 0)
+
+
 async def test_unknown_outcome_survives_restart_reset_and_account_mapping_erasure(
     ledger,
 ):

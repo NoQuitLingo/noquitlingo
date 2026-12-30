@@ -631,12 +631,21 @@ export const podcastApi = {
   transcribeRecent(
     episodeId: number,
     request: PodcastRecentTranscriptionRequest,
-    options?: { signal?: AbortSignal; isCurrent?: () => boolean },
+    options: {
+      captureId: string;
+      signal?: AbortSignal;
+      isCurrent?: () => boolean;
+    },
   ) {
     return apiPost<PodcastRecentTranscriptionResponse>(
       `/api/podcast/episode/${episodeId}/transcribe-recent`,
       request,
-      { ...options, mutationNotification: "none" },
+      {
+        headers: { "Idempotency-Key": options.captureId },
+        signal: options.signal,
+        isCurrent: options.isCurrent,
+        mutationNotification: "none",
+      },
     );
   },
   alignTranscript(

@@ -7,13 +7,20 @@ import re
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
-from app.asr_config import AsrFeature, AsrProfile
+from app.asr_config import (
+    FUN_ASR_FLASH,
+    FUN_ASR_REALTIME_MODELS,
+    AsrFeature,
+    AsrProfile,
+)
 
 if TYPE_CHECKING:
     from app.config import Settings
+    from app.models.usage.pricing import FeatureLimits
+    from app.services.usage.runtime import UsageRuntime
 
 
-FUN_ASR_FLASH = "fun-asr-flash-2026-06-15"
+PODCAST_CLIP_FEATURE = "podcast_clip"
 QWEN_FLASH = "qwen3-asr-flash"
 _PRIVATE_WORKER_NETWORKS = tuple(
     ip_network(cidr)
@@ -114,9 +121,7 @@ def _aliyun(
             api_key=key,
         )
     model = profile.get("REALTIME_MODEL", "fun-asr-realtime")
-    if model != "fun-asr-realtime" and not (
-        workspace[1] == "cn-beijing" and model == "fun-asr-realtime-2026-02-28"
-    ):
+    if model not in FUN_ASR_REALTIME_MODELS[workspace[1]]:
         return None
     return AsrRoute(
         feature,
@@ -274,11 +279,46 @@ _ROUTES = {
 }
 
 
+def hosted_clip_limits(runtime: "UsageRuntime", route: AsrRoute) -> "FeatureLimits":
+    """Use the same exact binding for disclosure, discovery and submission."""
+    from app.services.usage.service import usage_error
+
+    if not runtime.hosted or route.feature != "clip" or not route.api_key:
+        raise usage_error("temporarily_unavailable", feature=PODCAST_CLIP_FEATURE)
+    profile, limits = runtime.profile(
+        PODCAST_CLIP_FEATURE,
+        provider=route.provider,
+        endpoint=route.endpoint,
+        protocol=route.protocol,
+        model=route.model,
+    )
+    if (
+        not runtime.service.paid_enabled
+        or profile.feature != PODCAST_CLIP_FEATURE
+        or profile.binding.endpoint != route.endpoint
+        or not profile.is_fun_asr_pcm_tariff
+        or limits.unit != "actions"
+        or limits.max_attempts_per_operation != 1
+        or not limits.max_input_units
+        or not limits.max_duration_seconds
+        or not limits.max_output_units
+    ):
+        raise usage_error("temporarily_unavailable", feature=PODCAST_CLIP_FEATURE)
+    return limits
+
+
 def resolve_asr_route(config: "Settings", feature: AsrFeature) -> AsrRoute | None:
     profile = config.ASR_PROFILES.by_feature.get(feature)
-    if profile is None or (
-        feature == "clip" and config.USAGE_ENFORCEMENT != "self_hosted"
-    ):
+    if profile is None:
         return None
     resolve = _ROUTES[feature].get(profile.provider)
-    return resolve(config, profile, feature) if resolve else None
+    route = resolve(config, profile, feature) if resolve else None
+    if route and feature == "clip" and config.USAGE_ENFORCEMENT != "self_hosted":
+        from app.services.core.observability import ApplicationError
+        from app.services.usage.runtime import get_usage_runtime
+
+        try:
+            hosted_clip_limits(get_usage_runtime(), route)
+        except ApplicationError:
+            return None
+    return route

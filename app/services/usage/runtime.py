@@ -42,6 +42,7 @@ FEATURE_SETTINGS = {
     "paid_speech": "USAGE_PAID_SPEECH_ENABLED",
     "audio_transcription": "USAGE_AUDIO_TRANSCRIPTION_ENABLED",
     "publisher_transcription": "USAGE_AUDIO_TRANSCRIPTION_ENABLED",
+    "podcast_clip": "USAGE_AUDIO_TRANSCRIPTION_ENABLED",
     "realtime_conversation": "USAGE_REALTIME_CONVERSATION_ENABLED",
     "ocr": "USAGE_OCR_ENABLED",
     "realtime_captions": "USAGE_REALTIME_CAPTIONS_ENABLED",

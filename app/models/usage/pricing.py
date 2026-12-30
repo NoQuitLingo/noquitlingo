@@ -15,6 +15,8 @@ from pydantic import (
     model_validator,
 )
 
+from app.asr_config import FUN_ASR_FLASH, FUN_ASR_REALTIME_MODELS
+
 MAX_I64 = 2**63 - 1
 FUN_ASR_PUBLISHER_USAGE_CONTRACT = "fun_asr_publisher_duration_v1"
 CHAT_USAGE_CONTRACTS = frozenset(
@@ -161,7 +163,7 @@ class OffPeakRates(FileModel):
 class PriceProfile(FileModel):
     id: Identifier
     revision: Identifier
-    feature: Feature
+    feature: Feature | Literal["podcast_clip"]
     status: Literal[
         "unresolved",
         "reference",
@@ -207,14 +209,26 @@ class PriceProfile(FileModel):
         )
 
     @property
-    def is_fun_asr_caption_tariff(self) -> bool:
+    def is_fun_asr_pcm_tariff(self) -> bool:
+        binding = self.binding
+        models = FUN_ASR_REALTIME_MODELS.get(binding.region, ())
+        if self.feature == "podcast_clip":
+            route = (
+                binding.provider == "aliyun"
+                and binding.protocol == "short_audio"
+                and binding.region in FUN_ASR_REALTIME_MODELS
+                and binding.requested_model == FUN_ASR_FLASH
+            )
+        else:
+            route = (
+                self.feature == "realtime_captions"
+                and binding.provider == "fun_asr"
+                and binding.protocol == "live_session"
+                and binding.requested_model in models
+            )
         return (
-            self.feature == "realtime_captions"
+            route
             and self.usage_contract == "pcm16_duration_v1"
-            and self.binding.provider == "fun_asr"
-            and self.binding.protocol == "live_session"
-            and self.binding.region == "ap-southeast-1"
-            and self.binding.requested_model == "fun-asr-realtime"
             and self.billing_entity == "task"
             and len(self.meters) == 1
             and self.meters[0].name == "audio_seconds"
@@ -262,7 +276,7 @@ class PriceProfile(FileModel):
                 and self.billing_entity in {"request", "response"}
                 and {meter.name for meter in self.meters} == CHAT_TOKEN_METERS
             )
-            if not (chat or self.is_publisher_tariff or self.is_fun_asr_caption_tariff):
+            if not (chat or self.is_publisher_tariff or self.is_fun_asr_pcm_tariff):
                 raise ValueError("unsupported fixed estimate contract")
             if (
                 self.binding.account_ref.lower() == "unbound"
@@ -287,7 +301,11 @@ class PriceProfile(FileModel):
                 "offered tariffs require resolved rates and quantity rules"
             )
         if self.status == "beta_estimate":
-            if not self.is_fun_asr_caption_tariff:
+            if (
+                self.feature != "realtime_captions"
+                or self.binding.region != "ap-southeast-1"
+                or not self.is_fun_asr_pcm_tariff
+            ):
                 raise ValueError("beta estimate is only for Singapore Fun-ASR captions")
             if (
                 self.effective_from is None
@@ -429,7 +447,9 @@ class UsagePolicy(FileModel):
     id: Identifier = "free_v1"
     version: Identifier
     budgets: BudgetLimits
-    features: dict[Feature | Literal["publisher_transcription"], FeatureLimits]
+    features: dict[
+        Feature | Literal["publisher_transcription", "podcast_clip"], FeatureLimits
+    ]
     capacity: CapacityPolicy | None = None
     text_routes: tuple[Literal["primary", "fallback"], ...] | None = Field(
         default=None, min_length=1, max_length=2

@@ -37,14 +37,15 @@ external API cost is explicitly zero. Resource limits still apply. The status
 field and policy allowlist do not bypass backend credentials, feature switches,
 account eligibility, or atomic reservations.
 
-For text chat, Fun-ASR publisher URLs and Singapore Fun-ASR captions, operators may choose
+For text chat, Fun-ASR publisher URLs, Podcast Clip and Fun-ASR captions, operators may choose
 `status: "fixed_estimate"` in the private catalog. Bind the actual account,
 endpoint, protocol and model, set `effective_from` (optionally `effective_until`),
 leave `rules_verified` and `max_work_verified` false, omit `off_peak` and specify
 positive rates for **every** required meter. For chat and publisher URLs,
 unknown increments and minima may stay null: price the normalized tokens or
-billed seconds directly. Allowlist the ID under `text_ai`, `publisher_transcription`
-or `realtime_captions` respectively, never under the general upload allowance.
+billed seconds directly. Allowlist the ID under `text_ai`, `publisher_transcription`,
+`podcast_clip` or `realtime_captions` respectively, never under the general upload
+allowance.
 
 The app checks spent amounts plus outstanding holds plus the new reservation
 against all four budgets. It reserves before submission and replaces the hold
@@ -53,9 +54,11 @@ hold. An estimated price does not make a provider receipt an estimate, or
 promise that the vendor's invoice will match. Older backends cannot read this
 status, including in historical snapshots.
 
-For Singapore `fun-asr-realtime` captions and dictation, specify an explicit
-increment and minimum for the decimal `audio_seconds` meter. Cost is estimated
-from submitted PCM; only actual audio duration counts toward the time quota.
+For Clip, captions and dictation in Beijing or Singapore, specify an explicit
+increment and minimum for the decimal `audio_seconds` meter. The task uses
+`pcm16_duration_v1`; cost is estimated from submitted PCM. Bind the exact
+regional model, not a presumed equivalent alias. Captions and dictation share
+one time quota; Clip has its own action quota and a single short-audio attempt.
 Existing `beta_estimate` profiles still require and honor their end date.
 To remove that deadline, switch to `fixed_estimate` and omit `effective_until`.
 Install a compatible reader before activating open-ended FX or fixed captions;

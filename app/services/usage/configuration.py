@@ -104,6 +104,14 @@ def load_configuration_files(
                 raise ConfigurationError(
                     "publisher transcription requires a task duration receipt"
                 )
+            if feature == "podcast_clip" and (
+                not profile.is_fun_asr_pcm_tariff
+                or limits.unit != "actions"
+                or limits.max_attempts_per_operation != 1
+            ):
+                raise ConfigurationError(
+                    "Clip requires one short audio task per action"
+                )
             if not profile.offerable:
                 raise ConfigurationError(
                     f"{feature}: reference/unresolved/test profile cannot be offered"
@@ -129,6 +137,7 @@ def load_configuration_files(
                 "realtime_conversation",
                 "realtime_captions",
                 "publisher_transcription",
+                "podcast_clip",
                 "interactive_speech",
             }:
                 if not limits.max_duration_seconds:
@@ -154,6 +163,7 @@ def validate_activation(
     for feature, limits in config.policy.features.items():
         expected_unit = {
             "text_ai": "actions",
+            "podcast_clip": "actions",
             "paid_speech": "characters",
             "interactive_speech": "characters",
             "ocr": "pages",

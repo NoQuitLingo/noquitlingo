@@ -28,7 +28,7 @@ switch and the intended feature switches. Existing provider settings remain
 additional requirements. Each paid feature needs an exact provider binding, an
 eligible tariff, valid FX, bounded work, product allowances, rate and capacity
 limits, and all four USD budgets. An operator can select `fixed_estimate` for
-supported text, publisher-URL transcription and Singapore Fun-ASR captions
+supported text, publisher-URL transcription, Podcast Clip and Fun-ASR captions
 without vendor invoice verification. This caps admission at internal prices,
 not the vendor's final invoice. Omit `effective_until` on fixed estimates and
 manually maintained FX rates to keep them in force until replaced. Explicit
@@ -37,6 +37,16 @@ Reference prices and unset budgets do not authorize production traffic.
 Non-text paid features start disabled. Static paths require a restart or recreate.
 Versioned bundles can change in place as described below. Neither mode requires
 a client-side usage preflight.
+
+For hosted Podcast Clip, enable audio transcription and allowlist an exact
+`aliyun` / `short_audio` / `fun-asr-flash-2026-06-15` binding. The separate
+`podcast_clip` counter uses actions, one attempt per capture, voice capacity and
+the same spending budgets. The input bounds are prepared PCM milliseconds
+(`max_input_units`) and seconds (`max_duration_seconds`); `max_output_units`
+counts UTF-8 transcript bytes. Do not equate the playback window with submitted
+audio. Retries carry the frozen capture ID. A proven pre-dispatch refusal
+releases the action but not the rate-limit start; an ambiguous provider
+outcome keeps its holds. Reviewing a saved clip requires no submission.
 
 New company-funded work also requires an active account with a verified email.
 The eligibility check is implemented independently of email delivery. Account

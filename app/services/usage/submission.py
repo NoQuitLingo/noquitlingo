@@ -53,24 +53,51 @@ async def admitted_attempt(
     context=None,
     runtime=None,
     timeout_seconds=None,
+    voice=False,
+    authorize=None,
 ):
     runtime = runtime or get_usage_runtime()
     if not runtime.hosted:
+        if authorize is not None:
+            await authorize()
         yield None
         return
     profile, _limits = runtime.profile(
         feature, provider=provider, endpoint=endpoint, protocol=protocol, model=model
     )
-    context = context or await runtime.context(feature)
-    attempt = await runtime.reserve(
-        context, profile, quantities, product_units=product_units
-    )
-    try:
+    attempt = submission = None
+
+    async def claim():
+        nonlocal attempt
+        owner = context or await runtime.context(feature, voice=voice)
+        attempt = await runtime.reserve(
+            owner, profile, quantities, product_units=product_units
+        )
+
+    async def start():
+        nonlocal submission
         await runtime.service.start(attempt.id, timeout_seconds=timeout_seconds)
+        submission = Submission(runtime, attempt)
+
+    try:
+        # Let each short SQL phase finish on cancellation so its committed hold
+        # is known. Never shield consent checks or the provider call itself.
+        await durable_cleanup(claim())
+        if authorize is not None:
+            await authorize()
+        await durable_cleanup(start())
+        if authorize is not None:
+            # Starting the attempt awaited SQL. Recheck at handoff as well.
+            await authorize()
     except BaseException:
-        await durable_cleanup(runtime.service.cancel_unsubmitted(attempt.id))
+        if attempt is not None:
+            # No adapter has received control, even if start already committed.
+            await durable_cleanup(
+                runtime.service.cancel_unsubmitted(
+                    attempt.id, before_handoff=submission is not None
+                )
+            )
         raise
-    submission = Submission(runtime, attempt)
     try:
         yield submission
     finally:
