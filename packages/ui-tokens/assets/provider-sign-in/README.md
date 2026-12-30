@@ -2,7 +2,7 @@
 
 These assets are for the sign-in screen. Provider marks and fonts belong only on their respective buttons.
 
-- `brandColors.ts`: provider palettes. Web and Mobile use the provider label colors on the same themed surface as email and account creation. In light mode the Apple mark uses its matching white background. For Apple in light mode, Web uses a hairline in the same border color as the other methods and iOS uses a black native hairline. Android uses the Google outline color and a 1 dp border for all four actions in both themes.
+- `brandColors.ts`: provider palettes. On Android and Web, Email uses the same black or white label as Apple. On iOS, Email keeps the theme’s primary text color. The envelope icon stays theme-colored on all platforms. In light mode the Apple mark uses its matching white background. For Apple in light mode, Web uses a hairline in the same border color as the other methods and iOS uses a black native hairline. Android uses the Google outline color and a 1 dp border for all four actions in both themes.
 - `google.png`: the unmodified multicolor G supplied by Google’s [Sign in with Google branding guidance](https://developers.google.com/identity/branding-guidelines). Do not recolor or distort it.
 - `GoogleSans.ttf`: the Google Sans Medium Latin subset from Google Fonts. See the [Open Font License](GoogleSans-OFL.txt). Other scripts can fall back to the platform font.
 - `apple-on-black.png` and `apple-on-white.png`: the white-on-black and black-on-white marks returned by Apple’s [Sign in with Apple button image API](https://developer.apple.com/documentation/signinwithapple/displaying-sign-in-with-apple-buttons-on-the-web), requested with `type=logo-only` for Web and Android.

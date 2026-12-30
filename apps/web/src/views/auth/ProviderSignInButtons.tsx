@@ -6,8 +6,8 @@ import google from "../../../../../packages/ui-tokens/assets/provider-sign-in/go
 import appleLight from "../../../../../packages/ui-tokens/assets/provider-sign-in/apple-on-white.png";
 import appleDark from "../../../../../packages/ui-tokens/assets/provider-sign-in/apple-white-transparent.png";
 import {
-  appleOnBlackColors,
   appleOnWhiteColors,
+  monochromeSignInText,
   providerBrandColors,
 } from "../../../../../packages/ui-tokens/assets/provider-sign-in/brandColors";
 import { useWebTheme } from "../../theme/webThemeContext";
@@ -38,7 +38,7 @@ export function SignInMethods({
   const { t } = useI18n();
   const { colorScheme } = useWebTheme();
   const light = colorScheme === "light";
-  const appleColors = light ? appleOnWhiteColors : appleOnBlackColors;
+  const monochromeText = monochromeSignInText[colorScheme];
   const notice = provider?.mayCreateAccount ? <SignupLegalNotice /> : null;
 
   return (
@@ -70,9 +70,11 @@ export function SignInMethods({
             disabled={disabled}
             className="sign-in-action sign-in-method"
             style={{
-              color: appleColors.text,
+              color: monochromeText,
               borderWidth: light ? 0.5 : undefined,
-              backgroundColor: light ? appleColors.background : undefined,
+              backgroundColor: light
+                ? appleOnWhiteColors.background
+                : undefined,
             }}
           >
             <img
@@ -99,7 +101,7 @@ export function SignInMethods({
             disabled={disabled}
           >
             <Mail aria-hidden="true" size={21} />
-            <span>
+            <span style={{ color: monochromeText }}>
               {t(
                 signup
                   ? "auth:login.actions.continueEmail"

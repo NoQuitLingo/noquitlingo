@@ -152,7 +152,9 @@ export function SignInMethodButton({
             actionStyles.label,
             leadingIcon && styles.centeredLabel,
             method === "google" && actionStyles.googleLabel,
-            method === "apple" && actionStyles.appleLabel,
+            (method === "apple" ||
+              (method === "email" && Platform.OS === "android")) &&
+              actionStyles.monochromeLabel,
             method === "google" && googleFontReady && styles.googleFont,
           ]}
         >

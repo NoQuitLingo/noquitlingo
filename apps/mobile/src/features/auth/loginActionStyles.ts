@@ -1,7 +1,7 @@
 import { Platform, StyleSheet } from "react-native";
 import {
-  appleOnBlackColors,
   appleOnWhiteColors,
+  monochromeSignInText,
   providerBrandColors,
 } from "../../../../../packages/ui-tokens/assets/provider-sign-in/brandColors";
 import { createThemedStyles } from "../../theme/mobileTheme";
@@ -40,11 +40,6 @@ export const loginActionStyles = createThemedStyles(
       borderColor: appleOnWhiteColors.text,
       borderWidth: StyleSheet.hairlineWidth,
     },
-    appleLabel: {
-      color:
-        colorScheme === "light"
-          ? appleOnWhiteColors.text
-          : appleOnBlackColors.text,
-    },
+    monochromeLabel: { color: monochromeSignInText[colorScheme] },
   }),
 );
