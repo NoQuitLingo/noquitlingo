@@ -1429,9 +1429,13 @@ describe("MobilePdfReaderView", () => {
       name: "PDF highlights",
     });
     expect(highlightsSidebar).toBeVisible();
-    expect(highlightsSidebar).toHaveClass("top-[3.25rem]");
-    expect(highlightsSidebar).not.toHaveClass("top-0");
-    expect(screen.getByText("Page 1")).toBeVisible();
+    expect(highlightsSidebar).toHaveClass(
+      "top-[var(--reader-chrome-height,0px)]",
+    );
+    const panel = within(highlightsSidebar);
+    expect(panel.getByRole("heading", { name: "Highlights" })).toBeVisible();
+    expect(panel.getByText("1 saved")).toBeVisible();
+    expect(panel.getByRole("heading", { name: "Page 1" })).toBeVisible();
     expect(screen.getByText("existing highlight")).toBeVisible();
 
     fireEvent.click(
@@ -1463,7 +1467,7 @@ describe("MobilePdfReaderView", () => {
     const deleteButton = screen.getByRole("button", {
       name: "Delete highlight 41",
     });
-    expect(deleteButton.querySelector(".lucide-x")).not.toBeNull();
+    expect(deleteButton.querySelector(".lucide-trash-2")).not.toBeNull();
     fireEvent.click(deleteButton);
     expect(annotationMocks.deleteContentAnnotation).not.toHaveBeenCalled();
     confirmHighlightDeletion("existing highlight");
@@ -1477,6 +1481,9 @@ describe("MobilePdfReaderView", () => {
     await waitFor(() =>
       expect(document.querySelector("[data-pdf-selection-menu]")).toBeNull(),
     );
+    expect(await panel.findByText("0 saved")).toBeVisible();
+    fireEvent.click(panel.getByRole("button", { name: "Close highlights" }));
+    expect(highlightsSidebar).not.toBeInTheDocument();
   });
 
   it("retains the failed highlight and removes only the committed highlight when drawer deletes overlap", async () => {

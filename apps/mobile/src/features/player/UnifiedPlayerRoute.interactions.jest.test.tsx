@@ -1528,6 +1528,7 @@ it("reveals replay text and timestamps together and resumes follow when Mark sta
   });
   expect(mockSeek).toHaveBeenCalledWith(0, "replay");
   expect(mockResume).toHaveBeenCalled();
+  expect(screen.queryByText(/Replay \d+ of \d+|context revealed/i)).toBeNull();
   expect(screen.getByText("0s")).toBeVisible();
   expect(screen.getByText("10s")).toBeVisible();
   expect(screen.getByText("listening")).toBeVisible();

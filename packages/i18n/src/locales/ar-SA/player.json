@@ -116,8 +116,6 @@
   },
   "notices": {
     "selectionAdded": "تمت إضافة التحديد إلى قائمة انتظار المراجعة.",
-    "replayProgress": "الإعادة {{current}} من {{total}}",
-    "contextRevealed": "تم إظهار السياق",
     "clipMarked": "تم وضع علامة Clip",
     "clipRemoved": "تمت إزالة علامة Clip",
     "markedKnown": "وُضعت علامة «معروفة» على «{{word}}»",

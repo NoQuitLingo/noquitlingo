@@ -104,6 +104,25 @@ describe("NativeNoticeHost", () => {
     expect(screen.queryByText("Saved")).toBeNull();
   });
 
+  it("centers wrapped feedback without adding an action or close button", () => {
+    const message = "Hints unavailable. Highlights unchanged.";
+    render(<NativeNoticeHost />);
+    act(() =>
+      showNativeNotice({
+        message,
+        tone: "warning",
+        layout: "centered",
+        durationMs: 6000,
+      }),
+    );
+
+    const [noticeText] = screen.getAllByRole("text", { name: message });
+    expect(noticeText).toHaveStyle({ textAlign: "center" });
+    expect(screen.getByRole("button")).toHaveAccessibleName(message);
+    act(() => jest.advanceTimersByTime(6000));
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
   it("keeps default notices readable for 4.5 seconds", () => {
     render(<NativeNoticeHost />);
     act(() => showNativeNotice({ message: "Audio unavailable" }));

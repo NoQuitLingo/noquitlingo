@@ -254,7 +254,7 @@
     "explainFailed": "Não foi possível explicar. Os resultados do dicionário continuam disponíveis.",
     "briefExplainFailed": "Não foi possível gerar uma explicação com IA",
     "detailExplainFailed": "Não foi possível gerar a explicação detalhada",
-    "sourceFailed": "Alguns dicionários não carregaram. Os outros resultados continuam disponíveis.",
+    "sourceFailed": "Alguns dicionários não carregaram.",
     "noLocal": "Nenhum dicionário local disponível. Vincule uma pasta de dicionários nas Configurações.",
     "noMatch": "Nenhuma correspondência para esta expressão.",
     "open": "Consultar uma palavra ou expressão",

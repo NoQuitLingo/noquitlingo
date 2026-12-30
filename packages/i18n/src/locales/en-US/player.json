@@ -112,8 +112,6 @@
   },
   "notices": {
     "selectionAdded": "Added selection to review queue.",
-    "replayProgress": "Replay {{current}} of {{total}}",
-    "contextRevealed": "context revealed",
     "clipMarked": "Clip marked",
     "clipRemoved": "Clip marker removed",
     "markedKnown": "Marked “{{word}}” as known",

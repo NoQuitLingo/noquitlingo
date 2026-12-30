@@ -112,8 +112,6 @@
   },
   "notices": {
     "selectionAdded": "Auswahl zur Wiederholungswarteschlange hinzugefügt.",
-    "replayProgress": "Wiederholung {{current}} von {{total}}",
-    "contextRevealed": "Kontext eingeblendet",
     "clipMarked": "Clip markiert",
     "clipRemoved": "Clip-Markierung entfernt",
     "markedKnown": "„{{word}}“ als bekannt markiert",

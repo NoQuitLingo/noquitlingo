@@ -244,7 +244,7 @@
     "explainFailed": "Die Erklärung konnte nicht erstellt werden. Die Wörterbuchergebnisse bleiben verfügbar.",
     "briefExplainFailed": "KI-Erklärung konnte nicht erstellt werden",
     "detailExplainFailed": "Ausführliche Erklärung konnte nicht erstellt werden",
-    "sourceFailed": "Einige Wörterbücher konnten nicht geladen werden. Andere Ergebnisse bleiben verfügbar.",
+    "sourceFailed": "Einige Wörterbücher konnten nicht geladen werden.",
     "noLocal": "Keine lokalen Wörterbücher verfügbar. Verknüpfe in den Einstellungen einen Wörterbuchordner.",
     "noMatch": "Kein Treffer für diesen Ausdruck.",
     "open": "Ein Wort oder einen Ausdruck nachschlagen",

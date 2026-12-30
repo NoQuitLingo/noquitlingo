@@ -111,8 +111,6 @@
   },
   "notices": {
     "selectionAdded": "選択範囲を復習キューに追加しました。",
-    "replayProgress": "{{total}} 回中 {{current}} 回目の再生",
-    "contextRevealed": "文脈を表示しました",
     "clipMarked": "Clip をマークしました",
     "clipRemoved": "Clip マーカーを削除しました",
     "markedKnown": "「{{word}}」を既知にしました",

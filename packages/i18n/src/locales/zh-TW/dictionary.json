@@ -234,7 +234,7 @@
     "explainFailed": "暫時無法講解。詞典結果仍可查看。",
     "briefExplainFailed": "暫時無法產生 AI 解說",
     "detailExplainFailed": "暫時無法產生詳細解說",
-    "sourceFailed": "部分詞典載入失敗。其他結果仍可查看。",
+    "sourceFailed": "部分詞典載入失敗。",
     "noLocal": "沒有可用的本機詞典。請在設定中連結詞典資料夾。",
     "noMatch": "找不到此表達的相符結果。",
     "open": "查詢單字或表達",

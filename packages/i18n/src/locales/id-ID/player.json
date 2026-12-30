@@ -111,8 +111,6 @@
   },
   "notices": {
     "selectionAdded": "Pilihan ditambahkan ke antrean ulasan.",
-    "replayProgress": "Putar ulang {{current}} dari {{total}}",
-    "contextRevealed": "konteks ditampilkan",
     "clipMarked": "Clip ditandai",
     "clipRemoved": "Penanda Clip dihapus",
     "markedKnown": "“{{word}}” ditandai sudah diketahui",

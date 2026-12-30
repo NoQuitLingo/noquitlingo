@@ -112,8 +112,6 @@
   },
   "notices": {
     "selectionAdded": "已將所選內容加入複習佇列。",
-    "replayProgress": "第 {{current}} 次重播，共 {{total}} 次",
-    "contextRevealed": "已顯示語境",
     "clipMarked": "已標記 Clip",
     "clipRemoved": "已移除 Clip 標記",
     "markedKnown": "已將“{{word}}”標記為已掌握",

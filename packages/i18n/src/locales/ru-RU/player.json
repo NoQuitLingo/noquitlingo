@@ -114,8 +114,6 @@
   },
   "notices": {
     "selectionAdded": "Выбранное добавлено в очередь повторения.",
-    "replayProgress": "Повтор {{current}} из {{total}}",
-    "contextRevealed": "контекст показан",
     "clipMarked": "Метка Clip добавлена",
     "clipRemoved": "Метка Clip удалена",
     "markedKnown": "«{{word}}» отмечено как знакомое",

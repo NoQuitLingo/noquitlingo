@@ -65,6 +65,9 @@ export function NativeNoticeCard({
       style={[
         themedStyles.message,
         isCompact || notice.action ? themedStyles.inverseMessage : null,
+        isCompact && notice.layout === "centered"
+          ? themedStyles.centeredMessage
+          : null,
       ]}
     >
       {notice.title ? (
@@ -403,6 +406,9 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     fontSize: 14,
     lineHeight: 22,
     minWidth: 0,
+  },
+  centeredMessage: {
+    textAlign: "center",
   },
   inverseMessage: {
     color: colors.text.inverse,

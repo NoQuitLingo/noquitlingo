@@ -234,7 +234,7 @@
     "explainFailed": "Không thể tạo giải thích. Kết quả từ điển vẫn có sẵn.",
     "briefExplainFailed": "Không tạo được lời giải thích bằng AI",
     "detailExplainFailed": "Không tạo được lời giải thích chi tiết",
-    "sourceFailed": "Không tải được một số từ điển. Các kết quả khác vẫn có sẵn.",
+    "sourceFailed": "Không tải được một số từ điển.",
     "noLocal": "Không có từ điển trên thiết bị. Hãy liên kết thư mục từ điển trong Cài đặt.",
     "noMatch": "Không có kết quả khớp với cách diễn đạt này.",
     "open": "Tra cứu từ hoặc cách diễn đạt",

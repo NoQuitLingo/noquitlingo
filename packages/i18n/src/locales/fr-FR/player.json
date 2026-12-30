@@ -113,8 +113,6 @@
   },
   "notices": {
     "selectionAdded": "Sélection ajoutée à la file de révision.",
-    "replayProgress": "Relecture {{current}} sur {{total}}",
-    "contextRevealed": "contexte affiché",
     "clipMarked": "Clip marqué",
     "clipRemoved": "Marqueur de Clip supprimé",
     "markedKnown": "« {{word}} » marqué comme connu",

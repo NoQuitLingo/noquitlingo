@@ -111,8 +111,6 @@
   },
   "notices": {
     "selectionAdded": "Đã thêm phần đã chọn vào hàng đợi ôn tập.",
-    "replayProgress": "Lần phát lại {{current}}/{{total}}",
-    "contextRevealed": "đã hiện ngữ cảnh",
     "clipMarked": "Đã đánh dấu Clip",
     "clipRemoved": "Đã xóa dấu Clip",
     "markedKnown": "Đã đánh dấu “{{word}}” là đã biết",

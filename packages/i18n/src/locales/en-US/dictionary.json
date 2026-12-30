@@ -244,7 +244,7 @@
     "explainFailed": "We couldn't explain this. Your dictionary results are still available.",
     "briefExplainFailed": "Couldn’t generate an AI explanation",
     "detailExplainFailed": "Couldn’t generate the detailed explanation",
-    "sourceFailed": "Some dictionaries couldn't load. Other results are still available.",
+    "sourceFailed": "Some dictionaries couldn't load.",
     "noLocal": "No local dictionaries are available. Link a dictionary folder in Settings.",
     "noMatch": "No match for this expression.",
     "open": "Look up a word or expression",

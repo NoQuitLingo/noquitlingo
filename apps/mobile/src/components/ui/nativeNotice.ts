@@ -13,8 +13,8 @@ export interface NativeNoticeOptions {
   durationMs?: number;
   dedupeKey?: string;
   placement?: "top" | "bottom";
-  /** Give this notice more horizontal room without shrinking its text. */
-  layout?: "wide";
+  /** Give compact notices more horizontal room or center wrapped lines. */
+  layout?: "wide" | "centered";
   /** Actionable feedback defaults to indefinite; a positive durationMs opts into a timeout. */
   action?: {
     label: NativeNoticeText;

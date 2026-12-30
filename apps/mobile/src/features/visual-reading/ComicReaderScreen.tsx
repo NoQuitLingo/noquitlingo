@@ -260,11 +260,13 @@ const styles = createThemedStyles(({ colors, shadows }) => ({
     borderColor: colors.border.default,
     backgroundColor: colors.surface.card,
   },
-  androidReaderToolsPanel: {
+  comicToolsPopover: {
     ...shadows.float,
     width: "92%",
-    maxWidth: 224,
     marginEnd: spacingTokens.md,
+  },
+  androidReaderToolsPanel: {
+    maxWidth: 224,
     gap: 0,
     paddingHorizontal: spacingTokens.sm,
     paddingVertical: spacingTokens.xs,
@@ -880,8 +882,8 @@ function VisualPageReaderScreen({
   const [measuredHeight, setMeasuredHeight] = useState(0);
   const [controlsVisible, setControlsVisible] = useState(false);
   const [showReaderTools, setShowReaderTools] = useState(false);
-  const isAndroidComicReader =
-    config.sourceType === "comic" && Platform.OS === "android";
+  const isComicReader = config.sourceType === "comic";
+  const isAndroidComicReader = isComicReader && Platform.OS === "android";
   const ReaderSegments = isAndroidComicReader
     ? (AndroidComicReaderSegments ?? ReaderSegmentedControl)
     : ReaderSegmentedControl;
@@ -947,7 +949,7 @@ function VisualPageReaderScreen({
   // Keep the page, zoom bounds and OCR in the same physical pane. The
   // lateral status strip can move without changing the window dimensions.
   const bounded = useBoundedViewport();
-  const floatingComicControls = bounded && config.sourceType === "comic";
+  const floatingComicControls = bounded && isComicReader;
   // Comic chrome overlays the page. Compute both extents from one frame
   // instead of restoring the new width against the previous pane's height.
   const fullPane =
@@ -2449,9 +2451,8 @@ function VisualPageReaderScreen({
     );
   };
 
-  // Keep the artwork and OCR hit targets fixed. Space between floating
-  // controls belongs to the reader, not to a full-width opaque toolbar.
-  const showAndroidToolsPopover = isAndroidComicReader && showReaderTools;
+  // Paint only the header row, never the space beside the comic popover.
+  const showComicHeaderBar = isComicReader && !floatingComicControls;
   const floatingButton = floatingComicControls
     ? themedStyles.readerFloatingButton
     : undefined;
@@ -2491,11 +2492,8 @@ function VisualPageReaderScreen({
         </View>
       ) : controlsVisible ? (
         <View
-          className={
-            showAndroidToolsPopover || floatingComicControls
-              ? undefined
-              : headerSurfaceClass
-          }
+          testID="comic-reader-header"
+          className={isComicReader ? undefined : headerSurfaceClass}
           pointerEvents={
             showReaderTools || floatingComicControls ? "box-none" : "auto"
           }
@@ -2503,10 +2501,10 @@ function VisualPageReaderScreen({
             themedStyles.readerHeader,
             floatingComicControls
               ? { paddingTop: insets.top + 6, ...getSafeSidePadding(insets, 4) }
-              : !showAndroidToolsPopover && headerSurfaceStyle,
+              : !isComicReader && headerSurfaceStyle,
             // Comic tools overlay the existing viewport rather than resizing
             // a page (and therefore changing fit or the scroll position).
-            (config.sourceType === "comic" || !showReaderTools) && {
+            (isComicReader || !showReaderTools) && {
               position: "absolute",
               top: 0,
               left: 0,
@@ -2516,14 +2514,14 @@ function VisualPageReaderScreen({
         >
           <View
             className={
-              showAndroidToolsPopover
+              showComicHeaderBar
                 ? `flex-row items-center justify-between gap-3 ${headerSurfaceClass}`
                 : "flex-row items-center justify-between gap-3"
             }
             pointerEvents={
               showReaderTools || floatingComicControls ? "box-none" : "auto"
             }
-            style={showAndroidToolsPopover ? headerSurfaceStyle : undefined}
+            style={showComicHeaderBar ? headerSurfaceStyle : undefined}
           >
             <View style={floatingButton}>
               <CompactHeaderButton
@@ -2566,7 +2564,8 @@ function VisualPageReaderScreen({
             <View
               style={[
                 themedStyles.readerToolsPanel,
-                showAndroidToolsPopover && themedStyles.androidReaderToolsPanel,
+                isComicReader && themedStyles.comicToolsPopover,
+                isAndroidComicReader && themedStyles.androidReaderToolsPanel,
               ]}
               testID="comic-reader-tools-panel"
             >

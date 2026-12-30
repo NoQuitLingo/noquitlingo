@@ -234,7 +234,7 @@
     "explainFailed": "暂时无法讲解。词典结果仍可查看。",
     "briefExplainFailed": "暂时无法生成 AI 解释",
     "detailExplainFailed": "暂时无法生成详细解释",
-    "sourceFailed": "部分词典加载失败。其他结果仍可查看。",
+    "sourceFailed": "部分词典加载失败。",
     "noLocal": "没有可用的本地词典。请在设置中关联词典文件夹。",
     "noMatch": "未找到此表达的匹配结果。",
     "open": "查询单词或表达",

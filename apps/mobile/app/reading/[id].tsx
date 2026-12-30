@@ -2564,19 +2564,12 @@ function ReadyReadingScreen({
     paused:
       (!preparingResume && isReaderScrolling) ||
       (!stageProseResume && shouldSuppressAnchorReportForRestore(restorePhase)),
-    onFailure: (retry) => {
-      const admitted = authService.captureLocalAdmissionGuard();
+    onFailure: () => {
       wordWiseNoticeRef.current = showNativeNotice({
         message: t("reading:wordWise.failed"),
         tone: "warning",
+        layout: "centered",
         durationMs: 6000,
-        action: {
-          label: t("common:actions.retry"),
-          showLabel: true,
-          onPress: () => {
-            if (admitted()) retry();
-          },
-        },
       });
     },
     onUsageDenied: (error, automatic) => {

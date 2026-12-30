@@ -111,8 +111,6 @@
   },
   "notices": {
     "selectionAdded": "เพิ่มข้อความที่เลือกลงในคิวทบทวนแล้ว",
-    "replayProgress": "เล่นซ้ำครั้งที่ {{current}} จาก {{total}}",
-    "contextRevealed": "แสดงบริบทแล้ว",
     "clipMarked": "ทำเครื่องหมาย Clip แล้ว",
     "clipRemoved": "นำเครื่องหมาย Clip ออกแล้ว",
     "markedKnown": "ทำเครื่องหมายว่า “{{word}}” รู้แล้ว",

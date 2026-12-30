@@ -1,6 +1,6 @@
 import React from "react";
 import type { SegmentedControlProps } from "@expo/ui/community/segmented-control";
-import { Platform, StyleSheet } from "react-native";
+import { Platform, StyleSheet, type ViewStyle } from "react-native";
 import { createCurrentActivityTestProbe } from "@noquitlingo/shared/current-activity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryClientProvider } from "@tanstack/react-query";
@@ -1176,6 +1176,17 @@ describe("ComicReaderScreen OCR", () => {
         screen.getByLabelText("Open reading settings").props.accessibilityState
           .expanded,
       ).toBe(true);
+      const header = screen.getByTestId("comic-reader-header");
+      const headerStyle = StyleSheet.flatten<ViewStyle>(header.props.style);
+      const panelStyle = StyleSheet.flatten<ViewStyle>(
+        screen.getByTestId("comic-reader-tools-panel").props.style,
+      );
+      expect(headerStyle.position).toBe("absolute");
+      expect(headerStyle.backgroundColor).toBeUndefined();
+      expect(header.props.pointerEvents).toBe("box-none");
+      expect(panelStyle.backgroundColor).toBe(
+        colorTokensByTheme.light.surface.card,
+      );
       expect(screen.queryByTestId("comic-reader-mode")).not.toBeNull();
       expect(screen.queryByTestId("comic-reader-fit")).not.toBeNull();
       const getOption = (name: string) =>

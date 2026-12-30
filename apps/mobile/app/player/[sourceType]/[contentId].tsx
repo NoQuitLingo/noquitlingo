@@ -571,7 +571,6 @@ export default function UnifiedPlayerRoute() {
   const [activeReplayInfo, setActiveReplayInfo] = useState<{
     targetId: string;
     remainingLoops: number;
-    totalLoops: number;
     startSeconds: number;
     endSeconds: number;
   } | null>(null);
@@ -2641,7 +2640,6 @@ export default function UnifiedPlayerRoute() {
       setActiveReplayInfo({
         targetId,
         remainingLoops: totalLoops,
-        totalLoops,
         startSeconds: replayStart,
         endSeconds: replayEnd,
       });
@@ -3514,16 +3512,19 @@ export default function UnifiedPlayerRoute() {
               contentFit="cover"
               style={headerCoverStyle}
             />
-          ) : (
+          ) : isPodcast ? (
             <View
               className="border border-border-default items-center justify-center"
               style={[headerCoverStyle, nativeWindFallbacks.borderDefault]}
             >
-              {isPodcast ? (
-                <Text className="text-text-muted text-[9px] font-bold">P</Text>
-              ) : (
-                <Headphones size={16} color={colors.text.muted} />
-              )}
+              <Text className="text-text-muted text-[9px] font-bold">P</Text>
+            </View>
+          ) : (
+            <View
+              className="items-start"
+              style={themedPlayerRouteStyles.headerBookCover}
+            >
+              <Headphones size={16} color={colors.text.muted} />
             </View>
           )}
           <PodcastEpisodeHeaderTitle
@@ -3772,43 +3773,21 @@ export default function UnifiedPlayerRoute() {
             ) : null
           }
           progress={
-            <>
-              {activeReplayInfo ? (
-                <Text
-                  accessibilityRole="text"
-                  className="mb-2 text-center text-action-info-bg text-[10px] font-bold uppercase"
-                >
-                  {t("player:notices.replayProgress", {
-                    current: formatter.formatNumber(
-                      activeReplayInfo.totalLoops -
-                        activeReplayInfo.remainingLoops +
-                        1,
-                    ),
-                    total: formatter.formatNumber(activeReplayInfo.totalLoops),
-                  })}
-                  {activeReplayInfo.remainingLoops === 1 &&
-                  revealContextOnFinalReplay &&
-                  transcriptVisibility === "mask"
-                    ? ` · ${t("player:notices.contextRevealed")}`
-                    : ""}
-                </Text>
-              ) : null}
-              <PlaybackTimeline
-                elapsed={formatSeconds(currentAudioSeconds)}
-                end={
-                  totalAudioSeconds > 0 ? formatSeconds(totalAudioSeconds) : "—"
-                }
-              >
-                <PlaybackSeekBar
-                  accessibilityLabel={t("player:actions.seekAudio")}
-                  disabled={audioControlsState.seekDisabled}
-                  durationMillis={totalAudioSeconds * 1000}
-                  positionMillis={currentAudioSeconds * 1000}
-                  onSeek={seekFromProgress}
-                  testIDPrefix="intensive-seek-bar"
-                />
-              </PlaybackTimeline>
-            </>
+            <PlaybackTimeline
+              elapsed={formatSeconds(currentAudioSeconds)}
+              end={
+                totalAudioSeconds > 0 ? formatSeconds(totalAudioSeconds) : "—"
+              }
+            >
+              <PlaybackSeekBar
+                accessibilityLabel={t("player:actions.seekAudio")}
+                disabled={audioControlsState.seekDisabled}
+                durationMillis={totalAudioSeconds * 1000}
+                positionMillis={currentAudioSeconds * 1000}
+                onSeek={seekFromProgress}
+                testIDPrefix="intensive-seek-bar"
+              />
+            </PlaybackTimeline>
           }
           transport={
             showAudioControls ? (

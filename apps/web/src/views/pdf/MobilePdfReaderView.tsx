@@ -1758,14 +1758,14 @@ function MobilePdfReaderLifetime({
           role="region"
           aria-label={t("content:pdf.pdfHighlights")}
           data-pdf-highlights-panel="true"
-          className="fixed bottom-0 end-0 top-[3.25rem] z-40 flex w-[min(21rem,86vw)] flex-col border-s border-border-default bg-surface-card/95 shadow-xl backdrop-blur-xl"
+          className="fixed bottom-0 end-0 top-[var(--reader-chrome-height,0px)] z-40 flex w-[min(21rem,86vw)] flex-col border-s border-border-default bg-surface-card shadow-xl"
         >
-          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-default px-4 py-3">
-            <div className="min-w-0">
-              <h2 className="text-xs font-bold uppercase tracking-normal text-text-muted">
+          <div className="flex shrink-0 items-center gap-2 border-b border-border-default px-3 py-1.5">
+            <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 break-words ps-1.5">
+              <h2 className="min-w-0 font-sans text-lg font-semibold leading-6 tracking-normal text-text-primary">
                 {t("content:pdf.highlights")}
               </h2>
-              <p className="mt-1 text-xs font-semibold text-text-secondary">
+              <p className="min-w-0 text-xs font-medium tabular-nums text-text-muted">
                 {t("content:pdf.savedCount", {
                   count: formatter.formatNumber(savedHighlights.length),
                 })}
@@ -1778,12 +1778,12 @@ function MobilePdfReaderLifetime({
                 setPendingDeleteHighlightId(null);
                 setHighlightsOpen(false);
               }}
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border-default bg-surface-canvas/80 text-text-secondary"
+              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-secondary hover:bg-surface-cardHover active:bg-surface-cardHover"
             >
-              <X className="h-4 w-4" />
+              <X aria-hidden="true" className="h-5 w-5" />
             </button>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-y-contain px-3 pb-5 pt-3">
             {!revisionChanged &&
             (annotationRestricted || annotationModel.data.error) ? (
               <PdfAnnotationNotice
@@ -1793,11 +1793,11 @@ function MobilePdfReaderLifetime({
               />
             ) : null}
             {savedHighlightsByPage.length > 0 ? (
-              <div className="space-y-3">
+              <div className="space-y-4">
                 {savedHighlightsByPage.map(
                   ([highlightPageIndex, pageHighlights]) => (
-                    <section key={highlightPageIndex} className="space-y-1.5">
-                      <h3 className="px-1 text-[11px] font-bold uppercase tracking-normal text-text-muted">
+                    <section key={highlightPageIndex}>
+                      <h3 className="mb-1 px-1.5 font-sans text-xs font-semibold tabular-nums tracking-normal text-text-muted">
                         {t("content:pdf.pageNumber", {
                           page: formatter.formatNumber(highlightPageIndex + 1),
                         })}
@@ -1805,35 +1805,38 @@ function MobilePdfReaderLifetime({
                       {pageHighlights.map((highlight) => (
                         <div
                           key={highlight.id}
-                          className="group relative rounded border border-border-default bg-surface-canvas/70 pe-11 transition-colors hover:bg-surface-raisedHover"
+                          className="flex items-center border-b border-border-subtle bg-surface-canvas/40"
                         >
-                          <button
-                            type="button"
-                            aria-label={t("content:pdf.highlightA11y", {
-                              id: highlightLabel(highlight),
-                              page: formatter.formatNumber(
-                                highlight.pageIndex + 1,
-                              ),
-                            })}
-                            onClick={() => {
-                              setPendingDeleteHighlightId(null);
-                              scrollToPage(highlight.pageIndex);
-                            }}
-                            className="flex w-full items-start gap-2 px-2 py-2 text-start text-xs font-semibold text-text-secondary"
-                          >
-                            <span
-                              className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
-                              style={{
-                                backgroundColor: getPdfHighlightSwatch(
-                                  highlight.color,
+                          <div className="min-w-0 flex-1">
+                            <button
+                              type="button"
+                              aria-label={t("content:pdf.highlightA11y", {
+                                id: highlightLabel(highlight),
+                                page: formatter.formatNumber(
+                                  highlight.pageIndex + 1,
                                 ),
+                              })}
+                              onClick={() => {
+                                setPendingDeleteHighlightId(null);
+                                scrollToPage(highlight.pageIndex);
                               }}
-                            />
-                            <span className="block min-w-0 flex-1 line-clamp-2 leading-snug">
-                              {highlight.text}
-                            </span>
-                          </button>
-                          <PdfAnnotationStatus status={highlight.status} />
+                              className="flex min-h-12 w-full items-center gap-2.5 px-1.5 py-2 text-start text-sm leading-5 text-text-primary hover:bg-surface-cardHover active:bg-surface-cardHover"
+                            >
+                              <span
+                                aria-hidden="true"
+                                className="h-2.5 w-2.5 shrink-0 rounded-full ring-1 ring-border-default"
+                                style={{
+                                  backgroundColor: getPdfHighlightSwatch(
+                                    highlight.color,
+                                  ),
+                                }}
+                              />
+                              <span className="line-clamp-3 min-w-0 flex-1 break-words">
+                                <bdi>{highlight.text}</bdi>
+                              </span>
+                            </button>
+                            <PdfAnnotationStatus status={highlight.status} />
+                          </div>
                           {!isReadOnlyMode ? (
                             <button
                               type="button"
@@ -1846,9 +1849,9 @@ function MobilePdfReaderLifetime({
                                 event.stopPropagation();
                                 setPendingDeleteHighlightId(highlight.id);
                               }}
-                              className="absolute end-0 top-0 inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-cardHover hover:text-status-error-fg"
+                              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-md text-text-muted enabled:hover:bg-surface-cardHover enabled:hover:text-status-error-fg enabled:active:bg-surface-cardHover disabled:opacity-50"
                             >
-                              <X aria-hidden="true" className="h-3.5 w-3.5" />
+                              <Trash2 aria-hidden="true" className="h-4 w-4" />
                             </button>
                           ) : null}
                         </div>
@@ -1858,7 +1861,7 @@ function MobilePdfReaderLifetime({
                 )}
               </div>
             ) : (
-              <p className="rounded bg-surface-canvas px-2 py-2 text-xs font-semibold text-text-muted">
+              <p className="p-5 text-center text-sm text-text-muted">
                 {t("content:pdf.noHighlights")}
               </p>
             )}

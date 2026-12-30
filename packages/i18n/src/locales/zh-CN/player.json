@@ -112,8 +112,6 @@
   },
   "notices": {
     "selectionAdded": "已将所选内容加入复习队列。",
-    "replayProgress": "第 {{current}} 次重播，共 {{total}} 次",
-    "contextRevealed": "已显示上下文",
     "clipMarked": "已标记 Clip",
     "clipRemoved": "已移除 Clip 标记",
     "markedKnown": "已将“{{word}}”标记为已掌握",

@@ -112,8 +112,6 @@
   },
   "notices": {
     "selectionAdded": "चयन समीक्षा कतार में जोड़ा गया।",
-    "replayProgress": "रीप्ले {{current}} / {{total}}",
-    "contextRevealed": "संदर्भ दिखाया गया",
     "clipMarked": "Clip चिह्नित की गई",
     "clipRemoved": "Clip चिह्न हटाया गया",
     "markedKnown": "“{{word}}” को ज्ञात चिह्नित किया गया",
