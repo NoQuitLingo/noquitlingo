@@ -181,6 +181,11 @@ class UsageService:
         self.submission_timeout_seconds = submission_timeout_seconds
         self.admission_guard = admission_guard
 
+    def require_current_policy(self) -> None:
+        """Fence new submissions without blocking cleanup or historical receipts."""
+        if self.admission_guard is not None:
+            self.admission_guard()
+
     @asynccontextmanager
     async def _transaction(self, *, admission=False):
         try:
@@ -207,8 +212,8 @@ class UsageService:
                     )
                     # Recheck only after waiting for the ledger lock. Old snapshots
                     # must remain usable for receipts, recovery and release.
-                    if admission and self.admission_guard is not None:
-                        self.admission_guard()
+                    if admission:
+                        self.require_current_policy()
                     yield db, global_subject
         except SQLAlchemyError:
             raise usage_error("temporarily_unavailable") from None
@@ -925,8 +930,7 @@ class UsageService:
                     operation.action_consumed = True
                 # The marker may have moved while eligibility and funding awaited
                 # SQL. Roll back the entire start before handing off to the adapter.
-                if self.admission_guard is not None:
-                    self.admission_guard()
+                self.require_current_policy()
                 return
         # Commit cancellation before surfacing a failed reprice to the owner.
         raise denial
@@ -1020,10 +1024,13 @@ class UsageService:
             publisher_receipt = (
                 attempt.price_snapshot["profile"].get("usage_contract")
                 == FUN_ASR_PUBLISHER_USAGE_CONTRACT
-                and evidence == "provider_reported"
-                and product_units is not None
-                and final
             )
+            # RSS is an admission estimate, never the quota side of a receipt.
+            # A verified invoice may exceed it without exceeding the money hold.
+            if publisher_receipt and (
+                product_units is None or not final or evidence == "estimated"
+            ):
+                raise usage_error("operation_conflict")
             if reconcile:
                 payload = {
                     "quantities": quantities,

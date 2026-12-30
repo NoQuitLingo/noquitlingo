@@ -102,6 +102,8 @@ def configure(
         returned_models=[model],
         protocol=protocol,
     )
+    if provider in {"aliyun", "aliyun_official", "fun_asr"}:
+        profile["binding"]["region"] = "ap-southeast-1"
     if feature == "interactive_speech":
         profile["billing_entity"] = "utterance"
     if provider == "gemini":
@@ -133,7 +135,6 @@ def configure(
             rules_verified=False,
             max_work_verified=False,
         )
-        profile["binding"]["region"] = "ap-southeast-1"
         profile["meters"][0].update(quantity_increment="1", minimum_quantity="1")
     catalog = PriceCatalog.model_validate_json(
         json.dumps({"version": "test", "profiles": [profile]})

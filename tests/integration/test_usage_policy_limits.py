@@ -389,6 +389,35 @@ async def test_publisher_uses_split_counter_but_fences_legacy_jobs_and_uploads(
         assert (weekly.used, weekly.reserved) == (2740, 0)
 
 
+async def test_publisher_invoice_requires_actual_duration_without_pausing_on_estimate_overrun(
+    publisher,
+):
+    service = publisher.service
+    operation = await _begin(service, "lost")
+    attempt = await _reserve(service, operation, 1001)
+    await service.start(attempt.id)
+    await service.uncertain(attempt.id)
+    receipt = dict(
+        quantities={"audio_seconds": "3"},
+        evidence="invoice_adjusted",
+        receipt_key="confirmed",
+        reconcile=True,
+    )
+    with pytest.raises(ApplicationError) as missing:
+        await service.settle(attempt.id, product_units=None, **receipt)
+    assert missing.value.code == "usage.operation_conflict"
+    await _assert_money(service, user=14, shared=119)
+
+    await service.settle(attempt.id, product_units=2700, **receipt)
+    await _assert_money(service, user=0, shared=0, used=21)
+    async with service.sessions() as db:
+        weekly = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.meter == f"{PUBLISHER}:weekly")
+        )
+        assert (weekly.used, weekly.reserved) == (2700, 0)
+        assert await db.get(UsagePause, "media") is None
+
+
 async def test_stale_guard_fences_only_admission(publisher):
     service = publisher.service
 

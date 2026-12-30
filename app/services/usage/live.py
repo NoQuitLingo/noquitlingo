@@ -220,19 +220,15 @@ async def _open_metered_session(
     except BaseException:
         await durable_cleanup(runtime.service.cancel_unsubmitted(attempt.id))
         raise
-    if before_open is not None:
-        try:
+    try:
+        if before_open is not None:
             await before_open()
-        except BaseException:
-            await durable_cleanup(
-                runtime.service.settle(
-                    attempt.id,
-                    quantities=dict.fromkeys(quantities, 0),
-                    product_units=0,
-                    evidence="estimated",
-                )
-            )
-            raise
+        runtime.service.require_current_policy()
+    except BaseException:
+        await durable_cleanup(
+            runtime.service.cancel_unsubmitted(attempt.id, before_handoff=True)
+        )
+        raise
     try:
         source = await adapter.open(settings, metadata)
     except BaseException:

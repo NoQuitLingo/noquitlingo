@@ -113,6 +113,8 @@ def snapshot_price(
     if production:
         if not profile.offerable:
             raise PricingError("profile is not approved for paid admission")
+        if not profile.binding.matches_asr_region:
+            raise PricingError("ASR endpoint and pricing region disagree")
         if profile.effective_from is None or now < profile.effective_from:
             raise PricingError("tariff is not yet applicable")
         if profile.effective_until is not None and now >= profile.effective_until:

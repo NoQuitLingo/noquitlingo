@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Annotated, Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -15,7 +16,12 @@ from pydantic import (
     model_validator,
 )
 
-from app.asr_config import FUN_ASR_FLASH, FUN_ASR_REALTIME_MODELS
+from app.asr_config import (
+    ALIYUN_FILE_HOSTS,
+    ALIYUN_WORKSPACE,
+    FUN_ASR_FLASH,
+    FUN_ASR_REALTIME_MODELS,
+)
 
 MAX_I64 = 2**63 - 1
 FUN_ASR_PUBLISHER_USAGE_CONTRACT = "fun_asr_publisher_duration_v1"
@@ -130,8 +136,6 @@ class PriceBinding(FileModel):
     @field_validator("endpoint")
     @classmethod
     def no_credentials(cls, value: str) -> str:
-        from urllib.parse import urlsplit
-
         parts = urlsplit(value)
         if parts.scheme not in {"https", "http", "wss", "ws", "local"}:
             raise ValueError("unsupported endpoint scheme")
@@ -144,6 +148,18 @@ class PriceBinding(FileModel):
                 "endpoint requires a host or trusted local deployment identity"
             )
         return value.rstrip("/")
+
+    @property
+    def matches_asr_region(self) -> bool:
+        if self.provider not in {"aliyun", "aliyun_official", "fun_asr"}:
+            return True
+        host = urlsplit(self.endpoint).hostname or ""
+        workspace = ALIYUN_WORKSPACE.fullmatch(host)
+        if workspace:
+            return self.region == workspace[1]
+        if host in ALIYUN_FILE_HOSTS.values():
+            return ALIYUN_FILE_HOSTS.get(self.region) == host
+        return True
 
 
 class OffPeakRates(FileModel):
@@ -344,6 +360,9 @@ class PriceCatalog(FileModel):
             raise ValueError("duplicate price profile")
         offered = [p for p in self.profiles if p.offerable]
         for index, left in enumerate(offered):
+            # Validate new catalogs, not historical profiles read for settlement.
+            if not left.binding.matches_asr_region:
+                raise ValueError("ASR endpoint and pricing region disagree")
             for right in offered[index + 1 :]:
                 if left.feature != right.feature or left.binding != right.binding:
                     continue

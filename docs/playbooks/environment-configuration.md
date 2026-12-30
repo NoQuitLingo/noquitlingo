@@ -639,7 +639,9 @@ in-memory WAV over HTTPS, with no second attempt or fallback. Alibaba Fun-ASR
 Flash and Deepgram Nova-3 support optional timing. If keeping Clip on the
 Alibaba `MAIN` profile, set `ASR_MAIN_CLIP_MODEL=qwen3-asr-flash` for
 text-only recognition. Follow-up questions require Text AI and its own
-permission. With `USAGE_ENFORCEMENT=on`, neither Clip provider is offered.
+permission. With `USAGE_ENFORCEMENT=on`, only the exact Fun-ASR Flash
+binding described in [Hosted usage](hosted-usage.md) is eligible. Deepgram
+and Qwen Clip remain self-hosted options.
 
 ### Other speech recognition providers
 

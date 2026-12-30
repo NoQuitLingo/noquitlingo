@@ -13,6 +13,14 @@ FUN_ASR_REALTIME_MODELS = {
     "cn-beijing": ("fun-asr-realtime", "fun-asr-realtime-2026-02-28"),
 }
 
+ALIYUN_WORKSPACE = re.compile(
+    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(cn-beijing|ap-southeast-1)\.maas\.aliyuncs\.com"
+)
+ALIYUN_FILE_HOSTS = {
+    "cn-beijing": "dashscope.aliyuncs.com",
+    "ap-southeast-1": "dashscope-intl.aliyuncs.com",
+}
+
 AsrFeature = Literal[
     "live_cc", "dictation", "podcast_alignment", "clip", "podcast_transcription"
 ]

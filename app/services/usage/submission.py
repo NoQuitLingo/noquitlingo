@@ -65,6 +65,7 @@ async def admitted_attempt(
     profile, _limits = runtime.profile(
         feature, provider=provider, endpoint=endpoint, protocol=protocol, model=model
     )
+    service = runtime.service
     attempt = submission = None
 
     async def claim():
@@ -76,7 +77,7 @@ async def admitted_attempt(
 
     async def start():
         nonlocal submission
-        await runtime.service.start(attempt.id, timeout_seconds=timeout_seconds)
+        await service.start(attempt.id, timeout_seconds=timeout_seconds)
         submission = Submission(runtime, attempt)
 
     try:
@@ -89,11 +90,13 @@ async def admitted_attempt(
         if authorize is not None:
             # Starting the attempt awaited SQL. Recheck at handoff as well.
             await authorize()
+        # The marker can move during the commit or final consent query.
+        service.require_current_policy()
     except BaseException:
         if attempt is not None:
             # No adapter has received control, even if start already committed.
             await durable_cleanup(
-                runtime.service.cancel_unsubmitted(
+                service.cancel_unsubmitted(
                     attempt.id, before_handoff=submission is not None
                 )
             )
@@ -102,6 +105,4 @@ async def admitted_attempt(
         yield submission
     finally:
         if not submission.settled:
-            await durable_cleanup(
-                runtime.service.uncertain(attempt.id, terminated=False)
-            )
+            await durable_cleanup(service.uncertain(attempt.id, terminated=False))

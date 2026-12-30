@@ -3,11 +3,12 @@
 from dataclasses import dataclass, field
 from importlib.util import find_spec
 from ipaddress import ip_address, ip_network
-import re
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from app.asr_config import (
+    ALIYUN_FILE_HOSTS,
+    ALIYUN_WORKSPACE,
     FUN_ASR_FLASH,
     FUN_ASR_REALTIME_MODELS,
     AsrFeature,
@@ -28,13 +29,6 @@ _PRIVATE_WORKER_NETWORKS = tuple(
 )
 ALIYUN_FILE_MODEL = "fun-asr"
 ALIYUN_FILE_TRANSCRIPTION_PATH = "/services/audio/asr/transcription"
-_WORKSPACE = re.compile(
-    r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(cn-beijing|ap-southeast-1)\.maas\.aliyuncs\.com"
-)
-_FILE_HOSTS = {
-    "cn-beijing": "dashscope.aliyuncs.com",
-    "ap-southeast-1": "dashscope-intl.aliyuncs.com",
-}
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,7 +74,7 @@ def _aliyun(
 ) -> AsrRoute | None:
     host = profile.get("WORKSPACE_HOST").lower()
     key = profile.get("API_KEY")
-    workspace = _WORKSPACE.fullmatch(host)
+    workspace = ALIYUN_WORKSPACE.fullmatch(host)
     if not workspace or not key:
         return None
     if feature == "clip":
@@ -106,7 +100,7 @@ def _aliyun(
         file_host = profile.get("FILE_HOST", host).lower()
         if model != ALIYUN_FILE_MODEL or file_host not in (
             host,
-            _FILE_HOSTS[workspace[1]],
+            ALIYUN_FILE_HOSTS[workspace[1]],
         ):
             return None
         endpoint = f"https://{file_host}/api/v1{ALIYUN_FILE_TRANSCRIPTION_PATH}"

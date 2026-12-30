@@ -28,6 +28,7 @@ from app.services.content.podcast import alignment_service, clip_asr
 from app.services.core import ai_consent
 from app.services.core.auth import create_access_token
 from app.services.usage import runtime as usage_runtime
+from app.services.usage.service import usage_error
 from tests.integration.test_usage_ledger import ledger  # noqa: F401
 from tests.integration.test_usage_media_boundaries import configure
 
@@ -240,22 +241,38 @@ async def test_clip_limits_prepared_pcm_and_transcript_bytes(clip, monkeypatch):
         assert attempt.state == "settled" and attempt.settled_micro_usd == 15_000
 
 
-async def test_clip_revocation_during_start_prevents_send_and_charge(clip, monkeypatch):
+@pytest.mark.parametrize("changed", ["consent", "policy"])
+async def test_clip_revocation_at_handoff_prevents_send_and_charge(
+    clip, monkeypatch, changed
+):
     client, upstream, runtime = clip
     service = runtime.service
-    start = service.start
+    authorize = ai_consent.require_live_consent
 
-    async def revoke(*args, **kwargs):
-        await start(*args, **kwargs)
+    def stale():
+        raise usage_error("temporarily_unavailable")
+
+    async def revoke_at_handoff(*args, **kwargs):
         async with service.sessions() as db:
-            await ai_consent.update_ai_consent(
-                db, "1", AiConsentUpdate(feature="clip", enabled=False)
+            started = (
+                await db.scalar(select(UsageAttempt.state)) == "submission_started"
             )
+            if started and changed == "consent":
+                await ai_consent.update_ai_consent(
+                    db, "1", AiConsentUpdate(feature="clip", enabled=False)
+                )
+        await authorize(*args, **kwargs)
+        if started and changed == "policy":
+            monkeypatch.setattr(service, "admission_guard", stale)
 
-    monkeypatch.setattr(service, "start", revoke)
+    monkeypatch.setattr(ai_consent, "require_live_consent", revoke_at_handoff)
     response = await client.post(PATH, json=window())
-    assert response.status_code == 403
-    assert response.json()["error"] == "ai.consent.required"
+    if changed == "consent":
+        assert response.status_code == 403
+        assert response.json()["error"] == "ai.consent.required"
+    else:
+        assert response.status_code == 503
+        assert response.json()["error"] == "usage.temporarily_unavailable"
     upstream.assert_not_awaited()
     async with service.sessions() as db:
         attempt = (await db.scalars(select(UsageAttempt))).one()

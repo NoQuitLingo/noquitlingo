@@ -205,13 +205,11 @@ async def create_metered_chat(
     try:
         await recheck_consent()
         check_route()
+        runtime.service.require_current_policy()
     except BaseException:
-        # Metering admission can await the ledger after the first check. Nothing
-        # was submitted on this path, so do not leave a possible provider charge.
+        # A rejected handoff is not a provider receipt.
         await durable_cleanup(
-            runtime.service.settle(
-                attempt.id, quantities=dict.fromkeys(bound, 0), evidence="estimated"
-            )
+            runtime.service.cancel_unsubmitted(attempt.id, before_handoff=True)
         )
         raise
     response = None

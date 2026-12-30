@@ -627,8 +627,10 @@ For iPhone release qualification, use a fresh dev build and disposable test acco
   The backend checks Clip consent before reading PCM and rechecks it immediately
   before sending a single WAV to the configured Clip ASR model over HTTPS. There
   is no fallback or episode transcript write. The existing admission limits,
-  upload bounds, deadlines and disconnect cancellation still apply. Clip is
-  unavailable under hosted usage enforcement.
+  upload bounds, deadlines and disconnect cancellation still apply. Under
+  [hosted enforcement](hosted-usage.md), Clip requires the approved Fun-ASR
+  Flash route and its own `podcast_clip` allowance. It shares spending limits
+  with other paid features, not the full-episode transcription counter.
 - `prepare_audio=true` adds capture stage/rate validation and returns the same
   normal-tempo PCM supplied to ASR. Native pre-speed PCM passes through unchanged;
   post-speed Web/Desktop PCM uses bounded inverse-tempo FFmpeg processing.

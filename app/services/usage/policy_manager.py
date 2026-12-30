@@ -60,8 +60,8 @@ class UsagePolicyManager:
         return raw.rstrip().decode("ascii")
 
     def require_revision(self, revision: str) -> None:
-        # Called under the ledger lock, only for new work. Cleanup and receipts
-        # for previously submitted work must remain possible during a switch.
+        # Check under the ledger lock and again at provider handoff. Cleanup
+        # and receipts for submitted work remain possible during a switch.
         if self._marker() != revision:
             raise usage_error("temporarily_unavailable")
 

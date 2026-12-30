@@ -345,6 +345,30 @@ def test_beijing_caption_tariff_is_not_a_singapore_alias_or_beta():
         make_snapshot(data)
 
 
+def test_shared_asr_model_cannot_use_another_regions_tariff():
+    data = beta_caption_data()
+    data["status"] = "fixed_estimate"
+    data["binding"]["endpoint"] = (
+        "wss://fixture.cn-beijing.maas.aliyuncs.com/api-ws/v1/inference"
+    )
+    with pytest.raises(ValidationError, match="pricing region"):
+        PriceCatalog.model_validate_json(
+            json.dumps({"version": "test", "profiles": [data]})
+        )
+    with pytest.raises(PricingError, match="pricing region"):
+        make_snapshot(data)
+
+    data["binding"]["region"] = "cn-beijing"
+    historical = make_snapshot(data).to_dict()
+    historical["profile"]["binding"]["region"] = "ap-southeast-1"
+    assert (
+        calculate_cost(
+            PriceSnapshot.from_dict(historical), {"audio_seconds": "2"}
+        ).micro_usd
+        == 200
+    )
+
+
 def test_fixed_caption_and_fx_need_no_end_date():
     data = beta_caption_data()
     data.update(status="fixed_estimate", native_currency="CNY")

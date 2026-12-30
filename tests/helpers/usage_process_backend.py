@@ -302,6 +302,8 @@ def write_configuration(args, settings):
             protocol=protocol,
             allowed_options=options or {},
         )
+        if provider in {"aliyun_official", "fun_asr"}:
+            profile["binding"]["region"] = "cn-beijing"
         profile["meters"] = [
             {
                 "name": name,

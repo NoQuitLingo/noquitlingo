@@ -227,7 +227,9 @@ The second command is an operator action with a final receipt containing exactly
 `product_units`. Use a durable vendor/invoice receipt key and independently
 confirmed termination. A connection close is insufficient. A final receipt can
 resolve an uncertain attempt or correct a settled one, never a still-running
-submission. An estimate cannot clear uncertainty.
+submission. An estimate cannot clear uncertainty. For a publisher URL,
+include the verified original audio milliseconds as `product_units`, even for
+an invoice correction. Never substitute the RSS estimate for a missing duration.
 The command records immutable evidence, uses the original tariff/FX/windows,
 and is idempotent for the same receipt. It never resubmits provider work.
 Retain expired provider credentials outside these files as needed to reconcile

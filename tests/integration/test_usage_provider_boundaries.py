@@ -163,8 +163,11 @@ async def test_revocation_during_hosted_admission_cannot_submit_or_charge(
     create.assert_not_awaited()
     async with sessions() as db:
         attempt = (await db.scalars(sa.select(UsageAttempt))).one()
-        assert attempt.state == "settled"
-        assert attempt.settled_micro_usd == 0 and not attempt.capacity_held
+        assert attempt.state == "cancelled" and not attempt.capacity_held
+        daily = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.meter == "text_ai:daily")
+        )
+        assert (daily.used, daily.reserved) == (0, 0)
         assert all(b.reserved == 0 for b in await db.scalars(sa.select(UsageBucket)))
 
 
