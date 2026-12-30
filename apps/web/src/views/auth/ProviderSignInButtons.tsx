@@ -27,12 +27,14 @@ export function SignInMethods({
   disabled,
   onEmail,
   emailRef,
+  welcome = false,
   signup = false,
 }: {
   provider?: ProviderSignIn;
   disabled: boolean;
   onEmail?: () => void;
   emailRef?: Ref<HTMLButtonElement>;
+  welcome?: boolean;
   signup?: boolean;
 }) {
   const { t } = useI18n();
@@ -44,7 +46,15 @@ export function SignInMethods({
   return (
     <div className="grid min-w-0 gap-4">
       {!signup && notice}
-      <div className="sign-in-methods" aria-busy={provider?.pending}>
+      <div
+        className={welcome ? "welcome-methods" : "sign-in-methods"}
+        style={
+          welcome
+            ? { borderColor: providerBrandColors.google[colorScheme].border }
+            : undefined
+        }
+        aria-busy={provider?.pending}
+      >
         {provider?.providers.includes("google") ? (
           <button
             type="button"
@@ -71,7 +81,7 @@ export function SignInMethods({
             className="sign-in-action sign-in-method"
             style={{
               color: monochromeText,
-              borderWidth: light ? 0.5 : undefined,
+              borderWidth: light && !welcome ? 0.5 : undefined,
               backgroundColor: light
                 ? appleOnWhiteColors.background
                 : undefined,

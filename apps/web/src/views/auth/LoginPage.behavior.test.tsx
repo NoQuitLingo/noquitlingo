@@ -722,9 +722,13 @@ describe("LoginPage behavior", () => {
           </MemoryRouter>,
         );
       });
-      expect(
-        Boolean(screen.queryByRole("button", { name: "Create account" })),
-      ).toBe(mode !== "local-only");
+      const createAccount = screen.queryByRole("button", {
+        name: "Create account",
+      });
+      expect(Boolean(createAccount)).toBe(mode !== "local-only");
+      if (mode === "web") {
+        expect(createAccount).toHaveAccessibleDescription("Have an invite?");
+      }
       expect(authMocks.checkRegistrationStatus).toHaveBeenCalledTimes(
         mode === "local-only" ? 0 : 1,
       );
@@ -1113,7 +1117,7 @@ describe("LoginPage behavior", () => {
     expect(passwordInput).toHaveAttribute("type", "password");
   });
 
-  it("opens registration from a standalone Create account action", async () => {
+  it("opens public registration from the Welcome footer", async () => {
     const user = userEvent.setup();
     render(
       <MemoryRouter initialEntries={["/login"]}>
@@ -1121,9 +1125,11 @@ describe("LoginPage behavior", () => {
       </MemoryRouter>,
     );
 
-    await user.click(
-      await screen.findByRole("button", { name: "Create account" }),
-    );
+    const createAccount = await screen.findByRole("button", {
+      name: "Create account",
+    });
+    expect(createAccount).toHaveAccessibleDescription("New here?");
+    await user.click(createAccount);
     expect(authMocks.navigate).toHaveBeenCalledWith("/register");
   });
 

@@ -7,6 +7,7 @@ import {
   BackChevronIcon,
   ForwardArrowIcon,
 } from "../../components/ui/DirectionalIcons";
+import { isDesktopRuntime } from "../../utils/desktopBridge";
 import { AccountsAndServersDialog } from "./AccountsAndServersDialog";
 import { AuthEntryHeading } from "./AuthEntry";
 import { SignInMethods, type ProviderSignIn } from "./ProviderSignInButtons";
@@ -252,6 +253,7 @@ export function LoginSurface({ actions, state, provider }: LoginSurfaceProps) {
   const adding = state.mode === "add-account";
   const returning = state.mode === "reauthenticate";
   const picking = !returning && !state.emailSelected;
+  const welcome = picking && !adding && !isDesktopRuntime();
   const showForm = !state.providerOnlyRecovery && !picking;
   const emailButton = useRef<HTMLButtonElement>(null);
   const wasOnEmail = useRef(state.emailSelected);
@@ -278,9 +280,17 @@ export function LoginSurface({ actions, state, provider }: LoginSurfaceProps) {
   const ServerIcon = state.backendOverrideEnabled ? Server : Cloud;
   const optionsId = useId();
   const serverId = useId();
+  const promptId = useId();
+  const signupPrompt = state.requiresInvite
+    ? "auth:login.actions.haveInvite"
+    : adding
+      ? "auth:login.newAccount.addAccount"
+      : "auth:login.actions.newHere";
 
   return (
-    <section className="flex w-full min-w-0 max-w-[400px] flex-col gap-6">
+    <section
+      className={`flex w-full min-w-0 max-w-[400px] flex-col ${welcome ? "sign-in-welcome gap-3" : "gap-6"}`}
+    >
       {state.emailSelected || adding || state.desktopRecovery ? (
         <button
           type="button"
@@ -307,7 +317,11 @@ export function LoginSurface({ actions, state, provider }: LoginSurfaceProps) {
         </button>
       ) : null}
 
-      <AuthEntryHeading title={t(title)} showBrand={!returning}>
+      <AuthEntryHeading
+        title={t(title)}
+        showBrand={!returning}
+        stacked={welcome}
+      >
         {state.desktopRecovery && host ? (
           <p dir="ltr" className="truncate text-[13px] text-text-secondary">
             {host}
@@ -330,6 +344,7 @@ export function LoginSurface({ actions, state, provider }: LoginSurfaceProps) {
           disabled={busy}
           onEmail={picking ? actions.selectEmail : undefined}
           emailRef={emailButton}
+          welcome={welcome}
         />
       ) : null}
 
@@ -346,18 +361,12 @@ export function LoginSurface({ actions, state, provider }: LoginSurfaceProps) {
       ) : null}
 
       {!state.desktopRecovery ? (
-        <div className="flex flex-col items-center gap-3">
-          {picking && state.registrationAllowed ? (
+        <div
+          className={`flex flex-col items-center ${welcome ? "welcome-footer gap-4" : "gap-3"}`}
+        >
+          {!welcome && picking && state.registrationAllowed ? (
             <div className="grid w-full gap-4">
-              <Divider
-                label={t(
-                  state.requiresInvite
-                    ? "auth:login.actions.haveInvite"
-                    : adding
-                      ? "auth:login.newAccount.addAccount"
-                      : "auth:login.actions.newHere",
-                )}
-              />
+              <Divider label={t(signupPrompt)} />
               <button
                 type="button"
                 disabled={busy}
@@ -391,6 +400,23 @@ export function LoginSurface({ actions, state, provider }: LoginSurfaceProps) {
             </span>
             <ChevronDown aria-hidden="true" size={15} className="shrink-0" />
           </button>
+          {welcome && state.registrationAllowed ? (
+            <button
+              type="button"
+              aria-label={t("auth:login.actions.createAccount")}
+              aria-describedby={promptId}
+              disabled={busy}
+              className="group min-h-12 max-w-full rounded-lg px-1 text-balance text-center text-sm leading-[21px] text-text-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-action-primary-bg disabled:opacity-65"
+              onClick={actions.openRegistration}
+            >
+              <span id={promptId} className="inline-block max-w-full">
+                {t(signupPrompt)}
+              </span>{" "}
+              <span className="inline-block max-w-full font-medium text-text-link underline-offset-4 group-hover:underline">
+                {t("auth:login.actions.createAccount")}
+              </span>
+            </button>
+          ) : null}
           {state.advancedOpen ? (
             <AccountsAndServersDialog actions={actions} state={state} />
           ) : null}
