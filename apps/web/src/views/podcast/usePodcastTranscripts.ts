@@ -202,8 +202,9 @@ export function usePodcastTranscripts(
     useDesktopPodcastTranscriptionAvailable(localOnly, device) &&
     !awaitingLocal &&
     !(device && deviceTask);
+  const showSharedJobStatus = !device && !awaitingLocal;
   const remoteKey =
-    localOnly || device || awaitingLocal
+    localOnly || !showSharedJobStatus
       ? ""
       : episodeIds.filter((id) => !ready.has(id) && id !== activeId).join(",");
   const remoteEpisodeIds = useMemo(
@@ -238,20 +239,29 @@ export function usePodcastTranscripts(
           : "processing";
       }
       if (ready.has(episodeId)) return "completed";
-      if (device || awaitingLocal) return "none";
+      const localStatus = transcriptStatus[episodeId] ?? jobStatus;
+      const isRetranscribing =
+        showSharedJobStatus && retranscribingEpisodeIds[episodeId] === true;
+      // A published transcript can still be read even when an unrelated
+      // replacement job fails or we're not following Cloud job status.
+      if (
+        !isRetranscribing &&
+        (remoteStatus === "completed" || localStatus === "completed")
+      )
+        return "completed";
+      if (!showSharedJobStatus) return "none";
       return resolveTranscriptVisualState({
         remoteStatus,
-        localStatus: transcriptStatus[episodeId] ?? jobStatus,
-        isRetranscribing: retranscribingEpisodeIds[episodeId] === true,
+        localStatus,
+        isRetranscribing,
       });
     },
     [
       activeId,
-      awaitingLocal,
-      device,
       deviceTask,
       ready,
       retranscribingEpisodeIds,
+      showSharedJobStatus,
       transcriptStatus,
     ],
   );

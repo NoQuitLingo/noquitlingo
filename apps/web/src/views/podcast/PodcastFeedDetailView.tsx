@@ -255,7 +255,6 @@ export default function PodcastFeedDetailView() {
   });
   const {
     device,
-    ready,
     canTranscribe,
     remoteEpisodeIds,
     generate,
@@ -993,11 +992,19 @@ export default function PodcastFeedDetailView() {
             feed?.image_url,
           )
         : undefined;
-      if (!device && (forceRestart || !ready.has(episode.id))) {
+      let status = resolveEpisodeTranscriptStatus(
+        episode.id,
+        episode.transcript_status,
+      );
+      if (!device && (forceRestart || status !== "completed")) {
         try {
           const resolved = await resolveCurrentEpisode(episode, false);
           if (!resolved.isCurrent()) return;
           episode = resolved.episode;
+          status = resolveEpisodeTranscriptStatus(
+            episode.id,
+            episode.transcript_status,
+          );
         } catch (failure) {
           if (isCurrent())
             addToast(
@@ -1011,11 +1018,6 @@ export default function PodcastFeedDetailView() {
           return;
         }
       }
-      const status = resolveEpisodeTranscriptStatus(
-        episode.id,
-        episode.transcript_status,
-      );
-
       if (status === "completed" && !forceRestart) {
         const preview = chosenArtwork
           ? preparePodcastArtworkPreview(episode.id, chosenArtwork)
@@ -1059,7 +1061,6 @@ export default function PodcastFeedDetailView() {
       addToast,
       desktopRuntime,
       device,
-      ready,
       feed,
       feedArtworkUrl,
       generate,

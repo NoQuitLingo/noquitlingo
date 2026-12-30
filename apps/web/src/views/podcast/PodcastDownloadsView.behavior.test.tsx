@@ -7,7 +7,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, Route, Routes } from "react-router-dom";
 import * as api from "@noquitlingo/api";
 import { notifyContentProgressChanged } from "@noquitlingo/shared";
 import {
@@ -823,6 +823,70 @@ describe("PodcastDownloadsView", () => {
     );
     expect(mocks.usePodcast().cancelDownload).toHaveBeenCalledWith(42);
     expect(mocks.usePodcast().removeDownload).not.toHaveBeenCalled();
+  });
+
+  it("opens a saved transcript after switching from Cloud to On this device without starting a job", async () => {
+    api.authService.setSessionScope("download-owner");
+    vi.spyOn(api.authService, "getVerifiedLocalSubject").mockResolvedValue(
+      "listener",
+    );
+    const ready = vi.fn(async () => []);
+    vi.stubGlobal("noQuitLingoDesktop", {
+      connectedOnly: true,
+      podcastTranscription: { ready },
+    });
+    mocks.isDesktopRuntime.mockReturnValue(true);
+    const context = mocks.usePodcast();
+    mocks.usePodcast.mockReturnValue({ ...context, downloadState: {} });
+    mocks.getEpisodesBatch.mockResolvedValue([
+      {
+        episode: {
+          id: 42,
+          title: "Science Hour",
+          audio_url: "https://example.com/science.mp3",
+          transcript_status: "completed",
+        },
+        feed: null,
+      },
+    ]);
+    const failedReplacement = {
+      jobs: { 42: { id: "replacement", episode_id: 42, status: "failed" } },
+    };
+    const jobs = Promise.withResolvers<typeof failedReplacement>();
+    mocks.getPodcastTranscriptionJobsBatch.mockReturnValue(jobs.promise);
+    const generate = vi
+      .spyOn(desktopTranscription, "runDesktopPodcastTranscription")
+      .mockResolvedValue(false);
+
+    render(
+      <MemoryRouter initialEntries={["/podcast/downloads"]}>
+        <Routes>
+          <Route path="/podcast/downloads" element={<PodcastDownloadsView />} />
+          <Route
+            path="/player/podcast/42"
+            element={<h1>Intensive player</h1>}
+          />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() =>
+      expect(mocks.getPodcastTranscriptionJobsBatch).toHaveBeenCalledWith([42]),
+    );
+    await act(async () => jobs.resolve(failedReplacement));
+    expect(
+      screen.getAllByRole("button", { name: /enter intensive listening/i })[0],
+    ).toBeEnabled();
+
+    act(() => setPodcastDevicePreferences({ provider: "device" }));
+    const [book] = await screen.findAllByRole("button", {
+      name: /enter intensive listening/i,
+    });
+    fireEvent.click(book);
+    expect(
+      await screen.findByRole("heading", { name: "Intensive player" }),
+    ).toBeVisible();
+    expect(generate).not.toHaveBeenCalled();
   });
 
   it("keeps cancel and private removal on the same Intensive Listening control despite a pending Cloud job", async () => {

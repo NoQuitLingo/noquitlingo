@@ -723,6 +723,26 @@ describe("PodcastFeedDetailView", () => {
     ).toBe(false);
   });
 
+  it("opens a ready Cloud transcript without a generation preflight", async () => {
+    mocks.getFeedDetail.mockResolvedValue({
+      ...feedDetailResponse,
+      episodes: [
+        { ...feedDetailResponse.episodes[0], transcript_status: "completed" },
+      ],
+    });
+    vi.mocked(resolvePodcastReadAction).mockRejectedValue(
+      new TypeError("offline"),
+    );
+
+    renderDetail();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /enter intensive listening/i }),
+    );
+
+    expect(await screen.findByText("Intensive player")).toBeTruthy();
+    expect(resolvePodcastReadAction).not.toHaveBeenCalled();
+  });
+
   it("marks a transcript request busy immediately and clears it after a failed preflight", async () => {
     const pending =
       createDeferred<Awaited<ReturnType<typeof resolvePodcastReadAction>>>();
