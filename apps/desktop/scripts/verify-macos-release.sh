@@ -37,6 +37,10 @@ if [[ "$1" == --release ]]; then
   spctl --assess --type open --context context:primary-signature "$dmg"
 fi
 
+# macOS can report /var/... via TMPDIR. Create the test profiles under
+# its physical path so the backend's no-symlink scratch checks stay intact.
+TMPDIR=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+export TMPDIR
 tmp=$(mktemp -d)
 mount="$tmp/volume"
 app="$tmp/NoQuitLingo.app"
