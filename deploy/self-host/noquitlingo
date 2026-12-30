@@ -618,6 +618,33 @@ install_staged_release() {
   INSTALLED_RELEASE="$target"
 }
 
+active_backend_slot() {
+  local slot=app
+  [[ ! -f "$ROUTING_ROOT/active" ]] || slot=$(<"$ROUTING_ROOT/active")
+  [[ "$slot" =~ ^(app|blue|green)$ ]] || fail "Invalid active backend slot."
+  printf '%s\n' "$slot"
+}
+
+prepare_gateway_upstream() {
+  local slot=$1 route="$ROUTING_ROOT/upstream.conf" first temporary
+  # Keep this include self-contained: a rollback can reuse an older Gateway.
+  local upstream="upstream lumora_backend { zone lumora_$slot 1m; resolver 127.0.0.11 valid=2s ipv6=off; resolver_timeout 2s; server $slot:8000 resolve; }"
+  if [[ -f "$route" ]]; then
+    IFS= read -r first < "$route" || fail "Cannot read the managed Gateway upstream."
+    [[ "$first" != "$upstream" ]] || return 0
+    [[ "$first" == "upstream lumora_backend { server $slot:8000; }" ]] || \
+      fail "Saved Gateway upstream does not match the active backend slot."
+  fi
+  temporary=$(mktemp "$ROUTING_ROOT/.upstream.XXXXXXXX") || fail "Cannot stage Gateway upstream."
+  printf '%s\n' "$upstream" > "$temporary" || fail "Cannot write Gateway upstream."
+  # Preserve the deployment listener used to identify the worker generation.
+  if [[ -f "$route" ]]; then
+    tail -n +2 -- "$route" >> "$temporary" || fail "Cannot preserve the Gateway listener."
+  fi
+  chmod 0644 "$temporary" || fail "Cannot set Gateway upstream permissions."
+  mv -fT -- "$temporary" "$route" || fail "Cannot install Gateway upstream."
+}
+
 compose_for() {
   local release=$1
   shift
@@ -659,13 +686,13 @@ compose_for() {
   fi
   mkdir -p -- "$ROUTING_ROOT"
   chmod 0755 "$ROUTING_ROOT"
-  if [[ ! -f "$ROUTING_ROOT/upstream.conf" ]]; then
-    printf 'upstream lumora_backend { server app:8000; }\n' > "$ROUTING_ROOT/upstream.conf"
-    chmod 0644 "$ROUTING_ROOT/upstream.conf"
+  local slot argument app_ref release_version
+  slot=$(active_backend_slot) || return $?
+  # Only a lifecycle-locked startup may migrate a legacy route. During a
+  # pending switch the controller can intentionally route ahead of active.
+  if [[ ${1:-} == up && ! -f "$ROUTING_ROOT/pending.json" ]]; then
+    prepare_gateway_upstream "$slot"
   fi
-  local slot=app argument app_ref release_version
-  [[ ! -f "$ROUTING_ROOT/active" ]] || slot=$(tr -d '[:space:]' < "$ROUTING_ROOT/active")
-  [[ "$slot" =~ ^(app|blue|green)$ ]] || fail "Invalid active backend slot."
   if [[ "$slot" != app ]]; then
     files+=(-f "$RUNTIME_ROOT/compose.gateway-$slot.yml")
   fi
@@ -1003,7 +1030,7 @@ start_application_services() {
   configure_backup_schedule || return $?
   if [[ -f "$ROUTING_ROOT/active" && ! -f "$ROUTING_ROOT/pending.json" ]]; then
     local slot
-    slot=$(tr -d '[:space:]' < "$ROUTING_ROOT/active")
+    slot=$(active_backend_slot) || return $?
     if [[ "$slot" != app ]]; then
       # Maintenance starts a new solo owner after all writers stopped; do not
       # reuse a historical predecessor to justify skipping crash recovery.
@@ -2193,8 +2220,11 @@ cmd_version() {
 
 cmd_reload_tls() {
   [[ $# -eq 0 ]] || fail "reload-tls accepts no arguments."
-  local release
+  local release slot
   release=$(current_release) || fail "No current Release is selected."
+  slot=$(active_backend_slot) || return $?
+  mkdir -p -- "$ROUTING_ROOT"
+  prepare_gateway_upstream "$slot"
   compose_for "$release" exec -T gateway nginx -t
   compose_for "$release" exec -T gateway nginx -s reload
   health_ingress "$release" || fail "Ingress health failed after TLS reload."

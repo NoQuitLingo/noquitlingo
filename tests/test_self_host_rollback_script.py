@@ -379,6 +379,49 @@ def _write_manifest_release(root: Path, *, revision: str = "r2") -> Path:
     return release / "release-manifest.json"
 
 
+@pytest.mark.parametrize("slot", [None, "app", "blue", "green"])
+def test_gateway_upstream_preserves_slot_and_worker_listener(tmp_path, slot):
+    root, _, env = _write_runtime(tmp_path)
+    routing = root / "shared/deployment"
+    routing.mkdir()
+    route = routing / "upstream.conf"
+    listener = ""
+    if slot in {"blue", "green"}:
+        (routing / "active").write_text(slot + "\n")
+        socket = f"/etc/nginx/runtime/deployment-{'c' * 32}.sock"
+        listener = f"server {{ listen unix:{socket}; return 204; }}\n"
+    if slot:
+        route.write_text(
+            f"upstream lumora_backend {{ server {slot}:8000; }}\n{listener}"
+        )
+    command = ["reload-tls"] if slot == "blue" else ["compose", "up", "-d", "gateway"]
+    result = subprocess.run(
+        ["bash", str(CLI), *command], env=env, text=True, capture_output=True
+    )
+    assert result.returncode == 0, result.stderr
+    config = route.read_text()
+    assert "resolver 127.0.0.11" in config and "valid=" in config
+    assert f"server {slot or 'app'}:8000 resolve;" in config
+    assert config.count(":8000") == 1
+    assert config.endswith(listener)
+
+
+def test_gateway_rejects_conflicting_saved_route_without_reloading(tmp_path):
+    root, _, env = _write_runtime(tmp_path)
+    routing = root / "shared/deployment"
+    routing.mkdir()
+    (routing / "active").write_text("blue\n")
+    route = routing / "upstream.conf"
+    original = "upstream lumora_backend { server app:8000; }\n"
+    route.write_text(original)
+    result = subprocess.run(
+        ["bash", str(CLI), "reload-tls"], env=env, text=True, capture_output=True
+    )
+    assert result.returncode != 0
+    assert route.read_text() == original
+    assert "nginx -s reload" not in Path(env["FAKE_DOCKER_LOG"]).read_text()
+
+
 @pytest.mark.parametrize("scheduled", [False, True])
 @pytest.mark.parametrize("held", [False, True])
 def test_backup_stops_writers_and_restores_prior_state(tmp_path, scheduled, held):

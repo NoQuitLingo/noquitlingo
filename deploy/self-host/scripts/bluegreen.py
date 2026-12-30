@@ -53,6 +53,43 @@ def read_env(path):
     return values
 
 
+def gateway_probe(env):
+    https = env.get("USE_HTTPS", "false").lower()
+    if https == "false":
+        return ["http://gateway/readyz"]
+    if https != "true":
+        raise DeploymentError("USE_HTTPS must be true or false.")
+
+    # Use the App authority for Host, SNI and certificate verification, but
+    # never send a cutover probe through public DNS, a CDN or another host.
+    origin = env.get("AUTH_SOCIAL_PUBLIC_ORIGIN") or env.get(
+        "AUTH_SOCIAL_NATIVE_PUBLIC_ORIGIN"
+    )
+    guided = env.get("NOQUITLINGO_GUIDED_MODE") in {"automatic", "certificate"}
+    # Unguided installations without a public origin may use a private CA.
+    # Never downgrade a failed public certificate check to that mode.
+    strict = bool(origin) or guided
+    if not origin:
+        authority = env.get("NOQUITLINGO_GUIDED_AUTHORITY") if guided else None
+        if not authority:
+            host = env.get("HTTPS_SERVER_NAME", "")
+            authority = f"{host}:{env.get('HTTPS_PORT') or '443'}"
+        origin = f"https://{authority}"
+    match = re.fullmatch(
+        r"https://([A-Za-z0-9][A-Za-z0-9.-]*)(?::([1-9][0-9]{0,4}))?/?", origin
+    )
+    if not match or int(match[2] or "443") > 65535:
+        raise DeploymentError("Invalid HTTPS Gateway probe authority.")
+    host, port = match[1], match[2] or "443"
+    authority = host if port == "443" else f"{host}:{port}"
+    return [
+        *([] if strict else ["--insecure"]),
+        "--connect-to",
+        f"{host}:{port}:gateway:443",
+        f"https://{authority}/readyz",
+    ]
+
+
 def matches_image_id(ref, expected, actual):
     # The containerd store reports an OCI manifest ID instead of a config ID.
     _, separator, pin = ref.rpartition("@")
@@ -279,6 +316,7 @@ done"""
             candidate["instance_id"] != state["new_instance"]
             or candidate["phase"] != "serving"
             or candidate["release"] != state["new_release"]
+            or candidate["slot"] != state["new_slot"]
         ):
             raise DeploymentError(
                 "Candidate boot/readiness changed; automatic cutover is blocked"
@@ -297,17 +335,16 @@ done"""
         )
 
     def verify_route(self, state):
-        https = (
-            read_env(self.shared / ".env").get("USE_HTTPS", "false").lower() == "true"
-        )
-        url = ("https" if https else "http") + "://gateway/readyz"
         headers = self.run(
             [
                 "docker",
                 "exec",
                 state["new_container"],
                 "curl",
-                "-kfsS",
+                "--disable",
+                "--noproxy",
+                "*",
+                "-fsS",
                 "--max-time",
                 "5",
                 "-H",
@@ -316,13 +353,21 @@ done"""
                 "-",
                 "-o",
                 "/dev/null",
-                url,
+                *gateway_probe(read_env(self.shared / ".env")),
             ]
         )
-        return any(
-            line.strip().lower() == "x-noquitlingo-instance: " + state["new_instance"]
-            for line in headers.splitlines()
-        )
+        lines = headers.strip().splitlines()
+        if (
+            not lines
+            or "" in lines
+            or not re.fullmatch(r"HTTP/\S+ 200(?: .*)?", lines[0])
+        ):
+            return False
+        return [
+            line.partition(":")[2].strip()
+            for line in lines[1:]
+            if line.lower().startswith("x-noquitlingo-instance:")
+        ] == [state["new_instance"]]
 
     def available_memory_mb(self):
         available = re.search(
@@ -685,10 +730,17 @@ done"""
             self.save(state)
         if state["phase"] == "switching":
             self.verify_candidate(state)
+            # A malformed probe authority must not change a working route.
+            gateway_probe(read_env(self.shared / ".env"))
+            slot = state["new_slot"]
+            if slot not in {"blue", "green"}:
+                raise DeploymentError("Invalid candidate backend slot.")
             atomic(
                 self.routing / "upstream.conf",
                 (
-                    f"upstream lumora_backend {{ server {state['new_slot']}:8000; }}\n"
+                    f"upstream lumora_backend {{ zone lumora_{slot} 1m; "
+                    "resolver 127.0.0.11 valid=2s ipv6=off; resolver_timeout 2s; "
+                    f"server {slot}:8000 resolve; }}\n"
                     f"server {{ listen unix:/etc/nginx/runtime/deployment-{state['route_id']}.sock; return 204; }}\n"
                 ),
                 mode=0o644,

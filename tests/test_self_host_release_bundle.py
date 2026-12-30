@@ -254,6 +254,8 @@ def test_self_host_gateway_bakes_http_https_and_podcast_cache_contracts() -> Non
     assert "proxy_pass http://lumora_backend/readyz;" in locations
     assert "location ^~ /_deployment/" in locations
     assert "include /etc/nginx/runtime/upstream.conf;" in nginx
+    assert "resolver 127.0.0.11" in entrypoint
+    assert "server app:8000 resolve;" in entrypoint
     assert "proxy_next_upstream off;" in nginx
     assert "http://app:8000" not in locations + podcast
     assert "proxy_set_header X-Forwarded-Proto $scheme;" in locations

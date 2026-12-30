@@ -225,6 +225,22 @@ last and must not restore a dependency on a retired slot. Certificate renewal
 should use webroot validation and `noquitlingo reload-tls`, not stop/start hooks; see
 [HTTPS and legacy renewal migration](../../deploy/self-host/README.md#https).
 
+Runtime `1.0.36` makes the selected service (`app`, `blue` or `green`) resolve
+through Docker DNS every few seconds. The upstream includes its own resolver
+and shared zone for compatibility with existing Gateway images (open-source
+Nginx 1.27.3+). Installing Runtime files alone does not reload running workers.
+A normal application startup or `noquitlingo reload-tls` upgrades the previous
+static route in place, preserving its slot and worker listener. Do not edit
+`upstream.conf` during a pending switch. Standalone Compose gets the same
+address refresh from the updated Gateway image.
+
+The rolling probe connects directly to the Compose Gateway. For HTTPS, Host
+and SNI use `AUTH_SOCIAL_PUBLIC_ORIGIN` (or the native origin if set alone),
+then the guided authority or `HTTPS_SERVER_NAME` and `HTTPS_PORT` when no
+public origin is set. Public origins and guided certificates require trusted TLS;
+unguided installations without a public origin can use a private CA. The probe
+requires HTTP 200 and exactly one matching `X-NoQuitLingo-Instance`.
+
 The Gateway stays running. It reloads a single selected upstream, verifies the
 new instance's identity, and waits for its previous Nginx workers to retire.
 Only then is old-instance ingress sealed. Admitted HTTP requests, streams,
@@ -265,8 +281,9 @@ NOQUITLINGO_BLUEGREEN_TEST_APP_IMAGE=noquitlingo/app:<local-release>-amd64 \
 
 It checks uninterrupted HTTP probes, held SSE/download/WebSocket connections,
 physical background work, retained timeout/resume, repeated slot reuse, online
-schema expansion, App-only rollback and a solo restart. Synthetic routes and
-migration fixtures are scoped to the disposable test image.
+schema expansion, App-only rollback, a solo restart and a selected-slot IP
+change without reloading Gateway. Synthetic routes and migration fixtures are
+scoped to the disposable test image.
 Staging acceptance can use an authenticated product WebSocket such as Voice Lab
 `/api/voice-lab/live/echo`, continuous readiness/authenticated HTTP probes, and
 `--drain-timeout 5` to prove retention before closing the connection and running

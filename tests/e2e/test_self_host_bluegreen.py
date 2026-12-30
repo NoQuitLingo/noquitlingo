@@ -561,6 +561,40 @@ volumes:
             docker("restart", final_container)
             _, restarted = await wait_ready(deployment, releases[-1], final_slot)
             assert restarted["instance_id"] != before_restart
+
+            # Allocate the replacement before stopping the original so Docker
+            # cannot recycle its IP. The slot name and Gateway workers stay put.
+            workers = set(deployment.workers(gateway))
+            replacement = docker(
+                "run",
+                "-d",
+                "--network",
+                f"{project}_default",
+                "--network-alias",
+                final_slot,
+                "--entrypoint",
+                "sh",
+                app_image,
+                "-c",
+                "mkdir /tmp/probe && cd /tmp/probe && printf moved > readyz && "
+                "exec python -m http.server 8000",
+            )
+            try:
+                docker("stop", "--time", "-1", final_container)
+                deadline = time.monotonic() + 15
+                while time.monotonic() < deadline:
+                    try:
+                        response = await client.get("/health", timeout=2)
+                        if response.status_code == 200 and response.text == "moved":
+                            break
+                    except httpx.TimeoutException:
+                        pass  # A request already trying the old IP can time out.
+                    await asyncio.sleep(0.25)
+                else:
+                    pytest.fail("Gateway kept the retired container address")
+                assert workers and set(deployment.workers(gateway)) == workers
+            finally:
+                docker("rm", "-f", replacement)
     finally:
         stop_probe.set()
         if probe_task:

@@ -44,14 +44,89 @@ def pending(tmp_path, phase):
     return controller, state
 
 
-def test_switching_resume_checks_candidate_before_rewriting_routing(tmp_path):
+@pytest.mark.parametrize(
+    ("settings", "authority", "port", "strict"),
+    [
+        ("AUTH_SOCIAL_PUBLIC_ORIGIN=https://app.test/", "app.test", 443, True),
+        (
+            "NOQUITLINGO_GUIDED_MODE=automatic\n"
+            "NOQUITLINGO_GUIDED_AUTHORITY=app.test:8443",
+            "app.test:8443",
+            8443,
+            True,
+        ),
+        ("", "learn.example.test:8443", 8443, False),
+    ],
+)
+def test_https_route_probes_the_configured_vhost_on_the_private_gateway(
+    tmp_path, settings, authority, port, strict
+):
+    controller, state = pending(tmp_path, "switching")
+    (controller.shared / ".env").write_text(
+        "USE_HTTPS=true\nHTTPS_SERVER_NAME=learn.example.test\nHTTPS_PORT=8443\n"
+        f"{settings}\n"
+    )
+
+    def run(command):
+        assert command[:5] == ["docker", "exec", "new-container", "curl", "--disable"]
+        assert command[command.index("--noproxy") + 1] == "*"
+        assert command[command.index("--connect-to") + 1] == (
+            f"{authority.split(':')[0]}:{port}:gateway:443"
+        )
+        assert command[-1] == f"https://{authority}/readyz"
+        assert ("--insecure" in command) is (not strict)
+        assert not any(arg.startswith("-k") for arg in command)
+        return f"HTTP/2 200\nx-noquitlingo-instance:\t{state['new_instance']}"
+
+    controller.run = run
+    assert controller.verify_route(state)
+
+
+@pytest.mark.parametrize(
+    "origin",
+    ["https://user@app.test", "https://app.test:65536", "https://app.test/api"],
+)
+def test_invalid_public_origin_never_falls_back_to_insecure_gateway(tmp_path, origin):
+    controller, _ = pending(tmp_path, "switching")
+    (controller.shared / ".env").write_text(
+        f"USE_HTTPS=true\nAUTH_SOCIAL_PUBLIC_ORIGIN={origin}\n"
+    )
+    controller.verify_candidate = lambda state: None
+    controller.run = lambda *args: pytest.fail("must not reload or send a probe")
+    with pytest.raises(MODULE.DeploymentError, match="HTTPS"):
+        controller.continue_deployment()
+    assert not (controller.routing / "upstream.conf").exists()
+
+
+def test_route_requires_http_200_and_exactly_one_matching_instance(tmp_path):
+    controller, state = pending(tmp_path, "switching")
+    identity = f"X-NoQuitLingo-Instance: {state['new_instance']}"
+
+    def run(command):
+        assert command[-1] == "http://gateway/readyz"
+        return response
+
+    controller.run = run
+    for response in (
+        f"HTTP/1.1 302 Found\n{identity}",
+        f"HTTP/1.1 200 OK\n{identity}\n{identity}",
+        f"HTTP/1.1 200 OK\n{identity}\nX-NoQuitLingo-Instance: old",
+        f"HTTP/1.1 200 OK\n{identity.upper()}",
+    ):
+        assert not controller.verify_route(state)
+
+
+@pytest.mark.parametrize("changed", [{"instance_id": "d" * 32}, {"slot": "green"}])
+def test_switching_resume_checks_candidate_before_rewriting_routing(tmp_path, changed):
     controller, state = pending(tmp_path, "switching")
     route = controller.routing / "upstream.conf"
     route.write_text("original healthy source\n")
     controller.control = lambda *args: {
-        "instance_id": "d" * 32,
+        "instance_id": state["new_instance"],
         "phase": "serving",
         "release": "v2",
+        "slot": "blue",
+        **changed,
     }
     with pytest.raises(
         MODULE.DeploymentError, match="Candidate boot/readiness changed"
@@ -66,13 +141,24 @@ def test_failed_route_verification_restores_verified_source(tmp_path, monkeypatc
     state["previous_upstream"] = "upstream lumora_backend { server app:8000; }\n"
     controller.save(state)
     controller.verify_candidate = lambda state: None
-    controller.verify_route = lambda state: False
+
+    def run(command):
+        if command[3] != "curl":
+            commands.append(command)
+            return
+        route = (controller.routing / "upstream.conf").read_text()
+        assert "resolver 127.0.0.11" in route
+        assert "server blue:8000 resolve;" in route
+        assert "app:8000" not in route
+        assert f"deployment-{state['route_id']}.sock" in route
+        return f"HTTP/1.1 200 OK\nX-NoQuitLingo-Instance: {state['old_instance']}"
+
     controller.control = lambda *args: {
         "instance_id": state["old_instance"],
         "phase": "serving",
     }
     commands = []
-    controller.run = lambda args, **kw: commands.append(args)
+    controller.run = run
     clock = iter([0, 31])
     monkeypatch.setattr(MODULE.time, "monotonic", lambda: next(clock))
     with pytest.raises(MODULE.DeploymentError, match="Both Apps retained"):

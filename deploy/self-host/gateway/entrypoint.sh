@@ -59,10 +59,14 @@ write_surface() {
     printf '}\n'
 } > /etc/nginx/runtime/native-api.conf
 
-if [ -f /var/run/lumoralingo-deployment/upstream.conf ]; then
+if [ -d /var/run/lumoralingo-deployment ]; then
+    # The managed route is atomically replaced on cutover. Never snapshot it or
+    # fall back to a retired app when the routing mount is incomplete.
+    [ -f /var/run/lumoralingo-deployment/upstream.conf ] || fail "Missing managed Gateway upstream."
     ln -sf /var/run/lumoralingo-deployment/upstream.conf /etc/nginx/runtime/upstream.conf
 else
-    printf 'upstream lumora_backend { server app:8000; }\n' > /etc/nginx/runtime/upstream.conf
+    # Standalone Compose has no routing mount.
+    printf 'upstream lumora_backend { zone lumora_app 1m; resolver 127.0.0.11 valid=2s ipv6=off; resolver_timeout 2s; server app:8000 resolve; }\n' > /etc/nginx/runtime/upstream.conf
 fi
 
 runtime_config=/etc/nginx/runtime/servers.conf
