@@ -212,6 +212,7 @@ class _CaptionSession:
                         self.profile.settings,
                         metadata,
                         max_seconds=self.max_seconds,
+                        caption_mode=start.mode,
                         **(
                             {"before_open": self.check_authority}
                             if self.check_authority

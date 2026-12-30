@@ -419,13 +419,16 @@ When usage enforcement is `on`, only the approved `publisher_url_transcription` 
 `fun_asr_publisher_duration_v1` profile can fund this path. The estimate
 checks episode and per-user audio allowance; it is **not** a hard maximum for
 publisher bytes. Fun-ASR fetches the original URL independently. The request
-has one file and selects one track with `channel_id: [0]`. The reservation uses
+has one file and selects one track with `channel_id: [0]`. The platform hold uses
 the [documented 12-hour input limit](https://help.aliyun.com/en/model-studio/asr-model/)
 and [per-track API contract](https://help.aliyun.com/en/model-studio/fun-asr-recorded-speech-recognition-http-api)
-with the approved price rules, not the RSS estimate or product limit.
+with the approved price rules, not the RSS estimate or product limit. By default
+this is also the user hold. The optional [publisher allowance](../../config/usage/README.md#optional-policy-controls)
+can instead reserve estimated user cost and use a separate weekly counter. It
+never changes platform funding or allows an upload against the publisher counter.
 Settlement and recovery use `usage.duration` for money and
 `properties.original_duration_in_milliseconds` for quota. A product estimate
-overrun debits the actual length; a monetary reservation overrun still pauses
+overrun debits the actual length and cost; exceeding the platform hold still pauses
 the profile. No receipt means no guessed settlement or replacement submission
 while the task may still be running. Reconcile promptly; Alibaba's result link
 expires after 24 hours.

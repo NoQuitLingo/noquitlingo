@@ -19,11 +19,12 @@ SUPPORTED_CONTRACTS = {
 }
 
 
-def _mark_submitted(exc: BaseException) -> None:
+def _mark_submitted(exc: BaseException, *, upstream_failure: bool) -> None:
     # Distinguish admission rejection from receipt/accounting failure after a
     # potentially paid submission. This private fact never enters API payloads.
     try:
         exc.llm_provider_submitted = True
+        exc.llm_upstream_failure = upstream_failure
     except Exception:
         pass
 
@@ -63,6 +64,34 @@ def normalize_chat_usage(usage, profile):
     if names != quantities.keys():
         raise ValueError("unsupported chat meters")
     return quantities
+
+
+def chat_reservation_bound(profile, input_tokens, output_tokens):
+    """Cover every cached/uncached split, including separate meter rounding."""
+    inputs = ("uncached_input_tokens", "cached_input_tokens")
+    meters = {meter.name: meter for meter in profile.meters}
+    if profile.usage_contract not in SUPPORTED_CONTRACTS or meters.keys() != {
+        *inputs,
+        "output_tokens",
+    }:
+        raise usage_error("temporarily_unavailable", feature="text_ai")
+    bound = dict.fromkeys(inputs, 0)
+    bound["output_tokens"] = output_tokens
+    if any(
+        Fraction(meters[name].quantity_increment) > 1
+        or Fraction(meters[name].minimum_quantity) > 1
+        for name in inputs
+    ):
+        # A split can trigger two independent minima. Each side is bounded by
+        # the full prompt even when neither all-hit nor all-miss is worst case.
+        bound.update(dict.fromkeys(inputs, input_tokens))
+    else:
+        rates = {
+            name: Fraction(meters[name].rate) / meters[name].per_units
+            for name in inputs
+        }
+        bound[max(inputs, key=rates.get)] = input_tokens
+    return bound
 
 
 def chat_bound(messages, kwargs, profile, limits, *, workflow=None):
@@ -120,18 +149,9 @@ def chat_bound(messages, kwargs, profile, limits, *, workflow=None):
             continue
         if str(value) not in profile.binding.allowed_options.get(name, ()):
             raise usage_error("temporarily_unavailable", feature="text_ai")
-    names = {m.name for m in profile.meters}
-    if names != {"uncached_input_tokens", "cached_input_tokens", "output_tokens"}:
-        raise usage_error("temporarily_unavailable", feature="text_ai")
-    # Caching is unknown before submission. Reserve the costliest valid partition.
-    rates = {m.name: Fraction(m.rate) / m.per_units for m in profile.meters}
-    input_meter = max(("uncached_input_tokens", "cached_input_tokens"), key=rates.get)
-    bound = dict.fromkeys(names, 0)
-    bound[input_meter] = input_tokens
-    bound["output_tokens"] = output_tokens
     if kwargs.get("stream"):
         kwargs["stream_options"] = {"include_usage": True}
-    return bound
+    return chat_reservation_bound(profile, input_tokens, output_tokens)
 
 
 async def create_metered_chat(
@@ -143,10 +163,21 @@ async def create_metered_chat(
     workflow=None,
     context=None,
     runtime=None,
+    route: tuple[str, str] | None = None,
     **kwargs,
 ):
     runtime = runtime or get_usage_runtime()
     destination = (endpoint.rstrip("/"), kwargs.get("model"))
+
+    def check_route():
+        routes = runtime.service.configuration.policy.text_routes
+        if routes is not None and (
+            route is None
+            or route[0] not in routes
+            or destination[1] != route[1]
+            or "model" in (kwargs.get("extra_body") or {})
+        ):
+            raise usage_error("temporarily_unavailable", feature="text_ai")
 
     async def recheck_consent():
         # This shared transport also serves workflows outside these two scopes.
@@ -159,6 +190,7 @@ async def create_metered_chat(
         return await client.chat.completions.create(messages=messages, **kwargs)
     from app.services.usage.workflow import current_workflow
 
+    check_route()
     workflow = workflow or current_workflow.get()
     profile, limits = runtime.profile(
         "text_ai",
@@ -178,6 +210,7 @@ async def create_metered_chat(
         raise
     try:
         await recheck_consent()
+        check_route()
     except BaseException:
         # Metering admission can await the ledger after the first check. Nothing
         # was submitted on this path, so do not leave a possible provider charge.
@@ -188,13 +221,16 @@ async def create_metered_chat(
         )
         raise
     response = None
+    submitting = False
     try:
         # SDK retries are opaque provider submissions and must never occur here.
         actual_client = client.with_options(max_retries=0)
+        submitting = True
         async with asyncio.timeout(65):
             response = await actual_client.chat.completions.create(
                 messages=messages, **kwargs
             )
+        submitting = False
         if kwargs.get("stream"):
             return MeteredChatStream(response, runtime, attempt, profile)
         model = _value(response, "model")
@@ -211,7 +247,7 @@ async def create_metered_chat(
         )
         return response
     except BaseException as exc:
-        _mark_submitted(exc)
+        _mark_submitted(exc, upstream_failure=submitting)
         await durable_cleanup(
             runtime.service.uncertain(attempt.id, terminated=response is not None)
         )
@@ -232,6 +268,7 @@ class MeteredChatStream:
 
     async def __aiter__(self):
         complete = False
+        receiving = True
         try:
             async with asyncio.timeout(65):
                 async for chunk in self.stream:
@@ -250,6 +287,7 @@ class MeteredChatStream:
                             raise ValueError("non-cumulative provider usage")
                         self.usage = observed
                     yield chunk  # Usage-only events are retained before wrappers skip them.
+            receiving = False
             if self.usage is None:
                 raise ValueError("provider stream omitted usage")
             await durable_cleanup(
@@ -261,7 +299,7 @@ class MeteredChatStream:
             )
             complete = True
         except BaseException as exc:
-            _mark_submitted(exc)
+            _mark_submitted(exc, upstream_failure=receiving)
             raise
         finally:
             try:
@@ -291,8 +329,11 @@ class MeteredChatStream:
 class GuardedChatClient:
     """Expose only the metered API to callers of legacy public client accessors."""
 
-    def __init__(self, raw, provider, endpoint):
+    def __init__(
+        self, raw, provider, endpoint, *, route: tuple[str, str] | None = None
+    ):
         self.raw, self.provider, self.endpoint = raw, provider, endpoint
+        self.route = route
         self.chat = SimpleNamespace(completions=self)
 
     async def create(self, *, messages, **kwargs):
@@ -300,6 +341,7 @@ class GuardedChatClient:
             self.raw,
             provider=self.provider,
             endpoint=self.endpoint,
+            route=self.route,
             messages=messages,
             **kwargs,
         )

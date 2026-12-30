@@ -50,6 +50,48 @@ class LLMUnavailable(ApplicationError):
         )
 
 
+def _temporary_provider_failure(exc: BaseException) -> bool:
+    # The outer attempt timeout also covers consent, admission and settlement.
+    # Only a timeout interrupting provider I/O can authorize another paid call.
+    timed_out = (
+        isinstance(exc, TimeoutError)
+        and isinstance(exc.__cause__, asyncio.CancelledError)
+        and getattr(exc.__cause__, "llm_upstream_failure", False)
+    )
+    if not timed_out and not getattr(exc, "llm_upstream_failure", False):
+        return False
+    if isinstance(exc, APIStatusError):
+        # A 429 may also signal exhausted billing quota. Require a positive
+        # rate-limit signal rather than interpreting private error text.
+        body = exc.body if isinstance(exc.body, dict) else {}
+        error = body.get("error", body)
+        labels = (
+            (error.get("code"), error.get("type")) if isinstance(error, dict) else ()
+        )
+        if any(isinstance(label, str) and "quota" in label.lower() for label in labels):
+            return False
+        if exc.status_code == 429:
+            return any(
+                label
+                in ("rate_limit_exceeded", "rate_limit_error", "too_many_requests")
+                for label in labels
+            )
+        return exc.status_code in {500, 502, 503, 504}
+    if isinstance(exc, APIConnectionError) and exc.__cause__ is not None:
+        exc = exc.__cause__
+    return isinstance(
+        exc,
+        (
+            TimeoutError,
+            APITimeoutError,
+            APIConnectionError,
+            httpx.TimeoutException,
+            httpx.NetworkError,
+            httpx.RemoteProtocolError,
+        ),
+    )
+
+
 def failure_reason(exc: BaseException) -> str | None:
     """Explicit allowlist: local admission/cancellation must never cause retries."""
     if isinstance(exc, ApplicationError):
@@ -169,8 +211,9 @@ class LLMRouter:
         stream: bool,
         validate: Callable[[Any], None] | None = None,
         empty_content_retries: int = 0,
+        policy_routed: bool = False,
     ):
-        call = _Call(self, endpoints, submit, empty_content_retries)
+        call = _Call(self, endpoints, submit, empty_content_retries, policy_routed)
         try:
             while True:
                 response = await call.open()
@@ -193,8 +236,9 @@ class LLMRouter:
 
 
 class _Call:
-    def __init__(self, router, endpoints, submit, empty_retries):
+    def __init__(self, router, endpoints, submit, empty_retries, policy_routed):
         self.router, self.endpoints, self.submit = router, endpoints, submit
+        self.policy_routed = policy_routed
         self.index = 0
         self.started = router.clock()
         self.deadline = self.started + router.total_timeout
@@ -294,6 +338,8 @@ class _Call:
 
     async def retry(self, exc: BaseException) -> bool:
         reason = failure_reason(exc)
+        if self.policy_routed and reason and not _temporary_provider_failure(exc):
+            reason = None
         cancelled = isinstance(exc, (asyncio.CancelledError, GeneratorExit))
         outcome = (
             "cancelled"
@@ -309,7 +355,15 @@ class _Call:
             or self.visible
             or self.router.clock() >= self.deadline
             or self.index != 0
+            or (self.policy_routed and len(self.endpoints) == 1)
         ):
+            if (
+                self.policy_routed
+                and isinstance(exc, Exception)
+                and not isinstance(exc, (ApplicationError, UnusableLLMResponse))
+            ):
+                # Provider errors can contain credentials, URLs and request bodies.
+                raise LLMUnavailable() from None
             return False
         if len(self.endpoints) > 1:
             self.activate_fallback(reason)
@@ -421,6 +475,12 @@ class RoutedChatStream:
                             value = _value(choice, "finish_reason")
                             if isinstance(value, str):
                                 finish = value
+                                if (
+                                    value == "content_filter"
+                                    and self.call.policy_routed
+                                ):
+                                    # A later disconnect must not bypass a safety decision.
+                                    self.call.visible = refused = True
                         yield chunk
                     if refused or finish == "content_filter":
                         raise UnusableLLMResponse("refused")

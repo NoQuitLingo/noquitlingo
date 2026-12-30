@@ -7,7 +7,7 @@ second counter service. No transaction retry ever repeats provider submission.
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -30,7 +30,7 @@ from app.models.usage.orm import (
     UsageReservation,
     UsageSubject,
 )
-from app.models.usage.pricing import FUN_ASR_PUBLISHER_USAGE_CONTRACT
+from app.models.usage.pricing import FUN_ASR_PUBLISHER_USAGE_CONTRACT, MAX_I64
 from app.services.core.observability import ApplicationError
 from app.services.usage.configuration import UsageConfiguration
 from app.services.usage.pricing import (
@@ -39,6 +39,7 @@ from app.services.usage.pricing import (
     budget_micro_usd,
     calculate_cost,
     content_hash,
+    exact,
     snapshot_price,
 )
 
@@ -65,7 +66,10 @@ def usage_error(
     }
     params = {}
     if feature:
-        params["feature"] = feature
+        # Publisher episodes have a distinct ledger, not a new client capability.
+        params["feature"] = (
+            "audio_transcription" if feature == "publisher_transcription" else feature
+        )
     if reset_at is not None:
         params["reset_at"] = reset_at.isoformat()
     retryable = code in {"rate_limited", "concurrency_limited"}
@@ -96,6 +100,9 @@ def window(now: datetime, period: str):
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     if period == "daily":
         return start, start + timedelta(days=1)
+    if period == "weekly":
+        start -= timedelta(days=start.weekday())
+        return start, start + timedelta(weeks=1)
     start = start.replace(day=1)
     end = (start.replace(day=28) + timedelta(days=4)).replace(day=1)
     return start, end
@@ -142,9 +149,10 @@ class _Hold:
     meter: str
     unit: str
     period: str
-    limit: int
+    limit: int | None
     amount: int
     kind: str
+    grace: int = 0
 
 
 class UsageService:
@@ -158,6 +166,7 @@ class UsageService:
         capacity=CapacityLimits(),
         clock=now_utc,
         submission_timeout_seconds=300,
+        admission_guard: Callable[[], None] | None = None,
     ):
         self.sessions = sessions
         self.configuration = configuration
@@ -166,9 +175,10 @@ class UsageService:
         self.capacity = capacity
         self.clock = clock
         self.submission_timeout_seconds = submission_timeout_seconds
+        self.admission_guard = admission_guard
 
     @asynccontextmanager
-    async def _transaction(self):
+    async def _transaction(self, *, admission=False):
         try:
             async with self.sessions() as db:
                 async with db.begin():
@@ -191,6 +201,10 @@ class UsageService:
                             db,
                         )
                     )
+                    # Recheck only after waiting for the ledger lock. Old snapshots
+                    # must remain usable for receipts, recovery and release.
+                    if admission and self.admission_guard is not None:
+                        self.admission_guard()
                     yield db, global_subject
         except SQLAlchemyError:
             raise usage_error("temporarily_unavailable") from None
@@ -223,6 +237,13 @@ class UsageService:
         else:
             subject = await db.get(UsageSubject, mapping.subject_id)
         return user, subject
+
+    @property
+    def publisher_feature(self) -> str:
+        # An explicitly disabled publisher allowance must not fall back to uploads.
+        if "publisher_transcription" in self.configuration.policy.features:
+            return "publisher_transcription"
+        return "audio_transcription"
 
     def _feature(self, feature):
         limits = self.configuration.policy.features.get(feature)
@@ -289,15 +310,14 @@ class UsageService:
             )
         ):
             period = bucket.meter.rsplit(":", 1)[-1]
-            if period not in {"daily", "monthly"}:
-                continue
-            if bucket.meter == f"money:{period}":
+            if period in {"daily", "monthly"} and bucket.meter == f"money:{period}":
                 scope = "global" if bucket.subject_id == "global" else "user"
                 limit = budget_micro_usd(
                     getattr(self.configuration.policy.budgets, f"{scope}_{period}_usd")
                 )
             elif (
-                bucket.subject_id == operation.subject_id
+                period in {"daily", "weekly", "monthly"}
+                and bucket.subject_id == operation.subject_id
                 and bucket.meter == f"{operation.feature}:{period}"
             ):
                 limit = getattr(limits, period)
@@ -335,7 +355,11 @@ class UsageService:
                 db, hold.subject_id, hold.meter, hold.unit, hold.period, now
             )
             prepared.append((hold, bucket))
-            if bucket.used + bucket.reserved + hold.amount > hold.limit:
+            allocated = bucket.used + bucket.reserved
+            # Grace can finish one episode, never fund a start beyond the base.
+            if allocated + hold.amount > hold.limit + hold.grace or (
+                hold.grace and allocated >= hold.limit
+            ):
                 blocked.append(bucket)
         if blocked:
             await self._reject_limits(db, operation, blocked, now)
@@ -394,13 +418,26 @@ class UsageService:
             raise usage_error("temporarily_unavailable")
         account_key = str(int(account_key))
         key_hash = sha256(idempotency_key.encode()).hexdigest()
-        now = self.clock()
-        async with self._transaction() as (db, global_subject):
+        async with self._transaction(admission=True) as (db, global_subject):
+            now = self.clock()
             user, subject = await self._account(db, str(account_key))
+            operation_feature = UsageOperation.feature == feature
+            if feature in {"audio_transcription", "publisher_transcription"}:
+                # A policy switch may move the same job to or from the dedicated
+                # publisher counter. Its persisted key still owns the submission.
+                operation_feature = sa.or_(
+                    operation_feature,
+                    sa.and_(
+                        UsageOperation.feature.in_(
+                            ("audio_transcription", "publisher_transcription")
+                        ),
+                        UsageOperation.fingerprint == fingerprint,
+                    ),
+                )
             existing = await db.scalar(
                 sa.select(UsageOperation).where(
                     UsageOperation.subject_id == subject.id,
-                    UsageOperation.feature == feature,
+                    operation_feature,
                     UsageOperation.idempotency_hash == key_hash,
                 )
             )
@@ -418,7 +455,9 @@ class UsageService:
                     raise usage_error("concurrency_limited", feature=feature)
                 subject.queued_jobs += 1
             else:
-                self._claim_operation(subject, global_subject, voice)
+                await self._claim_operation(
+                    db, subject, global_subject, feature, limits, voice
+                )
             operation = UsageOperation(
                 id=uuid4().hex,
                 subject_id=subject.id,
@@ -464,13 +503,37 @@ class UsageService:
             await self._settle_allocations(db, operation.id, None, "starts", 1)
             return Operation(operation.id, feature, operation.state, True)
 
-    def _claim_operation(self, subject, global_subject, voice):
+    async def _claim_operation(
+        self, db, subject, global_subject, feature, limits, voice
+    ):
         if (
             subject.active_operations >= self.capacity.user_operations
             or global_subject.active_operations >= self.capacity.global_operations
             or (voice and subject.active_voice >= self.capacity.user_voice)
         ):
             raise usage_error("concurrency_limited")
+        per_user = limits.max_active_per_user
+        overall = limits.max_active_global
+        if per_user is not None or overall is not None:
+            # Capacity, not local task status, survives an unknown remote outcome.
+            user_count, total = (
+                await db.execute(
+                    sa.select(
+                        sa.func.count().filter(UsageOperation.subject_id == subject.id),
+                        sa.func.count(),
+                    ).where(
+                        # Use the existing state index to exclude completed history
+                        # from every capacity check, including short speech waits.
+                        UsageOperation.state.in_(("active", "uncertain")),
+                        UsageOperation.feature == feature,
+                        UsageOperation.capacity_state == "active",
+                    )
+                )
+            ).one()
+            if (per_user is not None and user_count >= per_user) or (
+                overall is not None and total >= overall
+            ):
+                raise usage_error("concurrency_limited", feature=feature)
         subject.active_operations += 1
         global_subject.active_operations += 1
         if voice:
@@ -478,17 +541,86 @@ class UsageService:
             global_subject.active_voice += 1
 
     async def dispatch(self, operation_id: str):
-        async with self._transaction() as (db, global_subject):
+        async with self._transaction(admission=True) as (db, global_subject):
             operation = await db.get(UsageOperation, operation_id)
             if operation is None or operation.capacity_state != "queued":
                 raise usage_error("operation_conflict")
-            self._feature(operation.feature)
+            limits = self._feature(operation.feature)
             await self._eligible(db, operation.subject_id)
             subject = await db.get(UsageSubject, operation.subject_id)
-            self._claim_operation(subject, global_subject, operation.voice)
-            subject.queued_jobs -= 1
-            operation.capacity_state = "active"
-            operation.state = "active"
+            try:
+                await self._claim_operation(
+                    db,
+                    subject,
+                    global_subject,
+                    operation.feature,
+                    limits,
+                    operation.voice,
+                )
+            except ApplicationError as exc:
+                # A queued workflow can pre-fund attempts. Keep its queue position,
+                # but require fresh holds if the owner retries a denied dispatch.
+                for attempt in await db.scalars(
+                    sa.select(UsageAttempt).where(
+                        UsageAttempt.operation_id == operation.id,
+                        UsageAttempt.state == "reserved",
+                    )
+                ):
+                    await self._cancel_reserved(db, attempt, operation, global_subject)
+                denial = exc
+            else:
+                subject.queued_jobs -= 1
+                operation.capacity_state = "active"
+                operation.state = "active"
+                return
+        raise denial
+
+    def _reservation_price(
+        self, feature, profile, limits, quantities, product_units, now
+    ):
+        # Recheck the product/receipt binding at both reserve and start, including
+        # a queued legacy attempt dispatched after the counters were separated.
+        if profile.usage_contract == FUN_ASR_PUBLISHER_USAGE_CONTRACT:
+            if feature != self.publisher_feature:
+                raise usage_error("temporarily_unavailable", feature=feature)
+            if (
+                limits.max_input_units is not None
+                and product_units > limits.max_input_units
+            ) or (
+                limits.max_duration_seconds is not None
+                and product_units > limits.max_duration_seconds * 1000
+            ):
+                raise usage_error("quota_exhausted", feature=feature)
+        elif feature == "publisher_transcription" or limits.reserve_user_estimate:
+            raise usage_error("temporarily_unavailable", feature=feature)
+        try:
+            snapshot = snapshot_price(
+                profile,
+                self.configuration.fx,
+                now=now,
+                catalog_version=self.configuration.catalog.version,
+                bundle_hash=self.configuration.content_hash,
+            )
+            bound = calculate_cost(snapshot, quantities, reservation=True).micro_usd
+            user = bound
+            if limits.reserve_user_estimate:
+                seconds = (product_units + 999) // 1000
+                if (
+                    feature != "publisher_transcription"
+                    or limits.unit != "milliseconds"
+                    or profile.feature != "audio_transcription"
+                    or profile.status != "approved"
+                    or profile.billing_entity != "task"
+                    or set(quantities) != {"audio_seconds"}
+                    or not 0 < seconds <= exact(quantities["audio_seconds"])
+                ):
+                    raise PricingError("invalid publisher estimate")
+                user = calculate_cost(
+                    snapshot, {"audio_seconds": seconds}, reservation=True
+                ).micro_usd
+            return snapshot, {"global": bound, "user": user}
+        except PricingError:
+            raise usage_error("temporarily_unavailable", feature=feature) from None
 
     async def reserve(
         self,
@@ -505,11 +637,11 @@ class UsageService:
             or len(attempt_key) > 128
             or isinstance(product_units, bool)
             or not isinstance(product_units, int)
-            or product_units < 0
+            or not 0 <= product_units <= MAX_I64
         ):
             raise usage_error("operation_conflict")
-        now = self.clock()
-        async with self._transaction() as (db, global_subject):
+        async with self._transaction(admission=True) as (db, global_subject):
+            now = self.clock()
             operation = await db.get(UsageOperation, operation_id)
             if operation is None or operation.capacity_state not in {
                 "active",
@@ -555,12 +687,19 @@ class UsageService:
                     sa.select(
                         sa.exists().where(
                             UsageAttempt.operation_id == UsageOperation.id,
-                            UsageOperation.feature == operation.feature,
-                            UsageOperation.fingerprint == operation.fingerprint,
-                            UsageAttempt.state.in_(
-                                ("reserved", "submission_started", "uncertain")
+                            UsageOperation.feature.in_(
+                                ("audio_transcription", "publisher_transcription")
                             ),
-                            UsageAttempt.capacity_held.is_(True),
+                            UsageOperation.fingerprint == operation.fingerprint,
+                            sa.or_(
+                                UsageAttempt.state == "reserved",
+                                sa.and_(
+                                    UsageAttempt.state.in_(
+                                        ("submission_started", "uncertain")
+                                    ),
+                                    UsageAttempt.capacity_held.is_(True),
+                                ),
+                            ),
                         )
                     )
                 )
@@ -583,19 +722,9 @@ class UsageService:
                 )
                 quantities = pcm16_reservation_bounds(quantities, seconds)
                 product_units = seconds * 1000
-            try:
-                snapshot = snapshot_price(
-                    profile,
-                    self.configuration.fx,
-                    now=now,
-                    catalog_version=self.configuration.catalog.version,
-                    bundle_hash=self.configuration.content_hash,
-                )
-                amount = calculate_cost(snapshot, quantities).micro_usd
-            except PricingError:
-                raise usage_error(
-                    "temporarily_unavailable", feature=operation.feature
-                ) from None
+            snapshot, amounts = self._reservation_price(
+                operation.feature, profile, limits, quantities, product_units, now
+            )
             subject = await db.get(UsageSubject, operation.subject_id)
             hold_capacity = operation.capacity_state == "active" and not defer_capacity
             if hold_capacity:
@@ -615,7 +744,7 @@ class UsageService:
                 capacity_held=hold_capacity,
                 price_snapshot=snapshot.to_dict(),
                 bounded_quantities=quantities,
-                reserved_micro_usd=amount,
+                reserved_micro_usd=amounts["global"],
                 settled_micro_usd=0,
                 product_units=product_units,
                 created_at=now,
@@ -642,7 +771,7 @@ class UsageService:
                                 "micro_usd",
                                 period,
                                 ceiling,
-                                amount,
+                                amounts[scope],
                                 "money",
                             )
                         )
@@ -651,7 +780,10 @@ class UsageService:
                     raise usage_error(
                         "temporarily_unavailable", feature=operation.feature
                     )
-                for period in ("daily", "monthly"):
+                periods = (
+                    ("weekly",) if limits.weekly is not None else ("daily", "monthly")
+                )
+                for period in periods:
                     holds.append(
                         _Hold(
                             subject.id,
@@ -661,11 +793,17 @@ class UsageService:
                             getattr(limits, period),
                             product_units,
                             "product",
+                            grace=limits.weekly_grace,
                         )
                     )
             await self._hold_all(db, operation, attempt, holds, now)
             return Attempt(
-                attempt.id, attempt.state, True, snapshot, amount, product_units
+                attempt.id,
+                attempt.state,
+                True,
+                snapshot,
+                amounts["global"],
+                product_units,
             )
 
     def offered_profiles(self, feature):
@@ -717,7 +855,7 @@ class UsageService:
             type(timeout_seconds) is not int or not 1 <= timeout_seconds <= 86400
         ):
             raise usage_error("operation_conflict")
-        async with self._transaction() as (db, global_subject):
+        async with self._transaction(admission=True) as (db, global_subject):
             attempt = await db.get(UsageAttempt, attempt_id)
             if attempt is None or attempt.state != "reserved":
                 raise usage_error("operation_conflict")
@@ -735,39 +873,60 @@ class UsageService:
                 not self.paid_enabled or operation.feature not in self.enabled_features
             ):
                 raise usage_error("temporarily_unavailable")
-            # Re-price still-unsubmitted work under current configuration/FX.
+            # A freshly activated worker must not adopt an old revision's product
+            # holds or transport binding. Static configurations retain repricing.
             try:
-                snapshot = snapshot_price(
-                    profile,
-                    self.configuration.fx,
-                    now=self.clock(),
-                    catalog_version=self.configuration.catalog.version,
-                    bundle_hash=self.configuration.content_hash,
-                )
-                amount = calculate_cost(snapshot, attempt.bounded_quantities).micro_usd
-            except PricingError:
-                raise usage_error("temporarily_unavailable") from None
-            await self._adjust_unsubmitted(db, attempt, operation, amount, snapshot)
-            if not attempt.capacity_held:
-                subject = await db.get(UsageSubject, operation.subject_id)
                 if (
-                    subject.active_attempts >= self.capacity.user_attempts
-                    or global_subject.active_attempts >= self.capacity.global_attempts
+                    self.admission_guard is not None
+                    and attempt.price_snapshot["bundle_hash"]
+                    != self.configuration.content_hash
                 ):
-                    raise usage_error("concurrency_limited")
-                subject.active_attempts += 1
-                global_subject.active_attempts += 1
-                attempt.capacity_held = True
-            attempt.state = "submission_started"
-            attempt.updated_at = self.clock()
-            attempt.submission_deadline = self.clock() + timedelta(
-                seconds=timeout_seconds or self.submission_timeout_seconds
-            )
-            if not operation.action_consumed:
-                await self._settle_allocations(db, operation.id, None, "action", 1)
-                operation.action_consumed = True
+                    raise usage_error(
+                        "temporarily_unavailable", feature=operation.feature
+                    )
+                snapshot, amounts = self._reservation_price(
+                    operation.feature,
+                    profile,
+                    limits,
+                    attempt.bounded_quantities,
+                    attempt.product_units,
+                    self.clock(),
+                )
+                await self._adjust_unsubmitted(
+                    db, attempt, operation, amounts, snapshot
+                )
+            except ApplicationError as exc:
+                await self._cancel_reserved(db, attempt, operation, global_subject)
+                denial = exc
+            else:
+                if not attempt.capacity_held:
+                    subject = await db.get(UsageSubject, operation.subject_id)
+                    if (
+                        subject.active_attempts >= self.capacity.user_attempts
+                        or global_subject.active_attempts
+                        >= self.capacity.global_attempts
+                    ):
+                        raise usage_error("concurrency_limited")
+                    subject.active_attempts += 1
+                    global_subject.active_attempts += 1
+                    attempt.capacity_held = True
+                attempt.state = "submission_started"
+                attempt.updated_at = self.clock()
+                attempt.submission_deadline = self.clock() + timedelta(
+                    seconds=timeout_seconds or self.submission_timeout_seconds
+                )
+                if not operation.action_consumed:
+                    await self._settle_allocations(db, operation.id, None, "action", 1)
+                    operation.action_consumed = True
+                # The marker may have moved while eligibility and funding awaited
+                # SQL. Roll back the entire start before handing off to the adapter.
+                if self.admission_guard is not None:
+                    self.admission_guard()
+                return
+        # Commit cancellation before surfacing a failed reprice to the owner.
+        raise denial
 
-    async def _adjust_unsubmitted(self, db, attempt, operation, amount, snapshot):
+    async def _adjust_unsubmitted(self, db, attempt, operation, amounts, snapshot):
         reservations = list(
             await db.scalars(
                 sa.select(UsageReservation).where(
@@ -779,8 +938,9 @@ class UsageService:
         prepared, blocked = [], []
         for reservation in reservations:
             bucket = await db.get(UsageBucket, reservation.bucket_id)
-            prepared.append((reservation, bucket))
             scope = "global" if bucket.subject_id == "global" else "user"
+            amount = amounts[scope]
+            prepared.append((reservation, bucket, amount))
             period = bucket.meter.split(":")[1]
             ceiling = budget_micro_usd(
                 getattr(self.configuration.policy.budgets, f"{scope}_{period}_usd")
@@ -793,14 +953,14 @@ class UsageService:
                 blocked.append(bucket)
         if blocked:
             await self._reject_limits(db, operation, blocked, self.clock())
-        for reservation, bucket in prepared:
+        for reservation, bucket, amount in prepared:
             bucket.reserved += amount - reservation.reserved
             reservation.reserved = amount
         attempt.price_snapshot = snapshot.to_dict()
-        attempt.reserved_micro_usd = amount
+        attempt.reserved_micro_usd = amounts["global"]
 
     async def _settle_allocations(
-        self, db, operation_id, attempt_id, kind, target, remaining=0
+        self, db, operation_id, attempt_id, kind, target, *, final=True
     ):
         await db.flush()
         query = sa.select(UsageReservation).where(
@@ -809,8 +969,14 @@ class UsageService:
         query = query.where(UsageReservation.attempt_id == attempt_id)
         for reservation in list(await db.scalars(query)):
             bucket = await db.get(UsageBucket, reservation.bucket_id)
+            # Each scope can have its own original hold; a partial receipt must
+            # never expand an estimated user hold to the global provider bound.
+            delta = target - reservation.settled
+            remaining = 0 if final else max(0, reservation.reserved - delta)
+            if not 0 <= bucket.used + delta <= MAX_I64:
+                raise usage_error("operation_conflict")
             bucket.reserved += remaining - reservation.reserved
-            bucket.used += target - reservation.settled
+            bucket.used += delta
             reservation.reserved = remaining
             reservation.settled = target
 
@@ -826,6 +992,10 @@ class UsageService:
         receipt_key: str | None = None,
         reconcile: bool = False,
     ):
+        if product_units is not None and (
+            type(product_units) is not int or not 0 <= product_units <= MAX_I64
+        ):
+            raise usage_error("operation_conflict")
         if evidence not in {
             "provider_reported",
             "estimated",
@@ -899,20 +1069,16 @@ class UsageService:
                 attempt.id,
                 "money",
                 cost.micro_usd,
-                remaining=0
-                if final
-                else max(0, attempt.reserved_micro_usd - cost.micro_usd),
+                final=final,
             )
             units = attempt.product_units if product_units is None else product_units
-            if isinstance(units, bool) or not isinstance(units, int) or units < 0:
-                raise usage_error("operation_conflict")
             await self._settle_allocations(
                 db,
                 operation.id,
                 attempt.id,
                 "product",
                 units,
-                remaining=0 if final else max(0, attempt.product_units - units),
+                final=final,
             )
             if reconcile:
                 db.add(
@@ -986,10 +1152,13 @@ class UsageService:
             if attempt.state != "reserved":
                 raise usage_error("operation_conflict")
             operation = await db.get(UsageOperation, attempt.operation_id)
-            for kind in ("money", "product"):
-                await self._settle_allocations(db, operation.id, attempt.id, kind, 0)
-            attempt.state = "cancelled"
-            await self._release_attempt(db, attempt, operation, global_subject)
+            await self._cancel_reserved(db, attempt, operation, global_subject)
+
+    async def _cancel_reserved(self, db, attempt, operation, global_subject):
+        for kind in ("money", "product"):
+            await self._settle_allocations(db, operation.id, attempt.id, kind, 0)
+        attempt.state = "cancelled"
+        await self._release_attempt(db, attempt, operation, global_subject)
 
     async def _release_attempt(self, db, attempt, operation, global_subject):
         if attempt.capacity_held:
@@ -1029,14 +1198,8 @@ class UsageService:
             ):
                 raise usage_error("operation_conflict", feature=operation.feature)
             for attempt in attempts:
-                if attempt.state != "reserved":
-                    continue
-                for kind in ("money", "product"):
-                    await self._settle_allocations(
-                        db, operation.id, attempt.id, kind, 0
-                    )
-                attempt.state = "cancelled"
-                await self._release_attempt(db, attempt, operation, global_subject)
+                if attempt.state == "reserved":
+                    await self._cancel_reserved(db, attempt, operation, global_subject)
             if operation.capacity_state == "active":
                 subject.active_operations -= 1
                 global_subject.active_operations -= 1
@@ -1103,12 +1266,7 @@ class UsageService:
             )
             for attempt in stale:
                 operation = await db.get(UsageOperation, attempt.operation_id)
-                for kind in ("money", "product"):
-                    await self._settle_allocations(
-                        db, operation.id, attempt.id, kind, 0
-                    )
-                attempt.state = "cancelled"
-                await self._release_attempt(db, attempt, operation, global_subject)
+                await self._cancel_reserved(db, attempt, operation, global_subject)
             # A stale parent with no submitted work can be retired atomically.
             # Any old live caller now fails the state check before a provider start.
             orphaned = list(

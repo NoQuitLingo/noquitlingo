@@ -11,17 +11,23 @@ import asyncio
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from functools import lru_cache
+from datetime import datetime, timezone
+from functools import lru_cache, partial
 from hashlib import sha256
 import logging
+from pathlib import Path
 from uuid import uuid4
 
 import anyio
 
+from app.services.core.observability import log_event
 from app.services.usage.configuration import (
     ConfigurationError,
+    UsageConfiguration,
     load_configuration_files,
+    validate_activation,
 )
+from app.services.usage.policy_manager import UsagePolicyManager
 from app.services.usage.pricing import PricingError, snapshot_price
 from app.services.usage.service import (
     CapacityLimits,
@@ -35,6 +41,7 @@ FEATURE_SETTINGS = {
     "text_ai": "USAGE_TEXT_AI_ENABLED",
     "paid_speech": "USAGE_PAID_SPEECH_ENABLED",
     "audio_transcription": "USAGE_AUDIO_TRANSCRIPTION_ENABLED",
+    "publisher_transcription": "USAGE_AUDIO_TRANSCRIPTION_ENABLED",
     "realtime_conversation": "USAGE_REALTIME_CONVERSATION_ENABLED",
     "ocr": "USAGE_OCR_ENABLED",
     "realtime_captions": "USAGE_REALTIME_CAPTIONS_ENABLED",
@@ -67,6 +74,8 @@ class UsageScope:
     preflight: dict[str, list] = field(default_factory=dict)
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     closed: bool = False
+    # A request must never pair one version's binding with another's prices.
+    admission_service: UsageService | None = field(default=None, repr=False)
     loop: asyncio.AbstractEventLoop = field(
         default_factory=asyncio.get_running_loop, repr=False
     )
@@ -108,13 +117,83 @@ class UsageRuntime:
         self._configuration = configuration
         self._service = None
         self._configuration_failed = False
+        self._manager: UsagePolicyManager | None = None
+        root = getattr(settings, "USAGE_BUNDLE_ROOT", None)
+        if self.hosted and root is not None:
+            self._manager = UsagePolicyManager(
+                Path(root), self._build_service, self._validate
+            )
+            try:
+                self._manager.load_initial()
+            except (ConfigurationError, OSError, ValueError):
+                # A bad mount blocks paid admission, not cached reads or repair.
+                log_event(logger, "usage.bundle.unavailable", level=logging.ERROR)
 
     @property
     def hosted(self):
         return self.settings.USAGE_ENFORCEMENT == "on"
 
+    def _validate(self, config: UsageConfiguration) -> None:
+        validate_activation(
+            config,
+            account_ref=self.settings.USAGE_PROVIDER_ACCOUNT_REF,
+            now=datetime.now(timezone.utc),
+        )
+        if config.policy.text_routes:
+            from app.services.core.observability import ApplicationError
+            from app.services.usage.chat import chat_reservation_bound
+
+            text = config.policy.features.get("text_ai")
+            if not text or not text.profile_ids:
+                raise ConfigurationError("text route unavailable")
+            destinations = set()
+            for route in config.policy.text_routes:
+                prefix = f"LLM_{route.upper()}_"
+                provider = getattr(self.settings, prefix + "PROVIDER", None)
+                endpoint = getattr(self.settings, prefix + "BASE_URL", "").rstrip("/")
+                model = getattr(self.settings, prefix + "MODEL", None)
+                key = getattr(self.settings, prefix + "API_KEY", None)
+                matches = [
+                    pid
+                    for pid in text.profile_ids
+                    if (binding := config.profile(pid).binding).provider == provider
+                    and binding.endpoint.rstrip("/") == endpoint
+                    and binding.requested_model == model
+                    and binding.protocol == "chat_completions"
+                ]
+                if (
+                    not key
+                    or not key.get_secret_value()
+                    or len(matches) != 1
+                    or (endpoint, model) in destinations
+                ):
+                    raise ConfigurationError("text route unavailable")
+                destinations.add((endpoint, model))
+                try:
+                    chat_reservation_bound(
+                        config.profile(matches[0]),
+                        text.max_input_units,
+                        text.max_output_units,
+                    )
+                except ApplicationError:
+                    raise ConfigurationError("unsupported text tariff") from None
+
+    async def reload_usage(
+        self, action: str, revision: str | None
+    ) -> dict[str, str | None]:
+        if not self.hosted or self._manager is None:
+            raise ConfigurationError("usage reload not enabled")
+        return await self._manager.control(action, revision)
+
     @property
     def service(self) -> UsageService:
+        if self._manager is not None:
+            scope = current_scope.get()
+            if scope is None:
+                return self._manager.service
+            if scope.admission_service is None:
+                scope.admission_service = self._manager.service
+            return scope.admission_service
         if self._configuration_failed:
             raise usage_error("temporarily_unavailable")
         if self._service is None:
@@ -124,33 +203,47 @@ class UsageRuntime:
                     self.settings.USAGE_FX_CONFIG_PATH,
                     self.settings.USAGE_LIMITS_CONFIG_PATH,
                 )
-            except ConfigurationError as exc:
+            except ConfigurationError:
                 self._configuration_failed = True
-                logger.error("usage.configuration.invalid: %s", exc)
+                log_event(logger, "usage.configuration.invalid", level=logging.ERROR)
                 raise usage_error("temporarily_unavailable") from None
-            if self._sessions is None:
-                from app.core.db import get_async_session_factory
-
-                self._sessions = get_async_session_factory()
-            self._service = UsageService(
-                self._sessions,
-                configuration,
-                enabled_features=[
-                    feature
-                    for feature, name in FEATURE_SETTINGS.items()
-                    if getattr(self.settings, name)
-                ],
-                paid_enabled=self.settings.USAGE_PAID_PROVIDER_CALLS_ENABLED,
-                capacity=CapacityLimits(
-                    user_operations=self.settings.USAGE_USER_MAX_ACTIVE_OPERATIONS,
-                    global_operations=self.settings.USAGE_GLOBAL_MAX_ACTIVE_OPERATIONS,
-                    user_attempts=self.settings.USAGE_USER_MAX_ACTIVE_ATTEMPTS,
-                    global_attempts=self.settings.USAGE_GLOBAL_MAX_ACTIVE_ATTEMPTS,
-                    user_voice=self.settings.USAGE_USER_MAX_ACTIVE_VOICE_SESSIONS,
-                    user_queued=self.settings.USAGE_USER_MAX_QUEUED_JOBS,
-                ),
-            )
+            self._service = self._build_service(configuration)
         return self._service
+
+    def _build_service(self, configuration: UsageConfiguration) -> UsageService:
+        if self._sessions is None:
+            from app.core.db import get_async_session_factory
+
+            self._sessions = get_async_session_factory()
+        configured = configuration.policy.capacity
+        capacity = (
+            CapacityLimits(**configured.model_dump())
+            if configured is not None
+            else CapacityLimits(
+                user_operations=self.settings.USAGE_USER_MAX_ACTIVE_OPERATIONS,
+                global_operations=self.settings.USAGE_GLOBAL_MAX_ACTIVE_OPERATIONS,
+                user_attempts=self.settings.USAGE_USER_MAX_ACTIVE_ATTEMPTS,
+                global_attempts=self.settings.USAGE_GLOBAL_MAX_ACTIVE_ATTEMPTS,
+                user_voice=self.settings.USAGE_USER_MAX_ACTIVE_VOICE_SESSIONS,
+                user_queued=self.settings.USAGE_USER_MAX_QUEUED_JOBS,
+            )
+        )
+        return UsageService(
+            self._sessions,
+            configuration,
+            enabled_features=[
+                feature
+                for feature, name in FEATURE_SETTINGS.items()
+                if getattr(self.settings, name)
+            ],
+            paid_enabled=self.settings.USAGE_PAID_PROVIDER_CALLS_ENABLED,
+            capacity=capacity,
+            admission_guard=(
+                partial(self._manager.require_revision, configuration.content_hash)
+                if self._manager is not None
+                else None
+            ),
+        )
 
     def profile(self, feature, *, provider, endpoint, protocol, model):
         service = self.service

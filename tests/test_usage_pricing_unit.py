@@ -91,6 +91,8 @@ def make_snapshot(data=None, fx=None):
 def test_disjoint_cache_output_and_snapshot_survive_price_edit():
     data = profile_data()
     snapshot = make_snapshot(data)
+    # Ordinary receipts must remain readable by older strict profile schemas.
+    assert "off_peak" not in snapshot.to_dict()["profile"]
     data["meters"][2]["rate"] = "999"
     cost = calculate_cost(
         PriceSnapshot.from_dict(snapshot.to_dict()),
@@ -102,6 +104,36 @@ def test_disjoint_cache_output_and_snapshot_survive_price_edit():
     )
     assert str(cost.native_amount) == "531/1250000"  # USD 0.0004248
     assert cost.micro_usd == 425
+
+
+def test_off_peak_receipt_uses_submission_time_and_reserves_peak():
+    data = profile_data()
+    data["off_peak"] = {
+        "start_minute_utc": 1320,
+        "end_minute_utc": 240,
+        "rates": {"uncached_input_tokens": "0.12", "output_tokens": "0.80"},
+    }
+    profile = PriceProfile.model_validate_json(json.dumps(data))
+    quantities = {
+        "uncached_input_tokens": 1000,
+        "cached_input_tokens": 1000,
+        "output_tokens": 1000,
+    }
+    for hour, expected in ((21, 1506), (22, 926), (0, 926), (4, 1506)):
+        snapshot = snapshot_price(
+            profile,
+            FxConfig(version="test"),
+            now=NOW.replace(hour=hour),
+            catalog_version="test",
+            bundle_hash="sample",
+        )
+        assert calculate_cost(snapshot, quantities, reservation=True).micro_usd == 1506
+        receipt = PriceSnapshot.from_dict(snapshot.to_dict())
+        assert calculate_cost(receipt, quantities).micro_usd == expected
+
+    data["off_peak"]["rates"]["output_tokens"] = "1.21"
+    with pytest.raises(ValidationError, match="off-peak"):
+        PriceProfile.model_validate_json(json.dumps(data))
 
 
 def test_round_once_per_entity_including_positive_submicro_charge():

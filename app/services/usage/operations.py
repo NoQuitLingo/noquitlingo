@@ -36,7 +36,12 @@ async def operation_for_account(
     )
     return UsageOperationSchema(
         id=operation.id,
-        feature=operation.feature,
+        # Publisher episodes have a separate counter, not a new client feature.
+        feature=(
+            "audio_transcription"
+            if operation.feature == "publisher_transcription"
+            else operation.feature
+        ),
         state=operation.state,
         capacity_state=operation.capacity_state,
         cancelable=operation.capacity_state != "released"

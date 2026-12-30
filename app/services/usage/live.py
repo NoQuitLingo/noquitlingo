@@ -13,7 +13,10 @@ from app.models.usage.pricing import FeatureLimits, PriceProfile
 from app.services.usage.runtime import UsageRuntime, durable_cleanup, get_usage_runtime
 from app.services.usage.service import pcm16_reservation_bounds, usage_error
 from app.services.core.observability import ApplicationError
-from app.services.voice.realtime_caption.models import CaptionProviderSettings
+from app.services.voice.realtime_caption.models import (
+    CaptionMode,
+    CaptionProviderSettings,
+)
 from app.services.voice.shared.errors import VoiceError
 from app.services.usage.errors import usage_error_event
 
@@ -43,6 +46,8 @@ def hosted_caption_profile(
     feature: str,
     provider_id: str,
     settings: CaptionProviderSettings,
+    *,
+    mode: CaptionMode | None = None,
 ) -> tuple[PriceProfile, FeatureLimits, int]:
     """Match the actual adapter destination, never an operator profile name.
 
@@ -61,6 +66,12 @@ def hosted_caption_profile(
     seconds = min(
         limits.max_duration_seconds or 0, (limits.max_input_units or 0) // 1000
     )
+    if (
+        feature == "realtime_captions"
+        and mode == "dictation"
+        and limits.dictation_max_seconds is not None
+    ):
+        seconds = min(seconds, limits.dictation_max_seconds)
     if (
         profile.binding.endpoint != endpoint
         or profile.usage_contract != "pcm16_duration_v1"
@@ -96,7 +107,14 @@ def _binding(adapter, settings):
 
 
 async def open_metered_session(
-    feature, adapter, settings, metadata, *, max_seconds=None, before_open=None
+    feature,
+    adapter,
+    settings,
+    metadata,
+    *,
+    max_seconds=None,
+    before_open=None,
+    caption_mode: CaptionMode | None = None,
 ):
     try:
         return await _open_metered_session(
@@ -106,13 +124,14 @@ async def open_metered_session(
             metadata,
             max_seconds=max_seconds,
             before_open=before_open,
+            caption_mode=caption_mode,
         )
     except ApplicationError as exc:
         raise UsageVoiceError(exc) from exc
 
 
 async def _open_metered_session(
-    feature, adapter, settings, metadata, *, max_seconds=None, before_open=None
+    feature, adapter, settings, metadata, *, max_seconds, before_open, caption_mode
 ):
     runtime = get_usage_runtime()
     if not runtime.hosted:
@@ -121,7 +140,7 @@ async def _open_metered_session(
         return await adapter.open(settings, metadata)
     if feature in {"realtime_captions", "audio_transcription"}:
         profile, limits, duration_limit = hosted_caption_profile(
-            runtime, feature, adapter.provider_id, settings
+            runtime, feature, adapter.provider_id, settings, mode=caption_mode
         )
     else:
         provider, endpoint, model = _binding(adapter, settings)

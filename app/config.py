@@ -59,6 +59,8 @@ class Settings(BaseSettings):
     USAGE_PAID_SPEECH_ENABLED: bool = False
     USAGE_REALTIME_CAPTIONS_ENABLED: bool = False
     USAGE_INTERACTIVE_SPEECH_ENABLED: bool = False
+    # Opt-in, operator-owned read-only directory. Static files remain the default.
+    USAGE_BUNDLE_ROOT: Path | None = None
     USAGE_PRICE_CATALOG_PATH: Path = Path("config/usage/provider-prices.json")
     USAGE_FX_CONFIG_PATH: Path = Path("config/usage/usage-fx.json")
     USAGE_LIMITS_CONFIG_PATH: Path = Path("config/usage/usage-free-v1.json")

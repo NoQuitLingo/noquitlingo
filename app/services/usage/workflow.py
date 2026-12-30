@@ -2,8 +2,8 @@
 
 from contextvars import ContextVar
 from functools import wraps
-from fractions import Fraction
 
+from app.services.usage.chat import chat_reservation_bound
 from app.services.usage.runtime import (
     PreflightAttempt,
     current_scope,
@@ -28,7 +28,8 @@ def funded_workflow(name):
             # Reserves are deliberately conservative: an unavailable primary may
             # still be charged, so its hold cannot fund the alternate provider.
             profiles = []
-            for endpoint in llm_service.routing_endpoints():
+            routes = runtime.service.configuration.policy.text_routes
+            for endpoint in llm_service.routing_endpoints(routes=routes):
                 profile, limits = runtime.profile(
                     "text_ai",
                     provider=endpoint.provider,
@@ -51,18 +52,9 @@ def funded_workflow(name):
             token = current_workflow.set(name)
             try:
                 for lane, profile in enumerate(profiles):
-                    rates = {
-                        m.name: Fraction(m.rate) / m.per_units for m in profile.meters
-                    }
-                    meter = max(
-                        ("uncached_input_tokens", "cached_input_tokens"), key=rates.get
+                    bound = chat_reservation_bound(
+                        profile, work.max_input_units, work.max_output_units
                     )
-                    bound = {
-                        "uncached_input_tokens": 0,
-                        "cached_input_tokens": 0,
-                        "output_tokens": work.max_output_units,
-                    }
-                    bound[meter] = work.max_input_units
                     for index in range(work.max_attempts):
                         attempt = await runtime.service.reserve(
                             context.operation_id,

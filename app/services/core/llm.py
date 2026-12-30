@@ -162,11 +162,17 @@ class LLMService:
 
         if self.async_client is not None:
             self.async_client = GuardedChatClient(
-                self.async_client, self.provider, self.base_url
+                self.async_client,
+                self.provider,
+                self.base_url,
+                route=("primary", self.model_name),
             )
         if self.fallback_client is not None:
             self.fallback_client = GuardedChatClient(
-                self.fallback_client, self.fallback_provider, self.fallback_base_url
+                self.fallback_client,
+                self.fallback_provider,
+                self.fallback_base_url,
+                route=("fallback", self.fallback_model_name),
             )
         if self.dashscope_client is not None:
             self.dashscope_client = GuardedChatClient(
@@ -341,7 +347,10 @@ class LLMService:
             **kwargs,
         )
 
-    def routing_endpoints(self) -> list[ChatEndpoint]:
+    def routing_endpoints(
+        self, *, routes: tuple[Literal["primary", "fallback"], ...] | None = None
+    ) -> list[ChatEndpoint]:
+        """Keep the configured order stable for consent; only execution and funding opt in."""
         endpoints = [
             ChatEndpoint(
                 "primary",
@@ -363,7 +372,20 @@ class LLMService:
                     self.fallback_extra_body,
                 )
             )
-        return endpoints
+        if routes is None:
+            return endpoints
+
+        from app.services.usage.service import usage_error
+
+        configured = {item.role: item for item in endpoints if item.client is not None}
+        if not routes or any(role not in configured for role in routes):
+            raise usage_error("temporarily_unavailable", feature="text_ai")
+        selected = [configured[role] for role in routes]
+        if len({(item.base_url.rstrip("/"), item.model) for item in selected}) != len(
+            selected
+        ):
+            raise usage_error("temporarily_unavailable", feature="text_ai")
+        return selected
 
     def _provider_extra_body(
         self, model: Optional[str] = None, *, provider: Optional[str] = None
@@ -434,6 +456,13 @@ class LLMService:
         log_message_content: bool = True,
         _response_validator=None,
     ):
+        from app.services.usage.runtime import get_usage_runtime
+
+        runtime = get_usage_runtime()
+        routes = (
+            runtime.service.configuration.policy.text_routes if runtime.hosted else None
+        )
+        endpoints = self.routing_endpoints(routes=routes)
         if not self.async_client:
             raise RuntimeError(
                 "Primary LLM client is not configured (API key missing)."
@@ -453,6 +482,11 @@ class LLMService:
                 extra_body=extra_body if primary else None,
                 _endpoint=endpoint,
             )
+            if routes is not None:
+                # No body diagnostics or compatibility re-submission on a policy lane.
+                return await endpoint.client.chat.completions.create(
+                    messages=cast(Any, messages), **kwargs
+                )
             method = (
                 "create_primary_chat_completion"
                 if primary
@@ -490,9 +524,10 @@ class LLMService:
                 )
 
         return await self.router.complete(
-            self.routing_endpoints(),
+            endpoints,
             submit,
             stream=stream,
+            policy_routed=routes is not None,
             validate=_response_validator,
             empty_content_retries=empty_content_retries,
         )
@@ -590,11 +625,6 @@ class LLMService:
         """
         Wrapper for asynchronous chat completion.
         """
-        if not self.async_client:
-            raise RuntimeError(
-                "Primary LLM client is not configured (API key missing)."
-            )
-
         response = await self.create_primary_chat_completion(
             messages=messages,
             model=model,

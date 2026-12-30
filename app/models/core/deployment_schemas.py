@@ -1,6 +1,6 @@
 """Private host lifecycle protocol; never exposed through public Gateway routes."""
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -8,6 +8,18 @@ from pydantic import BaseModel, ConfigDict, Field
 class DeploymentCommand(BaseModel):
     model_config = ConfigDict(extra="forbid")
     instance_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+UsageRevision = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
+
+
+class UsageReloadCommand(DeploymentCommand):
+    revision: UsageRevision
+
+
+class UsageReloadStatus(DeploymentCommand):
+    active_revision: UsageRevision | None
+    prepared_revision: UsageRevision | None
 
 
 class DeploymentStatus(BaseModel):

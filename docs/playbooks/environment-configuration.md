@@ -376,11 +376,19 @@ tool-call deltas. Provider circuits are process-local: three eligible failures
 open a circuit for 30 seconds, followed by one recovery trial. SDK retries stay
 disabled. Explicit DashScope and native/live voice paths are configured separately.
 
-Hosted installations must approve both exact provider/endpoint/model/account
-bindings in `config/usage/`, fund each submission and allow sufficient attempts.
-Fallback never releases an uncertain primary charge or bypasses an admission
-failure. A gateway may be configured as an endpoint; prefer one failover owner
-rather than multiplying hidden upstream retries.
+Hosted installations must approve each selected provider/endpoint/model/account
+binding in a [private usage bundle](../../config/usage/README.md), fund each
+submission and allow sufficient attempts. With explicit `text_routes`, only the
+selected roles may submit. The alternate is eligible only for transient upstream
+transport failures, selected server errors or a positively identified rate limit,
+not a vendor quota denial, invalid output, missing receipt or accounting failure.
+Selection does not change consent disclosures. An uncertain primary charge stays
+reserved. Prefer one failover owner rather than multiplying hidden retries.
+
+`USAGE_BUNDLE_ROOT` opts hosted deployments into [versioned activation](hosted-usage.md#versioned-activation)
+instead of static paths. It is independent of executable business policy plugins.
+A policy switch cannot enable a process-level feature switch or install new
+credentials or endpoints.
 
 ## LLM Request-Body Logging
 
@@ -625,8 +633,8 @@ ASR_SHORT_API_KEY='<clip-key>'
 ASR_SHORT_FEATURES=clip
 ```
 
-The new Clip recipient appears in **Settings → AI permissions**.
-The other four routes are unchanged. Clip submits one
+Changing the Clip recipient requires renewed approval in **Settings → AI permissions**
+before the server can send audio. The other four routes are unchanged. Clip submits one
 in-memory WAV over HTTPS, with no second attempt or fallback. Alibaba Fun-ASR
 Flash and Deepgram Nova-3 support optional timing. If keeping Clip on the
 Alibaba `MAIN` profile, set `ASR_MAIN_CLIP_MODEL=qwen3-asr-flash` for

@@ -542,7 +542,13 @@ def _check_asr_profiles(case):
         before = case.calls()
         changed = case.choices()
         assert changed["clip"]["recipients"] == ["Deepgram"]
-        assert changed["clip"]["enabled"]
+        assert not changed["clip"]["enabled"]
+        assert changed["clip"]["attention"] == "review"
+        assert changed["clip"]["previous_recipients"] == approved["clip"]["recipients"]
+        denied = case.clip()
+        assert denied.status_code == 403, denied.text
+        assert denied.json()["error"] == "ai.consent.required"
+        case.opt_in("clip")
         for feature in ("live_cc", "dictation"):
             assert changed[feature] == approved[feature]
             assert changed[feature]["enabled"]
@@ -569,7 +575,7 @@ def _check_asr_profiles(case):
         assert failed.status_code == 503, failed.text
         assert case.calls() == {**before, "deepgram_clip": 2}
         case.record(
-            "Switching Clip to Deepgram preserves the saved choice; one WAV per action, no retry or Alibaba fallback on malformed output"
+            "Switching Clip to Deepgram requires renewed consent; one WAV per action, no retry or Alibaba fallback on malformed output"
         )
 
         aligned = case.request(

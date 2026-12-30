@@ -4,10 +4,22 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
-from app.models.usage.pricing import FxConfig, PriceCatalog, PriceProfile, UsagePolicy
-from app.services.usage.pricing import PricingError, budget_micro_usd, content_hash
+from app.models.usage.pricing import (
+    FUN_ASR_PUBLISHER_USAGE_CONTRACT,
+    FxConfig,
+    PriceCatalog,
+    PriceProfile,
+    UsagePolicy,
+)
+from app.services.usage.pricing import (
+    PricingError,
+    budget_micro_usd,
+    content_hash,
+    snapshot_price,
+)
 
 
 class ConfigurationError(ValueError):
@@ -29,7 +41,7 @@ def read_json(path: Path, model):
         # Reject duplicate fields before Pydantic's JSON parser accepts the last.
         json.loads(text, object_pairs_hook=_unique_object)
         return model.model_validate_json(text)
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, RecursionError) as exc:
         # Model errors hide inputs, but unexpected file content must never be logged.
         if hasattr(exc, "errors"):
             details = "; ".join(
@@ -75,18 +87,36 @@ def load_configuration_files(
     for feature, limits in policy.features.items():
         if len(set(limits.profile_ids)) != len(limits.profile_ids):
             raise ConfigurationError(f"{feature}: duplicate profile reference")
+        # One upstream tariff can serve different product counters. A publisher
+        # allowance must never authorize a clip, upload, or alignment operation.
+        publisher = feature == "publisher_transcription"
+        catalog_feature = "audio_transcription" if publisher else feature
         for profile_id in limits.profile_ids:
             profile = profiles.get(profile_id)
-            if profile is None or profile.feature != feature:
+            if profile is None or profile.feature != catalog_feature:
                 raise ConfigurationError(f"{feature}: invalid profile reference")
+            if publisher and (
+                limits.unit != "milliseconds"
+                or profile.binding.protocol != "publisher_url_transcription"
+                or profile.usage_contract != FUN_ASR_PUBLISHER_USAGE_CONTRACT
+                or profile.billing_entity != "task"
+                or {meter.name for meter in profile.meters} != {"audio_seconds"}
+            ):
+                raise ConfigurationError(
+                    "publisher transcription requires a task duration receipt"
+                )
             if not profile.offerable:
                 raise ConfigurationError(
                     f"{feature}: reference/unresolved/test profile cannot be offered"
                 )
         if limits.profile_ids:
+            periods = (
+                (limits.weekly,)
+                if limits.weekly is not None
+                else (limits.daily, limits.monthly)
+            )
             required = (
-                limits.daily,
-                limits.monthly,
+                *periods,
                 limits.starts_per_minute,
                 limits.max_input_units,
                 limits.max_output_units,
@@ -99,6 +129,7 @@ def load_configuration_files(
             if feature in {
                 "realtime_conversation",
                 "realtime_captions",
+                "publisher_transcription",
                 "interactive_speech",
             }:
                 if not limits.max_duration_seconds:
@@ -114,3 +145,39 @@ def load_configuration_files(
         "policy": policy.model_dump(mode="json"),
     }
     return UsageConfiguration(catalog, fx, policy, content_hash(payload))
+
+
+def validate_activation(
+    config: UsageConfiguration, *, account_ref: str, now: datetime
+) -> None:
+    """Reject unsafe candidates before swapping a working hosted configuration."""
+    paid = False
+    for feature, limits in config.policy.features.items():
+        expected_unit = {
+            "text_ai": "actions",
+            "paid_speech": "characters",
+            "interactive_speech": "characters",
+            "ocr": "pages",
+        }.get(feature, "milliseconds")
+        if limits.unit != expected_unit:
+            raise ConfigurationError("incorrect allowance unit")
+        for profile_id in limits.profile_ids:
+            profile = config.profile(profile_id)
+            if profile.binding.account_ref != account_ref:
+                raise ConfigurationError("provider account mismatch")
+            paid |= profile.status != "local_zero"
+            try:
+                snapshot_price(
+                    profile,
+                    config.fx,
+                    now=now,
+                    catalog_version=config.catalog.version,
+                    bundle_hash=config.content_hash,
+                )
+            except PricingError as exc:
+                raise ConfigurationError("inapplicable tariff or FX") from exc
+    if paid and not all(
+        budget_micro_usd(amount) > 0
+        for amount in config.policy.budgets.model_dump().values()
+    ):
+        raise ConfigurationError("paid profiles require all spending ceilings")

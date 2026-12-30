@@ -1,7 +1,9 @@
 # Usage configuration
 
-These three JSON files are the editable source of truth for tariffs, FX and the
-free policy. Credentials do not belong here. The default catalog contains
+These three JSON files document the formats for tariffs, FX and the free
+policy. Keep live bundles, business limits and target mappings outside this
+checkout, in private operator storage with separate protected backups. Keep
+credentials out of all three files. The default catalog contains
 reference prices, including a Kitten Nano planning estimate. None grants
 production approval. Feature profile lists are empty and USD budgets are unset
 by default.
@@ -53,13 +55,44 @@ receipts. Historical attempts retain serialized tariff/FX/rule snapshots; file
 edits never rewrite their bills. A configuration rollback must still use tariffs
 that are applicable at the vendor.
 
-Hosted operators explicitly select `USAGE_ENFORCEMENT=on`, the three
-`USAGE_*_PATH` settings, `USAGE_PROVIDER_ACCOUNT_REF`, the global paid-provider
-switch and each feature switch. Existing personal/self-host runtimes use
+Hosted operators explicitly select `USAGE_ENFORCEMENT=on`,
+`USAGE_PROVIDER_ACCOUNT_REF`, the global paid-provider switch and each feature
+switch. Use the three static `USAGE_*_PATH` settings (restart to change) or set
+`USAGE_BUNDLE_ROOT` for [versioned activation](../../docs/playbooks/hosted-usage.md#versioned-activation).
+The latter never falls back to static files. Existing personal/self-host runtimes use
 `self_hosted`; a request header cannot change this mode. Invalid hosted config
 blocks generation while ordinary learning and authorized cache reads continue.
 The account reference is a credential-free identifier for the configured server
 account; its binding must match the actual provider endpoint and model.
+
+## Optional policy controls
+
+- `capacity` replaces the process settings for operation, attempt, voice and
+  queue ceilings as one complete object. Feature `max_active_per_user` and
+  `max_active_global` cap active operations across workers, including unresolved
+  execution. Lowering a limit blocks new claims; it does not evict current work.
+- `paid_speech.queue_wait_seconds` bounds waiting for an available slot before
+  synthesis. Zero means immediate rejection. It does not retry a provider call.
+  `realtime_captions.dictation_max_seconds` further limits dictation within
+  the same time and start counters as continuous captions.
+- `text_routes` selects one or both configured `primary` and `fallback` roles
+  in execution order. Each requires a distinct approved destination. Omit it
+  to retain [existing routing](../../docs/playbooks/environment-configuration.md#unified-llm-endpoints-and-fallback).
+  Each started attempt has its own cost; the first
+  submission consumes the action once. In a text tariff, `off_peak` supplies
+  `start_minute_utc` (inclusive), `end_minute_utc` (exclusive) and a `rates` map
+  for existing meters. A window can cross midnight. Unlisted meters keep their
+  base rates. Reserve at base rates; settle using the UTC window at submission.
+- A `publisher_transcription` entry separates publisher episodes from uploads
+  without changing the client feature name. It uses `audio_transcription`
+  catalog profiles with the publisher receipt contract. Omitting the entry
+  preserves legacy accounting; an empty allowlist disables publisher work.
+  Use either daily and monthly limits or `weekly` milliseconds, resetting at
+  Monday 00:00 UTC. `weekly_grace` can finish an episode only when the base
+  allowance still has time left. Set `reserve_user_estimate` to hold the
+  estimated duration cost against the individual budgets only; the platform
+  always holds the full provider bound. An underestimated episode settles in
+  full against its original windows, without carrying a deficit forward.
 
 ## Hosted Kitten Nano
 
@@ -97,7 +130,7 @@ provider. Larger multi-call workflows use named `workflows` bounds. For example,
 passes, repairs and empty-content retries. The workflow reserves this whole
 bounded envelope first and cancels unused child reservations. With LLM fallback,
 it conservatively funds `workflows.<name>.max_attempts` slots for **each**
-configured endpoint before submitting anything. `max_attempts_per_operation`
+selected endpoint before submitting anything. `max_attempts_per_operation`
 must cover their sum (twice the workflow bound for two endpoints), and budgets
 must cover both sets of holds. Each lane consumes only its exact approved
 profile; uncertain primary liability is never transferred to a backup. Unused
@@ -150,7 +183,7 @@ public-account admission.
 The hosted publisher contract is separate from verified-byte uploads, even at
 the same endpoint. Audio estimates are admission hints only; RSS duration and
 segment timestamps are not billing evidence. See [Podcast Transcription
-Deployment Modes](../../docs/playbooks/podcast-transcription-deployment-modes.md#hosted-fun-asr-for-public-publisher-episodes)
+Deployment Modes](../../docs/playbooks/podcast-transcription-deployment-modes.md#fun-asr-for-public-publisher-episodes)
 for the request bound and the two required provider receipt fields.
 
 Hosted Voice Lab STT/assessment and legacy Deepgram sockets are closed at the

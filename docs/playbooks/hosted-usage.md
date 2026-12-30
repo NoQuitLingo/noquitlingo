@@ -11,8 +11,9 @@ allowance-panel and capability-polling requirements.
 ## Operator configuration
 
 [Usage configuration](../../config/usage/README.md) defines the tariff files,
-feature inventory, billing units, workflow bounds and recovery commands. Those
-three Git-managed files are the editable source of truth; PostgreSQL keeps the
+feature inventory, billing units, workflow bounds and recovery commands. Public
+files are unarmed examples. Keep live bundles and their backups in protected
+operator storage; never copy them into a build context. PostgreSQL keeps the
 immutable snapshots used by submitted attempts. The offline check command makes
 no provider calls:
 
@@ -28,9 +29,9 @@ additional requirements. Each offered feature needs an approved exact binding,
 verified tariff and FX, enforceable quantity bounds, product allowances, rate
 and capacity limits, and all four USD budgets. The checked-in reference prices
 and unset budgets do not authorize production traffic. Non-text paid features
-start disabled. A config-only activation requires the normal backend restart or
-recreate procedure; business requests enforce the effective server configuration
-without new build-time feature flags or a client-side usage preflight.
+start disabled. Static configuration paths require a backend restart or recreate.
+Versioned bundles can change in place as described below. Neither mode requires
+a client-side usage preflight.
 
 New company-funded work also requires an active account with a verified email.
 The eligibility check is implemented independently of email delivery. Account
@@ -48,6 +49,56 @@ changes eligibility only, not usage history, budgets or feature switches.
 device/browser pronunciation keep their existing runtime boundaries. Authorized
 cached explanations, images, transcripts and OCR results remain readable when
 new generation is unavailable.
+
+## Versioned activation
+
+This mode is opt-in. Provision a dedicated local directory, shared read-only by
+all participating App instances, at the absolute `USAGE_BUNDLE_ROOT`. Mount the
+**directory**, not the individual files. Use the same loader version everywhere.
+Before enabling the mode, install a known-good initial bundle:
+
+```text
+active
+versions/<revision>/provider-prices.json
+versions/<revision>/usage-fx.json
+versions/<revision>/usage-free-v1.json
+```
+
+`<revision>` is the full lowercase `load_configuration(directory).content_hash`
+from `app.services.usage.configuration`, not the checker's abbreviated display
+or a hash of file bytes. `active` contains that revision and one LF. Keep each
+version immutable. Missing or invalid initial configuration blocks new paid work
+without falling back to static files. Environment flags, credentials, endpoint
+settings and the mount itself still require the normal runtime lifecycle.
+
+Use the existing authenticated deployment controller from inside each managed
+App. These commands are not public API routes. With exclusive lifecycle ownership
+and a stable set of serving processes:
+
+1. Verify the routed instance identities and their `usage-status` against the
+   current marker. Stage a complete new directory under `versions/` by rename.
+2. Prepare the revision on **every** instance. Check each reply reports the same
+   prior active revision and the intended prepared revision. Do not switch on a
+   missing acknowledgment, invalid tariff, expired FX or changed instance.
+3. Atomically replace `active` on the same filesystem. Activate on each instance
+   and verify status, marker and serving set again. An outdated worker cannot
+   submit new work. There is no watcher or scheduled configuration refresh.
+4. On failure restore the prior marker, activate the retained prior revision and
+   verify every identity and status again. If rollback or delivery is uncertain,
+   stop for operator inspection rather than retrying. Retain the old bundle and
+   never reset the usage ledger during rollback.
+
+```bash
+python -m app.services.core.deployment_control usage-status --instance-id "$INSTANCE"
+python -m app.services.core.deployment_control usage-prepare --instance-id "$INSTANCE" --revision "$REVISION"
+python -m app.services.core.deployment_control usage-activate --instance-id "$INSTANCE" --revision "$REVISION"
+```
+
+A prepared worker may use that revision once the marker changes, before the
+activation acknowledgment. The ledger checks the marker for admission, not for
+settlement or cancellation. A request pinned to an older policy must not reuse
+its unsubmitted holds on a new revision. A submitted attempt keeps its own
+snapshot, including the applicable pricing window.
 
 ## Request and accounting contracts
 
@@ -104,7 +155,7 @@ client-side admission state.
 
 Use a generic insufficient-allowance message unless the rejection explicitly
 identifies a daily/monthly personal limit. A supplied `reset_at` is the end of
-the latest relevant blocked window, using UTC calendar days/months. Present it
+the latest relevant blocked window, using UTC calendar days, weeks or months. Present it
 in the user's timezone as a quota reset, not guaranteed service recovery.
 Shared/global exhaustion and submitted or uncertain remote work omit this time.
 Do not direct users to an allowance page.

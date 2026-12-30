@@ -67,42 +67,51 @@ async def transcribe_publisher_episode(
         engine = engine_for_route(route)
         return await run_in_threadpool(engine.transcribe, AudioInput.from_url(source))
 
-    if not runtime.service.paid_enabled:
-        raise unavailable
-    require_hosted_file_route(runtime, route)
-    binding = dict(
-        provider=file_provider(route),
-        endpoint=route.endpoint,
-        protocol=fun_asr_file.PROTOCOL,
-        model=route.model,
-    )
-    profile, limits = runtime.profile(_FEATURE, **binding)
-    if (
-        profile.binding.endpoint != route.endpoint
-        or profile.usage_contract != FUN_ASR_PUBLISHER_USAGE_CONTRACT
-        or profile.billing_entity != "task"
-        or {meter.name for meter in profile.meters} != {"audio_seconds"}
-        or limits.unit != "milliseconds"
-        or not limits.max_input_units
-        or not limits.max_duration_seconds
-        or not limits.max_output_units
-    ):
-        raise unavailable
-
-    try:
-        estimated_ms = await publisher_audio_milliseconds(url, rss_duration_seconds)
-    except PodcastDurationUnavailable as exc:
-        raise _publisher_source_error(episode_id, exc) from None
-    if estimated_ms > min(limits.max_input_units, limits.max_duration_seconds * 1000):
-        raise usage_error("quota_exhausted", feature=_FEATURE)
-
-    # Distinct job IDs allow a new explicit attempt after a known outcome.
-    # The stable episode fingerprint prevents retries while any task may still run.
+    # Bind one policy before the duration probe. The job key can change after a
+    # known outcome; the stable episode fingerprint protects pending work.
     async with owned_usage_scope(
         owner, f"podcast:{job_id}", {"publisher_episode": episode_id}, runtime=runtime
     ):
+        service = runtime.service
+        if not service.paid_enabled:
+            raise unavailable
+        require_hosted_file_route(runtime, route)
+        feature = service.publisher_feature
+        binding = dict(
+            provider=file_provider(route),
+            endpoint=route.endpoint,
+            protocol=fun_asr_file.PROTOCOL,
+            model=route.model,
+        )
+        profile, limits = runtime.profile(feature, **binding)
+        if (
+            profile.feature != _FEATURE
+            or profile.binding.endpoint != route.endpoint
+            or profile.usage_contract != FUN_ASR_PUBLISHER_USAGE_CONTRACT
+            or profile.billing_entity != "task"
+            or {meter.name for meter in profile.meters} != {"audio_seconds"}
+            or limits.unit != "milliseconds"
+            or not limits.max_input_units
+            or not limits.max_duration_seconds
+            or not limits.max_output_units
+        ):
+            raise unavailable
+
+        try:
+            estimated_ms = await publisher_audio_milliseconds(url, rss_duration_seconds)
+        except PodcastDurationUnavailable as exc:
+            raise _publisher_source_error(episode_id, exc) from None
+        if type(estimated_ms) is not int or estimated_ms <= 0:
+            raise unavailable
+        if estimated_ms > min(
+            limits.max_input_units,
+            limits.max_duration_seconds * 1000,
+            fun_asr_file.MAX_BILLABLE_SECONDS * 1000,
+        ):
+            raise usage_error("quota_exhausted", feature=feature)
+
         async with admitted_attempt(
-            _FEATURE,
+            feature,
             **binding,
             quantities={"audio_seconds": str(fun_asr_file.MAX_BILLABLE_SECONDS)},
             product_units=estimated_ms,

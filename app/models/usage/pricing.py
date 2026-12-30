@@ -138,6 +138,26 @@ class PriceBinding(FileModel):
         return value.rstrip("/")
 
 
+class OffPeakRates(FileModel):
+    """Daily UTC interval, inclusive start, exclusive end; may cross midnight."""
+
+    start_minute_utc: int = Field(ge=0, lt=1440)
+    end_minute_utc: int = Field(ge=0, lt=1440)
+    rates: dict[MeterName, str] = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def nonempty_window(self):
+        if self.start_minute_utc == self.end_minute_utc:
+            raise ValueError("empty off-peak window")
+        return self
+
+    def includes(self, minute: int) -> bool:
+        start, end = self.start_minute_utc, self.end_minute_utc
+        if start < end:
+            return start <= minute < end
+        return minute >= start or minute < end
+
+
 class PriceProfile(FileModel):
     id: Identifier
     revision: Identifier
@@ -164,6 +184,7 @@ class PriceProfile(FileModel):
     max_work_verified: bool = False
     minimum_native_amount: str = "0"
     meters: tuple[MeterPrice, ...] = Field(min_length=1)
+    off_peak: OffPeakRates | None = None
 
     @property
     def offerable(self) -> bool:
@@ -174,6 +195,18 @@ class PriceProfile(FileModel):
         decimal_value(self.minimum_native_amount)
         if len({meter.name for meter in self.meters}) != len(self.meters):
             raise ValueError("duplicate meter")
+        if self.off_peak is not None:
+            if self.feature != "text_ai" or self.billing_entity not in {
+                "request",
+                "response",
+            }:
+                raise ValueError("off-peak pricing requires a text request")
+            peak = {m.name: m.rate for m in self.meters}
+            for name, rate in self.off_peak.rates.items():
+                if peak.get(name) is None or decimal_value(rate) > decimal_value(
+                    peak[name]
+                ):
+                    raise ValueError("off-peak rate must not exceed its meter's rate")
         for instant in (self.effective_from, self.effective_until):
             if instant is not None and instant.utcoffset() is None:
                 raise ValueError("tariff timestamps require a timezone")
@@ -311,6 +344,13 @@ class FeatureLimits(FileModel):
     unit: Literal["actions", "characters", "milliseconds", "pages"]
     daily: int | None = Field(default=None, ge=0, le=MAX_I64)
     monthly: int | None = Field(default=None, ge=0, le=MAX_I64)
+    weekly: int | None = Field(default=None, gt=0, le=MAX_I64)
+    weekly_grace: int = Field(default=0, ge=0, le=MAX_I64)
+    reserve_user_estimate: bool = False
+    max_active_per_user: int | None = Field(default=None, ge=1, le=100)
+    max_active_global: int | None = Field(default=None, ge=1, le=1000)
+    queue_wait_seconds: int = Field(default=0, ge=0, le=60)
+    dictation_max_seconds: int | None = Field(default=None, ge=1, le=86400)
     starts_per_minute: int | None = Field(default=None, ge=0, le=10000)
     max_input_units: int | None = Field(default=None, ge=0, le=MAX_I64)
     max_output_units: int | None = Field(default=None, ge=0, le=MAX_I64)
@@ -325,9 +365,50 @@ class WorkLimits(FileModel):
     max_attempts: int = Field(ge=1, le=100)
 
 
+class CapacityPolicy(FileModel):
+    user_operations: int = Field(ge=1, le=100)
+    global_operations: int = Field(ge=1, le=1000)
+    user_attempts: int = Field(ge=1, le=100)
+    global_attempts: int = Field(ge=1, le=1000)
+    user_voice: int = Field(ge=1, le=10)
+    user_queued: int = Field(ge=1, le=100)
+
+
 class UsagePolicy(FileModel):
     schema_version: Literal[1] = 1
     id: Identifier = "free_v1"
     version: Identifier
     budgets: BudgetLimits
-    features: dict[Feature, FeatureLimits]
+    features: dict[Feature | Literal["publisher_transcription"], FeatureLimits]
+    capacity: CapacityPolicy | None = None
+    text_routes: tuple[Literal["primary", "fallback"], ...] | None = Field(
+        default=None, min_length=1, max_length=2
+    )
+
+    @model_validator(mode="after")
+    def valid_overrides(self):
+        if self.text_routes and len(set(self.text_routes)) != len(self.text_routes):
+            raise ValueError("duplicate text routes")
+        for name, limits in self.features.items():
+            if limits.weekly is not None:
+                if (
+                    name != "publisher_transcription"
+                    or limits.unit != "milliseconds"
+                    or limits.daily is not None
+                    or limits.monthly is not None
+                    or limits.weekly + limits.weekly_grace > MAX_I64
+                ):
+                    raise ValueError(
+                        "weekly allowance requires a separate publisher duration window"
+                    )
+            elif limits.weekly_grace:
+                raise ValueError("weekly grace requires a weekly allowance")
+            if limits.reserve_user_estimate and name != "publisher_transcription":
+                raise ValueError(
+                    "estimated user reservations require publisher receipts"
+                )
+            if limits.queue_wait_seconds and name != "paid_speech":
+                raise ValueError("capacity waiting is for speech synthesis only")
+            if limits.dictation_max_seconds is not None and name != "realtime_captions":
+                raise ValueError("dictation duration requires captions")
+        return self

@@ -45,7 +45,11 @@ def caption_capability(
         runtime = get_usage_runtime()
         if runtime.hosted:
             _, _, allowed_seconds = hosted_caption_profile(
-                runtime, "realtime_captions", profile.provider_id, profile.settings
+                runtime,
+                "realtime_captions",
+                profile.provider_id,
+                profile.settings,
+                mode=mode,
             )
             max_seconds = min(max_seconds, allowed_seconds)
     except (VoiceError, ApplicationError):

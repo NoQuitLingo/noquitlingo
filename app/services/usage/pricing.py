@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal, localcontext
 from fractions import Fraction
 from hashlib import sha256
@@ -55,6 +55,7 @@ class PriceSnapshot:
     catalog_version: str
     bundle_hash: str
     calculation_version: str = CALCULATION_VERSION
+    off_peak: bool = False
 
     def to_dict(self) -> dict:
         return {
@@ -63,6 +64,7 @@ class PriceSnapshot:
             "catalog_version": self.catalog_version,
             "bundle_hash": self.bundle_hash,
             "calculation_version": self.calculation_version,
+            **({"off_peak": True} if self.off_peak else {}),
         }
 
     @classmethod
@@ -74,6 +76,7 @@ class PriceSnapshot:
             canonical_json(value["fx"]),
             value["catalog_version"],
             value["bundle_hash"],
+            off_peak=value.get("off_peak") is True,
         )
 
 
@@ -122,15 +125,28 @@ def snapshot_price(
         if rate is None or not rate.effective_from <= now < rate.effective_until:
             raise PricingError("missing or expired FX")
         conversion = {"version": fx.version, **rate.model_dump(mode="json")}
+    utc = now.astimezone(timezone.utc)
+    serialized = profile.model_dump(mode="json")
+    # Older strict readers can still settle ordinary tariffs during an App
+    # rollout. A discount schedule, when present, requires a capable reader.
+    if profile.off_peak is None:
+        serialized.pop("off_peak")
     return PriceSnapshot(
-        canonical_json(profile.model_dump(mode="json")),
+        canonical_json(serialized),
         canonical_json(conversion),
         catalog_version,
         bundle_hash,
+        off_peak=profile.off_peak is not None
+        and profile.off_peak.includes(utc.hour * 60 + utc.minute),
     )
 
 
-def calculate_cost(snapshot: PriceSnapshot, quantities: Mapping[str, object]) -> Cost:
+def calculate_cost(
+    snapshot: PriceSnapshot,
+    quantities: Mapping[str, object],
+    *,
+    reservation: bool = False,
+) -> Cost:
     """Price one complete billing entity, or its cumulative settlement target.
 
     Adapters supply disjoint quantities. Do not round per event or sum cumulative
@@ -149,6 +165,13 @@ def calculate_cost(snapshot: PriceSnapshot, quantities: Mapping[str, object]) ->
         raise PricingError("invalid snapshot FX")
     if conversion["currency"] != profile.native_currency:
         raise PricingError("snapshot FX currency mismatch")
+    # The submission snapshot fixes the billing window. Holds always use peak
+    # rates, even when the submission or a preflight falls in a discount window.
+    discounts = (
+        profile.off_peak.rates
+        if not reservation and snapshot.off_peak and profile.off_peak is not None
+        else {}
+    )
     native = Fraction(0)
     billed: dict[str, str] = {}
     has_usage = False
@@ -168,7 +191,9 @@ def calculate_cost(snapshot: PriceSnapshot, quantities: Mapping[str, object]) ->
             if meter.minimum_quantity is not None:
                 quantity = max(quantity, exact(meter.minimum_quantity))
         billed[meter.name] = decimal_display(quantity)
-        native += quantity * exact(meter.rate) / meter.per_units
+        native += (
+            quantity * exact(discounts.get(meter.name, meter.rate)) / meter.per_units
+        )
     if has_usage:
         native = max(native, exact(profile.minimum_native_amount))
     usd = native * fx
