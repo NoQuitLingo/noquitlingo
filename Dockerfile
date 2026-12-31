@@ -146,6 +146,10 @@ RUN --mount=type=cache,target=/root/.cache/uv \
         sleep "$UV_SYNC_RETRY_DELAY"; \
     done
 
+# Pin Docker's public signing key without granting it system-wide APT trust.
+FROM scratch AS dhi-key
+ADD --checksum=sha256:9ccb62e93205ff8905120d8c8053f10372907b4b9a71ed3191f3bc1812c04290 --chmod=0644 https://dhi.io/keyring/dhi-deb-gpg.D46852F6925E9F71.key /dhi.asc
+
 # Stage 3: Python Backend (the default final target)
 FROM python:3.13.18-slim-trixie@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS app
 
@@ -172,7 +176,8 @@ ARG HTTPS_PROXY=
 ARG NO_PROXY=
 
 # Install runtime system dependencies only. Build tools and uv stay in python-deps.
-RUN set -eux; \
+RUN --mount=from=dhi-key,source=/dhi.asc,target=/etc/apt/keyrings/dhi.asc \
+    set -eux; \
     export DEBIAN_FRONTEND=noninteractive; \
     if [ -n "$HTTP_PROXY" ]; then export http_proxy="$HTTP_PROXY" HTTP_PROXY="$HTTP_PROXY"; fi; \
     if [ -n "$HTTPS_PROXY" ]; then export https_proxy="$HTTPS_PROXY" HTTPS_PROXY="$HTTPS_PROXY"; fi; \
@@ -193,7 +198,13 @@ RUN set -eux; \
     fi; \
     apt_args="-o Acquire::Retries=5 -o Acquire::http::Timeout=30"; \
     if [ "$APT_FORCE_IPV4" = "true" ]; then apt_args="$apt_args -o Acquire::ForceIPv4=true"; fi; \
-    apt-get $apt_args update; \
+    # Allow Docker Hardened Images' signed Trixie backports only for affected \
+    # packages. Equal priority lets a newer Debian update take precedence. \
+    backports="perl-base libexpat1 libspeex1 libkrb5-3 libkrb5support0 libk5crypto3 libgssapi-krb5-2"; \
+    backports="$backports libxml2 libopenjp2-7 libtiff6 libsndfile1 libsqlite3-0 libgnutls30t64 libgme0 tar"; \
+    echo 'deb [signed-by=/etc/apt/keyrings/dhi.asc] https://dhi.io/deb/debian/main trixie main' > /etc/apt/sources.list.d/dhi.list; \
+    printf 'Package: %s\nPin: origin dhi.io\nPin-Priority: 500\n\nPackage: *\nPin: origin dhi.io\nPin-Priority: -1\n' "$backports" > /etc/apt/preferences.d/dhi; \
+    apt-get $apt_args -o APT::Update::Error-Mode=any update; \
     apt-get $apt_args upgrade -y --no-install-recommends; \
     pkgs="curl ca-certificates ffmpeg"; \
     if [ "$INSTALL_COMIC_ARCHIVE_TOOL" = "true" ]; then pkgs="$pkgs xz-utils"; fi; \
@@ -202,9 +213,17 @@ RUN set -eux; \
       pkgs="$pkgs fonts-liberation2 libegl1 libgl1 libjpeg-turbo-progs libopengl0 libxkbcommon0 optipng xz-utils"; \
     fi; \
     apt-get $apt_args install -y --no-install-recommends $pkgs; \
-    # DSA-6684-1: fail rather than build from a security mirror that still lacks the fix. \
-    dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ffmpeg)" ge 7:7.1.6-0+deb13u1 \
-      || { echo 'FFmpeg security update (DSA-6684-1) is missing from the selected APT mirror' >&2; exit 1; }; \
+    rm -f /etc/apt/sources.list.d/dhi.list /etc/apt/preferences.d/dhi; \
+    # Fail closed on missing backports, including the FFmpeg DSA-6684-1 fix. \
+    require_version() { \
+      dpkg --compare-versions "$(dpkg-query -W -f='${Version}' "$1")" ge "$2" \
+        || { echo "Missing security update: $1 >= $2" >&2; exit 1; }; \
+    }; \
+    require_version ffmpeg 7:7.1.6-0+deb13u1; \
+    require_version perl-base 5.40.1-6+deb13u1+dhi6; \
+    require_version libexpat1 2.9.0-1~deb13u1+dhi6; \
+    require_version libkrb5-3 1.21.3-5+deb13u2+dhi3; \
+    require_version libspeex1 1.2.1-3+deb13u0+dhi1; \
     if [ "$INSTALL_EBOOK_CONVERT" = "true" ]; then \
       case "${TARGETARCH:-amd64}" in \
         amd64) calibre_arch=x86_64; calibre_default_sha256=170e9d92f522a9fa0f9d4f66598d0431ebf5fed81c4874131117d132f2d470de ;; \
