@@ -20,6 +20,7 @@ import { useAuthStore } from "@noquitlingo/store";
 import {
   ContentUploadQueue,
   getAvailableContentUploadDestinations,
+  useCacheAdmission,
   useContentUploadSelection,
   type SelectedContentUpload,
   type ContentUploadQueueExecutor,
@@ -37,6 +38,7 @@ import {
   type MobileContentUploadAsset,
   type MobileContentUploadSource,
 } from "../../lib/contentUploads";
+import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { markMobileUploadShelvesForRefresh } from "../../lib/mobileReadingCatalog";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
 import {
@@ -101,21 +103,25 @@ export function MobileContentUploadProvider({
   children,
   executor = uploadMobileContentSourceAndWait,
 }: MobileContentUploadProviderProps) {
-  const scopeKey = useAuthStore((state) => state.sessionScope);
+  const cache = getMobileClientCache();
+  const admission = useCacheAdmission(cache);
+  const sessionScope = useAuthStore((state) => state.sessionScope);
+  // Signup binds the account before email verification admits learning. The
+  // shell stays mounted across both steps, including same-account readmission.
+  const scopeKey = admission.scope === sessionScope ? sessionScope : null;
   const comicsEnabled = useFeatureEnabled("comics");
   const { formatter } = useI18n();
   const owner = useMemo(() => {
-    // Provider sign-in can install credentials after the shell has bound this
-    // scope. That retires in-flight requests, not the same-account upload UI.
     const isAdmissionCurrent = authService.captureLocalAdmissionGuard();
     return {
       scopeKey,
       isCurrent: () =>
         Boolean(scopeKey) &&
+        cache.getAdmission() === admission &&
         useAuthStore.getState().sessionScope === scopeKey &&
         isAdmissionCurrent(),
     };
-  }, [scopeKey]);
+  }, [admission, cache, scopeKey]);
   const currentOwnerRef = useRef<typeof owner | null>(null);
   const batchOwnerRef = useRef<typeof owner | null>(null);
   const batchReadyKinds = useRef(new Set<ContentUploadKind>());
@@ -311,18 +317,19 @@ export function MobileContentUploadProvider({
     [isCurrent, owner, queue],
   );
   const selection = useContentUploadSelection<MobileContentUploadAsset>({
-    scopeKey,
+    // A draft holds picker grants for one admission, not the saved account.
+    scopeKey: scopeKey && `${admission.epoch}:${scopeKey}`,
     comicsEnabled,
     onConfirmed: enqueueSelected,
   });
   const requestSelection = selection.actions.request;
   const addAssets = useCallback<MobileContentUploadActions["addAssets"]>(
     (assets, destination) =>
-      requestSelection(assets, destination) ?? {
+      (isCurrent() ? requestSelection(assets, destination) : null) ?? {
         accepted: 0,
         rejected: assets.length,
       },
-    [requestSelection],
+    [isCurrent, requestSelection],
   );
   const showSelectionNotice = useCallback(
     (destination?: ContentUploadKind, skippedCount = 0) => {

@@ -20,6 +20,10 @@ import type {
   ContentUploadQueueExecutor,
   ContentUploadQueueSnapshot,
 } from "@noquitlingo/shared";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@noquitlingo/shared/client-cache";
 import type { DocumentPickerResult } from "expo-document-picker";
 import type { MobileContentUploadSource } from "../../lib/contentUploads";
 import {
@@ -61,6 +65,11 @@ vi.mock("react-native", async () => {
 
 vi.mock("../../lib/mobileHaptics", () => ({
   playMobileHaptic: uploadMocks.haptic,
+}));
+
+let cache: ClientReadCache;
+vi.mock("../../lib/mobileClientCache", () => ({
+  getMobileClientCache: () => cache,
 }));
 
 vi.mock("../../lib/mobileReadingCatalog", () => ({
@@ -183,9 +192,12 @@ function sessionExecutor(session: ContentUploadSession) {
   );
 }
 
+const token = `header.${btoa(JSON.stringify({ sub: "1" }))}.signature`;
+
 function setScope(scope: string | null) {
   authService.setSessionScope(scope);
   useAuthStore.setState({ sessionScope: scope });
+  cache.setScope(scope);
 }
 
 function renderProvider(
@@ -382,6 +394,7 @@ describe("MobileContentUploadProvider", () => {
     uploadMocks.comicsEnabled = true;
     uploadMocks.haptic.mockReset();
     authService.invalidateRuntime();
+    cache = new ClientReadCache(createMemoryCacheStorage());
     setScope("scope-a");
     resetNativeNoticesForTests();
   });
@@ -423,7 +436,6 @@ describe("MobileContentUploadProvider", () => {
 
     // The mobile shell can mount after binding the scope but before provider
     // credentials are installed. That handoff does not change the scope again.
-    const token = `header.${btoa(JSON.stringify({ sub: "1" }))}.signature`;
     try {
       await act(() =>
         authService.loginWithProvider({
@@ -448,6 +460,78 @@ describe("MobileContentUploadProvider", () => {
     } finally {
       await act(() => authService.clearTokens());
     }
+  });
+
+  it("opens and queues a book after mandatory email verification without changing accounts", async () => {
+    const user = setupUser();
+    const executor = vi.fn(async () => upload("ready"));
+    const profile = {
+      id: 1,
+      email: "new@example.test",
+      username: null,
+      avatar_url: null,
+      role: "user",
+      is_active: true,
+      email_verification_required: true,
+      created_at: "2026-01-01T00:00:00Z",
+    };
+    vi.spyOn(authService, "fetchBackend")
+      .mockResolvedValueOnce(Response.json({ ...profile, is_verified: false }))
+      .mockResolvedValueOnce(Response.json({ ...profile, is_verified: true }));
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [asset],
+    });
+    // The shell is already mounted with a bound account, but platform-init
+    // withholds learning access until the profile refresh after confirmation.
+    cache.setScope(null);
+    renderProvider(executor);
+    try {
+      await authService.setAccessToken(token, 3600);
+      await authService.getCurrentUserWithAdmission();
+      await user.press(screen.getByRole("button", { name: "Choose books" }));
+      expect(uploadMocks.getDocumentAsync).not.toHaveBeenCalled();
+      expect(uploadMocks.listSessions).not.toHaveBeenCalled();
+
+      const verified = await authService.getCurrentUserWithAdmission();
+      expect(verified.user?.is_verified).toBe(true);
+      act(() => cache.setScope(verified.scope));
+      await user.press(screen.getByRole("button", { name: "Choose books" }));
+      expect(uploadMocks.getDocumentAsync).toHaveBeenCalledOnce();
+      expect(executor).toHaveBeenCalledExactlyOnceWith(
+        asset,
+        expect.any(Object),
+      );
+    } finally {
+      await act(() => authService.clearTokens());
+    }
+  });
+
+  it("retires a draft and accepts new files when the same account is readmitted in one render", async () => {
+    const user = setupUser();
+    const executor = vi.fn(async () => upload("ready"));
+    uploadMocks.getDocumentAsync.mockResolvedValueOnce({
+      canceled: false,
+      assets: [asset],
+    });
+    const observed = vi.fn<(actions: UploadActions) => void>();
+    renderProvider(executor, { onActions: observed });
+    const previous = observed.mock.calls.at(-1)![0];
+    await user.press(screen.getByRole("button", { name: "Choose" }));
+    expect(screen.getByText("Choose a category")).toBeTruthy();
+
+    act(() => {
+      cache.setScope(null);
+      cache.setScope("scope-a");
+      // The previous actions must already be obsolete before React commits.
+      expect(previous.addAssets([secondAsset], "reading")).toEqual({
+        accepted: 0,
+        rejected: 1,
+      });
+    });
+    expect(screen.queryByText("Choose a category")).toBeNull();
+    await user.press(screen.getByRole("button", { name: "Add book" }));
+    expect(executor).toHaveBeenCalledExactlyOnceWith(asset, expect.any(Object));
   });
 
   it("clears the completed batch automatically after showing the successful outcome", async () => {
