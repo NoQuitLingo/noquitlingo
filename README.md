@@ -128,6 +128,11 @@ See the [Contributing guide](CONTRIBUTING.md) for how to report issues and open 
 - [Dictionary setup](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles) and [text recognition (OCR)](docs/playbooks/content-ocr-runtime.md#provider-modes).
 - [Documentation index](docs/README.md) for the remaining guides and playbooks.
 
+## Roadmap
+
+- **v1.x (current):** We’re fixing performance issues, adding support for more devices, and making the interface easier to use on mobile and desktop. No major new features are planned for v1.x.
+- **v2.0:** We plan to bring Comics and Live Assistant out of beta.
+
 ## Acknowledgments
 
 Thanks to the [LINUX DO](https://linux.do/) community.

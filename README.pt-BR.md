@@ -128,6 +128,11 @@ O [guia de contribuição](CONTRIBUTING.md) explica como relatar problemas e abr
 - [Configuração do dicionário](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles) e [reconhecimento de texto (OCR)](docs/playbooks/content-ocr-runtime.md#provider-modes).
 - [Índice da documentação](docs/README.md) com os demais guias e procedimentos.
 
+## Planos para as próximas versões
+
+- **v1.x (versão atual):** Nosso foco é melhorar o desempenho, oferecer suporte a mais dispositivos e simplificar a interface dos aplicativos para celular e computador. Não planejamos adicionar novos recursos de grande porte na série v1.x.
+- **v2.0:** Planejamos lançar as versões estáveis do leitor de quadrinhos e do Assistente em tempo real, ambos em fase beta.
+
 ## Agradecimentos
 
 Agradecemos à comunidade do [LINUX DO](https://linux.do/).

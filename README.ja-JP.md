@@ -128,6 +128,11 @@ Android 端末の Chrome で最初の 2 つのリンクを開き、Play スト�
 - [辞書の設定](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles)と[文字認識（OCR）](docs/playbooks/content-ocr-runtime.md#provider-modes)
 - その他のガイドや運用手順は[ドキュメント一覧](docs/README.md)をご覧ください。
 
+## ロードマップ
+
+- **v1.x（現行バージョン）：** パフォーマンスの改善、対応機種の拡大、モバイル版とデスクトップ版の画面や操作性の改善に取り組みます。v1.x では今後、大きな機能追加は予定していません。
+- **v2.0：** 現在ベータ版のマンガ閲覧機能とライブアシスタントを正式にリリースする予定です。
+
 ## 謝辞
 
 [LINUX DO](https://linux.do/) のコミュニティに感謝します。
