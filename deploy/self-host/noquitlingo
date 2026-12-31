@@ -1020,6 +1020,20 @@ require_backup_enable_complete() {
     || fail "Online backup enablement is incomplete; retry noquitlingo pgbackrest enable --passphrase-escrowed --yes before other lifecycle commands."
 }
 
+start_after_maintenance() {
+  local release=$1 slot
+  shift
+  if [[ " $* " == *' app '* && ! -f "$ROUTING_ROOT/pending.json" ]]; then
+    slot=$(active_backend_slot) || return $?
+    if [[ "$slot" != app ]]; then
+      # All writers stopped. Start a solo owner, not a rolling replacement
+      # with a historical predecessor from slots.env.
+      local -x "LUMORA_${slot^^}_PREDECESSOR="
+    fi
+  fi
+  compose_for "$release" up -d --no-build --no-deps "$@"
+}
+
 start_application_services() {
   local release=$1
   require_backup_enable_complete
@@ -1028,17 +1042,7 @@ start_application_services() {
   # Retire any container scheduler left by an older runtime.
   compose_for "$release" stop backup-cron >/dev/null || return $?
   configure_backup_schedule || return $?
-  if [[ -f "$ROUTING_ROOT/active" && ! -f "$ROUTING_ROOT/pending.json" ]]; then
-    local slot
-    slot=$(active_backend_slot) || return $?
-    if [[ "$slot" != app ]]; then
-      # Maintenance starts a new solo owner after all writers stopped; do not
-      # reuse a historical predecessor to justify skipping crash recovery.
-      export "LUMORA_${slot^^}_PREDECESSOR="
-    fi
-  fi
-  compose_for "$release" up -d --no-build --no-deps \
-    dictionary-service app gateway
+  start_after_maintenance "$release" dictionary-service app gateway
   # Ordinary maintenance replacement can change a slot's container IP. Reload
   # only after the replacement is ready, including after a rollback/restore.
   wait_for_service "$release" app 300 || fail "App did not become healthy."
@@ -1764,12 +1768,15 @@ cmd_backup() {
     "No Release descriptor matches active Alembic revision $actual_revision."
   ensure_release_images "$identity_release"
   if [[ "$defer_start" != true ]]; then
-    local running
+    local running slot
+    slot=$(active_backend_slot) || return $?
     running=$(compose_for "$release" ps --status running --services app dictionary-service) \
       || fail "Unable to capture pre-backup service state."
     while IFS= read -r service; do
+      # Compose reports the physical slot. Restart and ingress checks use the logical name.
       case "$service" in
-        app|dictionary-service) running_services+=("$service") ;;
+        "$slot") running_services+=(app) ;;
+        dictionary-service) running_services+=("$service") ;;
         '') ;;
         *) fail "Unexpected service in backup state: $service" ;;
       esac
@@ -1786,7 +1793,7 @@ cmd_backup() {
   fi
   if [[ ${#running_services[@]} -gt 0 ]]; then
     prepare_database_access "$release" || return $?
-    compose_for "$release" up -d --no-build --no-deps "${running_services[@]}"
+    start_after_maintenance "$release" "${running_services[@]}"
     for service in "${running_services[@]}"; do
       wait_for_service "$release" "$service" 180 || fail "Previously running service did not recover: $service"
     done
