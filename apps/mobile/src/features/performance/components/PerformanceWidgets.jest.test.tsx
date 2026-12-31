@@ -438,39 +438,42 @@ describe("PerformanceWidgets", () => {
     });
   });
 
-  it.each([false, true])(
-    "holds the heatmap reveal until the visible window is filled (early drag: %s)",
-    (dragged) => {
+  it.each([
+    { dragged: false, x: 488, width: 300 },
+    // Android at 3x: one physical pixel of the preceding week's gap is
+    // onscreen. The list reports weeks 33–52 and sends no further scroll.
+    { dragged: false, x: 488 - 1 / 3, width: 300 + 1 / 3 },
+    // An early drag leaves one pixel of week 10's actual cells visible.
+    { dragged: true, x: 177 - 1 / 3, width: 290 },
+  ])(
+    "holds the heatmap reveal until all visible cells are laid out (x: $x, early drag: $dragged)",
+    ({ dragged, x, width }) => {
       const view = render(<LearningActivityHeatmap dailyData={[]} />);
       const list = view.UNSAFE_getByType(VirtualizedList);
       const weekCount = list.props.data.length;
       fireEvent(list, "layout", {
-        nativeEvent: { layout: { width: 300, height: 120 } },
+        nativeEvent: { layout: { width, height: 120 } },
       });
-      if (!dragged) {
+      if (dragged) {
+        fireEvent(list, "scrollBeginDrag");
+      } else {
         // A transient end-alignment overshoot is not an empty, ready viewport.
         fireEvent(list, "scroll", {
           nativeEvent: {
             contentOffset: { x: 1000, y: 0 },
-            layoutMeasurement: { width: 300, height: 120 },
+            layoutMeasurement: { width, height: 120 },
           },
         });
         expect(view.UNSAFE_getByType(StatsChartRevealPlot).props.ready).toBe(
           false,
         );
-        fireEvent(list, "scroll", {
-          nativeEvent: {
-            contentOffset: { x: 488, y: 0 },
-            layoutMeasurement: { width: 300, height: 120 },
-          },
-        });
-      } else
-        fireEvent(list, "scroll", {
-          nativeEvent: {
-            contentOffset: { x: 166, y: 0 },
-            layoutMeasurement: { width: 300, height: 120 },
-          },
-        });
+      }
+      fireEvent(list, "scroll", {
+        nativeEvent: {
+          contentOffset: { x, y: 0 },
+          layoutMeasurement: { width, height: 120 },
+        },
+      });
       const first = dragged ? 10 : weekCount - 20;
       const count = dragged ? 22 : 20;
       const showWeeks = (length: number) =>
@@ -494,16 +497,16 @@ describe("PerformanceWidgets", () => {
         });
         act(() => week.props.onCellsLayout(index, true));
       };
-      for (let index = first; index < first + count - 1; index += 1)
+      for (let index = first + 1; index < first + count; index += 1)
         acknowledgeWeek(index);
       expect(plot().props.ready).toBe(false);
-      acknowledgeWeek(first + count - 1);
+      acknowledgeWeek(first);
       expect(plot().props.ready).toBe(true);
       if (!dragged) {
         fireEvent(list, "scroll", {
           nativeEvent: {
             contentOffset: { x: 0, y: 0 },
-            layoutMeasurement: { width: 300, height: 120 },
+            layoutMeasurement: { width, height: 120 },
           },
         });
         expect(plot().props).toMatchObject({

@@ -62,7 +62,10 @@ import {
 } from "../../../theme/mobileTheme";
 
 const nativeOnly = { cssInterop: false } as const;
-const HEATMAP_WEEK_WIDTH = 14;
+const HEATMAP_CELL_SIZE = 11;
+const HEATMAP_CELL_GAP = 3;
+const HEATMAP_WEEK_WIDTH = HEATMAP_CELL_SIZE + HEATMAP_CELL_GAP;
+const HEATMAP_GRID_HEIGHT = 7 * HEATMAP_CELL_SIZE + 6 * HEATMAP_CELL_GAP;
 const HEATMAP_WEEKDAY_WIDTH = 26;
 // Keep the first commit small in all three retained panes. VirtualizedList can
 // still expand its visible window at once; cell bodies have a separate budget.
@@ -857,7 +860,10 @@ const HeatmapWeekdayLabels = memo(function HeatmapWeekdayLabels({
       {labels.map((label, index) => (
         <View
           key={`weekday-${index}`}
-          style={{ height: 11, marginBottom: index < 6 ? 3 : 0 }}
+          style={{
+            height: HEATMAP_CELL_SIZE,
+            marginBottom: index < 6 ? HEATMAP_CELL_GAP : 0,
+          }}
         >
           <Text
             numberOfLines={1}
@@ -932,7 +938,10 @@ const HeatmapWeek = memo(function HeatmapWeek({
     [cellsMounted, column, formatter, t],
   );
   return (
-    <View {...nativeOnly} style={{ width: 11, marginRight: 3 }}>
+    <View
+      {...nativeOnly}
+      style={{ width: HEATMAP_CELL_SIZE, marginRight: HEATMAP_CELL_GAP }}
+    >
       <Text
         className="text-[9px] text-text-muted mb-1"
         numberOfLines={1}
@@ -946,7 +955,7 @@ const HeatmapWeek = memo(function HeatmapWeek({
         {...nativeOnly}
         key={cellsMounted ? "cells" : "pending"}
         testID={`learning-activity-week-${index}-cells`}
-        style={{ width: 11, height: 95 }}
+        style={{ width: HEATMAP_CELL_SIZE, height: HEATMAP_GRID_HEIGHT }}
         onLayout={
           cellsMounted
             ? (event) => {
@@ -967,9 +976,9 @@ const HeatmapWeek = memo(function HeatmapWeek({
           Array.from({ length: 7 }, (_, rowIndex) => {
             const cell = column[rowIndex] ?? null;
             const geometry = {
-              width: 11,
-              height: 11,
-              marginBottom: rowIndex < 6 ? 3 : 0,
+              width: HEATMAP_CELL_SIZE,
+              height: HEATMAP_CELL_SIZE,
+              marginBottom: rowIndex < 6 ? HEATMAP_CELL_GAP : 0,
             };
             return cell ? (
               <Pressable
@@ -1241,9 +1250,14 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
           endPadding -
           current.width,
       );
+    // If the viewport starts in a gap, the preceding week has no visible
+    // cells. RN can round that sliver out of viewability until the next swipe.
     const first = Math.max(
       0,
-      Math.floor((offset - HEATMAP_WEEKDAY_WIDTH) / HEATMAP_WEEK_WIDTH),
+      Math.floor(
+        (offset - HEATMAP_WEEKDAY_WIDTH + HEATMAP_CELL_GAP) /
+          HEATMAP_WEEK_WIDTH,
+      ),
     );
     const last = Math.min(
       columns.length - 1,
@@ -1327,7 +1341,7 @@ export const LearningActivityHeatmap = memo(function LearningActivityHeatmap({
       <StatsChartRevealPlot
         testID="learning-activity-plot"
         ready={viewportFilled}
-        maskHeight={95}
+        maskHeight={HEATMAP_GRID_HEIGHT}
         staticLeftInset={visibleWeekdayWidth}
       >
         <VirtualizedList
