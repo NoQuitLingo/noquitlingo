@@ -128,6 +128,10 @@ See the [Contributing guide](CONTRIBUTING.md) for how to report issues and open 
 - [Dictionary setup](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles) and [text recognition (OCR)](docs/playbooks/content-ocr-runtime.md#provider-modes).
 - [Documentation index](docs/README.md) for the remaining guides and playbooks.
 
+## Acknowledgments
+
+Thanks to the [LINUX DO](https://linux.do/) community.
+
 ## License
 
 Unless otherwise noted, NoQuitLingo's original source code is licensed under

@@ -128,6 +128,10 @@ Android 기기에서 처음 두 링크는 Chrome으로 열고 Play 스토어에�
 - [사전 설정](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles)과 [문자 인식(OCR)](docs/playbooks/content-ocr-runtime.md#provider-modes)
 - 그 밖의 가이드와 운영 절차는 [문서 목록](docs/README.md)에서 확인하세요.
 
+## 감사의 말
+
+[LINUX DO](https://linux.do/) 커뮤니티에 감사드립니다.
+
 ## 라이선스
 
 별도 명시가 없는 한 NoQuitLingo가 자체 작성한 소스 코드에는 GNU Affero General Public License 버전 3.0만 적용됩니다(`AGPL-3.0-only`). 자세한 내용은 [`LICENSE`](LICENSE)를 참고하세요.

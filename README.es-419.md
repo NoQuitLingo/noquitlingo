@@ -128,6 +128,10 @@ La [guía de contribución](CONTRIBUTING.md) explica cómo reportar problemas y 
 - [Configuración del diccionario](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles) y [reconocimiento de texto (OCR)](docs/playbooks/content-ocr-runtime.md#provider-modes).
 - [Índice de documentación](docs/README.md) con las demás guías y procedimientos.
 
+## Agradecimientos
+
+Gracias a la comunidad de [LINUX DO](https://linux.do/).
+
 ## Licencia
 
 Salvo que se indique lo contrario, el código fuente original de NoQuitLingo se distribuye únicamente bajo la versión 3.0 de la GNU Affero General Public License (`AGPL-3.0-only`). Consulta el archivo [`LICENSE`](LICENSE).

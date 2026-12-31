@@ -128,6 +128,10 @@ sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
 - [Настройка словарей](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles) и [распознавание текста (OCR)](docs/playbooks/content-ocr-runtime.md#provider-modes).
 - [Указатель документации](docs/README.md) со всеми остальными руководствами и инструкциями.
 
+## Благодарности
+
+Спасибо сообществу [LINUX DO](https://linux.do/).
+
 ## Лицензия
 
 Если не указано иное, оригинальный исходный код NoQuitLingo распространяется на условиях GNU Affero General Public License исключительно версии 3.0 (`AGPL-3.0-only`). См. файл [`LICENSE`](LICENSE).

@@ -128,6 +128,10 @@ sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
 - [词典配置](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles)和[文字识别（OCR）](docs/playbooks/content-ocr-runtime.md#provider-modes)。
 - 其他指南和操作手册见[文档索引](docs/README.md)。
 
+## 致谢
+
+感谢 [LINUX DO](https://linux.do/) 社区。
+
 ## 许可证
 
 除非另有说明，NoQuitLingo 的原创源代码仅采用 GNU Affero 通用公共许可证第 3 版（`AGPL-3.0-only`）授权。详见 [`LICENSE`](LICENSE)。

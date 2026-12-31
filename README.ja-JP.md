@@ -128,6 +128,10 @@ Android 端末の Chrome で最初の 2 つのリンクを開き、Play スト�
 - [辞書の設定](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles)と[文字認識（OCR）](docs/playbooks/content-ocr-runtime.md#provider-modes)
 - その他のガイドや運用手順は[ドキュメント一覧](docs/README.md)をご覧ください。
 
+## 謝辞
+
+[LINUX DO](https://linux.do/) のコミュニティに感謝します。
+
 ## ライセンス
 
 特に記載がない限り、NoQuitLingo 独自のソースコードには GNU Affero General Public License バージョン 3.0 のみ（`AGPL-3.0-only`）が適用されます。詳しくは [`LICENSE`](LICENSE) をご覧ください。
