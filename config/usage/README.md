@@ -59,6 +59,16 @@ increment and minimum for the decimal `audio_seconds` meter. The task uses
 `pcm16_duration_v1`; cost is estimated from submitted PCM. Bind the exact
 regional model, not a presumed equivalent alias. Captions and dictation share
 one time quota; Clip has its own action quota and a single short-audio attempt.
+
+Continuous Fun-ASR captions metered only by `audio_seconds` initially hold up
+to 60 seconds. The server funds each additional minute **before** forwarding a
+frame that needs it. The same task, tariff and UTC windows apply throughout;
+`session.ready` advertises a ceiling, not guaranteed credit. If an extension
+is denied, the server finishes the funded audio before reporting the error.
+A proven failure before `run-task` releases the hold. An unknown outcome after
+handoff retains the cumulative hold and capacity, not just the last minute.
+Dictation and connection-priced sessions still reserve their full fitted limits.
+
 Existing `beta_estimate` profiles still require and honor their end date.
 To remove that deadline, switch to `fixed_estimate` and omit `effective_until`.
 Install a compatible reader before activating open-ended FX or fixed captions;

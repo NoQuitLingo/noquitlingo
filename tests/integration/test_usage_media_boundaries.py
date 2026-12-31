@@ -2,6 +2,8 @@
 """Media submission contracts, independent of live credentials and prices."""
 
 import asyncio
+from dataclasses import replace
+from datetime import timedelta
 import io
 import json
 from types import SimpleNamespace
@@ -32,6 +34,10 @@ from app.services.voice.realtime_caption.configured import (
 )
 from app.services.voice.realtime_caption.models import CaptionProviderTerminal
 from app.services.voice.realtime_caption.module import RealtimeCaptionModule
+from app.services.voice.realtime_caption.providers.fun_asr import (
+    FunAsrRealtimeCaptionAdapter,
+)
+from app.services.voice.shared.errors import ProviderUnavailableError
 from app.services.voice.shared.profiles import ProviderSessionMetadata
 from app.services.voice.speech_synthesis.base import (
     SynthesisRequest,
@@ -46,6 +52,7 @@ from app.services.voice.speech_synthesis.providers.kitten import (
 )
 from tests.helpers.usage import text_profile
 from tests.integration.test_usage_ledger import ledger  # noqa: F401
+from tests.voice.captions._upstream import FakeUpstream, FunAsrUpstream
 from tests.voice.captions.test_module import FakeConnection, FakeProviderSession
 
 pytestmark = [pytest.mark.integration, pytest.mark.asyncio(loop_scope="session")]
@@ -85,6 +92,7 @@ def configure(
     protocol,
     unit="milliseconds",
     caption_estimate=None,
+    budget_usd="100",
     **limits,
 ):
     service, sessions, _ = ledger
@@ -144,7 +152,7 @@ def configure(
             {
                 "version": "test",
                 "budgets": {
-                    f"{s}_{p}_usd": "100"
+                    f"{s}_{p}_usd": budget_usd
                     for s in ("user", "global")
                     for p in ("daily", "monthly")
                 },
@@ -263,7 +271,7 @@ async def test_synthesis_owns_stream_then_replay_cannot_resubmit(
     await adapter.aclose()
 
 
-def _caption_resolver(workspace="metering"):
+def _caption_resolver(workspace="metering", *, seconds=10):
     return ConfiguredRealtimeCaptionProfileResolver(
         Settings(
             _env_file=None,
@@ -272,9 +280,190 @@ def _caption_resolver(workspace="metering"):
             ASR_SPEECH_API_KEY="synthetic",
             ASR_SPEECH_WORKSPACE_HOST=f"{workspace}.ap-southeast-1.maas.aliyuncs.com",
             REALTIME_CAPTION_MAX_SECONDS=5,
-            REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS=10,
+            REALTIME_CAPTION_CONTINUOUS_MAX_SECONDS=seconds,
         )
     )
+
+
+def _live_cc(ledger, monkeypatch, *, budget="100", daily=1800000):
+    resolver = _caption_resolver(seconds=1800)
+    profile = resolver.resolve("1", "continuous")
+    runtime, sessions = configure(
+        ledger,
+        monkeypatch,
+        "realtime_captions",
+        profile.provider_id,
+        *profile.settings.destination,
+        "pcm16_duration_v1",
+        ["audio_seconds"],
+        protocol="live_session",
+        caption_estimate="fixed_estimate",
+        daily=daily,
+        monthly=18000000,
+        max_duration_seconds=1800,
+        max_input_units=1800000,
+        budget_usd=budget,
+    )
+    return runtime, sessions, resolver
+
+
+async def test_fun_asr_releases_only_before_run_task(ledger, monkeypatch):
+    runtime, sessions, resolver = _live_cc(ledger, monkeypatch)
+    upstream = FakeUpstream()
+    upstream.send = AsyncMock(side_effect=OSError("lost during send"))
+    adapter = FunAsrRealtimeCaptionAdapter(
+        connect=AsyncMock(side_effect=[OSError("handshake"), upstream])
+    )
+    for key, error in [("rejected", ProviderUnavailableError), ("ambiguous", OSError)]:
+        async with owned_usage_scope("1", key, "input", runtime=runtime):
+            with pytest.raises(error):
+                await live.open_metered_session(
+                    "realtime_captions",
+                    adapter,
+                    resolver.resolve("1", "continuous").settings,
+                    ProviderSessionMetadata("s", "t", "1", "p", "test"),
+                    caption_mode="continuous",
+                )
+    async with sessions() as db:
+        rows = await db.execute(
+            sa.select(UsageAttempt.state, UsageAttempt.capacity_held)
+        )
+        assert set(rows) == {("cancelled", False), ("uncertain", True)}
+        daily = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.meter == "realtime_captions:daily")
+        )
+        assert (daily.used, daily.reserved) == (0, 60000)
+
+
+async def test_live_cc_extends_one_task_and_settles_only_submitted_pcm(
+    ledger, monkeypatch
+):
+    runtime, sessions, resolver = _live_cc(ledger, monkeypatch, daily=93500)
+    upstream = FunAsrUpstream({})
+    adapter = FunAsrRealtimeCaptionAdapter(connect=AsyncMock(return_value=upstream))
+    async with owned_usage_scope("1", "stream", "input", runtime=runtime):
+        session = await live.open_metered_session(
+            "realtime_captions",
+            adapter,
+            resolver.resolve("1", "continuous").settings,
+            ProviderSessionMetadata("s", "t", "1", "p", "test"),
+            caption_mode="continuous",
+        )
+        assert session.duration == 93
+        await session.send_audio(bytes(59900 * 32))
+        async with sessions() as db:
+            attempt = (await db.scalars(sa.select(UsageAttempt))).one()
+            assert (attempt.product_units, attempt.reserved_micro_usd) == (60000, 60000)
+        await session.send_audio(bytes(200 * 32))
+        async with sessions() as db:
+            attempt = (await db.scalars(sa.select(UsageAttempt))).one()
+            assert attempt.bounded_quantities == {"audio_seconds": 93}
+            assert (attempt.product_units, attempt.reserved_micro_usd) == (93000, 93000)
+            buckets = list(
+                await db.scalars(
+                    sa.select(UsageBucket).where(UsageBucket.meter.like("money:%"))
+                )
+            )
+            assert len(buckets) == 4 and all(b.reserved == 93000 for b in buckets)
+        await session.finish_input()
+        assert isinstance(
+            [e async for e in session.events()][-1], CaptionProviderTerminal
+        )
+        async with sessions() as db:
+            attempt = (await db.scalars(sa.select(UsageAttempt))).one()
+            assert attempt.settled_micro_usd == 61000 and not attempt.capacity_held
+            daily = await db.scalar(
+                sa.select(UsageBucket).where(
+                    UsageBucket.meter == "realtime_captions:daily"
+                )
+            )
+            assert (daily.used, daily.reserved) == (60100, 0)
+
+
+async def test_concurrent_live_cc_renewals_share_only_the_unreserved_remainder(
+    ledger, monkeypatch
+):
+    runtime, sessions, _ = _live_cc(ledger, monkeypatch, daily=150000)
+    service = runtime.service
+    service.capacity = replace(service.capacity, user_voice=2)
+    attempts = []
+    for key in ("a", "b"):
+        op = await service.begin(
+            account_key="1",
+            feature="realtime_captions",
+            idempotency_key=key,
+            fingerprint=key,
+            voice=True,
+        )
+        attempt = await service.reserve(
+            op.id,
+            attempt_key="1",
+            profile_id="media",
+            quantities={"audio_seconds": 60},
+            product_units=60000,
+        )
+        await service.start(attempt.id)
+        attempts.append(attempt.id)
+
+    results = await asyncio.gather(
+        *(service.extend_caption(id, 120) for id in attempts), return_exceptions=True
+    )
+    assert 90 in results
+    denied = results[1 - results.index(90)]
+    assert (
+        isinstance(denied, ApplicationError) and denied.code == "usage.quota_exhausted"
+    )
+    assert await service.extend_caption(attempts[results.index(90)], 90) == 90
+    async with sessions() as db:
+        daily = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.meter == "realtime_captions:daily")
+        )
+        assert (daily.used, daily.reserved) == (0, 150000)
+
+
+@pytest.mark.parametrize("blocked_by", ["budget", "rollover"])
+async def test_unfunded_caption_frame_drains_prior_audio_before_error(
+    ledger, monkeypatch, blocked_by
+):
+    runtime, sessions, resolver = _live_cc(
+        ledger, monkeypatch, budget="0.06" if blocked_by == "budget" else "100"
+    )
+    now = runtime.service.clock().replace(hour=23, minute=59, second=50)
+    runtime.service.clock = lambda: now
+    upstream = FunAsrUpstream({})
+    module = RealtimeCaptionModule(
+        adapters={
+            "fun_asr": FunAsrRealtimeCaptionAdapter(
+                connect=AsyncMock(return_value=upstream)
+            )
+        },
+        profile_resolver=resolver,
+    )
+    connection = FakeConnection()
+    await connection.send_control(
+        {"type": "session.start", "protocol_version": 1, "mode": "continuous"}
+    )
+    async with (
+        owned_usage_scope("1", "denied", "input", runtime=runtime),
+        asyncio.timeout(8),
+        asyncio.TaskGroup() as group,
+    ):
+        group.create_task(module.run(connection, user_id="1"))
+        ready = await connection.wait_for_json("session.ready")
+        assert ready["limits"]["max_seconds"] == 1800
+        if blocked_by == "rollover":
+            now += timedelta(seconds=15)
+        for _ in range(60):
+            await connection.send_audio(bytes(32000))
+        await connection.send_audio(bytes(2))
+    assert sum(len(x) for x in upstream.sent if isinstance(x, bytes)) == 60 * 32000
+    error = await connection.wait_for_json("error")
+    assert error["code"] == "usage.quota_exhausted"
+    async with sessions() as db:
+        attempt = (await db.scalars(sa.select(UsageAttempt))).one()
+        assert attempt.state == "settled" and attempt.settled_micro_usd == 60000
+        assert not attempt.capacity_held
+        assert await db.scalar(sa.select(sa.func.sum(UsageBucket.reserved))) == 0
 
 
 async def test_caption_duration_is_server_pcm_and_terminal_releases_capacity(

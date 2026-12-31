@@ -156,13 +156,22 @@ describe("mobile live caption controller", () => {
     expect(harness.removeSampleListener).toHaveBeenCalledOnce();
   });
 
-  it("closes the idle caption connection on pause and reconnects on resume without an error", async () => {
+  it("finishes the previous input before resuming and ignores retired callbacks", async () => {
     const harness = createControllerHarness();
     await harness.controller.start();
     const previous = harness.client;
+    let finish!: () => void;
+    const complete = previous.finishInput.getMockImplementation()!;
+    previous.finishInput.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = () => resolve(complete());
+        }),
+    );
 
     harness.controller.pause();
-    expect(previous.disconnect).toHaveBeenCalledOnce();
+    expect(previous.finishInput).toHaveBeenCalledOnce();
+    expect(previous.disconnect).not.toHaveBeenCalled();
     expect(harness.statuses.at(-1)).toBe("paused");
     harness.sampleListener(createSample([0, 0.25, 0.5, 0.25]));
     expect(previous.sendAudio).not.toHaveBeenCalled();
@@ -178,13 +187,37 @@ describe("mobile live caption controller", () => {
     expect(harness.removeSampleListener).not.toHaveBeenCalled();
 
     harness.controller.resume();
+    expect(harness.clients).toHaveLength(1);
+    finish();
     await vi.waitFor(() => expect(harness.statuses.at(-1)).toBe("listening"));
+    expect(previous.disconnect).toHaveBeenCalledOnce();
+    expect(harness.finals).toEqual([]);
     expect(harness.clients).toHaveLength(2);
     harness.sampleListener(createSample([0, 0.25, 0.5, 0.25]));
     expect(harness.client.sendAudio).toHaveBeenCalledWith(
       expect.any(ArrayBuffer),
     );
     await harness.controller.dispose();
+  });
+
+  it("bounds a stuck finish and never resumes a superseded generation", async () => {
+    vi.useFakeTimers();
+    try {
+      const harness = createControllerHarness();
+      await harness.controller.start();
+      const previous = harness.client;
+      previous.finishInput.mockImplementationOnce(() => new Promise(() => {}));
+      harness.controller.pause();
+      harness.controller.resume();
+      harness.controller.pause();
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(previous.disconnect).toHaveBeenCalledOnce();
+      expect(harness.clients).toHaveLength(1);
+      expect(harness.statuses.at(-1)).toBe("paused");
+      await harness.controller.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("does not open an idle connection when enabled while audio is paused or finished", async () => {
@@ -351,6 +384,7 @@ describe("mobile live caption controller", () => {
     });
     await harness.controller.start();
     harness.controller.seek(5);
+    await vi.waitFor(() => expect(harness.clients).toHaveLength(2));
     harness.client.connectionState = "connecting";
     const stopped = harness.controller.stop();
     expect(harness.client.disconnect).toHaveBeenCalledOnce();

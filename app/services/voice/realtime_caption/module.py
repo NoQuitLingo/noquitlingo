@@ -160,6 +160,7 @@ class _CaptionSession:
         self.input_audio_bytes = 0
         self.input_ended = False
         self.input_end_reason: str | None = None
+        self.input_error: VoiceError | None = None
         self.input_end_lock = asyncio.Lock()
         self.current_segment_id = 1
         self.current_revision = 0
@@ -345,6 +346,8 @@ class _CaptionSession:
                 )
 
     async def _send_audio(self, audio: bytes) -> None:
+        from app.services.usage.live import UsageVoiceError
+
         if self.input_ended:
             return
         if not audio or len(audio) > self.limits.max_input_audio_frame_bytes:
@@ -376,6 +379,12 @@ class _CaptionSession:
                     self.limits.provider_operation_timeout_seconds
                 ):
                     await self._require_provider().send_audio(accepted)
+            except UsageVoiceError as exc:
+                # A refused extension did not submit this frame. Drain the funded
+                # prefix to a real terminal before reporting the admission error.
+                self.input_error = exc
+                await self._finish_input("max_duration")
+                return
             except TimeoutError as exc:
                 raise ProviderTimeoutError("Caption audio send timed out") from exc
             self.input_audio_bytes += len(accepted)
@@ -472,6 +481,8 @@ class _CaptionSession:
         self.current_partial = ""
 
     async def _complete(self) -> None:
+        if self.input_error is not None:
+            raise self.input_error
         if self.completed:
             return
         if self.current_partial:

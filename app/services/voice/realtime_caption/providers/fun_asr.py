@@ -93,6 +93,8 @@ class FunAsrRealtimeCaptionAdapter:
         self,
         settings: FunAsrCaptionSettings,
         metadata: ProviderSessionMetadata,
+        *,
+        before_run_task: Callable[[], None] | None = None,
     ) -> "FunAsrRealtimeCaptionSession":
         if not isinstance(settings, FunAsrCaptionSettings) or not settings.upstream_url:
             raise ProviderProtocolError("Fun-ASR caption settings were invalid")
@@ -118,6 +120,10 @@ class FunAsrRealtimeCaptionAdapter:
         try:
             if metadata.before_buffered_audio_send is not None:
                 await metadata.before_buffered_audio_send()
+            # A failed send may still have reached DashScope. Signal the boundary
+            # before handing run-task to the socket, never on task-started.
+            if before_run_task is not None:
+                before_run_task()
             await session.start()
             if self._consent_bound:
                 # Expose the session only when the caller can recheck consent

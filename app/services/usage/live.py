@@ -1,7 +1,7 @@
 """Bound hosted live sessions before opening a provider connection.
 
-A session holds its full enforceable envelope. PCM and submitted text are counted
-on the server; neither playback acknowledgements nor learning time are receipts.
+Fund work before sending it. PCM and submitted text are counted on the server;
+neither playback acknowledgements nor learning time are receipts.
 """
 
 import asyncio
@@ -17,8 +17,13 @@ from app.services.voice.realtime_caption.models import (
     CaptionMode,
     CaptionProviderSettings,
 )
+from app.services.voice.realtime_caption.providers.fun_asr import (
+    FunAsrRealtimeCaptionAdapter,
+)
 from app.services.voice.shared.errors import VoiceError
 from app.services.usage.errors import usage_error_event
+
+CAPTION_WINDOW_SECONDS = 60
 
 
 class UsageVoiceError(VoiceError):
@@ -209,10 +214,26 @@ async def _open_metered_session(
     product = (
         limits.max_input_units if feature == "interactive_speech" else duration * 1000
     )
+    # Connection-priced sessions must remain funded for their full lifetime.
+    pcm_task = (
+        feature == "realtime_captions"
+        and adapter.provider_id == "fun_asr"
+        and names == {"audio_seconds"}
+    )
+    renewable = pcm_task and caption_mode == "continuous"
+    if renewable:
+        initial = min(duration, CAPTION_WINDOW_SECONDS)
+        quantities = {"audio_seconds": initial}
+        product = initial * 1000
     attempt = await runtime.reserve(context, profile, quantities, product_units=product)
     if feature == "realtime_captions":
-        duration = attempt.product_units // 1000
-        quantities = pcm16_reservation_bounds(names, duration)
+        funded = attempt.product_units // 1000
+        duration = (
+            min(duration, attempt.caption_available_seconds or funded)
+            if renewable
+            else funded
+        )
+        quantities = pcm16_reservation_bounds(names, funded)
     try:
         await runtime.service.start(
             attempt.id, timeout_seconds=min(86400, duration + 30)
@@ -229,10 +250,30 @@ async def _open_metered_session(
             runtime.service.cancel_unsubmitted(attempt.id, before_handoff=True)
         )
         raise
+    # Only the real PCM-only Fun-ASR adapter exposes a non-billable handshake
+    # boundary. Other adapters remain potentially billable from open onward.
+    submitted = True
+
+    def before_run_task():
+        nonlocal submitted
+        runtime.service.require_current_policy()
+        submitted = True
+
     try:
-        source = await adapter.open(settings, metadata)
+        if pcm_task and isinstance(adapter, FunAsrRealtimeCaptionAdapter):
+            submitted = False
+            source = await adapter.open(
+                settings, metadata, before_run_task=before_run_task
+            )
+        else:
+            source = await adapter.open(settings, metadata)
     except BaseException:
-        await durable_cleanup(runtime.service.uncertain(attempt.id))
+        if submitted:
+            await durable_cleanup(runtime.service.uncertain(attempt.id))
+        else:
+            await durable_cleanup(
+                runtime.service.cancel_unsubmitted(attempt.id, before_handoff=True)
+            )
         raise
     return MeteredLiveSession(
         source,
@@ -244,6 +285,7 @@ async def _open_metered_session(
         duration,
         profile,
         context,
+        before_renewed_audio=before_open,
     )
 
 
@@ -259,8 +301,11 @@ class MeteredLiveSession:
         duration,
         profile,
         context,
+        *,
+        before_renewed_audio=None,
     ):
         self.source, self.runtime, self.attempt = source, runtime, attempt
+        self.before_renewed_audio = before_renewed_audio
         self.feature, self.limits, self.bounds = feature, limits, bounds
         self.deadline = time.monotonic() + duration
         self.duration = duration
@@ -294,6 +339,28 @@ class MeteredLiveSession:
             self.duration * 32000, self.limits.max_input_units * 32
         ):
             raise _denial("quota_exhausted", feature=self.feature)
+        # The caption module serializes input frames. Never hand the provider a
+        # frame crossing the current bound until the larger hold has committed.
+        if self.feature == "realtime_captions":
+            funded = self.bounds.get("audio_seconds", self.duration)
+            required = (self.bytes_sent + len(audio) + 31999) // 32000
+            if required > funded:
+                target = min(
+                    self.duration, max(required, funded + CAPTION_WINDOW_SECONDS)
+                )
+                try:
+                    seconds = await self.runtime.service.extend_caption(
+                        self.attempt.id, target
+                    )
+                    self.bounds["audio_seconds"] = seconds
+                    if seconds < required:
+                        raise _denial("quota_exhausted", feature=self.feature)
+                    if self.before_renewed_audio is not None:
+                        await self.before_renewed_audio()
+                    self.runtime.service.require_current_policy()
+                except ApplicationError as exc:
+                    raise UsageVoiceError(exc) from exc
+                self._check_time()
         # Count before submission: a timeout cannot prove that the frame was rejected.
         self.bytes_sent += len(audio)
         self.completed = False
@@ -330,6 +397,13 @@ class MeteredLiveSession:
                         continue
                     if name == "CaptionProviderTerminal":
                         self.completed = True
+                        if self.feature == "realtime_captions":
+                            # A client may resume as soon as it sees completion.
+                            # Release the old hold and voice slot before that ack.
+                            await self.close()
+                            await durable_cleanup(
+                                self.runtime.service.finish(self.context.operation_id)
+                            )
                     if name == "ConversationResponseTerminal":
                         self.turns += 1
                         self.completed = event.status == "completed"

@@ -135,6 +135,8 @@ class Attempt:
     price: PriceSnapshot
     reserved_micro_usd: int
     product_units: int
+    # Admission-time ceiling, not a claim on the unreserved balance.
+    caption_available_seconds: int | None = None
 
 
 @dataclass(frozen=True)
@@ -386,9 +388,9 @@ class UsageService:
                 )
             )
 
-    async def _fit_caption_seconds(self, db, operation, limits, seconds, now):
+    async def _remaining_caption_seconds(self, db, operation, limits, now):
         # Read both counters under the same ledger lock that will write the hold.
-        # Starts never share a mutable or speculative balance with provider work.
+        available = []
         blocked = []
         for period in ("daily", "monthly"):
             limit = getattr(limits, period)
@@ -405,10 +407,10 @@ class UsageService:
             remaining = (limit - bucket.used - bucket.reserved) // 1000
             if remaining <= 0:
                 blocked.append(bucket)
-            seconds = min(seconds, remaining)
+            available.append(remaining)
         if blocked:
             await self._reject_limits(db, operation, blocked, now)
-        return seconds
+        return min(available)
 
     async def begin(
         self,
@@ -715,6 +717,7 @@ class UsageService:
                 )
                 if pending:
                     raise usage_error("operation_conflict", feature=operation.feature)
+            caption_available = None
             if operation.feature == "realtime_captions":
                 seconds, remainder = divmod(product_units, 1000)
                 if (
@@ -727,9 +730,10 @@ class UsageService:
                     raise usage_error(
                         "temporarily_unavailable", feature=operation.feature
                     )
-                seconds = await self._fit_caption_seconds(
-                    db, operation, limits, seconds, now
+                caption_available = await self._remaining_caption_seconds(
+                    db, operation, limits, now
                 )
+                seconds = min(seconds, caption_available)
                 quantities = pcm16_reservation_bounds(quantities, seconds)
                 product_units = seconds * 1000
             snapshot, amounts = self._reservation_price(
@@ -814,6 +818,7 @@ class UsageService:
                 snapshot,
                 amounts["global"],
                 product_units,
+                caption_available,
             )
 
     def offered_profiles(self, feature):
@@ -902,9 +907,8 @@ class UsageService:
                     attempt.product_units,
                     self.clock(),
                 )
-                await self._adjust_unsubmitted(
-                    db, attempt, operation, amounts, snapshot
-                )
+                await self._resize_money_holds(db, attempt, operation, amounts)
+                attempt.price_snapshot = snapshot.to_dict()
             except ApplicationError as exc:
                 await self._cancel_reserved(db, attempt, operation, global_subject)
                 denial = exc
@@ -935,7 +939,82 @@ class UsageService:
         # Commit cancellation before surfacing a failed reprice to the owner.
         raise denial
 
-    async def _adjust_unsubmitted(self, db, attempt, operation, amounts, snapshot):
+    async def extend_caption(self, attempt_id: str, target_seconds: int) -> int:
+        """Fund a cumulative PCM target on the original task, never a new submission."""
+        async with self._transaction(admission=True) as (db, _):
+            now = self.clock()
+            attempt = await db.get(UsageAttempt, attempt_id)
+            if (
+                attempt is None
+                or attempt.state != "submission_started"
+                or not attempt.capacity_held
+                or attempt.observed_quantities is not None
+                or attempt.submission_deadline is None
+                or attempt.submission_deadline <= now
+                or type(target_seconds) is not int
+                or target_seconds <= 0
+            ):
+                raise usage_error("operation_conflict")
+            operation = await db.get(UsageOperation, attempt.operation_id)
+            feature = operation.feature
+            if feature != "realtime_captions" or operation.capacity_state != "active":
+                raise usage_error("operation_conflict")
+            limits = self._feature(feature)
+            await self._eligible(db, operation.subject_id)
+            if (
+                not self.paid_enabled
+                or attempt.profile_id not in limits.profile_ids
+                or await db.get(UsagePause, attempt.profile_id)
+            ):
+                raise usage_error("temporarily_unavailable", feature=feature)
+            profile = self.configuration.profile(attempt.profile_id)
+            if (
+                profile.binding.provider != "fun_asr"
+                or profile.usage_contract != "pcm16_duration_v1"
+                or set(attempt.bounded_quantities) != {"audio_seconds"}
+                or target_seconds
+                > min(
+                    limits.max_duration_seconds or 0,
+                    (limits.max_input_units or 0) // 1000,
+                )
+            ):
+                raise usage_error("operation_conflict")
+            # The existing allocations belong to the original UTC windows. Never
+            # fund more work from yesterday's buckets or split a task across days.
+            if attempt.created_at.date() != now.date():
+                raise usage_error("quota_exhausted", feature=feature)
+            funded = attempt.product_units // 1000
+            if target_seconds <= funded:
+                return funded
+            available = await self._remaining_caption_seconds(
+                db, operation, limits, now
+            )
+            seconds = min(target_seconds, funded + available)
+            quantities = {"audio_seconds": seconds}
+            # Apply minima, FX and rounding once to the entire task, then change
+            # only the delta in the four money buckets and two product buckets.
+            snapshot, amounts = self._reservation_price(
+                feature, profile, limits, quantities, seconds * 1000, now
+            )
+            if snapshot.to_dict() != attempt.price_snapshot:
+                raise usage_error("temporarily_unavailable", feature=feature)
+            await self._resize_money_holds(db, attempt, operation, amounts)
+            for reservation in await db.scalars(
+                sa.select(UsageReservation).where(
+                    UsageReservation.attempt_id == attempt.id,
+                    UsageReservation.kind == "product",
+                )
+            ):
+                bucket = await db.get(UsageBucket, reservation.bucket_id)
+                bucket.reserved += (seconds - funded) * 1000
+                reservation.reserved = seconds * 1000
+            attempt.product_units = seconds * 1000
+            attempt.bounded_quantities = quantities
+            attempt.updated_at = now
+            self.require_current_policy()
+            return seconds
+
+    async def _resize_money_holds(self, db, attempt, operation, amounts):
         reservations = list(
             await db.scalars(
                 sa.select(UsageReservation).where(
@@ -965,7 +1044,6 @@ class UsageService:
         for reservation, bucket, amount in prepared:
             bucket.reserved += amount - reservation.reserved
             reservation.reserved = amount
-        attempt.price_snapshot = snapshot.to_dict()
         attempt.reserved_micro_usd = amounts["global"]
 
     async def _settle_allocations(
@@ -1161,7 +1239,7 @@ class UsageService:
                 await self._release_attempt(db, attempt, operation, global_subject)
 
     async def cancel_unsubmitted(self, attempt_id: str, *, before_handoff=False):
-        """Only the dispatch owner can prove a started attempt never reached the adapter."""
+        """Only the dispatch owner can prove no potentially billable handoff occurred."""
         async with self._transaction() as (db, global_subject):
             attempt = await db.get(UsageAttempt, attempt_id)
             if attempt is None or attempt.state == "cancelled":
