@@ -7,13 +7,19 @@ import {
   type ComicManifest,
 } from "@noquitlingo/shared/client-cache";
 import {
+  deviceComicManifest,
   devicePage,
   openDeviceComicScan,
   readDeviceComicPage,
+  restoreSavedDeviceComic,
   scanDeviceComicPage,
   OriginalPageUnavailable,
 } from "./deviceComicOcr";
-import { comicOcrProvider, setComicOcrProvider } from "../utils/deviceComicOcr";
+import {
+  comicOcrProvider,
+  rememberDeviceComicPage,
+  setComicOcrProvider,
+} from "../utils/deviceComicOcr";
 import {
   cancelDeviceComicBatch,
   resetDeviceComicBatch,
@@ -135,7 +141,9 @@ beforeEach(() => {
   );
   mock.read.mockResolvedValue(null);
   mock.status.mockResolvedValue({ installed: true });
-  mock.scan.mockImplementation(async ({ pageIndex }) => result(pageIndex));
+  mock.scan
+    .mockReset()
+    .mockImplementation(async ({ pageIndex }) => result(pageIndex));
   mock.cancel.mockResolvedValue(undefined);
   controller = new AbortController();
   owner = openDeviceComicScan(scope, controller);
@@ -170,6 +178,49 @@ it("reads only the owner's matching local page, including language, with no serv
   expect(mock.read).toHaveBeenCalledTimes(3);
   expect(mock.authFetch).not.toHaveBeenCalled();
   expect(mock.scan).not.toHaveBeenCalled();
+});
+
+it("a resume locator alone cannot open a comic or fetch a missing manifest", async () => {
+  const restore = () =>
+    restoreSavedDeviceComic(scope, undefined, controller.signal);
+  rememberDeviceComicPage(scope, { sourceId, pageIndex: 2 });
+  await expect(restore()).rejects.toMatchObject({ code: "unavailable" });
+  expect(mock.authFetch).not.toHaveBeenCalled();
+
+  await deviceComicManifest(sourceId, controller.signal);
+  mock.authFetch.mockClear();
+  expect(await restore()).toBeNull();
+  const stale = result(2);
+  stale.result.document_revision = `sha256:${"b".repeat(64)}`;
+  mock.read.mockResolvedValueOnce(stale);
+  await expect(restore()).rejects.toMatchObject({ code: "revision-changed" });
+  mock.read.mockResolvedValue(result(2));
+  expect(await restore()).toEqual({
+    itemId: "book",
+    title: "Example",
+    revision,
+  });
+  vi.mocked(authService.getVerifiedLocalSubject).mockResolvedValue(null);
+  await expect(restore()).rejects.toMatchObject({ name: "AbortError" });
+  expect(mock.authFetch).not.toHaveBeenCalled();
+  expect(mock.scan).not.toHaveBeenCalled();
+});
+
+it("discards a saved comic when its admission changes during the native read", async () => {
+  await deviceComicManifest(sourceId, controller.signal);
+  mock.read.mockImplementationOnce(async () => {
+    cache.setScope(null);
+    cache.setScope(scope);
+    return result(0);
+  });
+  expect(
+    await restoreSavedDeviceComic(
+      scope,
+      sourceId,
+      new AbortController().signal,
+    ),
+  ).toBeNull();
+  expect(mock.read).toHaveBeenCalledOnce();
 });
 
 it("prefers an approved original lease and releases it before invoking the worker", async () => {
@@ -310,6 +361,37 @@ it("resumes a batch by skipping ready and empty pages, preserves progress and se
   } finally {
     off();
   }
+});
+
+it("retries only unfinished pages of a forced rescan, even when old results exist", async () => {
+  mock.read.mockImplementation(async ({ pageIndex }) => result(pageIndex));
+  const stop = subscribeDeviceComicPages(() =>
+    cancelDeviceComicBatch(scope, sourceId),
+  );
+  try {
+    await startDeviceComicBatch(scope, sourceId, true);
+  } finally {
+    stop();
+  }
+  // Page zero was refreshed, page one fails on retry, and page two succeeds.
+  mock.scan.mockRejectedValueOnce(new Error("Page failed"));
+  await startDeviceComicBatch(scope, sourceId);
+  await startDeviceComicBatch(scope, sourceId);
+  // The completed pass must not force a later ordinary scan.
+  await startDeviceComicBatch(scope, sourceId);
+  expect(mock.scan.mock.calls.map(([page]) => page.pageIndex)).toEqual([
+    0, 1, 2, 1,
+  ]);
+});
+
+it("preserves rescan intent if interrupted before the first page", async () => {
+  mock.read.mockImplementation(async ({ pageIndex }) => result(pageIndex));
+  mock.status.mockResolvedValueOnce({ installed: false });
+  await startDeviceComicBatch(scope, sourceId, true);
+  await startDeviceComicBatch(scope, sourceId);
+  expect(mock.scan.mock.calls.map(([page]) => page.pageIndex)).toEqual([
+    0, 1, 2,
+  ]);
 });
 
 it("halts after cancellation and never publishes an uncommitted batch page", async () => {

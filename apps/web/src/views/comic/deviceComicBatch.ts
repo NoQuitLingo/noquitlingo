@@ -27,10 +27,13 @@ type Batch = {
   ready: number;
   noText: number;
   failed: number;
+  // Old results remain readable during a rescan. Only pages committed by
+  // this pass are eligible for reuse when the user retries it.
+  rescan?: { revision?: string; completed: Set<number> };
 };
 
-// One foreground batch across reader/library navigation. The native page store
-// is the only checkpoint. No second copy of pages, OCR text or previews.
+// One foreground batch across reader/library navigation. Only the native
+// page store holds results; the live rescan remembers just page indexes.
 let batch: Batch | undefined;
 let active: AbortController | undefined;
 const listeners = new Set<() => void>();
@@ -83,10 +86,21 @@ export async function startDeviceComicBatch(
   const { signal } = controller;
   active = controller;
   let owner: ReturnType<typeof openDeviceComicScan> | undefined;
+  const { epoch } = getWebClientCache().getAdmission();
+  const retry =
+    batch?.scope === scope &&
+    batch.epoch === epoch &&
+    batch.sourceId === sourceId &&
+    batch.status !== "completed";
   const job: Batch = {
     scope,
     sourceId,
-    epoch: getWebClientCache().getAdmission().epoch,
+    epoch,
+    rescan: force
+      ? { completed: new Set() }
+      : retry
+        ? batch?.rescan
+        : undefined,
     status: "running",
     total: 0,
     ready: 0,
@@ -106,20 +120,29 @@ export async function startDeviceComicBatch(
     owner.check();
     const manifest = await deviceComicManifest(sourceId, signal);
     owner.check();
+    const revision = manifest.metadata.document_revision;
+    if (job.rescan && job.rescan.revision !== revision)
+      job.rescan = { revision, completed: new Set() };
     job.total = manifest.metadata.page_count;
     publish();
     for (let index = 0; index < job.total; index++) {
       owner.check();
       const page = devicePage(scope, manifest, index);
       try {
-        const existing = force ? null : await readDeviceComicPage(page, signal);
+        const existing =
+          job.rescan && !job.rescan.completed.has(index)
+            ? null
+            : await readDeviceComicPage(page, signal);
         const result =
           existing ??
           (await scanDeviceComicPage(page, manifest, signal, owner.check));
         owner.check();
         if (result.status === "ready") job.ready++;
         else job.noText++;
-        if (!existing) pageListeners.forEach((listener) => listener(page));
+        if (!existing) {
+          job.rescan?.completed.add(index);
+          pageListeners.forEach((listener) => listener(page));
+        }
       } catch (error) {
         owner.check();
         if (
@@ -133,6 +156,7 @@ export async function startDeviceComicBatch(
       publish();
     }
     job.status = job.failed ? "failed" : "completed";
+    if (!job.failed) job.rescan = undefined;
   } catch (error) {
     job.status =
       signal.aborted ||

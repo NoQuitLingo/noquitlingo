@@ -13,7 +13,7 @@ import {
   type PointerEvent,
   type SyntheticEvent,
 } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import {
   authService,
   contentProgressApi,
@@ -59,7 +59,10 @@ import { PageProgressChoice } from "../../components/reading/PageProgressChoice"
 import { getWebClientCache } from "../../lib/webClientCache";
 import { useCacheAdmission, useOcrReadRefresh } from "@noquitlingo/shared";
 import { ocrLanguageHint } from "@noquitlingo/shared/client-cache";
-import { useComicOcrProvider } from "../../utils/deviceComicOcr";
+import {
+  rememberDeviceComicPage,
+  useComicOcrProvider,
+} from "../../utils/deviceComicOcr";
 import {
   devicePage,
   openDeviceComicScan,
@@ -706,12 +709,21 @@ const ComicScrollPages = memo(function ComicScrollPages({
   );
 });
 
-export default function ComicReaderView() {
+export default function ComicReaderView({
+  savedRevision,
+}: { savedRevision?: string } = {}) {
   const { itemId = "" } = useParams();
   useLearningAttempt("reading", getComicSourceId(itemId), Boolean(itemId));
   const model = useWebComicReadModel(getComicSourceId(itemId));
   const { scope, epoch } = useCacheAdmission(getWebClientCache());
   const provider = useComicOcrProvider(scope);
+  if (
+    savedRevision &&
+    (provider !== "device" ||
+      (model.data.manifest &&
+        model.data.manifest.metadata.document_revision !== savedRevision))
+  )
+    return <Navigate to="/library" replace />;
   // Remount the lookup owner on a privacy change. Its delayed dictionary
   // callbacks must never inherit a new provider's disclosure policy.
   return (
@@ -719,6 +731,7 @@ export default function ComicReaderView() {
       key={`${model.data.identity}:${epoch}:${provider}`}
       model={model}
       deviceOcr={provider === "device"}
+      savedOnly={Boolean(savedRevision)}
       scope={scope}
     />
   );
@@ -727,9 +740,11 @@ export default function ComicReaderView() {
 function ComicReaderContent({
   model,
   deviceOcr,
+  savedOnly,
   scope,
 }: {
   deviceOcr: boolean;
+  savedOnly: boolean;
   scope: string | null;
   model: ReturnType<typeof useWebComicReadModel>;
 }) {
@@ -745,13 +760,15 @@ function ComicReaderContent({
   const bundle = model.data.manifest;
   const documentRevision = bundle?.metadata?.document_revision;
   const offer = useClientCapabilities()?.features.ocr;
-  const canScanPage = deviceOcr
-    ? Boolean(
-        scope &&
-        window.noQuitLingoDesktop?.comicOcr &&
-        offer?.state !== "locked",
-      )
-    : offer?.state === "available";
+  const canScanPage =
+    !savedOnly &&
+    (deviceOcr
+      ? Boolean(
+          scope &&
+          window.noQuitLingoDesktop?.comicOcr &&
+          offer?.state !== "locked",
+        )
+      : offer?.state === "available");
   const languageHint = ocrLanguageHint(bundle?.metadata);
   const scanController = useRef<AbortController | null>(null);
   const { version: ocrRefreshVersion, refresh: refreshOcr } = useOcrReadRefresh(
@@ -995,6 +1012,12 @@ function ComicReaderContent({
         );
         return;
       }
+      if (
+        deviceOcr &&
+        scope &&
+        (response.status === "ready" || response.status === "no_text")
+      )
+        rememberDeviceComicPage(scope, { sourceId, pageIndex: currentPage });
       if (response.status === "ready") {
         const overlay = mapContentOcrResultToComicOverlay(response.result);
         if (overlay) {
@@ -1051,7 +1074,7 @@ function ComicReaderContent({
           : null,
       );
     },
-    [currentPage, documentRevision, sourceId],
+    [currentPage, documentRevision, sourceId, deviceOcr, scope],
   );
 
   useEffect(() => {
@@ -1950,7 +1973,7 @@ function ComicReaderContent({
         }
         onOcrTokenLookup={handleOcrTokenLookup}
         onBack={() => navigateBackOr(navigate, "/comic")}
-        onBackToLibrary={() => navigate("/comic")}
+        onBackToLibrary={() => navigate(savedOnly ? "/library" : "/comic")}
         onRetryLoad={() => void model.actions.retry()}
         readerNotice={
           bundle

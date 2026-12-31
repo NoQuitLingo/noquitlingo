@@ -1,21 +1,39 @@
 /** @vitest-environment jsdom */
 
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
+import { authService } from "@noquitlingo/api";
+import {
+  ClientReadCache,
+  createMemoryCacheStorage,
+} from "@noquitlingo/shared/client-cache";
+import { setComicOcrProvider } from "../../utils/deviceComicOcr";
 import userEvent from "@testing-library/user-event";
 import { createI18nRuntime } from "@noquitlingo/i18n";
 import { I18nProvider } from "@noquitlingo/i18n/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const settings = vi.hoisted(() => ({ betaFeaturesEnabled: true }));
+const settings = vi.hoisted(() => ({
+  betaFeaturesEnabled: true,
+  offered: true,
+  outage: false,
+}));
+const saved = vi.hoisted(() => ({ restore: vi.fn(), cache: vi.fn() }));
+vi.mock("../../api/deviceComicOcr", () => ({
+  restoreSavedDeviceComic: saved.restore,
+}));
+vi.mock("../../lib/webClientCache", () => ({ getWebClientCache: saved.cache }));
 vi.mock("@noquitlingo/shared/client-policy", () => ({
-  useBetaOptInAvailable: () => true,
+  useBetaOptInAvailable: () => settings.offered,
+  useInitialClientPolicyOutage: () => settings.outage,
 }));
 vi.mock("../../context/GlobalContext", () => ({
   useGlobalState: () => ({ state: { settings } }),
 }));
 beforeEach(() => {
   settings.betaFeaturesEnabled = true;
+  settings.offered = true;
+  settings.outage = false;
 });
 afterEach(cleanup);
 
@@ -73,6 +91,54 @@ describe("LibraryCategoryNav", () => {
     expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(
       ["Books", "Audiobooks"],
     );
+  });
+
+  it("offers only a saved comic during an outage and withdraws it on opt-out or provider change", async ({
+    onTestFinished,
+  }) => {
+    const runtime = await createI18nRuntime({ locale: "en-US" });
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope("reader");
+    saved.cache.mockReturnValue(cache);
+    saved.restore.mockResolvedValue({
+      itemId: "book",
+      title: "Saved book",
+      revision: "rev",
+    });
+    vi.stubGlobal("noQuitLingoDesktop", { comicOcr: {} });
+    const localOnly = vi
+      .spyOn(authService, "hasHostLocalSubject")
+      .mockReturnValue(false);
+    onTestFinished(() => {
+      cache.dispose();
+      vi.unstubAllGlobals();
+      localOnly.mockRestore();
+      localStorage.clear();
+    });
+    setComicOcrProvider("reader", "device");
+    settings.offered = false;
+    const nav = () => (
+      <I18nProvider runtime={runtime}>
+        <MemoryRouter>
+          <LibraryCategoryNav activeCategory="books" />
+        </MemoryRouter>
+      </I18nProvider>
+    );
+    const view = render(nav());
+    expect(saved.restore).not.toHaveBeenCalled();
+    settings.outage = true;
+    view.rerender(nav());
+    const link = await screen.findByRole("link", { name: "Saved book" });
+    expect(link.getAttribute("href")).toBe("/comic/book");
+    expect(screen.queryByRole("link", { name: /Comics/ })).toBeNull();
+    act(() => setComicOcrProvider("reader", "server"));
+    expect(screen.queryByText("Saved book")).toBeNull();
+    settings.betaFeaturesEnabled = false;
+    act(() => setComicOcrProvider("reader", "device"));
+    settings.betaFeaturesEnabled = true;
+    localOnly.mockReturnValue(true);
+    view.rerender(nav());
+    expect(saved.restore).toHaveBeenCalledOnce();
   });
 
   it("keeps the category rail horizontally scrollable in RTL locales", async () => {

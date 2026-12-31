@@ -32,6 +32,7 @@ import {
 } from "../utils/mediaUrl";
 import {
   comicOcrProvider,
+  comicResumeKey,
   subscribeComicOcrProvider,
 } from "../utils/deviceComicOcr";
 import type { ComicOcrPage } from "../../../desktop/src/shared/comicOcr";
@@ -132,6 +133,43 @@ async function admittedApi(scope: string, signal: AbortSignal) {
   )
     throw retired();
   return api;
+}
+
+// A locator is not admission. Require the current owner's cached manifest and
+// a completed native result for that exact revision before mounting a reader.
+export async function restoreSavedDeviceComic(
+  scope: string,
+  requestedSource: string | undefined,
+  signal: AbortSignal,
+) {
+  const cache = getWebClientCache();
+  const admission = cache.getAdmission();
+  if (admission.scope !== scope) return null;
+  const locator = JSON.parse(
+    window.localStorage.getItem(comicResumeKey(scope)) ?? "null",
+  );
+  const sourceId: unknown = requestedSource ?? locator?.sourceId;
+  if (
+    typeof sourceId !== "string" ||
+    !/^comic:[^:/\\\s]{1,256}:0$/.test(sourceId)
+  )
+    return null;
+  const pageIndex = locator?.sourceId === sourceId ? locator.pageIndex : 0;
+  const { data } = await cache.read(
+    comicManifestResource(authFetch, sourceId, "en-US"),
+    { cacheOnly: true, signal },
+  );
+  const page = devicePage(scope, data, pageIndex);
+  if (
+    !(await readDeviceComicPage(page, signal)) ||
+    cache.getAdmission() !== admission
+  )
+    return null;
+  return {
+    itemId: sourceId.slice("comic:".length, -2),
+    title: data.title,
+    revision: page.documentRevision,
+  };
 }
 
 export async function deviceComicManifest(

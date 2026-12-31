@@ -13,6 +13,7 @@ import { NanoPreparationHost } from "./services/NanoPreparationHost";
 import { BookFinaleProvider } from "./components/reading/BookFinaleProvider";
 import { LibraryHubShell } from "./components/library/LibraryHubShell";
 import { FeatureRoute } from "./components/FeatureRoute";
+import { SavedDeviceComic } from "./views/comic/SavedDeviceComic";
 import { useFeatureEnabled } from "./hooks/useFeatureEnabled";
 import { resetDeviceComicBatch } from "./views/comic/deviceComicBatch";
 import { resetWebComicOcrRuntime } from "./api/comic";
@@ -550,7 +551,20 @@ function AppRoutes() {
           path="/comic/:itemId"
           element={
             <ProtectedRoute>
-              <FeatureRoute feature="comics">
+              <FeatureRoute
+                feature="comics"
+                fallback={
+                  window.noQuitLingoDesktop?.comicOcr ? (
+                    <SavedDeviceComic
+                      fallback={<Navigate to="/library" replace />}
+                    >
+                      {({ revision }) => (
+                        <ComicReaderView savedRevision={revision} />
+                      )}
+                    </SavedDeviceComic>
+                  ) : undefined
+                }
+              >
                 <ComicReaderView />
               </FeatureRoute>
             </ProtectedRoute>

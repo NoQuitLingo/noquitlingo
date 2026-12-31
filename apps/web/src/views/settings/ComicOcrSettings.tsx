@@ -11,6 +11,7 @@ import {
   setComicOcrProvider,
   useComicOcrModel,
   useComicOcrProvider,
+  rememberDeviceComicPage,
   type DeviceComicOcr,
 } from "../../utils/deviceComicOcr";
 import {
@@ -72,6 +73,7 @@ export function ComicOcrOptions({
         await api.clearResults(scope);
         if (current()) {
           resetDeviceComicBatch();
+          rememberDeviceComicPage(scope, null);
           showScopedToast(t("content:comic.device.cleared"), "success");
         }
       }

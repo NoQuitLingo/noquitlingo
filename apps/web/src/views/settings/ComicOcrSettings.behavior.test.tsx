@@ -5,6 +5,8 @@ import { authService } from "@noquitlingo/api";
 import { ToastProvider } from "../../components/ui/Toast";
 import {
   comicOcrProvider,
+  comicResumeKey,
+  rememberDeviceComicPage,
   type DeviceComicOcr,
 } from "../../utils/deviceComicOcr";
 import { ComicOcrOptions } from "./ComicOcrSettings";
@@ -101,6 +103,7 @@ it("cancels a download silently, retries a failure and refreshes the installed m
 it("keeps saved scans when removing the model and clears only the current owner's results after confirmation", async () => {
   const { user, api } = setup();
   vi.spyOn(authService, "getVerifiedLocalSubject").mockResolvedValue("owner");
+  rememberDeviceComicPage(scope, { sourceId: "comic:book:0", pageIndex: 2 });
   api.status.mockResolvedValue({
     ...initial,
     installed: true,
@@ -114,6 +117,7 @@ it("keeps saved scans when removing the model and clears only the current owner'
     within(screen.getByRole("dialog")).getByRole("button", { name: "Remove" }),
   );
   expect(api.removeModel).toHaveBeenCalledOnce();
+  expect(localStorage.getItem(comicResumeKey(scope))).not.toBeNull();
   expect(api.clearResults).not.toHaveBeenCalled();
   await user.click(
     await screen.findByRole("button", { name: "Clear saved scans" }),
@@ -129,5 +133,6 @@ it("keeps saved scans when removing the model and clears only the current owner'
   await waitFor(() =>
     expect(screen.queryByText("Clear saved scans")).toBeNull(),
   );
+  expect(localStorage.getItem(comicResumeKey(scope))).toBeNull();
   expect(comicOcrProvider(scope)).toBe("device");
 });

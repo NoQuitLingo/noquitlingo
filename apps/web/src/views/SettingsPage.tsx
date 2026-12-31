@@ -1047,12 +1047,12 @@ const SettingsPage = () => {
   );
   const isDesktopApp = Boolean(desktopInfo);
   const desktopLocalOnlyMode = desktopInfo?.desktopRuntimeMode === "local-only";
-  const assistantScope =
-    betaOptInAvailable &&
-    isAuthenticated &&
+  const connectedRuntime =
     !desktopRuntime?.loading &&
     (desktopRuntime?.desktopRuntimeMode ?? desktopInfo?.desktopRuntimeMode) !==
-      "local-only"
+      "local-only";
+  const assistantScope =
+    betaOptInAvailable && isAuthenticated && connectedRuntime
       ? authService.getSessionScope()
       : null;
   const desktopBackendIsLocal = desktopInfo?.backendIsLocal === true;
@@ -2932,10 +2932,7 @@ const SettingsPage = () => {
                   </SettingsRow>
                 ) : null}
 
-                {podcastTranscription &&
-                !desktopRuntime?.loading &&
-                (desktopRuntime?.desktopRuntimeMode ??
-                  desktopInfo?.desktopRuntimeMode) !== "local-only" ? (
+                {podcastTranscription && connectedRuntime ? (
                   <PodcastTranscriptionSettings api={podcastTranscription} />
                 ) : null}
 
@@ -2961,7 +2958,7 @@ const SettingsPage = () => {
                   </SettingsRow>
                 ) : null}
 
-                {comicOcr && !desktopRuntime?.loading ? (
+                {comicOcr && connectedRuntime ? (
                   <ComicOcrSettings api={comicOcr} />
                 ) : null}
               </SettingsSection>

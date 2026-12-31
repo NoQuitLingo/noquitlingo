@@ -28,6 +28,7 @@ import {
   useClientCapabilities,
   useContinuingClientOffer,
   useClientPolicyReady,
+  useInitialClientPolicyOutage,
   usePodcastAudioRelayAllowed,
 } from "./index";
 
@@ -422,6 +423,36 @@ describe("client capabilities admission", () => {
     renderHook(() => useClientCapabilities());
     await act(() => vi.advanceTimersByTimeAsync(30_000));
     expect(request).toHaveBeenCalledTimes(4);
+  });
+
+  it("distinguishes cold transport loss from a feature offer or a denied read", async () => {
+    admit("server-a:account-1");
+    request.mockRejectedValueOnce(new TypeError("offline"));
+    const view = renderHook(() => ({
+      outage: useInitialClientPolicyOutage(),
+      beta: useBetaOptInAvailable(),
+    }));
+    await act(async () => {
+      await ensureClientCapabilities();
+    });
+    expect(view.result.current).toEqual({ outage: true, beta: false });
+    request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
+    expect(view.result.current).toEqual({ outage: false, beta: false });
+    request.mockRejectedValueOnce(new TypeError("offline again"));
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
+    expect(view.result.current).toEqual({ outage: false, beta: false });
+    request.mockResolvedValueOnce(
+      Response.json({ ...available, features: {} }),
+    );
+    await act(async () => {
+      await refreshClientCapabilities();
+    });
+    expect(view.result.current).toEqual({ outage: false, beta: false });
   });
 
   it("waits offline, honors Retry-After across refresh and reconnect, then recovers", async () => {
