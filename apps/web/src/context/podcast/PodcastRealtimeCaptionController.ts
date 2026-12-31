@@ -1,4 +1,7 @@
-import { RealtimeCaptionTranscriptAccumulator } from "@noquitlingo/shared";
+import {
+  RealtimeCaptionTranscriptAccumulator,
+  retireRealtimeCaptionClient,
+} from "@noquitlingo/shared";
 
 import {
   copyInt16Buffer,
@@ -312,7 +315,10 @@ export class PodcastRealtimeCaptionController {
 
     const client = this.captionClient;
     this.captionClient = null;
-    client?.disconnect();
+    if (client) {
+      if (this.options.canUse?.() === false) client.disconnect();
+      else void retireRealtimeCaptionClient(client);
+    }
 
     const audioGraph = this.audioGraph;
     this.audioGraph = null;

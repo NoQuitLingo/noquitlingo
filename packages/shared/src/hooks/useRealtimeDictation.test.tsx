@@ -59,6 +59,7 @@ afterEach(() => {
 });
 
 class FakeCaptionClient implements RealtimeDictationClient {
+  readonly connectionState = "ready";
   constructor(
     readonly callbacks: RealtimeCaptionClientCallbacks,
     private readonly order: string[],
@@ -225,6 +226,42 @@ describe("useRealtimeDictationViewModel", () => {
     await act(() => start());
     expect(view.data.available).toBe(false);
     expect(createClient).toHaveBeenCalledOnce();
+  });
+
+  it("discards late audio and transcript callbacks but finishes submitted input on cancel", async () => {
+    const order: string[] = [];
+    const onChange = vi.fn();
+    let view!: RealtimeDictationViewModel;
+    let audio!: (buffer: ArrayBuffer) => void;
+    const capture: RealtimeDictationCaptureAdapter = {
+      available: true,
+      start: async (sink) => {
+        audio = sink;
+      },
+      stop: async ({ flush }) => {
+        order.push(flush ? "flush" : "discard");
+      },
+    };
+    await act(async () => {
+      root = create(
+        <Harness
+          capture={capture}
+          onChange={onChange}
+          createClient={(callbacks) => new FakeCaptionClient(callbacks, order)}
+          onValue={(value) => (view = value)}
+        />,
+      );
+    });
+    await act(() => view.actions.start());
+    order.length = 0;
+    await act(async () => {
+      audio(new ArrayBuffer(2));
+      view.actions.cancel();
+      audio(new ArrayBuffer(2));
+    });
+    expect(order).toEqual(["audio", "discard", "input.end"]);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(view.data.phase).toBe("idle");
   });
 
   it("replaces revised hypotheses and flushes captured audio before input.end", async () => {

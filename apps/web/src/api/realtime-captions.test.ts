@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { retireRealtimeCaptionClient } from "@noquitlingo/shared";
 import { describe, expect, it, vi } from "vitest";
 
 import { RealtimeCaptionClient } from "./realtime-captions";
@@ -80,6 +81,105 @@ describe("RealtimeCaptionClient", () => {
       expect(onDisconnect).not.toHaveBeenCalled();
     },
   );
+
+  it("shares an in-flight finish across owners and rechecks the replacement before authentication", async () => {
+    const socket = new FakeWebSocket("wss://example.invalid");
+    const client = new RealtimeCaptionClient(
+      { onCompleted: () => client.disconnect() },
+      {
+        createWebSocket: () => socket as unknown as WebSocket,
+        resolveUrl: async () => socket.url,
+      },
+    );
+    const connecting = client.connect("dictation");
+    await vi.waitFor(() => expect(socket.onopen).not.toBeNull());
+    socket.open();
+    socket.receive(readyEvent());
+    await connecting;
+    const completion = client.finishInput();
+    const retired = retireRealtimeCaptionClient(client);
+    const resolveUrl = vi.fn(async () => socket.url);
+    let allowed = true;
+    const replacement = new RealtimeCaptionClient(
+      {},
+      { resolveUrl, canUse: () => allowed },
+    );
+    const next = replacement.connect("continuous");
+    await Promise.resolve();
+    expect(resolveUrl).not.toHaveBeenCalled();
+    expect(socket.sent).toHaveLength(2);
+    allowed = false;
+    socket.receive({
+      type: "session.completed",
+      text: "",
+      reason: "client_stop",
+    });
+    await expect(completion).resolves.toMatchObject({ reason: "client_stop" });
+    await retired;
+    await expect(next).rejects.toMatchObject({ code: "ai.consent.required" });
+    expect(resolveUrl).not.toHaveBeenCalled();
+    expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
+  });
+
+  it.each(["after dispatch", "after server input end"])(
+    "retires %s without sending more audio or a duplicate input.end",
+    async (phase) => {
+      const socket = new FakeWebSocket("wss://example.invalid");
+      const client = new RealtimeCaptionClient(
+        {},
+        {
+          createWebSocket: () => socket as unknown as WebSocket,
+          resolveUrl: async () => socket.url,
+        },
+      );
+      const connecting = client.connect("continuous");
+      await vi.waitFor(() => expect(socket.onopen).not.toBeNull());
+      socket.open();
+      const dispatched = phase === "after dispatch";
+      const retiring = dispatched ? retireRealtimeCaptionClient(client) : null;
+      socket.receive(readyEvent({ mode: "continuous" }));
+      await connecting;
+      if (!dispatched)
+        socket.receive({ type: "input.ended", reason: "max_duration" });
+      client.sendAudio(new ArrayBuffer(2));
+      const done = retiring ?? retireRealtimeCaptionClient(client);
+      expect(socket.sent.map((x) => JSON.parse(String(x)).type)).toEqual(
+        dispatched ? ["session.start", "input.end"] : ["session.start"],
+      );
+      expect(socket.readyState).toBe(FakeWebSocket.OPEN);
+      socket.receive({
+        type: "session.completed",
+        text: "",
+        reason: "client_stop",
+      });
+      await done;
+      expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
+    },
+  );
+
+  it("bounds a stalled finish and never opens a cancelled replacement", async () => {
+    vi.useFakeTimers();
+    try {
+      const disconnect = vi.fn();
+      const retired = retireRealtimeCaptionClient({
+        connectionState: "ready",
+        finishInput: () => new Promise(() => {}),
+        disconnect,
+      });
+      const resolveUrl = vi.fn(async () => "wss://example.invalid");
+      const replacement = new RealtimeCaptionClient({}, { resolveUrl });
+      const next = expect(
+        replacement.connect("continuous"),
+      ).rejects.toMatchObject({ code: "cancelled" });
+      replacement.disconnect();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await Promise.all([retired, next]);
+      expect(disconnect).toHaveBeenCalledOnce();
+      expect(resolveUrl).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("uses the authenticated provider-neutral binary PCM protocol", async () => {
     const partial = vi.fn();

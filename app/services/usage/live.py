@@ -19,11 +19,14 @@ from app.services.voice.realtime_caption.models import (
 )
 from app.services.voice.realtime_caption.providers.fun_asr import (
     FunAsrRealtimeCaptionAdapter,
+    FunAsrRealtimeCaptionSession,
+    FunAsrTaskFailed,
 )
-from app.services.voice.shared.errors import VoiceError
+from app.services.voice.shared.errors import ProviderTimeoutError, VoiceError
 from app.services.usage.errors import usage_error_event
 
 CAPTION_WINDOW_SECONDS = 60
+CAPTION_DRAIN_SECONDS = 8.0
 
 
 class UsageVoiceError(VoiceError):
@@ -267,9 +270,14 @@ async def _open_metered_session(
             )
         else:
             source = await adapter.open(settings, metadata)
-    except BaseException:
+    except BaseException as exc:
         if submitted:
-            await durable_cleanup(runtime.service.uncertain(attempt.id))
+            await durable_cleanup(
+                runtime.service.uncertain(
+                    attempt.id,
+                    terminated=pcm_task and isinstance(exc, FunAsrTaskFailed),
+                )
+            )
         else:
             await durable_cleanup(
                 runtime.service.cancel_unsubmitted(attempt.id, before_handoff=True)
@@ -286,6 +294,7 @@ async def _open_metered_session(
         profile,
         context,
         before_renewed_audio=before_open,
+        caption_drain_seconds=CAPTION_DRAIN_SECONDS if pcm_task else 0,
     )
 
 
@@ -303,11 +312,16 @@ class MeteredLiveSession:
         context,
         *,
         before_renewed_audio=None,
+        caption_drain_seconds=0,
     ):
         self.source, self.runtime, self.attempt = source, runtime, attempt
         self.before_renewed_audio = before_renewed_audio
         self.feature, self.limits, self.bounds = feature, limits, bounds
         self.deadline = time.monotonic() + duration
+        # Only PCM-only caption tasks may drain after the funded input deadline.
+        # Never extend the PCM ceiling or a connection-priced session.
+        self.caption_drain_seconds = caption_drain_seconds
+        self.close_deadline = self.deadline + caption_drain_seconds
         self.duration = duration
         self.bytes_sent = self.characters = self.output_bytes = self.turns = 0
         self.completed = False
@@ -324,7 +338,7 @@ class MeteredLiveSession:
 
     async def _expire(self):
         try:
-            async with asyncio.timeout(self.duration):
+            async with asyncio.timeout(self.close_deadline - time.monotonic()):
                 await self.stop_timer.wait()
         except TimeoutError:
             await self.close()
@@ -367,7 +381,8 @@ class MeteredLiveSession:
         await self.source.send_audio(audio)
 
     async def finish_input(self):
-        self._check_time()
+        if self.closed or time.monotonic() >= self.close_deadline:
+            raise _denial("quota_exhausted", feature=self.feature)
         return await self.source.finish_input()
 
     async def interrupt(self, **kwargs):
@@ -375,7 +390,7 @@ class MeteredLiveSession:
 
     async def events(self):
         try:
-            async with asyncio.timeout(max(0, self.deadline - time.monotonic())):
+            async with asyncio.timeout(max(0, self.close_deadline - time.monotonic())):
                 async for event in self.source.events():
                     name = type(event).__name__
                     if name == "ConversationUsage":
@@ -436,6 +451,11 @@ class MeteredLiveSession:
                         return
                 if self.closed and not self.completed:
                     raise _denial("quota_exhausted", feature=self.feature)
+        except TimeoutError as exc:
+            self.failed = True
+            if self.caption_drain_seconds:
+                raise ProviderTimeoutError("Caption terminal timed out") from exc
+            raise
         except GeneratorExit:
             if not self.completed:
                 self.failed = True
@@ -519,6 +539,20 @@ class MeteredLiveSession:
             self.failed = True
             raise
 
+    async def _retain_uncertain(self):
+        # A matching terminal proves execution ended even if the provider
+        # failed or local cleanup interrupted settlement. Keep every money
+        # and product hold until a receipt establishes the final amount.
+        terminated = (
+            self.feature == "realtime_captions"
+            and self.caption_drain_seconds > 0
+            and isinstance(self.source, FunAsrRealtimeCaptionSession)
+            and self.source.termination_confirmed
+        )
+        await durable_cleanup(
+            self.runtime.service.uncertain(self.attempt.id, terminated=terminated)
+        )
+
     async def close(self):
         async with self.close_lock:
             if self.closed:
@@ -531,9 +565,7 @@ class MeteredLiveSession:
                 if self.attempt_settled:
                     return
                 if self.failed or not self.completed:
-                    await durable_cleanup(
-                        self.runtime.service.uncertain(self.attempt.id)
-                    )
+                    await self._retain_uncertain()
                     return
                 if self.feature == "realtime_conversation":
                     if self.observed is None or self.pending_usage is not None:
@@ -572,5 +604,5 @@ class MeteredLiveSession:
                     )
                 )
             except BaseException:
-                await durable_cleanup(self.runtime.service.uncertain(self.attempt.id))
+                await self._retain_uncertain()
                 raise

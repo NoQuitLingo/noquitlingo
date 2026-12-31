@@ -1,5 +1,8 @@
 import { Buffer } from "buffer";
-import { RealtimeCaptionTranscriptAccumulator } from "@noquitlingo/shared";
+import {
+  RealtimeCaptionTranscriptAccumulator,
+  retireRealtimeCaptionClient,
+} from "@noquitlingo/shared";
 
 import {
   RealtimeCaptionClient,
@@ -158,7 +161,7 @@ export class MobileLiveCaptionController {
   pause(): void {
     if (this.disposed || this.paused) return;
     this.paused = true;
-    this.retireCaptionClient(true);
+    this.retireCaptionClient();
     this.sampleSubscription?.pause?.();
     this.options.onStatus("paused");
   }
@@ -191,25 +194,7 @@ export class MobileLiveCaptionController {
   }
 
   async stop(): Promise<void> {
-    // Retire pending credentials before native sample teardown can yield.
-    if (this.captionClient?.connectionState !== "ready")
-      this.retireCaptionClient();
-    const subscription = this.sampleSubscription;
-    this.sampleSubscription = null;
-    await subscription?.remove();
-    const client = this.captionClient;
-    if (
-      client?.connectionState === "ready" &&
-      this.options.canUse?.() !== false
-    ) {
-      try {
-        await client.finishInput();
-      } catch {
-        // Disposal below still closes a session that ended unexpectedly.
-      }
-    }
     await this.dispose();
-    await this.finishing;
     this.options.onStatus("idle");
   }
 
@@ -218,43 +203,25 @@ export class MobileLiveCaptionController {
     this.retireCaptionClient();
     const subscription = this.sampleSubscription;
     this.sampleSubscription = null;
-    await subscription?.remove();
+    // Release the native tap immediately. A timing reanchor awaits disposal;
+    // unmount and episode change can let the same finish run in the background.
+    await Promise.all([subscription?.remove(), this.finishing]);
   }
 
-  private retireCaptionClient(finish = false): void {
+  private retireCaptionClient(): void {
     // Fence old callbacks immediately, but let the server settle submitted PCM
     // before a replacement socket competes for the same allowance and slot.
     const client = this.captionClient;
     this.captionClient = null;
     this.captionGeneration += 1;
-    if (
-      finish &&
-      client?.connectionState === "ready" &&
-      this.options.canUse?.() !== false
-    ) {
-      this.finishing = this.finishRetiredClient(client).finally(() => {
-        this.finishing = null;
-      });
-    } else {
-      client?.disconnect();
-    }
-  }
-
-  private async finishRetiredClient(client: CaptionClient): Promise<void> {
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
-      await Promise.race([
-        client.finishInput(),
-        new Promise<void>((resolve) => {
-          timeout = setTimeout(resolve, 10_000);
-        }),
-      ]);
-    } catch {
-      // A failed finish is not evidence that the provider received nothing.
-    } finally {
-      clearTimeout(timeout);
+    if (!client) return;
+    if (this.options.canUse?.() === false) {
       client.disconnect();
+      return;
     }
+    this.finishing = retireRealtimeCaptionClient(client).finally(() => {
+      this.finishing = null;
+    });
   }
 
   private async startInternal(): Promise<void> {
@@ -408,7 +375,7 @@ export class MobileLiveCaptionController {
       return;
     }
     if (resuming) this.sampleSubscription?.resume?.();
-    this.retireCaptionClient(true);
+    this.retireCaptionClient();
     this.transcript.reset();
     this.previousSampleTimestamp = null;
     if (this.finishing) {

@@ -65,9 +65,20 @@ to 60 seconds. The server funds each additional minute **before** forwarding a
 frame that needs it. The same task, tariff and UTC windows apply throughout;
 `session.ready` advertises a ceiling, not guaranteed credit. If an extension
 is denied, the server finishes the funded audio before reporting the error.
+Dictation and connection-priced sessions still reserve their full fitted limits.
+
+For audio-only Fun-ASR captions and dictation, stopping input (including a
+client disconnect or the session deadline) allows up to eight seconds for a
+terminal response after `finish-task`. This does not fund more audio or extend
+connection-priced sessions. A matching `task-finished` settles submitted PCM
+before `session.completed`. A matching `task-failed` proves execution ended,
+not what it cost: release only that attempt's capacity and retain its product
+and money holds. The voice slot is released when no other work keeps it active.
+
 A proven failure before `run-task` releases the hold. An unknown outcome after
 handoff retains the cumulative hold and capacity, not just the last minute.
-Dictation and connection-priced sessions still reserve their full fitted limits.
+Neither elapsed time, a closed socket, zero PCM nor a missing or mismatched
+terminal task ID proves that an earlier task stopped or was free.
 
 Existing `beta_estimate` profiles still require and honor their end date.
 To remove that deadline, switch to `fixed_estimate` and omit `effective_until`.

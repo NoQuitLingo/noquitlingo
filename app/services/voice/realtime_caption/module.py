@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import time
 from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from dataclasses import dataclass
@@ -159,6 +160,10 @@ class _CaptionSession:
         self.max_audio_bytes = 0
         self.input_audio_bytes = 0
         self.input_ended = False
+        self.input_deadline: float | None = None
+        self.drain_seconds = 0.0
+        self.drain_timeout: asyncio.Timeout | None = None
+        self.client_detached = False
         self.input_end_reason: str | None = None
         self.input_error: VoiceError | None = None
         self.input_end_lock = asyncio.Lock()
@@ -227,13 +232,16 @@ class _CaptionSession:
                 await self.check_authority()
             if isinstance(self.provider_session, MeteredLiveSession):
                 self.max_seconds = self.provider_session.duration
+                self.drain_seconds = self.provider_session.caption_drain_seconds
+                if self.drain_seconds:
+                    self.input_deadline = self.provider_session.deadline
             self.max_audio_bytes = (
                 self.max_seconds
                 * CONVERSATION_INPUT_PCM_FORMAT.sample_rate_hz
                 * CONVERSATION_INPUT_PCM_FORMAT.channels
                 * 2
             )
-            await self.writer.send_json(
+            await self._send_to_client(
                 session_ready_message(
                     session_id=self.session_id,
                     mode=self.mode,
@@ -251,20 +259,27 @@ class _CaptionSession:
                     "max_seconds": self.max_seconds,
                 },
             )
-            tasks = {
-                asyncio.create_task(
-                    self._client_loop(), name=f"caption-client-{self.session_id}"
-                ),
-                asyncio.create_task(
-                    self._provider_loop(), name=f"caption-provider-{self.session_id}"
-                ),
-            }
-            done, _pending = await asyncio.wait(
-                tasks,
-                return_when=asyncio.FIRST_COMPLETED,
+            client = asyncio.create_task(
+                self._client_loop(), name=f"caption-client-{self.session_id}"
             )
-            for task in done:
-                task.result()
+            provider = asyncio.create_task(
+                self._provider_loop(), name=f"caption-provider-{self.session_id}"
+            )
+            tasks = {client, provider}
+            # Either task can finish input (including provider endpointing).
+            # Keep the sole provider reader alive until a terminal or timeout.
+            try:
+                async with asyncio.timeout(None) as self.drain_timeout:
+                    done, _ = await asyncio.wait(
+                        tasks, return_when=asyncio.FIRST_COMPLETED
+                    )
+                    if client in done:
+                        client.result()
+                    await provider
+            except TimeoutError as exc:
+                if not self.drain_seconds:
+                    raise
+                raise ProviderTimeoutError("Caption terminal timed out") from exc
         except _ClientDisconnected:
             pass
         except _ClientClosed:
@@ -323,9 +338,56 @@ class _CaptionSession:
             )
         return message
 
+    async def _send_to_client(self, message: dict[str, object]) -> None:
+        if self.client_detached:
+            return
+        try:
+            await self.writer.send_json(message)
+        except Exception:
+            # A disconnect may surface first on send, even after input.end
+            # when the client reader has stopped. Do not lose the receipt.
+            if not self.drain_seconds:
+                raise
+            self.client_detached = True
+
     async def _client_loop(self) -> None:
-        while True:
-            frame = await self._receive_with_idle_timeout()
+        try:
+            if self.client_detached:
+                raise _ClientDisconnected
+            await self._read_frames()
+        except (_ClientDisconnected, _ClientClosed) as exc:
+            if not self.drain_seconds:
+                raise
+            self.client_detached = True
+            if isinstance(exc, _ClientClosed):
+                with suppress(Exception):
+                    await self.writer.send_json(session_closed_message(self.session_id))
+            await self._finish_input("client_stop")
+
+    async def _read_frames(self) -> None:
+        while not (self.input_ended and self.drain_seconds):
+            # Bound only the receive, never cancel an in-flight PCM submission
+            # to meet a wall deadline. The meter checks again before sending.
+            remaining = (
+                self.input_deadline - time.monotonic()
+                if self.input_deadline is not None
+                else None
+            )
+            if remaining is not None and remaining <= 0:
+                await self._finish_input("max_duration")
+                return
+            try:
+                async with asyncio.timeout(remaining):
+                    frame = await self._receive_with_idle_timeout()
+            except TimeoutError:
+                await self._finish_input("max_duration")
+                return
+            except ProviderTimeoutError as exc:
+                if not self.drain_seconds:
+                    raise
+                self.input_error = exc
+                await self._finish_input("client_stop")
+                return
             audio = frame.get("bytes")
             if isinstance(audio, bytes):
                 await self._send_audio(audio)
@@ -372,17 +434,25 @@ class _CaptionSession:
         accepted = audio[: remaining - (remaining % 2)]
         if accepted:
             is_first_audio = self.input_audio_bytes == 0
-            if self.check_authority is not None:
-                await self.check_authority()
             try:
-                async with asyncio.timeout(
-                    self.limits.provider_operation_timeout_seconds
-                ):
-                    await self._require_provider().send_audio(accepted)
+                # Dictation endpointing can race an in-flight PCM submission.
+                async with self.input_end_lock:
+                    if self.input_ended or self.client_detached:
+                        return
+                    if self.check_authority is not None:
+                        await self.check_authority()
+                    async with asyncio.timeout(
+                        self.limits.provider_operation_timeout_seconds
+                    ):
+                        await self._require_provider().send_audio(accepted)
             except UsageVoiceError as exc:
                 # A refused extension did not submit this frame. Drain the funded
                 # prefix to a real terminal before reporting the admission error.
-                self.input_error = exc
+                if (
+                    self.input_deadline is None
+                    or time.monotonic() < self.input_deadline
+                ):
+                    self.input_error = exc
                 await self._finish_input("max_duration")
                 return
             except TimeoutError as exc:
@@ -417,15 +487,22 @@ class _CaptionSession:
                 raise ProviderTimeoutError(
                     "Caption input finalization timed out"
                 ) from exc
-            await self.writer.send_json(input_ended_message(reason))
+            if self.drain_seconds and self.drain_timeout is not None:
+                self.drain_timeout.reschedule(
+                    asyncio.get_running_loop().time() + self.drain_seconds
+                )
+            await self._send_to_client(input_ended_message(reason))
 
     async def _provider_loop(self) -> None:
         saw_terminal = False
         async for event in self._require_provider().events():
-            await self._handle_provider_event(event)
+            if not self.client_detached or isinstance(event, CaptionProviderTerminal):
+                await self._handle_provider_event(event)
             if isinstance(event, CaptionProviderTerminal):
                 saw_terminal = True
                 break
+            if self.client_detached and not self.input_ended:
+                await self._finish_input("client_stop")
         if not saw_terminal:
             raise ProviderProtocolError(
                 "Caption provider event stream ended without a terminal event"
@@ -446,7 +523,7 @@ class _CaptionSession:
             if not self.input_ended:
                 self.input_ended = True
                 self.input_end_reason = "provider_end"
-                await self.writer.send_json(input_ended_message("provider_end"))
+                await self._send_to_client(input_ended_message("provider_end"))
             await self._complete()
             return
         raise ProviderProtocolError("Unknown realtime caption provider event")
@@ -457,7 +534,7 @@ class _CaptionSession:
             return
         self.current_partial = normalized
         self.current_revision += 1
-        await self.writer.send_json(
+        await self._send_to_client(
             transcript_partial_message(
                 segment_id=self.current_segment_id,
                 revision=self.current_revision,
@@ -469,7 +546,7 @@ class _CaptionSession:
         normalized = self._bounded_text(text or self.current_partial)
         if not normalized:
             return
-        await self.writer.send_json(
+        await self._send_to_client(
             transcript_final_message(
                 segment_id=self.current_segment_id,
                 text=normalized,
@@ -488,7 +565,7 @@ class _CaptionSession:
         if self.current_partial:
             await self._publish_final(self.current_partial)
         self.completed = True
-        await self.writer.send_json(
+        await self._send_to_client(
             session_completed_message(
                 text=_join_transcript_segments(self.final_segments),
                 reason=self.input_end_reason or "provider_end",
@@ -531,6 +608,8 @@ class _CaptionSession:
         return self.provider_session
 
     async def _try_send_error(self, error: VoiceError) -> None:
+        if self.client_detached:
+            return
         with suppress(Exception):
             await self.writer.send_json(error.as_protocol_dict())
 
@@ -550,6 +629,8 @@ class _CaptionSession:
 
     async def _cancel_tasks(self, tasks: set[asyncio.Task[object]]) -> None:
         pending = {task for task in tasks if not task.done()}
+        for task in tasks - pending:
+            self._consume_task_result(task)
         for task in pending:
             task.cancel()
         if not pending:

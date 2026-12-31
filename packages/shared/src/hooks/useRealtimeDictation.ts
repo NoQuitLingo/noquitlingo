@@ -9,9 +9,11 @@ import {
 import {
   isRealtimeCaptionAvailable,
   RealtimeCaptionClientError,
+  retireRealtimeCaptionClient,
   type CaptionCompletedEvent,
   type CaptionSessionReadyEvent,
   type RealtimeCaptionClientCallbacks,
+  type RealtimeCaptionConnectionState,
   type RealtimeCaptionMode,
 } from "../voice/realtimeCaption";
 import { RealtimeCaptionTranscriptAccumulator } from "../voice/realtimeCaptionTranscript";
@@ -35,6 +37,7 @@ export interface RealtimeDictationCaptureAdapter {
 }
 
 export interface RealtimeDictationClient {
+  readonly connectionState: RealtimeCaptionConnectionState;
   connect: (
     mode: RealtimeCaptionMode,
     canOpen: () => boolean,
@@ -146,11 +149,13 @@ export function useRealtimeDictationViewModel({
 
   const resetSession = useCallback(
     (updateState: boolean) => {
+      // Discard the draft callbacks and any late capture buffers immediately.
+      // Only finish the PCM already sent; cancellation must not flush more audio.
       generationRef.current += 1;
-      void stopCapture(false);
       const client = clientRef.current;
       clientRef.current = null;
-      client?.disconnect();
+      void stopCapture(false);
+      if (client) void retireRealtimeCaptionClient(client);
       transcriptRef.current.reset();
       phaseRef.current = "idle";
       if (updateState && mountedRef.current) {
@@ -273,14 +278,13 @@ export function useRealtimeDictationViewModel({
       clientRef.current = client;
       const activeClient = client;
       await activeClient.connect("dictation", () => isCurrent() && canOpen());
-      if (!mountedRef.current || generationRef.current !== generation) {
-        activeClient.disconnect();
-        return;
-      }
-      await capture.start((audio) => activeClient.sendAudio(audio));
-      if (!mountedRef.current || generationRef.current !== generation) {
-        await stopCapture(false);
-        activeClient.disconnect();
+      if (!isCurrent() || clientRef.current !== activeClient) return;
+      await capture.start((audio) => {
+        if (isCurrent() && clientRef.current === activeClient)
+          activeClient.sendAudio(audio);
+      });
+      if (!isCurrent() || clientRef.current !== activeClient) {
+        if (!clientRef.current) await stopCapture(false);
         return;
       }
       updatePhase("listening");
@@ -298,8 +302,11 @@ export function useRealtimeDictationViewModel({
         operation: "voice.dictation.start",
       });
       await stopCapture(false);
-      if (clientRef.current === client) clientRef.current = null;
-      client?.disconnect();
+      if (!isCurrent()) return;
+      if (clientRef.current === client) {
+        clientRef.current = null;
+        if (client) void retireRealtimeCaptionClient(client);
+      }
       if (mountedRef.current && generationRef.current === generation) {
         setError(errorMessage(cause));
         updatePhase("error");

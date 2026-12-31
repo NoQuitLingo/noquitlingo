@@ -374,6 +374,30 @@ describe("mobile live caption controller", () => {
     expect(harness.clearPartial).toHaveBeenCalledTimes(2);
   });
 
+  it("detaches playback immediately but waits for settlement on disposal", async () => {
+    const harness = createControllerHarness();
+    await harness.controller.start();
+    const client = harness.client;
+    const finish = client.finishInput.getMockImplementation()!;
+    let release!: () => void;
+    client.finishInput.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve(finish());
+        }),
+    );
+    const restart = vi.fn();
+    const disposed = harness.controller.dispose().then(restart);
+    await Promise.resolve();
+    expect(harness.removeSampleListener).toHaveBeenCalledOnce();
+    expect(client.disconnect).not.toHaveBeenCalled();
+    expect(restart).not.toHaveBeenCalled();
+    release();
+    await disposed;
+    expect(client.disconnect).toHaveBeenCalledOnce();
+    expect(harness.finals).toEqual([]);
+  });
+
   it("cancels a pending reconnect before native sample removal finishes", async () => {
     let release!: () => void;
     const harness = createControllerHarness({

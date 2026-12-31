@@ -30,6 +30,10 @@ from .fun_asr_words import project_final_words
 TASK_STARTED_TIMEOUT_SECONDS = 10.0
 
 
+class FunAsrTaskFailed(ProviderProtocolError):
+    """The provider explicitly terminated this task, not necessarily for free."""
+
+
 def build_run_task_message(task_id: str, settings: FunAsrCaptionSettings) -> str:
     return json.dumps(
         {
@@ -157,6 +161,7 @@ class FunAsrRealtimeCaptionSession:
         self._reader_task: asyncio.Task[None] | None = None
         self._finished = False
         self._closed = False
+        self.termination_confirmed = False
 
     async def start(self) -> None:
         self._reader_task = asyncio.create_task(
@@ -239,6 +244,9 @@ class FunAsrRealtimeCaptionSession:
                 header = payload.get("header")
                 header = header if isinstance(header, dict) else {}
                 event_type = header.get("event")
+                task_id = header.get("task_id")
+                if task_id is not None and task_id != self._task_id:
+                    raise ProviderProtocolError("Fun-ASR task identity mismatch")
                 if event_type == "task-started":
                     if not self._task_start_result.done():
                         self._task_start_result.set_result(None)
@@ -261,12 +269,17 @@ class FunAsrRealtimeCaptionSession:
                     else:
                         await self._events.emit(CaptionTranscriptSnapshot(text))
                     continue
-                if event_type == "task-finished":
+                if event_type in {"task-finished", "task-failed"}:
+                    if task_id is None:
+                        raise ProviderProtocolError(
+                            "Fun-ASR terminal omitted task identity"
+                        )
+                    self.termination_confirmed = True
+                    if event_type == "task-failed":
+                        raise FunAsrTaskFailed("Fun-ASR realtime task failed")
                     await self._events.emit(CaptionProviderTerminal())
                     await self._events.end()
                     return
-                if event_type == "task-failed":
-                    raise ProviderProtocolError("Fun-ASR realtime task failed")
             raise ProviderProtocolError(
                 "Fun-ASR event stream ended without task-finished"
             )

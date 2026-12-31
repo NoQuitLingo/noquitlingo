@@ -272,7 +272,7 @@ async def test_fun_asr_adapter_maps_sentence_snapshots_and_endpoints():
         "task_id": task_id,
         "streaming": "duplex",
     }
-    await upstream.emit({"header": {"event": "task-finished"}})
+    await upstream.emit({"header": {"event": "task-finished", "task_id": task_id}})
     events = await asyncio.wait_for(collector, timeout=1)
     assert events == [
         CaptionTranscriptSnapshot("What does"),

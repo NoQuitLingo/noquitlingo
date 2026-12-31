@@ -1,4 +1,5 @@
 import {
+  authService,
   isUsageErrorCode,
   safeUsageParams,
   type ClientCapabilities,
@@ -120,10 +121,51 @@ const permissionError = () =>
     "ai.consent.required",
   );
 
+// A player or composer can unmount and be replaced before the old socket
+// acknowledges completion. Only wait for local teardown, never for live input.
+const retiringCaptions = new Set<Promise<void>>();
+
+export function retireRealtimeCaptionClient(
+  client: Pick<
+    ProviderNeutralRealtimeCaptionClient,
+    "connectionState" | "finishInput" | "disconnect"
+  > & { readonly awaitingSessionReady?: boolean },
+): Promise<void> {
+  if (
+    client.connectionState !== "ready" &&
+    client.connectionState !== "finalizing" &&
+    !client.awaitingSessionReady
+  ) {
+    client.disconnect();
+    return Promise.resolve();
+  }
+  const finish = async () => {
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        client.finishInput(),
+        new Promise<void>((resolve) => {
+          timeout = setTimeout(resolve, 10_000);
+        }),
+      ]);
+    } catch {
+      // A retired owner cannot present results or errors. The backend still
+      // requires a provider terminal; a local timeout proves nothing.
+    } finally {
+      clearTimeout(timeout);
+      client.disconnect();
+    }
+  };
+  const pending = finish();
+  retiringCaptions.add(pending);
+  return pending.finally(() => retiringCaptions.delete(pending));
+}
+
 export class ProviderNeutralRealtimeCaptionClient {
   private socket: RealtimeCaptionSocket | null = null;
   private state: RealtimeCaptionConnectionState = "disconnected";
   private sessionId: string | null = null;
+  private startSent = false;
   private generation = 0;
   private connectTimer: ReturnType<typeof setTimeout> | null = null;
   private connectReject: ((error: Error) => void) | null = null;
@@ -150,6 +192,12 @@ export class ProviderNeutralRealtimeCaptionClient {
     return this.state;
   }
 
+  // Before dispatch, cancelled credentials/handshakes must not open a task.
+  // After dispatch the server may already have reserved the voice slot.
+  get awaitingSessionReady(): boolean {
+    return this.state === "connecting" && this.startSent;
+  }
+
   // A new offer is needed through dispatch of session.start, not for the
   // lifetime of a session. Consent (canUse) still applies to every frame.
   async connect(
@@ -169,6 +217,17 @@ export class ProviderNeutralRealtimeCaptionClient {
 
     let url: string;
     try {
+      if (retiringCaptions.size) {
+        const current = authService.captureRuntimeGuard();
+        await Promise.all(retiringCaptions);
+        if (
+          this.generation !== generation ||
+          !current() ||
+          canOpen?.() === false
+        )
+          throw cancelled();
+        if (!this.canUse()) throw permissionError();
+      }
       url = await this.resolveUrl(REALTIME_CAPTION_WS_PATH);
       if (canOpen?.() === false) throw cancelled();
       if (!this.canUse()) throw permissionError();
@@ -210,6 +269,7 @@ export class ProviderNeutralRealtimeCaptionClient {
             language: "auto",
           }),
         );
+        this.startSent = true;
       };
       socket.onmessage = (event) => {
         if (this.generation !== generation || typeof event.data !== "string") {
@@ -270,7 +330,7 @@ export class ProviderNeutralRealtimeCaptionClient {
           this.sessionId = sessionId;
           this.clearConnectTimer();
           this.connectReject = null;
-          this.setState("ready");
+          this.setState(this.completionPromise ? "finalizing" : "ready");
           resolve(ready);
           return;
         }
@@ -319,7 +379,11 @@ export class ProviderNeutralRealtimeCaptionClient {
       return Promise.reject(permissionError());
     }
     if (this.completionPromise) return this.completionPromise;
-    if (this.state !== "ready" || !this.sessionId) {
+    if (
+      !this.awaitingSessionReady &&
+      this.state !== "ready" &&
+      this.state !== "finalizing"
+    ) {
       return Promise.reject(
         new RealtimeCaptionClientError(
           "Realtime captions are not ready.",
@@ -333,8 +397,12 @@ export class ProviderNeutralRealtimeCaptionClient {
         this.completionReject = reject;
       },
     );
-    this.setState("finalizing");
-    this.socket?.send(JSON.stringify({ type: "input.end" }));
+    if (this.state !== "finalizing") {
+      // A retiring client can queue input.end behind session.start. Keep the
+      // connect timeout and its rejection path until the server acknowledges.
+      if (!this.awaitingSessionReady) this.setState("finalizing");
+      this.socket?.send(JSON.stringify({ type: "input.end" }));
+    }
     return this.completionPromise;
   }
 
@@ -381,6 +449,8 @@ export class ProviderNeutralRealtimeCaptionClient {
       return;
     }
     if (message.type === "input.ended") {
+      // A server deadline or dictation endpoint can precede local Stop.
+      if (this.state === "ready") this.setState("finalizing");
       this.callbacks.onInputEnded?.(getSafeCompletionReason(message.reason));
       return;
     }
@@ -391,10 +461,12 @@ export class ProviderNeutralRealtimeCaptionClient {
         text: message.text,
         reason: getSafeCompletionReason(message.reason),
       };
-      this.callbacks.onCompleted?.(completed);
+      // Owners may dispose synchronously in onCompleted. Do not let that
+      // reject a successful finish or send input.end after a provider end.
       this.completionResolve?.(completed);
       this.clearCompletion();
       this.setState("closing");
+      this.callbacks.onCompleted?.(completed);
       return;
     }
     if (message.type === "error") {
@@ -459,6 +531,7 @@ export class ProviderNeutralRealtimeCaptionClient {
     }
     if (this.socket === socket) this.socket = null;
     this.sessionId = null;
+    this.startSent = false;
     const hadConnection = this.state !== "disconnected";
     if (this.completionReject) {
       this.completionReject(

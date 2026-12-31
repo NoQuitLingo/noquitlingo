@@ -40,7 +40,8 @@ class FunAsrUpstream(FakeUpstream):
         await super().send(message)
         if isinstance(message, bytes):
             return
-        action = json.loads(message)["header"]["action"]
+        header = json.loads(message)["header"]
+        action = header["action"]
         if action == "run-task":
             await self.emit({"header": {"event": "task-started"}})
             return
@@ -51,4 +52,6 @@ class FunAsrUpstream(FakeUpstream):
                 "payload": {"output": {"sentence": self.sentence}},
             }
         )
-        await self.emit({"header": {"event": "task-finished"}})
+        await self.emit(
+            {"header": {"event": "task-finished", "task_id": header["task_id"]}}
+        )

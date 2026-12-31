@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from app.asr_config import parse_asr_profiles
 from app.config import Settings
 from app.services.asr import resolve_asr_route
-from app.models.usage.orm import UsageAttempt, UsageBucket, UsagePause
+from app.models.usage.orm import UsageAttempt, UsageBucket, UsagePause, UsageSubject
 from app.models.usage.pricing import (
     FUN_ASR_PUBLISHER_USAGE_CONTRACT,
     PriceCatalog,
@@ -33,7 +33,10 @@ from app.services.voice.realtime_caption.configured import (
     ConfiguredRealtimeCaptionProfileResolver,
 )
 from app.services.voice.realtime_caption.models import CaptionProviderTerminal
-from app.services.voice.realtime_caption.module import RealtimeCaptionModule
+from app.services.voice.realtime_caption.module import (
+    RealtimeCaptionLimits,
+    RealtimeCaptionModule,
+)
 from app.services.voice.realtime_caption.providers.fun_asr import (
     FunAsrRealtimeCaptionAdapter,
 )
@@ -333,6 +336,123 @@ async def test_fun_asr_releases_only_before_run_task(ledger, monkeypatch):
             sa.select(UsageBucket).where(UsageBucket.meter == "realtime_captions:daily")
         )
         assert (daily.used, daily.reserved) == (0, 60000)
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        "deadline",
+        "disconnect",
+        "close",
+        "write_error",
+        "idle",
+        "missing",
+        "failed",
+        "mismatch",
+        "no_id",
+    ],
+)
+async def test_caption_exit_drains_only_funded_pcm_and_requires_terminal_evidence(
+    ledger, monkeypatch, end
+):
+    runtime, sessions, resolver = _live_cc(ledger, monkeypatch, daily=1000)
+    upstream = FakeUpstream()
+    finish = asyncio.Event()
+    if end == "missing":
+        monkeypatch.setattr(live, "CAPTION_DRAIN_SECONDS", 0.1)
+
+    async def send(message):
+        upstream.sent.append(message)
+        if isinstance(message, bytes):
+            return
+        header = json.loads(message)["header"]
+        if header["action"] == "run-task":
+            await upstream.emit(
+                {"header": {"event": "task-started", "task_id": header["task_id"]}}
+            )
+        else:
+            assert header["action"] == "finish-task"
+            finish.set()
+
+    upstream.send = send
+    module = RealtimeCaptionModule(
+        adapters={
+            "fun_asr": FunAsrRealtimeCaptionAdapter(
+                connect=AsyncMock(return_value=upstream)
+            )
+        },
+        profile_resolver=resolver,
+        limits=RealtimeCaptionLimits(
+            session_idle_timeout_seconds=0.1 if end == "idle" else 5
+        ),
+    )
+    connection = FakeConnection()
+    await connection.send_control(
+        {"type": "session.start", "protocol_version": 1, "mode": "continuous"}
+    )
+    async with (
+        owned_usage_scope("1", end, "input", runtime=runtime),
+        asyncio.timeout(5),
+    ):
+        async with asyncio.TaskGroup() as group:
+            group.create_task(module.run(connection, user_id="1"))
+            await connection.wait_for_json("session.ready")
+            await connection.send_audio(bytes(3200))
+            if end == "write_error":
+                connection.send_json = AsyncMock(
+                    side_effect=OSError("client disconnected")
+                )
+            if end == "disconnect":
+                await connection.incoming.put({"type": "websocket.disconnect"})
+            elif end == "close":
+                await connection.send_control({"type": "session.close"})
+            elif end not in {"deadline", "idle"}:
+                await connection.send_control({"type": "input.end"})
+            await finish.wait()
+            await connection.send_audio(bytes(3200))
+            if end == "no_id":
+                await upstream.emit({"header": {"event": "task-finished"}})
+            elif end != "missing":
+                task_id = json.loads(upstream.sent[0])["header"]["task_id"]
+                await upstream.emit(
+                    {
+                        "header": {
+                            "task_id": "other" if end == "mismatch" else task_id,
+                            "event": "task-failed"
+                            if end in {"failed", "mismatch"}
+                            else "task-finished",
+                        }
+                    }
+                )
+    assert [x for x in upstream.sent if isinstance(x, bytes)] == [bytes(3200)]
+    if end == "deadline":
+        assert (await connection.wait_for_json("session.completed"))[
+            "reason"
+        ] == "max_duration"
+    if end in {"missing", "idle"}:
+        assert (await connection.wait_for_json("error"))["code"] == "provider_timeout"
+    if end == "close":
+        await connection.wait_for_json("session.closed")
+    if end == "write_error":
+        connection.send_json.assert_awaited_once()
+    settled = end in {"deadline", "disconnect", "close", "write_error", "idle"}
+    held = end in {"missing", "mismatch", "no_id"}
+    async with sessions() as db:
+        attempt = (await db.scalars(sa.select(UsageAttempt))).one()
+        assert attempt.state == ("settled" if settled else "uncertain")
+        assert attempt.capacity_held is held
+        bucket = await db.scalar(
+            sa.select(UsageBucket).where(UsageBucket.meter == "realtime_captions:daily")
+        )
+        assert (bucket.used, bucket.reserved) == ((100, 0) if settled else (0, 1000))
+        assert await db.scalar(
+            sa.select(sa.func.max(UsageSubject.active_voice))
+        ) == int(held)
+        assert await db.scalar(
+            sa.select(sa.func.max(UsageBucket.reserved)).where(
+                UsageBucket.meter.like("money:%")
+            )
+        ) == (0 if settled else 1000)
 
 
 async def test_live_cc_extends_one_task_and_settles_only_submitted_pcm(
