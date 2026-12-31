@@ -1,5 +1,71 @@
 [
   {
+    "id": "study-calendar-and-file-selection",
+    "versions": { "android": "1.1.3", "ios": "1.1.3" },
+    "highlights": {
+      "ar-SA": [
+        "يظهر نشاطك في تقويم الدراسة دون الحاجة إلى التمرير أفقيًا.",
+        "يمكنك اختيار ملفات لرفعها فور تأكيد عنوان بريدك الإلكتروني."
+      ],
+      "de-DE": [
+        "Der Lernkalender zeigt deine Aktivitäten jetzt an, ohne dass du zur Seite wischen musst.",
+        "Direkt nach der Bestätigung deiner E-Mail-Adresse kannst du Dateien zum Hochladen auswählen."
+      ],
+      "en-US": [
+        "The Study Calendar now shows your activity without a sideways swipe.",
+        "You can select files to upload right after verifying your email address."
+      ],
+      "es-419": [
+        "El calendario de estudio ahora muestra tu actividad sin que tengas que deslizar el dedo hacia un lado.",
+        "Ya puedes elegir archivos para subir en cuanto verifiques tu correo electrónico."
+      ],
+      "fr-FR": [
+        "Le calendrier d’étude affiche désormais votre activité sans avoir à balayer l’écran sur le côté.",
+        "Vous pouvez sélectionner les fichiers à importer dès que vous avez confirmé votre adresse e-mail."
+      ],
+      "hi-IN": [
+        "अब पढ़ाई के कैलेंडर में अपनी गतिविधि देखने के लिए दाएँ या बाएँ स्वाइप नहीं करना पड़ता।",
+        "ईमेल पते की पुष्टि करते ही आप अपलोड करने के लिए फ़ाइलें चुन सकते हैं।"
+      ],
+      "id-ID": [
+        "Kalender belajar kini menampilkan aktivitas Anda tanpa perlu menggeser layar ke samping.",
+        "Anda bisa memilih file untuk diunggah segera setelah memverifikasi alamat email."
+      ],
+      "ja-JP": [
+        "学習カレンダーを横にスワイプしなくても、学習記録が表示されるようになりました。",
+        "メールアドレスの確認後、すぐにアップロードするファイルを選べるようになりました。"
+      ],
+      "ko-KR": [
+        "이제 학습 달력을 옆으로 넘기지 않아도 학습 기록이 표시돼요.",
+        "이메일 주소를 인증한 직후에도 업로드할 파일을 선택할 수 있어요."
+      ],
+      "pt-BR": [
+        "O calendário de estudos agora mostra sua atividade sem precisar deslizar a tela para o lado.",
+        "Você já pode selecionar arquivos para enviar assim que confirmar seu endereço de e-mail."
+      ],
+      "ru-RU": [
+        "Теперь в календаре занятий сразу видна ваша активность. Листать календарь в сторону больше не нужно.",
+        "Файлы для загрузки можно выбрать сразу после подтверждения адреса электронной почты."
+      ],
+      "th-TH": [
+        "ปฏิทินการเรียนแสดงกิจกรรมของคุณแล้วโดยไม่ต้องปัดหน้าจอไปด้านข้าง",
+        "คุณเลือกไฟล์ที่จะอัปโหลดได้ทันทีหลังจากยืนยันอีเมล"
+      ],
+      "vi-VN": [
+        "Lịch học tập giờ đây hiển thị hoạt động của bạn mà không cần vuốt sang bên.",
+        "Bạn có thể chọn tệp để tải lên ngay sau khi xác minh địa chỉ email."
+      ],
+      "zh-CN": [
+        "学习日历现在会直接显示学习记录，无需左右滑动。",
+        "验证邮箱后，即可选择要上传的文件。"
+      ],
+      "zh-TW": [
+        "學習日曆現在會直接顯示學習紀錄，無需左右滑動。",
+        "驗證電子郵件地址後，即可選擇要上傳的檔案。"
+      ]
+    }
+  },
+  {
     "id": "comic-tools-and-replay",
     "versions": { "android": "1.1.2", "ios": "1.1.2" },
     "highlights": {
