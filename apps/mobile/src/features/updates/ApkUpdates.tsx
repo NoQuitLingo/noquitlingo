@@ -283,7 +283,7 @@ function ActiveHost({ session }: { session: ApkUpdateSession }) {
     });
   }, [controller, session, connected, backend, minimum, hosted]);
 
-  const location = usePathname();
+  const onAboutScreen = usePathname() === mobileRoutes.settingsAbout();
   const setup = useIsHomeSetupVisible();
   const uploading = useMobileContentUploadSnapshot().isActive;
   const assistantActive = useMobileAssistantActive();
@@ -294,7 +294,7 @@ function ActiveHost({ session }: { session: ApkUpdateSession }) {
     !uploading &&
     !assistantActive &&
     status !== "busy" &&
-    (status === "ready" || location === mobileRoutes.settingsAbout());
+    (status === "ready" || onAboutScreen);
   useLayoutEffect(() => {
     session.ready = ready;
     return () => {
@@ -335,17 +335,15 @@ function ActiveHost({ session }: { session: ApkUpdateSession }) {
     return () => dialog.abort();
   }, [controller, ready, state, title, body]);
 
+  // About shows progress inline. Other route changes must not replay the notice.
+  const showDownloadNotice = state.phase === "downloading" && !onAboutScreen;
   useEffect(() => {
-    if (
-      location === mobileRoutes.settingsAbout() ||
-      state.phase !== "downloading"
-    )
-      return;
+    if (!showDownloadNotice) return;
     const id = showNativeNotice({
       message: message("settings:updates.downloading"),
       durationMs: 0,
     });
     return () => dismissNativeNotice(id);
-  }, [state.phase, location]);
+  }, [showDownloadNotice]);
   return null;
 }
