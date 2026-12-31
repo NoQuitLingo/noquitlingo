@@ -1950,6 +1950,36 @@ describe("SettingsScreen saved accounts", () => {
     expect(settingsMocks.push).toHaveBeenCalledWith("/settings/about");
   });
 
+  it("hides the official server hostname in the active account summary and profile", async () => {
+    settingsMocks.readMobileAccountRegistry.mockResolvedValue({
+      version: 1,
+      activeAccountId: "acct_1",
+      migratedLegacy: true,
+      accounts: [
+        {
+          id: "acct_1",
+          email: "reader@test.com",
+          backendBaseUrl: "https://api.noquitlingo.net",
+          status: "active",
+          createdAt: "2026-06-30T00:00:00.000Z",
+          lastUsedAt: "2026-06-30T00:00:00.000Z",
+        },
+      ],
+      tokensByAccountId: {},
+    });
+
+    const view = renderWithProviders(<SettingsScreen />);
+    const accountCard = await screen.findByLabelText(
+      "Account, reader@test.com",
+    );
+    expect(within(accountCard).queryByText("api.noquitlingo.net")).toBeNull();
+
+    await view.rerender(<AccountSettingsScreen />);
+    await screen.findByText("Delete account");
+    expect(screen.getByText("reader@test.com")).toBeTruthy();
+    expect(screen.queryByText("api.noquitlingo.net")).toBeNull();
+  });
+
   it.each([true, false])(
     "shows About and gates its feedback action (enabled: %s)",
     async (enabled) => {

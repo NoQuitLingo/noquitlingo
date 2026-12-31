@@ -155,6 +155,7 @@ import {
   type PodcastPlaybackCacheInfo,
 } from "../podcast/podcastPlaybackCache";
 import { mobileRoutes } from "../../navigation/routes";
+import { OFFICIAL_MOBILE_API_ORIGIN } from "../auth/signInServer";
 import { holdNativeLookupProjection } from "../dictionary/nativeLookupProjection";
 import {
   confirmNativeDialog,
@@ -1904,25 +1905,27 @@ function SettingsScreen({
     </View>
   );
 
+  const activeAccountServerLabel = activeAccount
+    ? activeAccount.backendBaseUrl === OFFICIAL_MOBILE_API_ORIGIN
+      ? null
+      : getServerHostLabel(
+          activeAccount.backendBaseUrl,
+          t("auth:account.unknownServer"),
+        )
+    : t("auth:account.noServerSelected");
+
   const renderAccountSummary = () => {
     const identity =
       user?.username ||
       user?.email ||
       activeAccount?.email ||
       t("auth:account.noActiveSession");
-    const serverLabel = activeAccount
-      ? getServerHostLabel(
-          activeAccount.backendBaseUrl,
-          t("auth:account.unknownServer"),
-        )
-      : t("auth:account.noServerSelected");
+    const labelParts = [t("settings:account.title"), identity];
+    if (activeAccountServerLabel) labelParts.push(activeAccountServerLabel);
 
     return (
       <TouchableOpacity
-        accessibilityLabel={formatter.formatList(
-          [t("settings:account.title"), identity, serverLabel],
-          { type: "unit" },
-        )}
+        accessibilityLabel={formatter.formatList(labelParts, { type: "unit" })}
         accessibilityRole="button"
         className="mb-6"
         onPress={() => router.push("/settings/account" as never)}
@@ -1937,9 +1940,11 @@ function SettingsScreen({
           >
             {identity}
           </Text>
-          <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
-            {serverLabel}
-          </Text>
+          {activeAccountServerLabel ? (
+            <Text className="text-text-muted text-xs mt-1" numberOfLines={1}>
+              {activeAccountServerLabel}
+            </Text>
+          ) : null}
         </View>
         <ForwardChevronIcon size={16} color={colors.text.muted} />
       </TouchableOpacity>
@@ -1999,17 +2004,14 @@ function SettingsScreen({
           />
         ) : null}
       </View>
-      <Text
-        className="text-text-muted text-sm mt-1 text-center"
-        numberOfLines={1}
-      >
-        {activeAccount
-          ? getServerHostLabel(
-              activeAccount.backendBaseUrl,
-              t("auth:account.unknownServer"),
-            )
-          : t("auth:account.noServerSelected")}
-      </Text>
+      {activeAccountServerLabel ? (
+        <Text
+          className="text-text-muted text-sm mt-1 text-center"
+          numberOfLines={1}
+        >
+          {activeAccountServerLabel}
+        </Text>
+      ) : null}
       {avatarBusy ? (
         <Text className="text-text-muted text-xs mt-2 text-center">
           {t("auth:account.avatar.uploading")}
