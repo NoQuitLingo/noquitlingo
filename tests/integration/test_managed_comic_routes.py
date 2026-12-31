@@ -12,6 +12,8 @@ from app.models.content.content_orm import SourceItemUnit
 from app.services.content.comic import managed_comic_read
 from app.services.content.core.content_payloads import get_source_item_content
 from app.services.content.core.content_publications import withdraw_content_entry
+from app.services.core.storage_materialization import DiskBudget
+from app.services.core.storage_workspace import StorageWorkspaces
 from tests.integration.test_comic_managed_read import (
     library_database,  # noqa: F401
     _publish,
@@ -29,6 +31,12 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
     publications, tmp_path, monkeypatch
 ):
     files, sessions, ids, _ = publications
+    files.workspaces = await files.work.run(
+        StorageWorkspaces,
+        tmp_path / "scratch",
+        DiskBudget(tmp_path, total_bytes=128 * 1024**2, min_free_bytes=0),
+        files.work,
+    )
     manifest, images, expected_bundle = await _publish(publications, tmp_path)
     # The legacy oracle has no managed transport hints. These small PNG originals
     # advertise exact item/page/revision URLs in addition to unchanged metadata.
@@ -82,6 +90,40 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
             assert head.status_code == 200 and not head.content
             assert int(head.headers["content-length"]) == len(image)
             assert len(calls) == before  # Warm compressed bytes, no source re-open.
+        original = {**query, "path": "pages/0", "original": True}
+        url = "/api/content/asset"
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                managed_comic_read.settings, "COMIC_PAGE_OPTIMIZATION_ENABLED", True
+            )
+            patch.setattr(
+                managed_comic_read,
+                "_display_image",
+                lambda *_args, **_kwargs: (b"display", "image/webp"),
+            )
+            display = await client.get(url, params={**query, "path": "pages/0"})
+            assert display.content == b"display"
+            assert "x-content-original-revision" not in display.headers
+            headers = {"If-None-Match": display.headers["etag"], "Range": "bytes=0-4"}
+            page = await client.get(url, params=original, headers=headers)
+            assert page.status_code == 200 and page.content == images[0]
+            assert page.headers["cache-control"] == "private, no-store"
+            assert (
+                page.headers["x-content-original-revision"]
+                == query["document_revision"]
+            )
+            assert "x-noquitlingo-content-key" not in page.headers
+            head = await client.head(url, params=original)
+            assert head.status_code == 200 and not head.content
+            assert int(head.headers["content-length"]) == len(images[0])
+            patch.setattr(managed_comic_read, "_DEVICE_PAGE_PIXELS", 1)
+            too_large = await client.get(url, params=original)
+            assert too_large.status_code == 413
+            assert "x-content-original-revision" not in too_large.headers
+            patch.setattr(
+                managed_comic_read.settings, "COMIC_ARCHIVE_MAX_PAGE_BYTES", 1
+            )
+            assert (await client.get(url, params=original)).status_code == 413
         for key, image in manifest.metadata.cover_variants.images():
             cover_query = {**query, "path": key}
             before = len(calls)
@@ -104,6 +146,20 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
             )
             assert unchanged.status_code == 304 and len(calls) == before
         before = len(calls)
+        for override, status in [
+            ({"document_revision": ""}, 422),
+            ({"document_revision": "sha256:" + "F" * 64}, 422),
+            ({"document_revision": "sha256:" + "f" * 64}, 409),
+            ({"path": "cover"}, 400),
+            ({"path": "pages/00"}, 400),
+            ({"source_id": "pdf:opaque:0"}, 400),
+        ]:
+            invalid = await client.get(url, params={**original, **override})
+            assert invalid.status_code == status
+            assert "x-content-original-revision" not in invalid.headers
+        assert (
+            await client.get(url, params=original, headers={"x-user": "bob"})
+        ).status_code == 404
         for endpoint in ("/api/content/bundle", "/api/content/asset"):
             stale = await client.get(
                 endpoint,
@@ -130,6 +186,7 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
         async with sessions() as db:
             await withdraw_content_entry(db, item_id=ids[1], user_id="alice")
             await db.commit()
+        assert (await client.get(url, params=original)).status_code == 404
         for method, endpoint in (
             ("GET", "/api/content/bundle"),
             ("GET", "/api/content/asset"),
@@ -149,5 +206,6 @@ async def test_managed_comic_bundle_and_images_through_live_product_routes(
                 )
                 assert removed.status_code == 404
         assert len(calls) == before
+    assert not files.workspaces._owned and files.workspaces.budget.used_bytes == 0
     assert not files._readers and files.read_cache._users == 0
     assert files.read_cache.used_bytes == files.read_cache._retained

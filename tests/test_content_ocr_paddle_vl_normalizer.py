@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 import pytest
 
 from app.services.content.ocr.paddle_vl_normalizer import (
@@ -79,6 +81,43 @@ def test_normalizes_paddle_result_objects_with_json_payloads():
 
     assert result.status == "ready"
     assert result.regions[0].text == "FROM OBJECT"
+
+
+@pytest.mark.parametrize("label", ["image", "header_image", "footer_image", None])
+def test_vl18_local_keeps_artwork_and_repeated_dialogue_in_parser_order(label):
+    # Same 64 x 72 synthetic layout as the native worker's dialogue test.
+    class PagePixels:
+        def tolist(self):
+            raise AssertionError("Page pixels must stay out of text normalization")
+
+    blocks = (
+        [
+            SimpleNamespace(label="text", bbox=[5, 40, 17, 48], content="HELLO"),
+            SimpleNamespace(label=label, bbox=[22, 10, 55, 20], content="AGAIN"),
+            SimpleNamespace(label="text", bbox=[19, 40, 31, 48], content="HELLO"),
+        ]
+        if label
+        else []
+    )
+    result = normalize_paddle_vl_payload(
+        [{"parsing_res_list": blocks, "input_img": PagePixels()}],
+        image_width=64,
+        image_height=72,
+        provider="paddleocr-vl-1.8-local",
+        engine_signature="paddleocr-vl-1.8:local:cpu:paddle-vl-parser:v2",
+    )
+    if label is None:
+        assert result.status == "no_text"
+        assert result.regions == []
+        return
+    assert [
+        (r.text, r.reading_order, r.bbox.x, r.bbox.y, r.bbox.width, r.bbox.height)
+        for r in result.regions
+    ] == [
+        ("HELLO", 0, 5, 40, 12, 8),
+        ("AGAIN", 1, 22, 10, 33, 10),
+        ("HELLO", 2, 19, 40, 12, 8),
+    ]
 
 
 def test_normalizes_official_api_jsonl_layout_results():
@@ -320,16 +359,23 @@ def test_decoded_entities_are_not_reparsed_as_executable_markup():
 
 
 @pytest.mark.parametrize(
-    "signature,reusable",
+    "signature,provider,reusable",
     [
-        ("paddleocr-vl-1.6:official-api", False),
-        ("paddleocr-vl-1.6:local:cpu", False),
-        ("paddleocr-vl-1.6:local:gpu:paddle-vl-parser:v1", False),
-        ("paddleocr-vl-1.6:official-api:paddle-vl-parser:v2", True),
-        ("paddleocr-vl-1.6:local:gpu:paddle-vl-parser:v2", True),
-        ("paddleocr-vl-1.6:local:cpu:paddle-vl-parser:v2:unknown", False),
-        ("fake-content-ocr:v1", True),
+        ("paddleocr-vl-1.6:official-api", "official_api", False),
+        ("paddleocr-vl-1.6:local:cpu", "local", False),
+        ("paddleocr-vl-1.6:official-api:paddle-vl-parser:v2", "official_api", False),
+        ("paddleocr-vl-1.6:local:gpu:paddle-vl-parser:v2", "local", False),
+        ("paddleocr-vl-1.8:local:gpu:paddle-vl-parser:v1", "local", False),
+        ("paddleocr-vl-1.8:local:cpu:paddle-vl-parser:v2:unknown", "local", False),
+        ("paddleocr-vl-1.8:official-api:paddle-vl-parser:v2", "local", False),
+        ("paddleocr-vl-1.8:local:cpu:paddle-vl-parser:v2", "official_api", False),
+        ("paddleocr-vl-1.8:official-api:paddle-vl-parser:v2", "official_api", True),
+        ("paddleocr-vl-1.8:local:gpu:paddle-vl-parser:v2", "local", True),
+        ("paddleocr-vl-1.8:local:cpu:paddle-vl-parser:v2", "local", True),
+        ("fake-content-ocr:v1", None, True),
     ],
 )
-def test_paddle_scan_cache_admission_requires_exact_parser_version(signature, reusable):
-    assert can_reuse_paddle_vl_result(signature) is reusable
+def test_paddle_scan_cache_checks_provider_model_and_parser(
+    signature, provider, reusable
+):
+    assert can_reuse_paddle_vl_result(signature, provider=provider) is reusable

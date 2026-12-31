@@ -921,6 +921,53 @@ async def test_content_ocr_scan_rejects_work_beyond_bounded_admission():
 
 
 @pytest.mark.asyncio
+async def test_comic_job_retries_16_but_preserves_previous_result_on_failure():
+    old_engine = "paddleocr-vl-1.6:official-api:paddle-vl-parser:v2"
+    new_engine = "paddleocr-vl-1.8:official-api:paddle-vl-parser:v2"
+
+    class Provider:
+        paddle_vl_provider = "official_api"
+        engine = old_engine
+        calls = 0
+
+        async def scan_image(self, *args, **kwargs):
+            self.calls += 1
+            if self.engine is None:
+                raise ContentOcrUnavailable("job failed")
+            from app.services.content.ocr.providers import ContentOcrProviderResult
+
+            return ContentOcrProviderResult(
+                image_width=100,
+                image_height=100,
+                regions=[],
+                engine_signature=self.engine,
+            )
+
+    provider = Provider()
+    service = ContentOcrService(
+        comic_provider_factory=_ComicProvider,
+        ocr_provider=provider,
+        cache_store=InMemoryContentOcrCacheStore(),
+        result_store=_MemoryResultStore(),
+    )
+    page = dict(source_id="comic:comic-id:0", user_id="u1", db=object())
+    await service.scan_page_for_job(**page, page_index=0)
+    provider.engine = None
+    with pytest.raises(ContentOcrUnavailable, match="job failed"):
+        await service.scan_page_for_job(**page, page_index=0)
+    status = await service.get_status(
+        **page, target=ContentOcrTarget(kind="page", id="0", index=0)
+    )
+    assert status.result.engine_signature == old_engine
+
+    provider.engine = new_engine
+    for force in (False, False, True):
+        result = await service.scan_page_for_job(**page, page_index=0, force=force)
+        assert result.result.engine_signature == new_engine
+    assert provider.calls == 4  # Baseline, failure, retry and explicit rescan.
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("durable", [False, True])
 @pytest.mark.parametrize(
     "old_engine",
@@ -928,6 +975,8 @@ async def test_content_ocr_scan_rejects_work_beyond_bounded_admission():
         "paddleocr-vl-1.6:official-api",
         "paddleocr-vl-1.6:local:cpu",
         "paddleocr-vl-1.6:local:gpu:paddle-vl-parser:v1",
+        "paddleocr-vl-1.6:local:cpu:paddle-vl-parser:v2",
+        "paddleocr-vl-1.8:official-api:paddle-vl-parser:v2",
     ],
 )
 async def test_explicit_scan_replaces_legacy_paddle_cache_but_preserves_saved_evidence(
@@ -1051,7 +1100,7 @@ async def test_explicit_scan_replaces_legacy_paddle_cache_but_preserves_saved_ev
     )
     assert (
         scanned.result.engine_signature
-        == "paddleocr-vl-1.6:local:cpu:paddle-vl-parser:v2"
+        == "paddleocr-vl-1.8:local:cpu:paddle-vl-parser:v2"
     )
     assert scanned.result.regions[0].text == "A calm garden.\nKeep & learn."
     assert scanned.result.regions[0].id == "r7"

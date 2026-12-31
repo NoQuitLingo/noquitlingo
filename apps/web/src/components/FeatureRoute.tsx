@@ -10,13 +10,15 @@ import { useFeatureEnabled } from "../hooks/useFeatureEnabled";
 export function FeatureRoute({
   feature,
   children,
+  fallback,
 }: {
   feature: FeatureId;
   children: ReactNode;
+  fallback?: ReactNode;
 }) {
   const { pathname } = useLocation();
   const enabled = useFeatureEnabled(feature, pathname);
   const policyReady = useClientPolicyReady();
   if (featureReleaseStatus[feature] === "beta" && !policyReady) return null;
-  return enabled ? children : <Navigate to="/library" replace />;
+  return enabled ? children : (fallback ?? <Navigate to="/library" replace />);
 }

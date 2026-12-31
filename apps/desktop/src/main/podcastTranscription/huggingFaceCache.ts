@@ -2,7 +2,7 @@ import { createReadStream } from "node:fs";
 import { lstat, readdir, readlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
-import type { ModelFile } from "./models";
+import type { ModelFile } from "../modelFiles";
 import { isLocalPath } from "./native/platform.mjs";
 
 function hubDirectory() {

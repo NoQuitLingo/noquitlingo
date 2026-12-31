@@ -94,12 +94,13 @@ import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 
 vi.mock("@noquitlingo/shared/client-policy", async (load) => ({
   ...(await load<typeof import("@noquitlingo/shared/client-policy")>()),
-  useBetaOptInAvailable: () => false,
+  useBetaOptInAvailable: () => settingsMocks.globalSettings.betaFeaturesEnabled,
   usePodcastAudioRelayAllowed: vi.fn(),
 }));
 
 const settingsMocks = vi.hoisted(() => ({
   globalSettings: {
+    betaFeaturesEnabled: false,
     theme: "system" as "system" | "light" | "dark",
     uiLocalePreference: "system" as UiLocalePreference,
     explanationLocale: "en-US" as ExplanationLocale,
@@ -436,6 +437,7 @@ describe("SettingsPage Storybook opener", () => {
     vi.useRealTimers();
     vi.mocked(usePodcastAudioRelayAllowed).mockReturnValue(false);
     settingsMocks.globalSettings = {
+      betaFeaturesEnabled: false,
       theme: "system",
       uiLocalePreference: "system",
       explanationLocale: "en-US",
@@ -774,13 +776,15 @@ describe("SettingsPage Storybook opener", () => {
     },
   );
 
-  it("keeps the existing transcription settings in Desktop Local-Only mode", async () => {
+  it("keeps local transcription but hides connected-only providers even with Comics enabled", async () => {
+    settingsMocks.globalSettings.betaFeaturesEnabled = true;
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue({
       platform: "win32",
       desktopRuntimeMode: "local-only",
     });
     vi.stubGlobal("noQuitLingoDesktop", {
       podcastTranscription: { models: vi.fn(), devices: vi.fn() },
+      comicOcr: { status: vi.fn() },
     });
     try {
       renderSettingsPage();
@@ -789,6 +793,7 @@ describe("SettingsPage Storybook opener", () => {
         playback.getByLabelText("Audio transcription service URL"),
       ).toBeInTheDocument();
       await waitFor(() => {
+        expect(playback.queryByText("Comic OCR")).not.toBeInTheDocument();
         expect(
           playback.queryByRole("button", { name: "On this device" }),
         ).not.toBeInTheDocument();

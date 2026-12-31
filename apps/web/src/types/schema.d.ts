@@ -17871,6 +17871,7 @@ export interface operations {
                 path: string;
                 document_revision?: string | null;
                 is_head?: boolean;
+                original?: boolean;
                 token?: string | null;
                 access_token?: string | null;
                 local_profile_id?: string | null;
@@ -17914,6 +17915,7 @@ export interface operations {
                 source_id: string;
                 path: string;
                 document_revision?: string | null;
+                original?: boolean;
                 token?: string | null;
                 access_token?: string | null;
                 local_profile_id?: string | null;

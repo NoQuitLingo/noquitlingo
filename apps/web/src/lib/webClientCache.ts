@@ -1,3 +1,4 @@
+import { comicOcrProvider } from "../utils/deviceComicOcr";
 import {
   type ClientReadCache,
   createClientCacheRuntime,
@@ -106,9 +107,13 @@ export function getWebClientCache(): ClientReadCache {
   const transcriber =
     typeof window !== "undefined" &&
     window.noQuitLingoDesktop?.podcastTranscription;
-  if (transcriber) {
+  const comicOcr =
+    typeof window !== "undefined" && window.noQuitLingoDesktop?.comicOcr;
+  if (transcriber || comicOcr) {
     cache.subscribe(({ kind, scope }) => {
-      if (kind === "scope") void transcriber.setOwner(scope).catch(() => {});
+      if (kind !== "scope") return;
+      if (transcriber) void transcriber.setOwner(scope).catch(() => {});
+      if (comicOcr) void comicOcr.setOwner(scope).catch(() => {});
     });
   }
   authService.setAccountDeletionHandler(async (scope, result, storage) => {
@@ -178,6 +183,7 @@ export function getWebClientCache(): ClientReadCache {
             imageDeliveryUrls: hints,
           })
         : buildContentAssetUrl(sourceId, path, { documentRevision: revision }),
+    () => comicOcrProvider(cache.getAdmission().scope) === "server",
   );
   const unregisterNavigation = registerNavigationPreparation(
     localData,

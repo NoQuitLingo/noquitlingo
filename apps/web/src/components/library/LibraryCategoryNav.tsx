@@ -3,6 +3,7 @@ import { BookOpen, Headphones, Images } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { featureReleaseStatus } from "@noquitlingo/shared/feature-release";
 import { useFeatureEnabled } from "../../hooks/useFeatureEnabled";
+import { SavedDeviceComic } from "../../views/comic/SavedDeviceComic";
 
 export type LibraryCategoryId = "books" | "audiobooks" | "comics";
 
@@ -70,6 +71,21 @@ export function LibraryCategoryNav({
             </NavLink>
           );
         })}
+        {!comicsEnabled && window.noQuitLingoDesktop?.comicOcr && (
+          <SavedDeviceComic>
+            {({ itemId, title }) => (
+              <NavLink
+                to={`/comic/${encodeURIComponent(itemId)}`}
+                className="inline-flex max-w-64 shrink-0 items-center gap-1.5 px-3 py-2 text-sm font-semibold text-text-secondary hover:text-text-primary"
+              >
+                <Images className="h-4 w-4 shrink-0" />
+                <bdi className="truncate">
+                  {title || t("content:comic.untitled")}
+                </bdi>
+              </NavLink>
+            )}
+          </SavedDeviceComic>
+        )}
       </div>
     </nav>
   );

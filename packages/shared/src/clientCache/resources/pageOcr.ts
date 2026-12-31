@@ -1,3 +1,4 @@
+import { normalizeTag } from "@noquitlingo/language-core";
 import type { ContentOcrResponse, ContentOcrRegion } from "@noquitlingo/api";
 import { fetchConditionalCacheJson } from "../conditionalJson";
 import { CacheReadError } from "../errors";
@@ -11,6 +12,20 @@ export interface PageOcrIdentity {
   sourceId: string;
   pageIndex: number;
   documentRevision: string;
+  languageHint?: string;
+}
+
+export function ocrLanguageHint(metadata?: {
+  content_language?: string;
+  document_revision?: string;
+  language_revision?: string;
+}) {
+  const tag = normalizeTag(
+    metadata?.language_revision === metadata?.document_revision
+      ? metadata?.content_language
+      : undefined,
+  );
+  return tag === "und" ? undefined : tag;
 }
 
 export const PAGE_OCR_LIMITS = Object.freeze({
@@ -50,6 +65,9 @@ function assertIdentity(identity: PageOcrIdentity) {
     !/^(?:pdf|comic):.+:0$/.test(identity.sourceId) ||
     identity.sourceId.length > 2048 ||
     !isExactDocumentRevision(identity.documentRevision) ||
+    (identity.languageHint !== undefined &&
+      (identity.languageHint === "und" ||
+        normalizeTag(identity.languageHint) !== identity.languageHint)) ||
     !Number.isSafeInteger(identity.pageIndex) ||
     identity.pageIndex < 0
   )
@@ -101,6 +119,9 @@ export function projectPageOcrResponse(
     };
   }
   const result = object(value.result);
+  const normalizer = identity.languageHint
+    ? `content-ocr-normalizer:v1:lang=${identity.languageHint}`
+    : "content-ocr-normalizer:v1";
   if (result.document_revision !== identity.documentRevision)
     throw new CacheReadError("revision-changed");
   if (
@@ -108,7 +129,7 @@ export function projectPageOcrResponse(
     result.source_type !== identity.sourceId.split(":", 1)[0] ||
     result.status !== status ||
     result.schema_version !== "content-ocr-v1" ||
-    result.normalization_signature !== "content-ocr-normalizer:v1"
+    result.normalization_signature !== normalizer
   )
     invalid();
   const resultTarget = target(result.target, identity.pageIndex);
@@ -193,7 +214,7 @@ export function projectPageOcrResponse(
       status,
       schema_version: "content-ocr-v1",
       engine_signature: signature(result.engine_signature),
-      normalization_signature: "content-ocr-normalizer:v1",
+      normalization_signature: normalizer,
       generated_at: generatedAt,
       image_width: number(result.image_width, 1),
       image_height: number(result.image_height, 1),
@@ -237,6 +258,7 @@ export function pageOcrResource(
     parameters: {
       documentRevision: identity.documentRevision,
       pageIndex: identity.pageIndex,
+      ...(identity.languageHint ? { languageHint: identity.languageHint } : {}),
     },
     validate: (value): value is ContentOcrResponse => {
       try {

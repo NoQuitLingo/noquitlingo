@@ -63,7 +63,7 @@ for purpose in NSMicrophoneUsageDescription NSCameraUsageDescription; do
   [[ -n $(plutil -extract "$purpose" raw "$plist") ]]
 done
 resources="$app/Contents/Resources"
-helpers=("$resources/backend/noquitlingo-backend" "$resources/backend/noquitlingo-dictionary-service" "$resources/mdict/darwin/$arch/mdict-host")
+helpers=("$resources/backend/noquitlingo-backend" "$resources/backend/noquitlingo-dictionary-service" "$resources/mdict/darwin/$arch/mdict-host" "$resources/comic-ocr/darwin-$arch/comic-ocr")
 for executable in "$app/Contents/MacOS/NoQuitLingo" "${helpers[@]}"; do
   [[ -x "$executable" ]]
   # Classic lipo treats every argument after -verify_arch as an architecture.

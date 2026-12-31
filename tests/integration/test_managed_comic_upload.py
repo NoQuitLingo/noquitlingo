@@ -166,6 +166,15 @@ async def test_upload_to_private_comic_readers_without_scanned_source(
             revision=sha256(original).hexdigest(),
             etag=f'"{sha256(original).hexdigest()}"',
         )
+    # Native OCR uses the same path on ZIP members, prepared RAR or alternate
+    # ZIP pages, and image-only EPUB pages without declared image dimensions.
+    device = await client.get(
+        "/api/content/asset", params={**query, "path": "pages/0", "original": True}
+    )
+    assert device.status_code == 200, device.text
+    assert device.headers["x-content-original-revision"] == revision
+    assert device.content == expected[0]
+    assert_not_retained(device)
     foreign = await client.get(
         "/api/content/bundle", params=query, headers={"x-user": "bob"}
     )

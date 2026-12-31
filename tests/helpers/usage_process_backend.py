@@ -403,7 +403,7 @@ def write_configuration(args, settings):
         "ocr",
         "paddle_official",
         "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs",
-        "PaddleOCR-VL-1.6",
+        "PaddleOCR-VL-1.8",
         "ocr_page",
         "ocr_page_v1",
         ["pages"],

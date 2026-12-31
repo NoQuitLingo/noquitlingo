@@ -81,6 +81,8 @@ import {
   type DesktopLocalDataStore,
 } from "./localDataStore";
 import { registerLocalDataIpcHandlers } from "./localDataIpc";
+import { registerComicOcr } from "./comicOcr/ipc";
+import { resolveComicHelper } from "./comicOcr/engine";
 import { registerPodcastTranscription } from "./podcastTranscription/ipc";
 import { resolvePodcastTranscriberDirectory } from "./podcastTranscription/engine";
 import { createDesktopMediaCacheStore } from "./mediaCacheStore";
@@ -1609,6 +1611,9 @@ function createMainWindow(startupIssue?: StartupIssue) {
       additionalArguments: [
         ...desktopAutoUpdater.rendererArguments,
         ...(connectedOnly ? ["--noquitlingo-connected-only"] : []),
+        ...(comicOcr
+          ? [`--noquitlingo-comic-ocr-origin=${rendererOrigin}`]
+          : []),
         ...(podcastTranscription
           ? [`--noquitlingo-podcast-device-origin=${rendererOrigin}`]
           : []),
@@ -1663,18 +1668,21 @@ function createMainWindow(startupIssue?: StartupIssue) {
   syncContextInspectorRuntime();
   win.webContents.on("did-start-navigation", (event) => {
     if (event.isMainFrame && !event.isSameDocument) {
+      comicOcr?.disconnect();
       podcastTranscription?.disconnect();
       backendTransport.disconnect();
       desktopAutoUpdater.disconnect();
     }
   });
   win.webContents.on("render-process-gone", () => {
+    comicOcr?.disconnect();
     podcastTranscription?.disconnect();
     backendTransport.disconnect();
     desktopAutoUpdater.disconnect();
     desktopActivityHub.disconnectDesktopRenderer();
   });
   win.on("closed", () => {
+    comicOcr?.disconnect();
     podcastTranscription?.disconnect();
     backendTransport.disconnect();
     desktopAutoUpdater.disconnect();
@@ -2333,33 +2341,40 @@ const backendTransport = createBackendTransport(
       : mainWindow?.webContents,
   rendererOrigin,
 );
-const podcastTranscriberDirectory = isLoopbackHttpUrl(rendererOrigin, true)
-  ? resolvePodcastTranscriberDirectory(
-      app.isPackaged
-        ? process.resourcesPath
-        : join(__dirname, "../../resources"),
-    )
+const nativeResources = isLoopbackHttpUrl(rendererOrigin, true)
+  ? app.isPackaged
+    ? process.resourcesPath
+    : join(__dirname, "../../resources")
   : undefined;
+const nativeDeviceOptions = {
+  assertTrusted(event: Electron.IpcMainInvokeEvent, channel: string) {
+    if (
+      ownersClosing ||
+      !event.senderFrame ||
+      event.sender !== mainWindow?.webContents
+    )
+      throw new Error("Unauthorized IPC sender");
+    assertTrustedIpcSender(event, channel);
+  },
+  getStore: getDesktopLocalDataStore,
+  isActiveBackend(base: string) {
+    const active = backendTransport.getActiveBase();
+    if (active || connectedOnly) return base === active;
+    // Vite and the macOS/Linux sidecar can serve the API on the renderer
+    // origin. Preserve each deployment prefix in the exact owner scope.
+    return new URL(base).origin === rendererOrigin;
+  },
+};
+const comicHelper = nativeResources && resolveComicHelper(nativeResources);
+const comicOcr = comicHelper
+  ? registerComicOcr({ executable: comicHelper, ...nativeDeviceOptions })
+  : undefined;
+const podcastTranscriberDirectory =
+  nativeResources && resolvePodcastTranscriberDirectory(nativeResources);
 const podcastTranscription = podcastTranscriberDirectory
   ? registerPodcastTranscription({
       runtimeDirectory: podcastTranscriberDirectory,
-      assertTrusted(event, channel) {
-        if (
-          ownersClosing ||
-          !event.senderFrame ||
-          event.sender !== mainWindow?.webContents
-        )
-          throw new Error("Unauthorized IPC sender");
-        assertTrustedIpcSender(event, channel);
-      },
-      getStore: getDesktopLocalDataStore,
-      isActiveBackend(base) {
-        const active = backendTransport.getActiveBase();
-        if (active || connectedOnly) return base === active;
-        // Vite and the macOS/Linux sidecar can serve the API on the renderer
-        // origin. Preserve each deployment prefix in the exact owner scope.
-        return new URL(base).origin === rendererOrigin;
-      },
+      ...nativeDeviceOptions,
     })
   : undefined;
 const desktopAutoUpdater = createDesktopAutoUpdater({
@@ -2617,7 +2632,10 @@ async function shutdownDesktop(update?: {
   isQuitting = true;
   // An update may be cancelled by the OS. Keep an idle renderer session
   // attached, and refuse to interrupt work that started during the download.
-  if (!update) podcastTranscription?.disconnect();
+  if (!update) {
+    comicOcr?.disconnect();
+    podcastTranscription?.disconnect();
+  }
   let shutdownPhase = "recovery";
   let releaseSettings: (() => void) | undefined;
   const services = [
@@ -2634,6 +2652,7 @@ async function shutdownDesktop(update?: {
       update.signal.throwIfAborted();
       if (
         desktopTaskStore.getSummary().running > 0 ||
+        comicOcr?.isBusy() ||
         podcastTranscription?.isBusy() ||
         localRecoveryInstalling
       )

@@ -11,6 +11,7 @@ export default defineConfig({
       outDir: "out/main",
       externalizeDeps: {
         exclude: [
+          "@noquitlingo/api",
           "@noquitlingo/i18n",
           "@noquitlingo/shared",
           "@noquitlingo/language-core",

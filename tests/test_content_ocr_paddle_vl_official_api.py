@@ -59,7 +59,9 @@ async def test_official_api_provider_submits_polls_downloads_and_normalizes(
             assert (
                 str(request.url) == "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
             )
-            assert b'name="model"\r\n\r\nPaddleOCR-VL-1.6\r\n' in request.content
+            assert b'name="model"\r\n\r\nPaddleOCR-VL-1.8\r\n' in request.content
+            assert b'"useOcrForImageBlock": true' in request.content
+            assert b'"useLayoutDeform": false' in request.content
             return httpx.Response(200, json={"code": 0, "data": {"jobId": "job-1"}})
         if request.url.path.endswith("/job-1"):
             return httpx.Response(
@@ -86,7 +88,7 @@ async def test_official_api_provider_submits_polls_downloads_and_normalizes(
     result = await provider.scan_image(b"fake-image", "image/jpeg")
 
     assert (
-        result.engine_signature == "paddleocr-vl-1.6:official-api:paddle-vl-parser:v2"
+        result.engine_signature == "paddleocr-vl-1.8:official-api:paddle-vl-parser:v2"
     )
     assert result.regions[0].text == expected
 
@@ -147,7 +149,7 @@ async def test_official_api_streams_borrowed_page_as_bounded_multipart(tmp_path)
                 body = b"".join(chunks)
                 assert len(body) == int(request.headers["content-length"])
                 assert request.headers["Authorization"] == "bearer token"
-                assert b'name="model"\r\n\r\nPaddleOCR-VL-1.6\r\n' in body
+                assert b'name="model"\r\n\r\nPaddleOCR-VL-1.8\r\n' in body
                 start = body.index(b"Content-Type: image/png\r\n\r\n") + len(
                     b"Content-Type: image/png\r\n\r\n"
                 )

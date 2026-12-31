@@ -385,6 +385,7 @@ export type DesktopDirectoryPage =
 
 export type NoQuitLingoDesktopApi = {
   connectedOnly: boolean;
+  comicOcr?: import("./comicOcr").ComicOcrApi;
   podcastTranscription?: import("./podcastTranscription").PodcastTranscriptionApi;
   updates?: {
     onCheckRequested(listener: () => void): () => void;

@@ -18,15 +18,26 @@ _BBOX_RE = re.compile(r"bbox:\s*\[([^\]]+)\]", re.IGNORECASE)
 _PADDLE_BLOCK_DELIMITER_RE = re.compile(r"(?:^|\n)\s*#{3,}\s*(?:\n|$)")
 _PADDLE_LABEL_RE = re.compile(r"(?:^|\n)\s*label:[ \t]*([^\n]+)", re.IGNORECASE)
 _FORMATTED_BLOCK_LABELS = frozenset({"table", "html", "formatted_text"})
+PADDLE_VL_VERSION = "1.8"
+PADDLE_VL_MODEL = f"PaddleOCR-VL-{PADDLE_VL_VERSION}"
 PADDLE_VL_PARSER_SIGNATURE = "paddle-vl-parser:v2"
 
 
-def can_reuse_paddle_vl_result(engine_signature: str) -> bool:
-    # Status/history still expose saved evidence unchanged. Only new scans must
-    # not reuse Paddle results produced before this plain-text parser contract.
-    return not engine_signature.startswith(
-        "paddleocr-vl-"
-    ) or engine_signature.endswith(f":{PADDLE_VL_PARSER_SIGNATURE}")
+def paddle_vl_signature(engine: str) -> str:
+    return f"{PADDLE_VL_MODEL.lower()}:{engine}:{PADDLE_VL_PARSER_SIGNATURE}"
+
+
+def can_reuse_paddle_vl_result(engine_signature: str, *, provider: str | None) -> bool:
+    # Only explicit scans use this gate. Status keeps showing saved evidence
+    # across engine upgrades, provider changes and failed rescans.
+    if provider == "local":
+        return engine_signature in {
+            paddle_vl_signature("local:cpu"),
+            paddle_vl_signature("local:gpu"),
+        }
+    if provider == "official_api":
+        return engine_signature == paddle_vl_signature("official-api")
+    return not engine_signature.startswith("paddleocr-vl-")
 
 
 class _FormattedTextParser(HTMLParser):
@@ -215,6 +226,17 @@ def _iter_blocks(value: Any):
 
 
 def _as_jsonable(value: Any) -> Any:
+    # PaddleX 3.8 page results are dicts and may also hold entire decoded
+    # images. Read only the parsing blocks instead of expanding pixels to lists.
+    if isinstance(value, dict) and isinstance(value.get("parsing_res_list"), list):
+        return {"parsing_res_list": _as_jsonable(value["parsing_res_list"])}
+    # Read PaddleOCRVLBlock fields directly, independent of its display repr.
+    if hasattr(value, "bbox") and hasattr(value, "content"):
+        return {
+            "block_label": getattr(value, "label", None),
+            "block_bbox": _as_jsonable(value.bbox),
+            "block_content": value.content,
+        }
     if hasattr(value, "tolist"):
         try:
             return _as_jsonable(value.tolist())

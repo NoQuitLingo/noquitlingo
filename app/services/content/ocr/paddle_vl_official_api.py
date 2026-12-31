@@ -13,14 +13,15 @@ import httpx
 
 from app.services.content.ocr.content_ocr_service import ContentOcrUnavailable
 from app.services.content.ocr.paddle_vl_normalizer import (
-    PADDLE_VL_PARSER_SIGNATURE,
+    PADDLE_VL_MODEL,
+    paddle_vl_signature,
     normalize_paddle_vl_payload,
 )
 from app.services.content.ocr.providers import ContentOcrFileInput
 from app.services.core.storage_work import StorageWork
 
 API_JOB_URL = "https://paddleocr.aistudio-app.com/api/v2/ocr/jobs"
-API_MODEL = "PaddleOCR-VL-1.6"
+API_MODEL = PADDLE_VL_MODEL
 DEFAULT_REQUEST_TIMEOUT_SECONDS = 180.0
 DEFAULT_JOB_TIMEOUT_SECONDS = 3600.0
 DEFAULT_POLL_INTERVAL_SECONDS = 5.0
@@ -38,6 +39,7 @@ OFFICIAL_API_OPTIONAL_PAYLOAD = {
     "useDocOrientationClassify": False,
     "useDocUnwarping": False,
     "useLayoutDetection": True,
+    "useLayoutDeform": False,
     "useChartRecognition": False,
     "useSealRecognition": True,
     "useOcrForImageBlock": True,
@@ -82,6 +84,8 @@ class _FileMultipartStream(httpx.AsyncByteStream):
 
 
 class PaddleOcrVlOfficialApiProvider:
+    paddle_vl_provider = "official_api"
+
     def __init__(
         self,
         *,
@@ -142,8 +146,8 @@ class PaddleOcrVlOfficialApiProvider:
             records,
             image_width=image_width,
             image_height=image_height,
-            provider="paddleocr-vl-1.6-api",
-            engine_signature=f"paddleocr-vl-1.6:official-api:{PADDLE_VL_PARSER_SIGNATURE}",
+            provider=f"{API_MODEL.lower()}-api",
+            engine_signature=paddle_vl_signature("official-api"),
             latency_ms=latency_ms,
         )
 

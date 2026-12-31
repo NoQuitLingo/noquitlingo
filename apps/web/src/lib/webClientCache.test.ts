@@ -38,7 +38,11 @@ afterEach(async () => {
 it("binds the native transcriber only to admitted owners and withdraws it on sign-out", async () => {
   platform.desktop = true;
   const setOwner = vi.fn(async () => {});
-  vi.stubGlobal("noQuitLingoDesktop", { podcastTranscription: { setOwner } });
+  const comicOwner = vi.fn(async () => {});
+  vi.stubGlobal("noQuitLingoDesktop", {
+    podcastTranscription: { setOwner },
+    comicOcr: { setOwner: comicOwner },
+  });
   const { getWebClientCache } = await import("./webClientCache");
   cache = getWebClientCache();
   expect(setOwner).not.toHaveBeenCalled();
@@ -46,6 +50,7 @@ it("binds the native transcriber only to admitted owners and withdraws it on sig
   cache.setScope(scope);
   cache.setScope(null);
   expect(setOwner.mock.calls).toEqual([[scope], [null]]);
+  expect(comicOwner.mock.calls).toEqual([[scope], [null]]);
 });
 
 it("restores a Desktop checkpoint conflict as a local-data error without publishing a commit", async () => {

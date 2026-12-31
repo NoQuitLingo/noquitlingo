@@ -11,6 +11,7 @@ import {
   type VerifiedUserAdmission,
   CLIENT_CAPABILITIES_TIMEOUT_MS,
   readClientCapabilities,
+  RequestTimeoutError,
   SpeechSynthesisApiError,
   type ClientCapabilities,
 } from "@noquitlingo/api";
@@ -30,6 +31,8 @@ type CapabilitiesOwner = {
   expiryTimer?: ReturnType<typeof setTimeout>;
   failures: number;
   transient?: boolean;
+  // Undefined before discovery; false closes recovery for this admission.
+  initiallyOffline?: boolean;
   readAfter: number;
   limitedUntil: number;
   retryTimer?: ReturnType<typeof setTimeout>;
@@ -76,6 +79,7 @@ function replaceOwner(
       current: authService.captureLocalAdmissionGuard(),
       controller: new AbortController(),
       capabilities: suspended ? null : undefined,
+      initiallyOffline: suspended ? false : undefined,
       requestId: 0,
       expiresAt: 0,
       failures: 0,
@@ -191,6 +195,7 @@ function accept(
   )
     active.revision = Symbol();
   active.failures = 0;
+  active.initiallyOffline = false;
   // Verification may finish on another device before /me admits learning.
   active.capabilities = active.verificationOnly
     ? { ...value, features: { feedback: value.features.feedback } }
@@ -296,6 +301,13 @@ function failed(active: CapabilitiesOwner, error: unknown, requestId: number) {
   }
   const now = Date.now();
   active.transient = transient;
+  // A later transport failure must not undo an earlier denial or invalid reply.
+  if (active.initiallyOffline !== false)
+    active.initiallyOffline =
+      error instanceof TypeError ||
+      error instanceof RequestTimeoutError ||
+      (error instanceof ApiError &&
+        (error.status === 408 || error.isServerError()));
   const retry = transient && delay !== undefined;
   active.readAfter = Math.max(
     active.limitedUntil,
@@ -378,6 +390,7 @@ async function requestCapabilities(
   ) {
     if (canReachServer()) armRetry(active, now);
     if (active.capabilities === undefined) {
+      active.initiallyOffline = !canReachServer();
       active.capabilities = null;
       publish();
     }
@@ -518,6 +531,23 @@ export function watchClientOffer(
     )
       withdraw();
   });
+}
+
+/** Only for reopening already-owned local data. Never grants a feature offer.
+ * An explicit decision, invalid response, or retirement is not an outage. */
+export function useInitialClientPolicyOutage() {
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      const active = currentOwner();
+      return Boolean(
+        active?.initiallyOffline &&
+        !active.verificationOnly &&
+        active.capabilities === null,
+      );
+    },
+    unavailable,
+  );
 }
 
 /** A guarded route can wait for the first answer without exposing opt-ins. */

@@ -98,7 +98,7 @@ local-asr-cohere-nano = [
     "transformers[torch,audio]==5.27.0",
 ]
 content-ocr-local-cpu = [
-    "paddleocr[doc-parser]>=3.6.0",
+    "paddleocr[doc-parser]>=3.8.0,<3.9.0",
     "paddlepaddle==3.2.1",
 ]
 

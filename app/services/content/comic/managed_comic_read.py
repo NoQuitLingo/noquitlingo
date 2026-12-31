@@ -43,6 +43,7 @@ from app.services.content_providers.comic.delivery_manifest import ComicDelivery
 from app.services.content_providers.comic.manifest_builder import (
     build_comic_bundle_from_manifest,
 )
+from app.services.core.managed_byte_response import ManagedStreamingResponse
 from app.services.core.managed_files import ManagedFiles
 from app.services.core.managed_storage import StorageError
 from app.services.core.observability import ApplicationError
@@ -52,6 +53,16 @@ _PAGE = re.compile(r"^pages/(0|[1-9][0-9]{0,3})$")
 # Durable directory schema bound, not a new request-time logical page limit.
 _MAX_ORIGINAL_BYTES = 2 * 1024**3
 _COVER_VARIANTS = {"cover-thumb", "cover-large"}
+# Match the desktop helper's input limits without tightening display-page policy.
+_DEVICE_PAGE_BYTES = 50 * 1024**2
+_DEVICE_PAGE_PIXELS = 40_000_000
+_DEVICE_PAGE_FORMATS = {
+    "image/jpeg": "JPEG",
+    "image/png": "PNG",
+    "image/webp": "WEBP",
+    "image/gif": "GIF",
+    "image/bmp": "BMP",
+}
 
 
 def comic_error(code="content.resource.unavailable", status=503, *, retryable=False):
@@ -343,6 +354,71 @@ async def comic_image_response(
         maximum=_MAX_ORIGINAL_BYTES,
         if_none_match=if_none_match,
     )
+
+
+def validate_original_request(path: str, revision: str | None) -> None:
+    if not _PAGE.fullmatch(path):
+        raise comic_error("comic.invalid.request", 400)
+    if not revision or not re.fullmatch(r"sha256:[0-9a-f]{64}", revision):
+        raise comic_error("comic.invalid.request", 422)
+
+
+def _check_device_image(path: Path, image_format: str):
+    # EPUB and older imports can lack dimensions. Check the actual header
+    # before sending any bytes, even when imported dimensions are present.
+    try:
+        with Image.open(path, formats=[image_format]) as image:
+            width, height = image.size
+    except Image.DecompressionBombError:
+        raise comic_error("comic.page.too_large", 413) from None
+    except (OSError, ValueError, SyntaxError):
+        raise comic_error("comic.page.unsupported", 415) from None
+    if max(width, height) > 65_535 or width * height > _DEVICE_PAGE_PIXELS:
+        raise comic_error("comic.page.too_large", 413)
+
+
+async def comic_original_response(
+    files: ManagedFiles, read: ComicRead, *, is_head: bool
+):
+    """Serve one admitted full original with no display cache key or Range mode."""
+    _validate_read(read)
+    if read.image is None or not _PAGE.fullmatch(read.path or ""):
+        raise comic_error("comic.invalid.request", 400)
+    size = decoded_size(read.image)
+    if not 0 < size <= min(_DEVICE_PAGE_BYTES, settings.COMIC_ARCHIVE_MAX_PAGE_BYTES):
+        raise comic_error("comic.page.too_large", 413)
+    media_type = read.image.resource.media_type
+    image_format = _DEVICE_PAGE_FORMATS.get(media_type)
+    if image_format is None:
+        raise comic_error("comic.page.unsupported", 415)
+    headers = {
+        "Cache-Control": "private, no-store",
+        "Content-Encoding": "identity",
+        "Content-Length": str(size),
+        "X-Content-Type-Options": "nosniff",
+        "X-Content-Original-Revision": read.source.revision,
+    }
+    if is_head:
+        return Response(media_type=media_type, headers=headers)
+
+    async def body():
+        # First read (including the manifest and image checks) precedes headers.
+        # Keep the same verified file through final transfer and disconnect.
+        async with AsyncExitStack() as owned:
+            path, _ = await comic_original_file(files, read, owned)
+            try:
+                # Pillow's WebP plugin reads the encoded file at open time.
+                with files.read_cache.reserve(size if image_format == "WEBP" else 0):
+                    await files.work.run(_check_device_image, path, image_format)
+                async with files.work.resource(
+                    path.open, "rb", buffering=0, close=lambda handle: handle.close()
+                ) as source:
+                    while chunk := await files.work.run(source.read, 64 * 1024):
+                        yield chunk
+            except (MemoryError, StorageError) as exc:
+                raise _storage_error(exc) from None
+
+    return ManagedStreamingResponse(body(), media_type=media_type, headers=headers)
 
 
 async def comic_original_file(

@@ -14,6 +14,8 @@ import {
   ClientReadCache,
   createMemoryCacheStorage,
 } from "@noquitlingo/shared/client-cache";
+import { setComicOcrProvider } from "../../utils/deviceComicOcr";
+import { comicActivity } from "@noquitlingo/shared/current-activity";
 import { bindClientPolicyAdmission } from "@noquitlingo/shared/client-policy";
 
 import ComicReaderView, {
@@ -25,6 +27,8 @@ const reader = vi.hoisted(() => ({
   getCache: vi.fn(),
   getModel: vi.fn(),
   scan: vi.fn(),
+  explain: vi.fn(() => ({})),
+  status: vi.fn(async () => ({ status: "missing" })),
 }));
 vi.mock("../../lib/webClientCache", () => ({
   getWebClientCache: reader.getCache,
@@ -33,14 +37,14 @@ vi.mock("./useWebComicReadModel", () => ({
   useWebComicReadModel: reader.getModel,
 }));
 vi.mock("../../api/comic", () => ({
-  getComicOcrStatus: async () => ({ status: "missing" }),
+  getComicOcrStatus: reader.status,
   scanComicOcrPage: reader.scan,
 }));
 vi.mock("../../hooks/useHighlightState", () => ({
   useHighlightState: () => ({ studyWordSet: new Set() }),
 }));
 vi.mock("../../hooks/useWordExplainer", () => ({
-  useWordExplainer: () => ({}),
+  useWordExplainer: reader.explain,
 }));
 vi.mock("../../components/reading/WordInspector", () => ({
   default: () => null,
@@ -248,6 +252,130 @@ describe("ComicReaderView OCR behavior", () => {
     await user.click(trigger);
     await user.click(screen.getByRole("heading", { name: "Demo Comic" }));
     expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("uses only private results and local lookups with no server fallback on a failed rescan", async ({
+    onTestFinished,
+  }) => {
+    const scope = "private-reader";
+    const cache = new ClientReadCache(createMemoryCacheStorage());
+    cache.setScope(scope);
+    authService.setSessionScope(scope);
+    const unbind = bindClientPolicyAdmission(cache);
+    const sourceId = fakeOcr.sourceId;
+    const revision = `sha256:${"a".repeat(64)}`;
+    const target = { kind: "page", id: "0", index: 0 };
+    const read = vi.fn().mockResolvedValue({
+      source_id: sourceId,
+      target,
+      status: "ready",
+      result: {
+        source_id: sourceId,
+        target,
+        status: "ready",
+        source_type: "comic",
+        document_revision: revision,
+        engine_signature: "paddleocr-vl-1.8:test",
+        normalization_signature: "content-ocr-normalizer:v1",
+        schema_version: "content-ocr-v1",
+        generated_at: "2026-09-08T00:00:00Z",
+        coordinate_space: "original_image_pixels",
+        coordinate_unit: "pixel",
+        coordinate_origin: "top_left",
+        image_width: 1200,
+        image_height: 1800,
+        geometry_backprojected: true,
+        regions: [
+          {
+            ...fakeOcr.regions[0],
+            reading_order: 0,
+            geometry_quality: "provider",
+            geometry_source: "layout_block",
+          },
+        ],
+      },
+    });
+    const scan = vi.fn();
+    const status = vi.fn().mockResolvedValue({ installed: false });
+    vi.stubGlobal("noQuitLingoDesktop", { comicOcr: { read, scan, status } });
+    setComicOcrProvider(scope, "device");
+    vi.spyOn(authService, "getVerifiedLocalSubject").mockResolvedValue("owner");
+    vi.spyOn(authService, "authFetch").mockResolvedValue(
+      Response.json({
+        schema_version: 1,
+        backend_version: null,
+        features: { ocr: { state: "unavailable", comic_item_jobs: false } },
+      }),
+    );
+    const activity = vi.spyOn(comicActivity, "lookupOpened");
+    const openLookup = vi.fn();
+    reader.explain.mockReturnValue({ openLookup });
+    reader.scan.mockClear();
+    reader.status.mockClear();
+    reader.getCache.mockReturnValue(cache);
+    reader.getModel.mockReturnValue({
+      data: {
+        identity: sourceId,
+        manifest: {
+          id: sourceId,
+          title: baseProps.title,
+          metadata: {
+            document_revision: revision,
+            page_refs: [
+              { index: 0, width: 1200, height: 1800, asset_path: "pages/0" },
+            ],
+          },
+        },
+      },
+      actions: { canWrite: () => false },
+    });
+    onTestFinished(() => {
+      unbind();
+      cache.dispose();
+      authService.setSessionScope(null);
+      reader.explain.mockReturnValue({});
+      localStorage.clear();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+    render(
+      <MemoryRouter initialEntries={["/comic/comic-id"]}>
+        <Routes>
+          <Route path="/comic/:itemId" element={<ComicReaderView />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+    const region = await screen.findByRole("button", {
+      name: /ocr region hello from ocr/i,
+    });
+    expect(read).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ scope, sourceId, pageIndex: 0 }),
+    );
+    expect(status).not.toHaveBeenCalled();
+    expect(reader.explain).toHaveBeenCalledWith(
+      expect.objectContaining({
+        lookupPolicy: "local-only",
+        logLookups: false,
+      }),
+    );
+    fireEvent.click(region);
+    expect(openLookup).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Hello" }));
+    expect(openLookup).toHaveBeenCalledWith(
+      expect.objectContaining({ text: "Hello", sentence: "Hello from OCR." }),
+    );
+    expect(activity).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Reader tools" }));
+    fireEvent.click(screen.getByRole("button", { name: "Scan again" }));
+    expect(
+      await screen.findByText(
+        "Download the comic OCR model in Settings first.",
+      ),
+    ).toBeVisible();
+    expect(region).toBeInTheDocument();
+    expect(reader.status).not.toHaveBeenCalled();
+    expect(reader.scan).not.toHaveBeenCalled();
+    expect(scan).not.toHaveBeenCalled();
   });
 
   it("withdraws scan and its shortcut after a feature denial without revoking the comic", async ({

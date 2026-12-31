@@ -17,6 +17,7 @@ export {
   useContinuingClientOffer,
   watchClientOffer,
   useClientPolicyReady,
+  useInitialClientPolicyOutage,
 } from "./runtime";
 
 const relayAllowed = (capabilities: ClientCapabilities | null) =>
