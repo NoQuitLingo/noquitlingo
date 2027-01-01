@@ -156,6 +156,7 @@ function renderAuthRouter(initialUrl: string) {
       "settings/account": () => (
         <Link href="/auth/add-account">Add account</Link>
       ),
+      "settings/home": () => <Text>Settings</Text>,
       "auth/_layout": AuthLayout,
       "auth/login": LoginScreen,
       "auth/add-account": AddAccountScreen,
@@ -290,6 +291,53 @@ afterEach(() => {
   useAuthStore.setState(useAuthStore.getInitialState());
   useSettingsStore.setState(useSettingsStore.getInitialState());
   jest.restoreAllMocks();
+});
+
+it("opens email verification after signing in to NoQuitLingo Cloud from Add Account", async () => {
+  const cloudOrigin = "https://api.noquitlingo.net";
+  const previousApiUrl = process.env.EXPO_PUBLIC_API_BASE_URL;
+  process.env.EXPO_PUBLIC_API_BASE_URL = cloudOrigin;
+  const finishLogin = Promise.withResolvers<void>();
+  mockLogin.mockImplementationOnce(async () => {
+    useAuthStore.setState({
+      user: {
+        ...existingUser,
+        id: "2",
+        email: newEmail,
+        is_verified: false,
+        email_verification_required: true,
+      },
+      sessionScope: JSON.stringify([cloudOrigin, "new-account"]),
+    });
+    await finishLogin.promise;
+  });
+
+  try {
+    const app = renderAuthRouter("/settings/account");
+    const user = userEvent.setup();
+    await user.press(screen.getByText("Add account"));
+    await user.press(await screen.findByLabelText(/Open sign-in options/));
+    await user.press(screen.getByLabelText("NoQuitLingo Cloud"));
+    await user.press(screen.getByText("Save server"));
+    await user.press(
+      screen.getByRole("button", { name: "Sign in with email" }),
+    );
+    fireEvent.changeText(screen.getByLabelText("Email address"), newEmail);
+    fireEvent.changeText(screen.getByLabelText("Password"), password);
+    await user.press(screen.getByTestId("login-submit-button"));
+
+    expect(mockBeginAccount).toHaveBeenCalledWith({
+      email: newEmail,
+      backendBaseUrl: cloudOrigin,
+    });
+    // Let the verification-only guard take effect before login navigation.
+    await act(async () => finishLogin.resolve());
+    await waitFor(() => expect(app.getPathname()).toBe("/auth/verify-email"));
+  } finally {
+    if (previousApiUrl === undefined)
+      delete process.env.EXPO_PUBLIC_API_BASE_URL;
+    else process.env.EXPO_PUBLIC_API_BASE_URL = previousApiUrl;
+  }
 });
 
 it("opens signup from Add Account and returns to Add Account when choosing Sign in", async () => {

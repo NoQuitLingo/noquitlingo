@@ -13,6 +13,7 @@ type AuthGuardInput = {
 
 const ADD_ACCOUNT_MODE = "add-account";
 const REAUTHENTICATE_MODE = "reauthenticate";
+const VERIFY_EMAIL_ROUTE = "/auth/verify-email";
 const SEGMENT_KEY_SEPARATOR = "\u001f";
 
 export function isMobileStandaloneLookupRoute(
@@ -86,7 +87,7 @@ export function getMobileAuthGuardRedirect({
           (isAddAccountMode(mode) || isReauthenticationMode(mode))))
     )
       return null;
-    return "/auth/verify-email";
+    return VERIFY_EMAIL_ROUTE;
   }
 
   if (hasUser && inAuthGroup) {
@@ -108,9 +109,11 @@ export function getMobileAuthGuardRedirect({
 export function getMobileLoginSuccessRedirect({
   mode,
   returnTo,
+  requiresVerification = false,
 }: {
   mode?: RouteMode;
   returnTo?: RouteMode;
+  requiresVerification?: boolean;
 }): string | null {
   if (isReauthenticationMode(mode)) {
     const destination = Array.isArray(returnTo) ? returnTo[0] : returnTo;
@@ -119,5 +122,7 @@ export function getMobileLoginSuccessRedirect({
       ? destination
       : mobileRoutes.tabHome();
   }
-  return isAddAccountMode(mode) ? mobileRoutes.tabSettings() : null;
+  if (!isAddAccountMode(mode)) return null;
+  // Settings is protected until the newly added account verifies its email.
+  return requiresVerification ? VERIFY_EMAIL_ROUTE : mobileRoutes.tabSettings();
 }

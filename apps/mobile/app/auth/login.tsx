@@ -306,9 +306,12 @@ export function LoginScreen({ forcedMode }: LoginScreenProps = {}) {
   const navigateAfterLogin = () => {
     invalidateAuthenticatedSseHeader();
     void warmAuthenticatedSseHeader();
+    const { user } = useAuthStore.getState();
     const redirect = getMobileLoginSuccessRedirect({
       mode: routeMode,
       returnTo: params.returnTo,
+      requiresVerification:
+        user?.email_verification_required === true && user.is_verified !== true,
     });
     if (redirect) {
       if (isReauthenticationMode) router.dismissTo(redirect as never);
