@@ -452,6 +452,32 @@ export function useCollocationLoader(
     [scope],
   );
 
+  // A retained chapter and bookmark can render before its live bootstrap.
+  // Fill holes in the mounted store without replacing newer foreground results
+  // (including an explicit empty list) or resetting the chapter's demand state.
+  useLayoutEffect(() => {
+    if (!enabled || !initialEntries?.length) return;
+    const added: string[] = [];
+    for (const [hash, collocations] of buildInitialCache(initialEntries)) {
+      if (scope.cache.has(hash)) continue;
+      scope.cache.set(hash, collocations);
+      scope.retryAt.delete(hash);
+      added.push(hash);
+    }
+    if (!added.length) return;
+    scope.diagnostics.initialEntryCount += added.length;
+    publishSentenceUpdates(added);
+    if (publishCacheVersion) setVersion((current) => current + 1);
+    publishDiagnosticsUpdate();
+  }, [
+    enabled,
+    initialEntries,
+    publishCacheVersion,
+    publishDiagnosticsUpdate,
+    publishSentenceUpdates,
+    scope,
+  ]);
+
   const cancelActivePrefetch = useCallback(() => {
     const request = prefetchRequestRef.current;
     if (!request) return;
@@ -707,7 +733,10 @@ export function useCollocationLoader(
             index += FOREGROUND_BATCH_LIMIT
           ) {
             ensureActive();
-            const chunk = toLoad.slice(index, index + FOREGROUND_BATCH_LIMIT);
+            const chunk = toLoad
+              .slice(index, index + FOREGROUND_BATCH_LIMIT)
+              .filter((sentence) => !scope.cache.has(hashSentence(sentence)));
+            if (!chunk.length) continue;
             const failuresBefore = legacySplitState.failedSentenceCount;
             await loadChunk(chunk, true);
             const failedSentenceCount =

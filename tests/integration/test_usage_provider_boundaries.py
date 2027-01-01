@@ -16,6 +16,7 @@ from app.services.core import ai_consent
 from app.services.core.observability import ApplicationError
 from app.services.usage.chat import create_metered_chat, normalize_chat_usage
 from app.services.usage.runtime import UsageRuntime, owned_usage_scope
+from app.services.usage.service import CapacityLimits
 from app.services.usage.workflow import funded_workflow
 from tests.integration.test_usage_ledger import ledger  # noqa: F401
 
@@ -253,6 +254,60 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
         assert all(b.reserved == 0 for b in await db.scalars(sa.select(UsageBucket)))
 
 
+async def test_reading_batch_shares_hosted_capacity_with_wordwise(ledger, monkeypatch):
+    from app.api.routers.learning import sentence_study as routes
+    from tests.helpers.usage import usage_config
+    from tests.integration.test_usage_ledger import begin, reserve
+
+    service, sessions, _ = ledger
+    service.configuration = usage_config(budget="0.1")
+    service.capacity = CapacityLimits(user_attempts=3)
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    client, create = fake_client()
+    sentences = [f"Carry on with task {i}." for i in range(6)]
+
+    async def generate(sentence):
+        await call(runtime, client)
+        return [
+            dict(text="Carry on", reasoning="phrase", start_word_idx=0, end_word_idx=1)
+        ]
+
+    detector = routes.sentence_study_service
+    monkeypatch.setattr(detector, "get_collocations_from_memory", lambda _: None)
+    monkeypatch.setattr(
+        detector, "load_collocations_from_db", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(detector, "generate_collocations", generate)
+    monkeypatch.setattr(
+        detector,
+        "persist_collocations",
+        AsyncMock(side_effect=lambda db, s, items: items),
+    )
+
+    # A hint for a visible word still holds a slot while the next screen loads.
+    hints = await begin(service, key="wordwise")
+    held = await reserve(service, hints)
+    try:
+        async with owned_usage_scope("1", "reading", sentences, runtime=runtime):
+            batch = await routes.detect_collocations_batch(
+                routes.DetectCollocationsBatchRequest(
+                    learning_language="en",
+                    sentences=sentences,
+                    allow_partial_results=True,
+                ),
+                session_factory=sessions,
+                allowed=True,
+            )
+        assert [batch.results[s][0].text for s in sentences] == ["Carry on"] * len(
+            sentences
+        )
+        assert create.await_count == len(sentences)
+    finally:
+        await service.cancel_unsubmitted(held.id)
+        await service.finish(hints.id)
+
+
 async def test_failed_batch_releases_usage_when_surviving_shared_flight_settles(
     ledger, monkeypatch
 ):
@@ -271,6 +326,8 @@ async def test_failed_batch_releases_usage_when_surviving_shared_flight_settles(
     from app.services.usage.service import usage_error
 
     service, sessions, _ = ledger
+    # This scenario needs two simultaneous detections plus the reader hint slot.
+    service.capacity = CapacityLimits(user_attempts=3)
     runtime = runtime_for(service)
     monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
     await grant_phrase_consent(ledger, monkeypatch)
