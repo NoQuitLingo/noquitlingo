@@ -28,9 +28,6 @@ from PIL.PngImagePlugin import PngInfo
 import psutil
 
 ROOT = Path(__file__).resolve().parents[2]
-MONITOR = Path(
-    os.environ.get("NOQUITLINGO_MONITOR_DIR", ROOT.parent / "NoQuitLingo-UptimeFlare")
-).resolve()
 LOCAL = ROOT / ".local/feedback-e2e"
 
 
@@ -52,11 +49,12 @@ def save(path, value):
 
 
 class Cloudflare:
-    def __init__(self, state):
+    def __init__(self, state, monitor):
         self.state = state
+        self.monitor = monitor
         self.token = dotenv_values(ROOT / ".env").get("CF_WORKS_API_TOKEN")
         check(self.token, "The authorized local Cloudflare token is unavailable")
-        core = json.loads((MONITOR / "deploy/core-receipt.json").read_text())
+        core = json.loads((monitor / "deploy/core-receipt.json").read_text())
         self.account = core["account_id"]
         check(
             re.fullmatch(
@@ -155,7 +153,7 @@ class Cloudflare:
         result = subprocess.run(
             [
                 shutil.which("node"),
-                str(MONITOR / "node_modules/wrangler/bin/wrangler.js"),
+                str(self.monitor / "node_modules/wrangler/bin/wrangler.js"),
                 *args,
                 "--config",
                 str(directory / "wrangler.json"),
@@ -342,11 +340,10 @@ def prepare(directory, state, cf):
         == 2592000,
         "R2 lifecycle backup differs",
     )
-    cf.query((MONITOR / "feedback-worker/migrations/0001_feedback.sql").read_text())
-    worker, admin = (
-        MONITOR / "feedback-worker/src/index.mjs",
-        MONITOR / "dashboard/feedback-store.mjs",
-    )
+    worker_dir = cf.monitor / "feedback-worker"
+    cf.query((worker_dir / "migrations/0001_feedback.sql").read_text())
+    worker = worker_dir / "src/index.mjs"
+    admin = cf.monitor / "dashboard/feedback-store.mjs"
     # These administrative routes exist ONLY in this ignored, disposable wrapper.
     wrapper = f"""import intake from {json.dumps(worker.as_posix())};
 import {{ feedbackResponse }} from {json.dumps(admin.as_posix())};
@@ -917,6 +914,13 @@ def main():
     parser.add_argument("action", choices=["prepare", "verify", "cleanup"])
     parser.add_argument("--run", type=Path)
     args = parser.parse_args()
+    project = os.environ.get("NOQUITLINGO_MONITOR_DIR", "").strip()
+    check(project, "Set NOQUITLINGO_MONITOR_DIR to the feedback test project")
+    monitor = Path(project).expanduser().resolve()
+    check(
+        (monitor / "deploy/core-receipt.json").is_file(),
+        "Missing test project receipt; check NOQUITLINGO_MONITOR_DIR",
+    )
     directory = args.run.resolve() if args.run else LOCAL / uuid.uuid4().hex[:12]
     check(
         directory.is_relative_to(LOCAL.resolve()),
@@ -960,7 +964,7 @@ def main():
     )
     if args.action == "verify":
         check(state.get("prepared"), "Finish prepare before verification")
-    cf = Cloudflare(state)
+    cf = Cloudflare(state, monitor)
     {"prepare": prepare, "verify": verify, "cleanup": cleanup}[args.action](
         directory, state, cf
     )
