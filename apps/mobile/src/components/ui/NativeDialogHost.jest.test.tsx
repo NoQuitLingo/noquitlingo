@@ -1,5 +1,7 @@
 import React from "react";
-import { AppState, type AppStateStatus } from "react-native";
+import { AppState, type AppStateStatus, View } from "react-native";
+import { router, Stack } from "expo-router";
+import { renderRouter } from "expo-router/testing-library";
 import { message } from "@noquitlingo/i18n";
 import {
   act,
@@ -7,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react-native";
 
 // Exercise the owner through the RN presenter; Expo's Jest views omit native text and actions.
@@ -167,6 +170,57 @@ describe("NativeDialogHost", () => {
     });
     expect(screen.getByText('{"event":"reading_opened"}')).toBeTruthy();
     expect(screen.getByText("Close")).toBeTruthy();
+  });
+
+  it("hands a retained modal's dialogs to the root on push and reclaims them on Back", async () => {
+    renderRouter(
+      {
+        _layout: () => (
+          <>
+            <Stack screenOptions={{ animation: "none" }} />
+            <View testID="root-host">
+              <NativeDialogHost />
+            </View>
+          </>
+        ),
+        reader: () => (
+          <View testID="dictionary-host">
+            <NativeDialogHost modal />
+          </View>
+        ),
+        settings: () => <View testID="settings" />,
+      },
+      { initialUrl: "/reader" },
+    );
+
+    const reader = await screen.findByTestId("dictionary-host");
+    act(() => router.push("/settings"));
+    await screen.findByTestId("settings");
+    expect(
+      screen.getByTestId("dictionary-host", { includeHiddenElements: true }),
+    ).toBe(reader);
+    let answer!: Promise<boolean>;
+    act(() => {
+      answer = confirmNativeDialog({
+        title: "Enable explanations?",
+        scrollableDetails: {
+          title: "Sharing",
+          actionLabel: "Privacy details",
+          content: "Recipient",
+        },
+      });
+    });
+    const root = within(screen.getByTestId("root-host"));
+    expect(await root.findByText("Privacy details")).toBeVisible();
+    fireEvent.press(root.getByText("Cancel"));
+    await expect(answer).resolves.toBe(false);
+
+    act(() => router.back());
+    await screen.findByTestId("dictionary-host");
+    act(() => {
+      void showNativeAlert({ title: "Dictionary options" });
+    });
+    expect(await within(reader).findByText("Dictionary options")).toBeVisible();
   });
 
   it("waits for foreground before presenting a queued dialog", () => {
