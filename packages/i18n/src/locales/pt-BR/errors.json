@@ -17,7 +17,7 @@
   },
   "fileTooLarge": {
     "title": "Arquivo muito grande",
-    "message": "O arquivo selecionado excede o limite de upload do servidor."
+    "message": "Escolha um arquivo menor."
   },
   "rateLimited": {
     "title": "Aguarde",

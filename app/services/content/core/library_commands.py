@@ -78,7 +78,7 @@ async def remove_imported_library_entry(
                     ContentUploadClaim.asset_id.in_(asset_ids),
                     ContentUploadClaim.user_id == user_id,
                 )
-                .values(inclusion_pending=False)
+                .values(inclusion_pending=False, quota_pending_month=None)
             )
         membership = await withdraw_content_entry(
             db, item_id=database_id, user_id=user_id

@@ -275,6 +275,24 @@ export function getActionFailureFeedback(
       "authorization",
     );
   }
+  if (
+    code === "content.upload.monthly.limit" ||
+    (status === 403 && code === "content.upload.disabled")
+  ) {
+    const monthly = code === "content.upload.monthly.limit";
+    return withSupportCode(
+      {
+        titleDescriptor: describeMessage("sources:uploads.errors.title"),
+        messageDescriptor: describeMessage(
+          monthly
+            ? "sources:uploads.errors.monthlyLimit"
+            : "sources:uploads.errors.typeDisabled",
+        ),
+      },
+      failure,
+      monthly ? "rate_limited" : "authorization",
+    );
+  }
   if (isUsageErrorCode(code)) {
     const key = {
       "usage.rate_limited": "errors:usage.rateLimited",

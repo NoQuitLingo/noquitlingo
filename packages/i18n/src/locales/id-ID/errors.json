@@ -17,7 +17,7 @@
   },
   "fileTooLarge": {
     "title": "File terlalu besar",
-    "message": "File yang dipilih melebihi batas unggahan server."
+    "message": "Pilih file yang lebih kecil."
   },
   "rateLimited": {
     "title": "Harap tunggu",

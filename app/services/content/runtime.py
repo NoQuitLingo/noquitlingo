@@ -11,6 +11,7 @@ import asyncio
 import logging
 
 from app.config import Settings
+from app.services.policy.contract import Policies
 from app.core.db import AsyncSessionFactory
 from app.services.content.upload.module import (
     ContentUploadModule,
@@ -85,7 +86,11 @@ class ContentRuntime:
 
     @classmethod
     async def create(
-        cls, config: Settings, session_factory: AsyncSessionFactory
+        cls,
+        config: Settings,
+        session_factory: AsyncSessionFactory,
+        *,
+        policies: Policies | None = None,
     ) -> ContentRuntime:
         files = await create_managed_files(config, session_factory)
         try:
@@ -93,6 +98,7 @@ class ContentRuntime:
                 build_content_upload_module,
                 session_factory,
                 config=config,
+                policies=policies,
                 managed_files=files,
             )
             ocr = ContentOcrService(

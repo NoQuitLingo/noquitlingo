@@ -26,6 +26,9 @@ class _Unavailable:
     def limits(self, *, context, defaults):
         raise RuntimeError
 
+    def upload_limits(self, *, actor_id, content_kind):
+        raise RuntimeError
+
 
 def _valid(method, *, asynchronous: bool, **kwargs) -> bool:
     try:
@@ -69,7 +72,15 @@ async def _load(path: Path, stack: AsyncExitStack) -> Policies:
         defaults=None,
     ):
         wordbook = _Unavailable()
-    return Policies(registration=registration, wordbook=wordbook)
+    uploads = policy.uploads
+    if uploads is not None and not _valid(
+        getattr(uploads, "upload_limits", None),
+        asynchronous=False,
+        actor_id=None,
+        content_kind=None,
+    ):
+        uploads = _Unavailable()
+    return Policies(registration=registration, wordbook=wordbook, uploads=uploads)
 
 
 async def _close(stack: AsyncExitStack) -> None:
@@ -80,8 +91,9 @@ async def _close(stack: AsyncExitStack) -> None:
 
 
 @asynccontextmanager
-async def policy_lifespan(app: FastAPI):
-    app.state.policies = None
+async def open_policies():
+    """One policy owner for both application workers and offline imports."""
+    policies = None
     required = {
         name.strip()
         for name in settings.POLICY_REQUIRED_OPERATIONS.split(",")
@@ -91,18 +103,16 @@ async def policy_lifespan(app: FastAPI):
     try:
         if settings.POLICY_PLUGIN_PATH:
             try:
-                app.state.policies = await _load(
-                    Path(settings.POLICY_PLUGIN_PATH), stack
-                )
+                policies = await _load(Path(settings.POLICY_PLUGIN_PATH), stack)
             except Exception:
                 # Fail only protected operations. Import errors can contain private data.
                 await _close(stack)
                 log_event(logger, "policy.load_failed", level=logging.ERROR)
         # Require named overrides before allowing a managed worker to serve.
-        operations = {"registration", "wordbook"}
+        operations = {"registration", "wordbook", "uploads"}
         available = set()
         for name in operations:
-            override = getattr(app.state.policies, name, None)
+            override = getattr(policies, name, None)
             if isinstance(override, _Unavailable):
                 log_event(
                     logger,
@@ -114,8 +124,18 @@ async def policy_lifespan(app: FastAPI):
                 available.add(name)
         if not required <= available:
             raise RuntimeError("Required policy unavailable")
-        yield
+        yield policies
     finally:
         # Do not pass application exceptions through plugin cleanup.
-        app.state.policies = None
         await _close(stack)
+
+
+@asynccontextmanager
+async def policy_lifespan(app: FastAPI):
+    app.state.policies = None
+    async with open_policies() as policies:
+        app.state.policies = policies
+        try:
+            yield
+        finally:
+            app.state.policies = None

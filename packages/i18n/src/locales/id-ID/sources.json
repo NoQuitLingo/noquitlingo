@@ -223,6 +223,8 @@
       "protectedFile": "File ini dilindungi. Pilih file bebas DRM.",
       "unavailable": "Unggahan tidak tersedia di server ini. Coba lagi nanti atau hubungi administrator.",
       "removed": "Administrator server menghapus file ini. Pilih file lain.",
+      "monthlyLimit": "Batas unggahan kategori ini tercapai. Coba lagi bulan depan.",
+      "typeDisabled": "Anda tidak bisa mengunggah ke kategori ini.",
       "invalidAudiobook": "Buku audio ini tidak dapat dibaca. Pilih file atau folder yang didukung.",
       "storage": "Penyimpanan tidak cukup untuk menambahkan buku audio ini.",
       "expired": "Unggahan ini kedaluwarsa. Pilih ulang file."

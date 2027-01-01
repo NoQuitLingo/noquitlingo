@@ -228,6 +228,8 @@
       "protectedFile": "Diese Datei ist geschützt. Wähle eine DRM-freie Datei.",
       "unavailable": "Uploads sind auf diesem Server nicht verfügbar. Versuche es später erneut oder frage die Administration.",
       "removed": "Die Serveradministration hat diese Datei entfernt. Wähle eine andere Datei.",
+      "monthlyLimit": "Upload-Limit für diese Kategorie erreicht. Versuche es nächsten Monat erneut.",
+      "typeDisabled": "Du kannst in dieser Kategorie nichts hochladen.",
       "invalidAudiobook": "Dieses Hörbuch konnte nicht gelesen werden. Wähle eine unterstützte Datei oder einen Ordner.",
       "storage": "Für dieses Hörbuch ist nicht genügend Speicherplatz verfügbar.",
       "expired": "Dieser Upload ist abgelaufen. Wähle die Dateien erneut aus."

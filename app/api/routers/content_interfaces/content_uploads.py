@@ -8,7 +8,6 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.deps.auth import get_current_user_access, get_current_user_id
 from app.api.security.auth_deps import UserAccessContext
-from app.config import settings
 from app.models.content.content_upload_schemas import (
     ContentUploadChunkResponse,
     ContentUploadListResponse,
@@ -80,7 +79,7 @@ def _invalid_upload_request() -> ApplicationError:
     )
 
 
-def _preflight_content_length(request: Request) -> None:
+def _preflight_content_length(request: Request, max_bytes: int) -> None:
     value = request.headers.get("content-length")
     if value is None:
         return
@@ -90,7 +89,7 @@ def _preflight_content_length(request: Request) -> None:
         raise _invalid_upload_request() from exc
     if declared_bytes < 0:
         raise _invalid_upload_request()
-    if declared_bytes > settings.CONTENT_UPLOAD_MAX_BYTES + _MULTIPART_OVERHEAD_BYTES:
+    if declared_bytes > max_bytes + _MULTIPART_OVERHEAD_BYTES:
         raise ApplicationError(
             code="content_upload.too_large",
             status_code=413,
@@ -173,7 +172,12 @@ async def create_content_upload(
     user_id: str = Depends(get_current_user_id),
     module: ContentUploadModule = Depends(get_content_upload_module),
 ) -> ContentUploadResponse:
-    _preflight_content_length(request)
+    try:
+        # Reject oversize declarations before multipart spooling. Intake still
+        # counts actual bytes, including for undeclared or chunked bodies.
+        _preflight_content_length(request, module.reading_limits(user_id).max_bytes)
+    except ContentUploadModuleError as exc:
+        raise _application_error(exc) from exc
     upload = await _read_single_upload(request)
     try:
         result = await module.accept(user_id=user_id, upload=upload)

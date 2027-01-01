@@ -233,6 +233,8 @@
       "protectedFile": "Ce fichier est protégé. Choisissez un fichier sans DRM.",
       "unavailable": "Les envois ne sont pas disponibles sur ce serveur. Réessayez plus tard ou contactez son administrateur.",
       "removed": "L’administrateur du serveur a supprimé ce fichier. Choisissez un autre fichier.",
+      "monthlyLimit": "Limite atteinte pour cette catégorie. Réessayez le mois prochain.",
+      "typeDisabled": "Vous ne pouvez pas importer dans cette catégorie.",
       "invalidAudiobook": "Impossible de lire ce livre audio. Sélectionnez un fichier ou dossier compatible.",
       "storage": "L’espace disponible est insuffisant pour ajouter ce livre audio.",
       "expired": "Cet envoi a expiré. Resélectionnez les fichiers."

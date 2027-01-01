@@ -17,7 +17,7 @@
   },
   "fileTooLarge": {
     "title": "文件过大",
-    "message": "所选文件超过了服务器允许的上传大小。"
+    "message": "请选择更小的文件。"
   },
   "rateLimited": {
     "title": "请稍后再试",

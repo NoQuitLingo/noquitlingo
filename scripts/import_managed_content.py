@@ -50,6 +50,15 @@ def parse_args(argv=None):
 
 
 async def run(args):
+    from app.services.policy.loader import open_policies
+
+    if not args.apply:
+        return await _run(args, None)
+    async with open_policies() as policies:
+        return await _run(args, policies)
+
+
+async def _run(args, policies):
     from app.config import settings
     from app.core.db import engine, get_async_session_factory
     from app.services.content.core.resource_paths import ContentResourcePaths
@@ -85,6 +94,7 @@ async def run(args):
             config=settings,
             managed_files=files,
             schedule_background=False,
+            policies=policies,
         )
         result = await BulkImport(module, files, sessions).run(
             args.source_root,

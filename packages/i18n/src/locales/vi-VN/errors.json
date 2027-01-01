@@ -17,7 +17,7 @@
   },
   "fileTooLarge": {
     "title": "Tệp quá lớn",
-    "message": "Tệp đã chọn vượt quá giới hạn tải lên của máy chủ."
+    "message": "Chọn tệp nhỏ hơn."
   },
   "rateLimited": {
     "title": "Vui lòng chờ",

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,9 @@ from app.models.orm import ContentSource, SourceItem, SourceItemUnit, LibraryEnt
 from app.services.content.subscription.source_subscription_service import (
     BUILTIN_READING_SOURCE_ID,
 )
+from app.services.content.upload import quota
 from app.services.content.upload.validation import validate_upload_file
+from app.services.policy.contract import Policies, UploadLimits
 from tests.helpers.content_upload_fixtures import create_content_upload_runtime
 from tests.helpers.epub_fixtures import (
     EpubDocument,
@@ -343,6 +346,62 @@ async def test_epub_pdf_dedup_private_inclusion_and_account_removal(
         assert states == {"user-a": "removed", "user-b": "active"}
     assert len(list(runtime.store.managed_root.rglob("content.epub"))) == 1
     assert len(list(runtime.store.managed_root.rglob("content.pdf"))) == 1
+
+
+@pytest.mark.asyncio
+async def test_monthly_reading_counts_only_new_inclusions_across_utc_months(
+    upload_api, tmp_path, monkeypatch
+):
+    client, _, owner = upload_api
+    pdf = _write_pdf(tmp_path / "upload.pdf").read_bytes()
+    now = datetime(2025, 12, 31, 23, 59, tzinfo=UTC)
+    monkeypatch.setattr(quota, "utc_now", lambda: now)
+
+    class Provider:
+        def upload_limits(self, *, actor_id, content_kind):
+            return UploadLimits(max_per_month=1, max_bytes=len(pdf))
+
+    monkeypatch.setattr(owner, "_policies", Policies(uploads=Provider()))
+
+    async def send(data, user="alice"):
+        return await client.post(
+            "/api/content/uploads",
+            headers={"X-Test-User": user},
+            files={"file": ("test.pdf", data)},
+        )
+
+    assert (await send(pdf + b" ")).status_code == 413
+    invalid = await send(b"not a pdf")
+    await _poll_upload(
+        client, invalid.json()["upload_id"], user="alice", expected={"failed"}
+    )
+    uploaded = await send(pdf)
+    ready = await _poll_upload(
+        client, uploaded.json()["upload_id"], user="alice", expected={"ready"}
+    )
+    assert (await send(pdf)).status_code == 200
+    assert (await send(pdf, "bob")).status_code == 200
+    assert (await send(b"second", "bob")).status_code == 429
+
+    removed = await client.delete(
+        f"/api/content/library-entries/reading/{ready['item_id']}",
+        headers={"X-Test-User": "alice"},
+    )
+    assert removed.status_code == 200
+    refused = await send(b"second")
+    assert refused.status_code == 429
+    assert refused.json()["error"] == "content.upload.monthly.limit"
+    assert (await send(pdf)).status_code == 200
+
+    now = datetime(2026, 1, 1, tzinfo=UTC)
+    assert (await send(pdf)).status_code == 200  # already in this account's library
+    another = _write_pdf(tmp_path / "another.pdf", title="Other").read_bytes()
+    admitted = await send(another)
+    assert admitted.status_code == 202
+    await _poll_upload(
+        client, admitted.json()["upload_id"], user="alice", expected={"ready"}
+    )
+    assert (await send(pdf)).status_code == 200  # duplicate with no slots left
 
 
 @pytest.mark.asyncio

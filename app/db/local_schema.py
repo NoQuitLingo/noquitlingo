@@ -71,6 +71,7 @@ LOCAL_SCHEMA_REVISIONS = (
     (47, "learning-language-v1"),
     (48, "provider-sign-in-v2"),
     (49, "provider-invitation-digest-v1"),
+    (50, "content-upload-limits-v1"),
 )
 
 _LEGACY_SENTENCE_RATINGS = {
@@ -1316,6 +1317,10 @@ async def ensure_local_sqlite_schema(
                             "ADD COLUMN invitation_digest VARCHAR(64)"
                         )
                     )
+            elif revision == 50:
+                from app.db.content_upload_limits_v1 import upgrade_upload_limits
+
+                await conn.run_sync(upgrade_upload_limits)
             else:
                 raise RuntimeError("Missing local SQLite migration implementation")
             await conn.execute(

@@ -223,6 +223,8 @@
       "protectedFile": "Tệp này được bảo vệ. Hãy chọn tệp không có DRM.",
       "unavailable": "Máy chủ này không hỗ trợ tải lên. Hãy thử lại sau hoặc hỏi quản trị viên.",
       "removed": "Quản trị viên máy chủ đã xóa tệp này. Hãy chọn tệp khác.",
+      "monthlyLimit": "Đã đạt giới hạn tải lên cho danh mục này. Hãy thử lại vào tháng sau.",
+      "typeDisabled": "Bạn không thể tải tệp lên danh mục này.",
       "invalidAudiobook": "Không thể đọc sách nói này. Hãy chọn tệp hoặc thư mục được hỗ trợ.",
       "storage": "Không đủ dung lượng để thêm sách nói này.",
       "expired": "Lượt tải lên đã hết hạn. Hãy chọn lại tệp."

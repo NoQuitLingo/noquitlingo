@@ -554,6 +554,11 @@ def _validate_database(
                 required["podcast_episodes"].remove("transcript_revision")
             if revision < 6:
                 required["content_ocr_jobs"].remove("document_revision")
+            if revision < 50:
+                from app.db.content_upload_limits_v1 import UPLOAD_COLUMNS
+
+                for table, columns in UPLOAD_COLUMNS.items():
+                    required[table].difference_update(columns)
             if revision < 7:
                 required.pop("content_upload_claims")
                 required.pop("content_upload_assets")

@@ -130,6 +130,9 @@ from app.services.content.upload.audiobook_validation import (
     normalize_audiobook_relative_path,
     validate_audiobook_package,
 )
+from app.services.content.upload.errors import ContentUploadModuleError
+from app.services.content.upload.quota import IntakeLimits, intake_limits, reserve_month
+from app.services.policy.contract import Policies
 from app.services.content.upload.store import (
     ContentUploadEmptyError,
     ContentUploadInsufficientStorageError,
@@ -217,26 +220,6 @@ async def _invalidate_content_users(user_ids: list[str]) -> None:
                 level=logging.WARNING,
                 fields={"exception_class": type(exc).__name__},
             )
-
-
-class ContentUploadModuleError(RuntimeError):
-    def __init__(
-        self,
-        *,
-        code: str,
-        status_code: int,
-        safe_message: str,
-        retryable: bool = False,
-        retry_after: int | None = None,
-        safe_params: dict[str, Any] | None = None,
-    ) -> None:
-        self.code = code
-        self.status_code = status_code
-        self.safe_message = safe_message
-        self.retryable = retryable
-        self.retry_after = retry_after
-        self.safe_params = dict(safe_params or {})
-        super().__init__(code)
 
 
 class _UploadIdentityChanged(Exception):
@@ -583,6 +566,7 @@ class ContentUploadModule:
         session_factory: AsyncSessionFactory,
         store: ContentUploadStore,
         config: Settings = settings,
+        policies: Policies | None = None,
         admission: ContentUploadAdmission | None = None,
         task_registry: ContentUploadTaskRegistry | None = None,
         validation_runner: ValidationRunner | None = None,
@@ -598,6 +582,7 @@ class ContentUploadModule:
         self._session_factory = session_factory
         self._store = store
         self._config = config
+        self._policies = policies
         self._admission = admission or ContentUploadAdmission(
             max_active_per_user=config.CONTENT_UPLOAD_MAX_ACTIVE_PER_USER,
             max_active_global=config.CONTENT_UPLOAD_MAX_ACTIVE_GLOBAL,
@@ -683,20 +668,30 @@ class ContentUploadModule:
             statement = statement.where(ContentUploadClaim.id == claim_id)
         users = []
         for claim in await db.scalars(with_for_update_if_supported(statement, db)):
-            removed_at = await db.scalar(
-                select(LibraryEntry.removed_at).where(
-                    LibraryEntry.source_item_id == item.id,
-                    LibraryEntry.user_id == claim.user_id,
-                    LibraryEntry.status == "removed",
+            entry = (
+                await db.execute(
+                    select(LibraryEntry.status, LibraryEntry.removed_at).where(
+                        LibraryEntry.source_item_id == item.id,
+                        LibraryEntry.user_id == claim.user_id,
+                    )
                 )
-            )
+            ).one_or_none()
+            removed_at = entry.removed_at if entry is not None else None
             # The pending claim timestamp is its latest accepted intake instant.
             # Also fence work whose item linkage became known only after removal.
             if removed_at is None or ensure_utc_datetime(
                 claim.updated_at
             ) > ensure_utc_datetime(removed_at):
                 await include_verified_item(db, user_id=claim.user_id, item_id=item.id)
+                if claim.quota_pending_month is not None and (
+                    entry is None or entry.status == "removed"
+                ):
+                    # An already-active copy is not a new library addition.
+                    claim.quota_used_month = max(
+                        claim.quota_used_month or 0, claim.quota_pending_month
+                    )
                 users.append(claim.user_id)
+            claim.quota_pending_month = None
             claim.inclusion_pending = False
         return users
 
@@ -821,16 +816,16 @@ class ContentUploadModule:
             await drain_task(task)
             raise
 
-    async def _receive_to_staging(self, source: Any, *, token: str) -> StagedUpload:
-        reservation = await self._reserve_intake(
-            token, self._config.CONTENT_UPLOAD_MAX_BYTES
-        )
+    async def _receive_to_staging(
+        self, source: Any, *, token: str, max_bytes: int
+    ) -> StagedUpload:
+        reservation = await self._reserve_intake(token, max_bytes)
         task = asyncio.create_task(
             asyncio.to_thread(
                 self._store.receive,
                 source,
                 token=token,
-                max_bytes=self._config.CONTENT_UPLOAD_MAX_BYTES,
+                max_bytes=max_bytes,
                 min_free_bytes=self._config.CONTENT_UPLOAD_MIN_FREE_BYTES,
             )
         )
@@ -852,6 +847,9 @@ class ContentUploadModule:
             await self._delete_intake(self._store.staged_path(token))
             raise
 
+    def reading_limits(self, user_id: str) -> IntakeLimits:
+        return intake_limits(self._config, self._policies, str(user_id), "reading")
+
     async def accept(self, *, user_id: str, upload: Any) -> ContentUploadResponse:
         if not self._config.CONTENT_UPLOADS_ENABLED:
             raise ContentUploadModuleError(
@@ -860,6 +858,7 @@ class ContentUploadModule:
                 safe_message="Content uploads are not enabled on this server.",
             )
 
+        limits = self.reading_limits(user_id)
         original_filename = sanitize_original_filename(
             getattr(upload, "filename", None)
         )
@@ -898,12 +897,14 @@ class ContentUploadModule:
                 staged = await self._receive_to_staging(
                     source,
                     token=candidate_asset_id,
+                    max_bytes=limits.max_bytes,
                 )
                 staged_path = staged.path
                 claim_task = asyncio.create_task(
                     self._claim_received(
                         user_id=str(user_id),
                         candidate_asset_id=candidate_asset_id,
+                        monthly_limit=limits.max_per_month,
                         sha256=staged.sha256,
                         size_bytes=staged.size_bytes,
                         format_name=format_name,
@@ -921,6 +922,11 @@ class ContentUploadModule:
                             after_current=True,
                         )
                     raise
+            except ContentUploadModuleError:
+                # Explicitly refused before commit: the claim never took ownership.
+                if staged_path is not None:
+                    await self._delete_intake(staged_path)
+                raise
             except ContentUploadTooLargeError as exc:
                 raise ContentUploadModuleError(
                     code="content_upload.too_large",
@@ -1024,6 +1030,9 @@ class ContentUploadModule:
                 status_code=415,
                 safe_message="Choose a supported audiobook file.",
             )
+        limits = intake_limits(
+            self._config, self._policies, str(user_id), request.content_kind
+        )
         if request.content_kind == "comic" and self._files is None:
             raise ContentUploadModuleError(
                 code="content_upload.disabled",
@@ -1068,16 +1077,11 @@ class ContentUploadModule:
                 status_code=422,
                 safe_message="The selected audiobook is empty.",
             )
-        maximum = (
-            min(self._config.COMIC_ARCHIVE_MAX_BYTES, 2 * 1024**3)
-            if request.content_kind == "comic"
-            else self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES
-        )
-        if total_size > maximum:
+        if total_size > limits.max_bytes:
             raise ContentUploadModuleError(
                 code="content_upload.too_large",
                 status_code=413,
-                safe_message="The audiobook is too large.",
+                safe_message="The content package is too large.",
             )
         if request.input_kind in {"file", "zip"} and len(normalized_files) != 1:
             raise ContentUploadModuleError(
@@ -1122,11 +1126,14 @@ class ContentUploadModule:
         )
         async with self._admission.reserve(str(user_id)):
             try:
+                if limits.max_per_month is not None:
+                    await self._expire_overdue_sessions(user_id=str(user_id))
                 await self._reserve_session(session_id, total_size)
                 task = asyncio.create_task(
                     self._initialize_received_session(
                         session_id=session_id,
                         file_ids=file_ids,
+                        limits=limits,
                         normalized_files=normalized_files,
                         user_id=str(user_id),
                         content_kind=request.content_kind,
@@ -1181,6 +1188,7 @@ class ContentUploadModule:
         *,
         session_id,
         file_ids,
+        limits: IntakeLimits,
         normalized_files,
         user_id,
         content_kind,
@@ -1199,10 +1207,22 @@ class ContentUploadModule:
             await _run_blocking_to_completion(
                 self._store.initialize_session, session_id=session_id, file_ids=file_ids
             )
-            async with open_async_session(self._session_factory) as db:
+            async with self._write_session() as db:
+                month = await reserve_month(
+                    db, user_id, content_kind, limits.max_per_month
+                )
                 db.add(
                     ContentUploadSession(
                         id=session_id,
+                        quota_month=month,
+                        quota_max_bytes=limits.max_bytes
+                        if content_kind == "audiobook"
+                        and (
+                            month is not None
+                            or limits.max_bytes
+                            < self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES
+                        )
+                        else None,
                         user_id=user_id,
                         content_kind=content_kind,
                         input_kind=input_kind,
@@ -2493,6 +2513,11 @@ class ContentUploadModule:
                 if upload_session is None or upload_session.status != "finalizing":
                     return
                 session_user_id = str(upload_session.user_id)
+                max_bytes = min(
+                    self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+                    upload_session.quota_max_bytes
+                    or self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+                )
                 input_kind = str(upload_session.input_kind)
                 original_name = str(upload_session.original_name)
                 session_files = tuple(
@@ -2557,7 +2582,7 @@ class ContentUploadModule:
                     str(session_id), received_size, received_size
                 )
                 work_dir, result = await self._prepare_managed_audiobook(
-                    files, input_kind, workspace_scope
+                    files, input_kind, workspace_scope, max_bytes
                 )
             else:
                 await _run_blocking_to_completion(
@@ -2573,7 +2598,7 @@ class ContentUploadModule:
                     input_kind,
                     original_name,
                     work_dir,
-                    self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+                    max_bytes,
                 )
             log_event(
                 logger,
@@ -2771,7 +2796,7 @@ class ContentUploadModule:
                 finally:
                     await publication_scope.aclose()
 
-    async def _prepare_managed_audiobook(self, inputs, input_kind, scope):
+    async def _prepare_managed_audiobook(self, inputs, input_kind, scope, max_bytes):
         files = self._files
         assert files is not None
         if files.workspaces is None:
@@ -2783,7 +2808,7 @@ class ContentUploadModule:
                 audiobook_preparation_size,
                 inputs,
                 input_kind,
-                self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+                max_bytes,
                 timeout_seconds=_VALIDATION_TIMEOUT_SECONDS,
                 max_rss_bytes=_AUDIOBOOK_VALIDATION_MAX_RSS_BYTES,
                 workspace=probe,
@@ -2804,7 +2829,7 @@ class ContentUploadModule:
             input_kind,
             "Audiobook",
             workspace.root,
-            self._config.CONTENT_AUDIOBOOK_UPLOAD_MAX_BYTES,
+            max_bytes,
             **kwargs,
         )
         return workspace.root, result
@@ -3216,6 +3241,13 @@ class ContentUploadModule:
                     # new inclusion after its earlier intent was consumed/removed.
                     if fresh_intake:
                         now = utc_now()
+                        # Move the hold, don't take another one. A second session
+                        # for a pending package joins the same canonical claim.
+                        if (
+                            not claim.inclusion_pending
+                            or claim.quota_pending_month is None
+                        ):
+                            claim.quota_pending_month = upload_session.quota_month
                         claim.inclusion_pending = asset.status != "failed"
                         claim.updated_at = now
                         upload_session.claim_id = claim.id
@@ -3569,6 +3601,7 @@ class ContentUploadModule:
         *,
         user_id: str,
         candidate_asset_id: str,
+        monthly_limit: int | None = None,
         sha256: str,
         size_bytes: int,
         format_name: str,
@@ -3629,6 +3662,14 @@ class ContentUploadModule:
                         )
                         db.add(claim)
                         await db.flush()
+                    claim.quota_pending_month = await reserve_month(
+                        db,
+                        user_id,
+                        "reading",
+                        monthly_limit,
+                        claim=claim,
+                        item_id=item.id if item is not None else None,
+                    )
                     claim.inclusion_pending = True
                     claim.updated_at = utc_now()
                     retry_existing = not created_asset and (
@@ -4548,7 +4589,7 @@ class ContentUploadModule:
                 .where(
                     ContentUploadClaim.asset_id == asset_id,
                 )
-                .values(inclusion_pending=False)
+                .values(inclusion_pending=False, quota_pending_month=None)
             )
             asset.status = "removing"
             asset.error_code = None
@@ -4708,7 +4749,7 @@ class ContentUploadModule:
                 .where(
                     ContentUploadClaim.asset_id == asset_id,
                 )
-                .values(inclusion_pending=False)
+                .values(inclusion_pending=False, quota_pending_month=None)
             )
             asset.status = "failed"
             asset.storage_rel_path = None
@@ -4967,6 +5008,7 @@ def build_content_upload_module(
     *,
     config: Settings = settings,
     managed_files: ManagedFiles | None = None,
+    policies: Policies | None = None,
 ) -> ContentUploadModule:
     """Construct once in the App runtime's worker, never per HTTP request."""
     from app.services.content.core.resource_paths import ContentResourcePaths
@@ -4977,5 +5019,6 @@ def build_content_upload_module(
             ContentResourcePaths.from_root(config.content_root)
         ),
         config=config,
+        policies=policies,
         managed_files=managed_files,
     )

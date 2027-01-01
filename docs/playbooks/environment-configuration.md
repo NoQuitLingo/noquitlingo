@@ -141,8 +141,8 @@ pnpm --filter @noquitlingo/mobile test:jest --runTestsByPath src/components/auth
 With `POLICY_PLUGIN_PATH` and `POLICY_REQUIRED_OPERATIONS` unset, registration
 uses the built-in signup checks and Wordbook imports use the configured public
 limits (`WORD_BOOK_MAX_BOOKS_PER_USER`, `WORD_BOOK_MAX_ENTRIES_PER_BOOK`,
-`WORD_BOOK_MAX_ENTRIES_PER_USER`). Neither feature needs a plugin, extra tables,
-or a network service.
+`WORD_BOOK_MAX_ENTRIES_PER_USER`). Content uploads retain the existing server
+limits without a monthly cap. No plugin or external policy service is required.
 
 `POLICY_PLUGIN_PATH` must name an absolute, trusted Python file. Mount its
 operator-owned directory read-only in **every** serving slot; do not put code,
@@ -158,10 +158,18 @@ normalized email domain. Never commit or roll back in the plugin. Wordbook
 and learning language. The service still locks, counts and deduplicates; file
 and entry-size safeguards are not allowances.
 
+The optional `uploads` operation resolves synchronous
+`upload_limits(*, actor_id, content_kind)` from local policy state. Return
+`UploadLimits(max_per_month=..., max_bytes=...)`: omit either restriction with
+`None`, use zero monthly slots to disable new intake, and express positive
+sizes in bytes. The [upload service](content-upload.md#configuration) owns
+admission, duplicate handling, recovery and successful-inclusion accounting.
+
 A missing override keeps its public default. A broken override fails its operation
-with 503; a configured file that cannot load blocks both protected writes, not
-returning sign-ins. For managed workers, list mandatory overrides in
-`POLICY_REQUIRED_OPERATIONS` (comma-separated `registration`, `wordbook`). Unknown,
+with 503; a configured file that cannot load blocks protected writes, not
+returning sign-ins or existing library reads. For managed workers, list mandatory
+overrides in `POLICY_REQUIRED_OPERATIONS` (comma-separated `registration`,
+`wordbook`, `uploads`). Unknown,
 missing or invalid required overrides prevent startup. Keep storage setup
 and access grants separate from worker startup and public Alembic revisions.
 
