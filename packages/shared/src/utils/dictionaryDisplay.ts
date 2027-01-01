@@ -182,6 +182,7 @@ const ECDICT_SPACE_ONLY_POS_PREFIXES = new Set(["n", "v", "vi", "vt"]);
 
 const isEcdictEntry = (entry: Record<string, any>) =>
   entry.source_id === "free_ecdict" ||
+  entry.source_id === "free_ecdict_zh" ||
   asRecord(entry.metadata).source === "ecdict";
 
 const parseEcdictPosPrefixedDefinition = (text?: string) => {
@@ -621,6 +622,64 @@ const toDisplayInflections = (forms: unknown): DictionaryDisplayInflection[] =>
     })
     .filter((form) => Boolean(form.form));
 
+const irregularPluralLemmas = new Map([
+  ["men", "man"],
+  ["women", "woman"],
+  ["feet", "foot"],
+  ["teeth", "tooth"],
+  ["oxen", "ox"],
+  ["mice", "mouse"],
+  ["geese", "goose"],
+]);
+
+// Previously shipped ECDICT packages expose raw exchange relations as words
+// and sometimes append another "s" to a plural. Keep cached entries usable.
+function displayInflections(entry: Record<string, any>) {
+  const forms = entry.inflections;
+  if (typeof forms === "string") return forms;
+  const source = Array.isArray(forms) ? forms : entry.forms;
+  if (!isEcdictEntry(entry)) {
+    return Array.isArray(forms) ? forms : toDisplayInflections(source);
+  }
+  const items = toDisplayInflections(source);
+  const headword =
+    nonEmptyString(entry.headword) || nonEmptyString(entry.word) || "";
+  const word = headword.toLowerCase();
+  // Relation 's' alone isn't reliable (e.g. stamen → stamens). Require a
+  // known lemma pair for irregulars, and leave capitalized acronyms alone.
+  const lemma = word.endsWith("children")
+    ? word.slice(0, -3)
+    : irregularPluralLemmas.get(word);
+  const rejectExtraS =
+    /[a-z]s$/.test(headword) ||
+    (lemma &&
+      items.some(
+        (item) => item.label === "lemma" && item.form?.toLowerCase() === lemma,
+      ));
+  const coded = (label?: string) =>
+    label === "b" || label === "f" || label === "z";
+  return items
+    .filter((item) => {
+      if (item.label === "exchange relation") return false;
+      if (
+        rejectExtraS &&
+        item.label === "plural" &&
+        item.form?.toLowerCase() === word + "s"
+      )
+        return false;
+      // Some raw codes duplicate a named form. Others are the only spelling.
+      return (
+        !coded(item.label) ||
+        !items.some((other) => other.form === item.form && !coded(other.label))
+      );
+    })
+    .map((item) => ({
+      ...item,
+      label: coded(item.label) ? undefined : item.label,
+      tags: item.tags.filter((tag) => !/^[pdi3srt01bfz]$/.test(tag)),
+    }));
+}
+
 const toTopLevelAudio = (
   entry: Record<string, any>,
 ): DictionaryDisplayAudio[] => {
@@ -721,10 +780,7 @@ export const toDictionaryDisplayEntry = (
     audio,
     frequency:
       typeof entry.frequency === "number" ? entry.frequency : undefined,
-    inflections:
-      Array.isArray(entry.inflections) || typeof entry.inflections === "string"
-        ? entry.inflections
-        : toDisplayInflections(entry.forms),
+    inflections: displayInflections(entry),
     senses,
     definitions,
     translations,

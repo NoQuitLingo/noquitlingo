@@ -71,14 +71,30 @@ export default function AudiobookNowPlayingScreen() {
   const { collapseAdjustmentControl } = adjustment;
   const ownsRoute = Boolean(bookId && playback.activeBookId === bookId);
 
+  const insecureAudio = playback.errorCode === "insecure_audio_source";
+
   useEffect(() => {
-    if (playback.errorCode !== "next_chapter_offline") return;
-    showNativeNotice({
-      message: t("content:audiobook.nextChapterOfflineNotice"),
-      tone: "warning",
-      dedupeKey: "audiobook-next-chapter-offline",
-    });
-  }, [playback.errorCode, t]);
+    if (!ownsRoute) return;
+    if (insecureAudio) {
+      showNativeNotice({
+        message: t("content:audiobook.insecureAudioNotice"),
+        tone: "warning",
+        dedupeKey: "audiobook-insecure-audio",
+      });
+    } else if (playback.errorCode === "next_chapter_offline") {
+      showNativeNotice({
+        message: t("content:audiobook.nextChapterOfflineNotice"),
+        tone: "warning",
+        dedupeKey: "audiobook-next-chapter-offline",
+      });
+    }
+  }, [
+    insecureAudio,
+    ownsRoute,
+    playback.currentTrackId,
+    playback.errorCode,
+    t,
+  ]);
 
   const openLibrary = useCallback(() => {
     router.replace(mobileRoutes.audiobookLibrary() as never);
@@ -224,11 +240,13 @@ export default function AudiobookNowPlayingScreen() {
     );
   }
 
-  const playbackStatus = playback.errorCode
-    ? t("podcast:player.playbackInterruptedTitle")
-    : playback.isAudioBuffering
-      ? t("podcast:player.status.loading")
-      : null;
+  const playbackStatus = insecureAudio
+    ? t("content:audiobook.insecureAudio")
+    : playback.errorCode
+      ? t("podcast:player.playbackInterruptedTitle")
+      : playback.isAudioBuffering
+        ? t("podcast:player.status.loading")
+        : null;
 
   return (
     <NowPlayingLayout
@@ -295,6 +313,7 @@ export default function AudiobookNowPlayingScreen() {
         >
           <PlaybackSeekBar
             accessibilityLabel={t("content:audiobook.seek")}
+            disabled={insecureAudio}
             durationMillis={playback.audioDurationMillis}
             onSeek={seek}
             positionMillis={playback.audioPositionMillis}
@@ -304,6 +323,7 @@ export default function AudiobookNowPlayingScreen() {
         </NowPlayingTimeline>
       }
       transport={{
+        seekDisabled: insecureAudio,
         back: {
           label: t("content:audiobook.skipBack"),
           onPress: () => seek(playback.audioPositionMillis - 10_000),
@@ -313,16 +333,19 @@ export default function AudiobookNowPlayingScreen() {
             isPlaying={playback.isAudioPlaying}
             isBuffering={playback.isAudioBuffering}
             disabled={
-              !playback.isAudioReady &&
-              !playback.isAudioBuffering &&
-              !playback.errorCode
+              insecureAudio ||
+              (!playback.isAudioReady &&
+                !playback.isAudioBuffering &&
+                !playback.errorCode)
             }
             label={t(
-              playback.errorCode
-                ? "content:audiobook.tryAudioAgain"
-                : playback.isAudioPlaying || playback.isAudioBuffering
-                  ? "content:audiobook.pauseAudiobook"
-                  : "content:audiobook.playAudiobook",
+              insecureAudio
+                ? "content:audiobook.insecureAudio"
+                : playback.errorCode
+                  ? "content:audiobook.tryAudioAgain"
+                  : playback.isAudioPlaying || playback.isAudioBuffering
+                    ? "content:audiobook.pauseAudiobook"
+                    : "content:audiobook.playAudiobook",
             )}
             onPress={togglePlayback}
           />

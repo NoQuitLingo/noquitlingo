@@ -456,6 +456,34 @@ describe("mobile player durable content and live playback", () => {
     expect(model.playbackSessionKey).not.toBe(audioSession);
   });
 
+  it("does not fall back to track zero or start HTTP audio in intensive listening", async () => {
+    sourceType = "audiobook";
+    const bookId = "rss-fixture";
+    const trackId = "unsupported-track";
+    mocks.rssBook.mockResolvedValue({
+      id: bookId,
+      title: "RSS",
+      chapters: [
+        { track_index: 2, track_id: trackId, availability: "available" },
+      ],
+    });
+    mocks.statusRequest.mockResolvedValue(
+      Response.json({ track_id: trackId, status: "missing", segments: [] }),
+    );
+    mocks.rssTrackPlayback.mockResolvedValue({
+      audio_url: "http://publisher.test/chapter.mp3",
+    });
+    await mount(2, bookId);
+    expect(model).toMatchObject({
+      insecureAudio: true,
+      playbackUrl: null,
+      playbackAccessPending: false,
+      loading: false,
+      audiobookTrackId: trackId,
+    });
+    expect(model.restrictionError).toBeTruthy();
+  });
+
   it.each(["missing", "unavailable", "different revision"])(
     "plays the exact retained RSS chapter when the remote transcript is %s",
     async (status) => {
@@ -488,7 +516,7 @@ describe("mobile player durable content and live playback", () => {
             { track_index: 2, track_id: trackId, availability: "available" },
           ],
         });
-        mocks.request.mockResolvedValue(
+        mocks.statusRequest.mockResolvedValue(
           Response.json(
             status === "missing"
               ? { track_id: trackId, status: "missing", segments: [] }

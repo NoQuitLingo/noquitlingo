@@ -421,12 +421,13 @@ describe("PlayerBar podcast loading state under Jest", () => {
     expect(arc().props.opacity).toBe(0);
   });
 
-  it("uses audiobook track timing rather than podcast timing", () => {
+  function withAudiobookBar(errorCode: string | null, check: () => void) {
     const snapshot = {
       ...audiobookPlaybackService.getSnapshot(),
       activeBookId: "book-a",
       currentTrackId: "track-a",
       currentTrackTitle: "Chapter one",
+      errorCode,
       audioPositionMillis: 75_000,
       audioDurationMillis: 100_000,
     };
@@ -440,8 +441,26 @@ describe("PlayerBar podcast loading state under Jest", () => {
         ownerId: "audiobook-normal",
         generation: 1,
       });
+    const book = jest
+      .spyOn(audiobookPlaybackService, "getActiveBook")
+      .mockReturnValue({
+        id: "book-a",
+        title: "Book",
+        chapters: [],
+        source_kind: "rss",
+      });
     try {
       render(<PlayerBar />);
+      check();
+    } finally {
+      book.mockRestore();
+      ownerSpy.mockRestore();
+      snapshotSpy.mockRestore();
+    }
+  }
+
+  it("uses audiobook track timing rather than podcast timing", () => {
+    withAudiobookBar(null, () => {
       expect(screen.getByLabelText("Chapters")).toBeOnTheScreen();
       expect(
         screen.getByTestId("mini-player-background", {
@@ -453,10 +472,14 @@ describe("PlayerBar podcast loading state under Jest", () => {
           includeHiddenElements: true,
         }).props.strokeDashoffset,
       ).toBeCloseTo(2 * Math.PI * 20 * 0.25);
-    } finally {
-      ownerSpy.mockRestore();
-      snapshotSpy.mockRestore();
-    }
+    });
+  });
+
+  it("shows the HTTPS requirement instead of retrying a blocked audiobook", () => {
+    withAudiobookBar("insecure_audio_source", () => {
+      expect(screen.getByText(/HTTPS audio required/)).toBeOnTheScreen();
+      expect(screen.queryByLabelText("Try audio again")).toBeNull();
+    });
   });
 
   it("pauses instead of resuming when tapped while buffering", () => {

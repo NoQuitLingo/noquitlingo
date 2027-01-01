@@ -145,6 +145,25 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+it("explains HTTP refusal instead of offering an ineffective retry", () => {
+  mocks.playback.mockReturnValue({
+    ...mocks.playback(),
+    isReady: false,
+    errorCode: "insecure_audio_source",
+  });
+  render(<Surfaces />);
+  expect(screen.getAllByText("HTTPS audio required").length).toBeGreaterThan(0);
+  expect(screen.queryByRole("button", { name: "Try audio again" })).toBeNull();
+  const controls = within(
+    screen.getByTestId("desktop-podcast-playback-controls"),
+  );
+  expect(
+    controls
+      .getByRole("button", { name: "HTTPS audio required" })
+      .hasAttribute("disabled"),
+  ).toBe(true);
+});
+
 it("tries the next chapter instead of retrying the finished chapter", () => {
   const playNext = vi.fn();
   const retry = vi.fn();

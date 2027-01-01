@@ -544,12 +544,20 @@ export function useUnifiedPlayerContent({
     openedPodcast?.key === podcastEntry &&
     openedPodcast.streaming &&
     Boolean(playbackQuery.data?.audio_url);
+  // A missing URL would otherwise fall back to the book's first track. Keep
+  // timed text available, but never hand an HTTP enclosure to either player.
+  const insecureAudio = Boolean(
+    isRssAudiobook &&
+    !retainedAudioUrl &&
+    /^http:/i.test(playbackQuery.data?.audio_url?.trimStart() ?? ""),
+  );
   const playbackUrl = useMemo(() => {
     if (
       !normalizedSourceType ||
       !contentId ||
       (!scope && !offlineChapter) ||
       !coreData ||
+      insecureAudio ||
       playbackDenied ||
       (normalizedSourceType === "audiobook" &&
         ((!retainedAudioUrl && !playbackQuery.data) ||
@@ -578,6 +586,7 @@ export function useUnifiedPlayerContent({
     normalizedSourceType,
     podcastScopeKey,
     retainedAudioUrl,
+    insecureAudio,
     playbackQuery.data?.audio_url,
     audiobookProgressQuery.isLoading,
   ]);
@@ -783,8 +792,10 @@ export function useUnifiedPlayerContent({
         : isRssAudiobook
           ? (rssBookQuery.error ?? rssTranscriptQuery.error)
           : coreQuery.error,
-    restrictionError:
-      coreData && playbackQuery.error && !playbackUrl
+    insecureAudio,
+    restrictionError: insecureAudio
+      ? message("content:audiobook.insecureAudioNotice")
+      : coreData && playbackQuery.error && !playbackUrl
         ? message("player:errors.audioUnavailableTitle")
         : null,
     refreshError:

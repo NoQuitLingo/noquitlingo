@@ -361,6 +361,42 @@ describe("retained RSS Intensive playback", () => {
     mocks.getAudiobookOfflinePlaybackUrl.mockResolvedValue(download.storageRef);
   });
 
+  it("keeps timed text but never publishes an HTTP enclosure to Intensive", async () => {
+    mocks.listAudiobookDownloads.mockResolvedValue([]);
+    mocks.getRssBookDetails.mockResolvedValue({
+      title: "RSS",
+      chapters: [
+        {
+          track_id: "track-three",
+          track_index: 2,
+          media_revision: "recording-v1",
+        },
+      ],
+    });
+    const media = deferred<unknown>();
+    mocks.getRssTrackMediaAccess.mockReturnValue(media.promise);
+    mocks.getRssTrackTranscript.mockResolvedValue({
+      status: "ready",
+      source_revision: "recording-v1",
+      transcript_revision: "text-v1",
+      segments: [{ start_time: 0, end_time: 1, text: "Timed text." }],
+    });
+    const { result } = renderHook(() => useUnifiedPlayerBundle(rssOptions));
+    await waitFor(() =>
+      expect(result.current.audiobookTranscriptReady).toBe(true),
+    );
+    await act(async () =>
+      media.resolve({
+        source_revision: "recording-v1",
+        audio_url: "http://publisher.test/track.mp3",
+      }),
+    );
+    expect(result.current.audioUrl).toBe("");
+    expect(result.current.restrictionError).toContain("HTTPS");
+    expect(result.current.retryable).toBe(false);
+    expect(result.current.bundle?.blocks[0].text).toBe("Timed text.");
+  });
+
   it("resolves the admitted file but does not admit Intensive without a transcript", async () => {
     const details = deferred<unknown>();
     mocks.getRssBookDetails.mockReturnValue(details.promise);

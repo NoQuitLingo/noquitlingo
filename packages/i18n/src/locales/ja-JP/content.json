@@ -406,6 +406,8 @@
     "increaseSpeed": "再生速度を上げる",
     "nextChapterOffline": "次の章はダウンロードされていません。再接続するか、ダウンロード済みの章を選択してください。",
     "nextChapterOfflineNotice": "次の章は現在再生できません。",
+    "insecureAudio": "HTTPS の音声が必要です",
+    "insecureAudioNotice": "この音声は安全でない HTTP 接続を使用しています。HTTPS を使用する章かオーディオブックを選んでください。",
     "notDownloaded": "未ダウンロード",
     "playbackSpeed": "再生速度",
     "preparingDownload": "ダウンロードを準備中…",

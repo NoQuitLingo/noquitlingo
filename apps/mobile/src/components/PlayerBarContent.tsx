@@ -354,8 +354,10 @@ export default function PlayerBarContent() {
   const hasPlaybackError = audiobookId
     ? Boolean(audiobookPlayback.errorCode)
     : Boolean(podcastError);
+  const insecureAudio =
+    audiobookId && audiobookPlayback.errorCode === "insecure_audio_source";
   const canRetry = audiobookId
-    ? Boolean(audiobookPlaybackService.getActiveBook())
+    ? !insecureAudio && Boolean(audiobookPlaybackService.getActiveBook())
     : (podcastError?.recoverable ?? false);
   const status = getPlaybackStatus({
     hasPlaybackError,
@@ -511,9 +513,12 @@ export default function PlayerBarContent() {
           audiobookId ? t("content:audiobook.tryAudioAgain") : undefined
         }
         errorLabel={
-          audiobookId && audiobookPlayback.errorCode === "next_chapter_offline"
-            ? t("content:audiobook.nextChapterOffline")
-            : undefined
+          insecureAudio
+            ? t("content:audiobook.insecureAudio")
+            : audiobookId &&
+                audiobookPlayback.errorCode === "next_chapter_offline"
+              ? t("content:audiobook.nextChapterOffline")
+              : undefined
         }
         listLabel={audiobookId ? t("content:audiobook.chapters") : undefined}
         closeLabel={audiobookId ? t("common:actions.close") : undefined}

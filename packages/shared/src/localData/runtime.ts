@@ -847,6 +847,10 @@ export async function readLocalResource<T>(
       throw error;
     saved = { complete: false };
   }
+  // A local read can finish after navigation or after a new scope is bound.
+  // Never start synchronization for that resource under a replacement owner.
+  if (context.signal.aborted || options.signal?.aborted)
+    throw new LocalDataError("retired");
   if (!options.localOnly) {
     const refresh = runtime.synchronize(resource, options.refresh);
     if (saved.data === undefined || options.refresh) await refresh;

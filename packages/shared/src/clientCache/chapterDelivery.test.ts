@@ -999,6 +999,61 @@ describe("stream bounds, integrity and retirement", () => {
     },
   );
 
+  it("accepts one Android startup flush per response without losing bytes or integrity", async () => {
+    const h = harness();
+    h.delivery.allowEmptyInitialChunk = true;
+    const framed = (value: Uint8Array, headers: Record<string, string>) =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new Uint8Array(0));
+            controller.enqueue(value);
+            controller.close();
+          },
+        }),
+        { headers: { ...headers, "Content-Length": String(value.length) } },
+      );
+    h.request.mockResolvedValueOnce(
+      framed(bytes(descriptor()), {
+        "Content-Type": MIME,
+        "Cache-Control": "private, no-store",
+      }),
+    );
+    h.edgeRequest.mockResolvedValueOnce(framed(bytes(core()), bodyHeaders()));
+    expect((await h.read()).status).toBe("modified");
+  });
+
+  it.each(["only", "repeated", "after data"])(
+    "still rejects %s empty Android frames",
+    async (kind) => {
+      const h = harness();
+      h.delivery.allowEmptyInitialChunk = true;
+      const value = bytes(core());
+      h.edgeRequest.mockResolvedValueOnce(
+        new Response(
+          new ReadableStream({
+            start(controller) {
+              controller.enqueue(
+                kind === "after data" ? value.slice(0, 1) : new Uint8Array(0),
+              );
+              if (kind !== "only") {
+                controller.enqueue(new Uint8Array(0));
+                controller.enqueue(
+                  kind === "after data" ? value.slice(1) : value,
+                );
+              }
+              controller.close();
+            },
+          }),
+          { headers: bodyHeaders() },
+        ),
+      );
+      await expect(h.read()).rejects.toMatchObject({
+        code: "delivery-terminal",
+      });
+    },
+  );
+
   it.each([
     ["descriptor", "empty"],
     ["descriptor", "non-byte"],

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { message as describeMessage } from "@noquitlingo/i18n";
+import { useI18n } from "@noquitlingo/i18n/react";
 import { getActionFailureFeedback } from "@noquitlingo/shared/feedback";
 import { isInsecurePodcastAudioError } from "@noquitlingo/shared/podcast-media";
 import {
@@ -34,6 +35,7 @@ export function useUnifiedPlayerBundle({
   desktopLocal = false,
   recoverPodcastAudioSeparately = false,
 }: UseUnifiedPlayerBundleParams) {
+  const { t } = useI18n();
   const [reloadVersion, setReloadVersion] = useState(0);
   const [audioRetryVersion, setAudioRetryVersion] = useState(0);
   const liveAudio = usePodcastPlaybackSource({
@@ -228,7 +230,11 @@ export function useUnifiedPlayerBundle({
         : null,
     [failure, failureMessage],
   );
-  const retryable = !isInsecurePodcastAudioError(failure);
+  const restriction = core.insecureAudio
+    ? t("content:audiobook.insecureAudioNotice")
+    : feedback;
+  const retryable =
+    !core.insecureAudio && !isInsecurePodcastAudioError(failure);
   const retry = useCallback(() => {
     if (!retryable) return;
     // Subtitle/content retries must not rebuild healthy playback or its resume.
@@ -243,14 +249,15 @@ export function useUnifiedPlayerBundle({
     checkingPrivatePodcast: core.checkingPrivatePodcast,
     loading: core.loading,
     retryable,
-    error: !bundle || hasUnusableAudiobookBundle ? feedback : null,
-    refreshError: bundle && !hasUnusableAudiobookBundle ? feedback : null,
+    error: !bundle || hasUnusableAudiobookBundle ? restriction : null,
+    refreshError: bundle && !hasUnusableAudiobookBundle ? restriction : null,
     restrictionError:
       bundle &&
-      ((liveAudio.error && !transientAudioFailure && !liveAudio.result) ||
+      (core.insecureAudio ||
+        (liveAudio.error && !transientAudioFailure && !liveAudio.result) ||
         core.audioError ||
         currentProgressError)
-        ? feedback
+        ? restriction
         : null,
     audioRecoveryMessage,
     retryPodcastAudio,

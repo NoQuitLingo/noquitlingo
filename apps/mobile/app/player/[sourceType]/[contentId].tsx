@@ -705,6 +705,7 @@ export default function UnifiedPlayerRoute() {
     loading,
     error,
     restrictionError,
+    insecureAudio,
     retry: retryContentLoad,
     title,
     trackMetadata,
@@ -3242,8 +3243,9 @@ export default function UnifiedPlayerRoute() {
     playbackAccessPending,
     hasPlaybackUrl,
   });
-  const audioFallbackMessage =
-    audioFallbackState === "load_failed"
+  const audioFallbackMessage = insecureAudio
+    ? null
+    : audioFallbackState === "load_failed"
       ? t("player:status.audioLoadFailed")
       : audioFallbackState === "missing" && !restrictionError
         ? t("player:status.audioMissing")
@@ -3507,11 +3509,13 @@ export default function UnifiedPlayerRoute() {
           >
             {formatMessage(restrictionError)}
           </Text>
-          <RetryIconButton
-            accessibilityLabel={t("player:actions.reloadPlayerContent")}
-            busy={contentRetrying}
-            onPress={() => void retryUnavailableContent()}
-          />
+          {!insecureAudio && (
+            <RetryIconButton
+              accessibilityLabel={t("player:actions.reloadPlayerContent")}
+              busy={contentRetrying}
+              onPress={() => void retryUnavailableContent()}
+            />
+          )}
         </View>
       ) : null}
       <View
@@ -3637,9 +3641,11 @@ export default function UnifiedPlayerRoute() {
                 <Text className="text-text-primary font-semibold">
                   {t("player:status.noTranscriptSegments")}
                 </Text>
-                <Text className="text-text-muted text-sm text-center mt-2">
-                  {t("player:status.audioStillAvailable")}
-                </Text>
+                {hasPlaybackUrl && (
+                  <Text className="text-text-muted text-sm text-center mt-2">
+                    {t("player:status.audioStillAvailable")}
+                  </Text>
+                )}
                 {normalizedSourceType === "audiobook" ? (
                   <TouchableOpacity
                     accessibilityRole="button"

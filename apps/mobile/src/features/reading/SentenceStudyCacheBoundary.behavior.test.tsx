@@ -18,7 +18,9 @@ import {
   vi,
   type Mock,
 } from "vitest";
-import { authService, publishApiMutation } from "@noquitlingo/api";
+import { apiGet, authService, publishApiMutation } from "@noquitlingo/api";
+import { createHookLocalDataFixture } from "../../../../../packages/shared/src/hooks/testing/localDataFixture";
+import { registerLearning } from "../../../../../packages/shared/src/localData/features/learning";
 import {
   createClientReadQueryClient,
   createReadingProgressBinding,
@@ -261,7 +263,8 @@ beforeEach(() => {
   fixture.resolve.mockImplementation(async (value) => ({
     ...value,
     requested_source_id: value.source_id,
-    total: 100,
+    total: 3,
+    document_revision: revision,
     content_version: revision,
     progress_version: "b".repeat(64),
     progress: {
@@ -306,10 +309,58 @@ afterEach(async () => {
   focusManager.setFocused(undefined);
 });
 describe("Mobile Sentence Study cache with real read model and study owner", () => {
+  it("immediately retries failed local study preparation without losing the saved position", async () => {
+    const local = await createHookLocalDataFixture(fixture.cache);
+    // This scenario owns foreground reads, not scheduled background recipes.
+    vi.spyOn(local.runtime, "registerRecipe").mockReturnValue(() => {});
+    const unregister = registerLearning(local.runtime);
+    const prepare = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("temporary preparation failure"))
+      .mockResolvedValue({
+        protocol_version: 3,
+        domain: "study",
+        learning_language: "en",
+        target: id,
+        content_revision: revision,
+        basis: `sha256:${"b".repeat(64)}`,
+        data: {
+          source_type: "epub",
+          sentence_total: 3,
+          progress: { ...progress(), current_index: 2 },
+        },
+      });
+    const get = vi.mocked(apiGet);
+    const previous = get.getMockImplementation();
+    get.mockImplementation(async (path) => {
+      if (path.startsWith("/api/learning/local/prepare/study/"))
+        return prepare();
+      return previous!(path);
+    });
+    try {
+      await mount();
+      const retry = await screen.findByLabelText("Try loading book again");
+      expect(prepare).toHaveBeenCalledOnce();
+      await fireEvent.press(retry);
+      await screen.findByTestId("interactive-study");
+      expect(prepare).toHaveBeenCalledTimes(2);
+      expect(coreRequest).toHaveBeenCalledOnce();
+      expect(study.currentIndex).toBe(1);
+      expect(study.progress.studied_count).toBe(1);
+      expect(fixture.record).not.toHaveBeenCalled();
+    } finally {
+      await cleanupAsync();
+      get.mockImplementation(previous!);
+      unregister();
+      local.dispose();
+    }
+  });
+
   it("keeps completion separate from a failed summary and retries without resending saved answers", async () => {
     fixture.highlights.mockRejectedValueOnce({ status: 503 });
     await mount();
-    await waitFor(() => expect(study?.view).toBe("STUDYING"));
+    await screen.findByTestId("interactive-study");
+    expect(study.view).toBe("STUDYING");
     await act(async () => {
       expect(await study.handleClear()).toBe(true);
     });

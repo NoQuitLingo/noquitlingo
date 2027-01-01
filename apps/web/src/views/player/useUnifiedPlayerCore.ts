@@ -225,6 +225,7 @@ export function useUnifiedPlayerCore(options: {
     identity: string;
     bundle?: ContentBundle;
     usesRetainedAudio?: boolean;
+    insecureAudio?: boolean;
     checkingTranscript?: boolean;
     error?: unknown;
   }>();
@@ -346,6 +347,7 @@ export function useUnifiedPlayerCore(options: {
         if (!chapter) throw INVALID_LINK;
         const sourceRevision = chapter.media_revision;
         let audioUrl = localAudioUrl ?? "";
+        let insecureAudio = false;
         // Saved text does not wait for a new streaming credential. Media access
         // can enrich this same content identity independently when reachable.
         if (!localAudioUrl)
@@ -356,13 +358,17 @@ export function useUnifiedPlayerCore(options: {
             .then((media) => {
               if (!isCurrent() || media.source_revision !== sourceRevision)
                 return;
-              audioUrl = resolveBackendResourceUrl(media.audio_url, {
-                accessTokenFallback: "never",
-              });
+              insecureAudio = /^http:/i.test(media.audio_url.trimStart());
+              audioUrl = insecureAudio
+                ? ""
+                : resolveBackendResourceUrl(media.audio_url, {
+                    accessTokenFallback: "never",
+                  });
               setRssState((previous) =>
                 previous?.identity === identity && previous.bundle
                   ? {
                       ...previous,
+                      insecureAudio,
                       bundle: { ...previous.bundle, audio_url: audioUrl },
                     }
                   : previous,
@@ -455,6 +461,7 @@ export function useUnifiedPlayerCore(options: {
             setRssState({
               identity,
               bundle: buildBundle(transcript),
+              insecureAudio,
               usesRetainedAudio: Boolean(retained),
             });
           }
@@ -877,6 +884,7 @@ export function useUnifiedPlayerCore(options: {
     bundle: bundle as ContentBundle | undefined,
     isPrivatePodcast,
     checkingPrivatePodcast: privatePodcast.pending,
+    insecureAudio: currentRss?.insecureAudio === true,
     audioError: currentLiveMedia?.error ?? null,
     error: !validLink
       ? INVALID_LINK

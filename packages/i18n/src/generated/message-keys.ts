@@ -703,6 +703,8 @@ export const MESSAGE_KEYS = [
   "content:audiobook.failedToLoad",
   "content:audiobook.generateTranscript",
   "content:audiobook.increaseSpeed",
+  "content:audiobook.insecureAudio",
+  "content:audiobook.insecureAudioNotice",
   "content:audiobook.intensiveListening",
   "content:audiobook.library",
   "content:audiobook.loadFailed",

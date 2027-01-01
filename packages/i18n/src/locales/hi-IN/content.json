@@ -409,6 +409,8 @@
     "increaseSpeed": "चलाने की गति बढ़ाएँ",
     "nextChapterOffline": "अगला अध्याय डाउनलोड नहीं है। फिर से कनेक्ट करें या डाउनलोड किया हुआ अध्याय चुनें।",
     "nextChapterOfflineNotice": "अगला अध्याय अभी नहीं चलाया जा सकता।",
+    "insecureAudio": "ऑडियो के लिए HTTPS ज़रूरी है",
+    "insecureAudioNotice": "यह ऑडियो असुरक्षित HTTP कनेक्शन का इस्तेमाल करता है। कोई ऐसा अध्याय या ऑडियोबुक चुनें जो HTTPS का इस्तेमाल करता हो।",
     "notDownloaded": "डाउनलोड नहीं किया गया",
     "playbackSpeed": "चलाने की गति",
     "preparingDownload": "डाउनलोड तैयार हो रहा है…",

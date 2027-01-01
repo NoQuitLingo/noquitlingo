@@ -406,6 +406,8 @@
     "increaseSpeed": "Tăng tốc độ phát",
     "nextChapterOffline": "Chương tiếp theo chưa được tải xuống. Hãy kết nối lại hoặc chọn một chương đã tải xuống.",
     "nextChapterOfflineNotice": "Hiện chưa phát được chương tiếp theo.",
+    "insecureAudio": "Âm thanh cần có HTTPS",
+    "insecureAudioNotice": "Âm thanh này dùng kết nối HTTP không an toàn. Hãy chọn chương hoặc sách nói dùng HTTPS.",
     "notDownloaded": "Chưa tải xuống",
     "playbackSpeed": "Tốc độ phát",
     "preparingDownload": "Đang chuẩn bị tải xuống…",

@@ -121,6 +121,8 @@ function Snapshot() {
         track: playback.chapter?.track_id,
         chapterTitle: playback.chapter?.title,
         playing: playback.isPlaying,
+        errorCode: playback.errorCode,
+        loading: playback.isLoading,
         position: playback.positionSeconds,
         duration: playback.durationSeconds,
       })}
@@ -339,6 +341,40 @@ describe("AudiobookPlaybackProvider", () => {
       expect(onHandoff).toHaveBeenCalledExactlyOnceWith(true),
     );
     expect(mocks.syncProgress).toHaveBeenCalledOnce();
+  });
+
+  it("refuses an HTTP RSS chapter without playing or resuming a previous source", async () => {
+    render(
+      <AudiobookPlaybackProvider>
+        <Harness />
+      </AudiobookPlaybackProvider>,
+    );
+    const start = screen.getByRole("button", { name: "Start" });
+    fireEvent.click(start);
+    await waitFor(() =>
+      expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce(),
+    );
+    mocks.getTrackMediaAccess.mockResolvedValueOnce({
+      audio_url: "http://publisher.test/unsupported.mp3",
+    });
+    fireEvent.click(start);
+    const audio = screen.getByTestId("app-audiobook-audio");
+    const snapshot = () =>
+      JSON.parse(screen.getByTestId("snapshot").textContent || "{}");
+    await waitFor(() =>
+      expect(snapshot().errorCode).toBe("insecure_audio_source"),
+    );
+    fireEvent.error(audio);
+    fireEvent.waiting(audio);
+    fireEvent.ended(audio);
+    expect(snapshot()).toMatchObject({
+      playing: false,
+      loading: false,
+      track: "track-one",
+      errorCode: "insecure_audio_source",
+    });
+    expect(audio.hasAttribute("src")).toBe(false);
+    expect(HTMLMediaElement.prototype.play).toHaveBeenCalledOnce();
   });
 
   it("keeps the app-lived owner playing after the initiating route unmounts", async () => {

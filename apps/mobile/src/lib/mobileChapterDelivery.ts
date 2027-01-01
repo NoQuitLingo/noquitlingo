@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import { authService } from "@noquitlingo/api";
 import { createMobileStreamingFetch } from "./mobileStreamingRequest";
 import {
@@ -38,6 +39,7 @@ export const mobileReadingRequest: NavigationRequest = (url, init) =>
   request(url, init, true);
 
 export const mobileChapterDelivery: ChapterDeliveryTransport = {
+  allowEmptyInitialChunk: Platform.OS === "android",
   async sha256(bytes) {
     const { CryptoDigestAlgorithm, digest } = await import("expo-crypto");
     // Copy only this byte view, never its potentially larger backing buffer.
