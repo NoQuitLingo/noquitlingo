@@ -971,12 +971,19 @@ describe("LoginPage behavior", () => {
     }
   });
 
-  it.each(["https://official.example", ""])(
-    "resolves the official Desktop choice from the build configuration (%s)",
-    async (officialOrigin) => {
+  it.each([
+    ["development", undefined, "https://api.noquitlingo.net"],
+    ["development", "https://official.example", "https://official.example"],
+    ["development", "", ""],
+    ["production", undefined, ""],
+  ] as const)(
+    "resolves the official Desktop choice in %s with origin %s",
+    async (mode, officialOrigin, expectedOrigin) => {
       window.noQuitLingoDesktop = {} as typeof window.noQuitLingoDesktop;
+      vi.stubEnv("MODE", mode);
+      vi.stubEnv("DEV", mode === "development");
       vi.stubEnv("VITE_NOQUITLINGO_CLOUD_API_ORIGIN", officialOrigin);
-      vi.stubEnv("VITE_OFFICIAL_CLOUD_API_ORIGIN", "");
+      vi.stubEnv("VITE_OFFICIAL_CLOUD_API_ORIGIN", undefined);
       try {
         const user = userEvent.setup();
         renderEmailLogin();
@@ -987,10 +994,10 @@ describe("LoginPage behavior", () => {
         await user.type(screen.getByLabelText("Password"), "Password123");
         await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 
-        if (officialOrigin) {
+        if (expectedOrigin) {
           expect(authMocks.beginLoginAccountAttempt).toHaveBeenCalledWith({
             email: "reader@test.com",
-            backendBaseUrl: officialOrigin,
+            backendBaseUrl: expectedOrigin,
           });
         } else {
           expect(

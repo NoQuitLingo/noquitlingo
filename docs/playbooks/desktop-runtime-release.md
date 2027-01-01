@@ -20,6 +20,13 @@ pnpm --filter @noquitlingo/desktop dist:win nsis --x64 --publish never
 pnpm --filter @noquitlingo/desktop exec node scripts/windows-connected.e2e.mjs
 ```
 
+In `pnpm dev:desktop`, **NoQuitLingo Cloud** defaults to the production API
+(`https://api.noquitlingo.net`) only when neither `VITE_NOQUITLINGO_CLOUD_API_ORIGIN`
+nor its legacy alias `VITE_OFFICIAL_CLOUD_API_ORIGIN` is set. To override it, set
+`VITE_NOQUITLINGO_CLOUD_API_ORIGIN` in `apps/web/.env.development.local` before
+starting Vite. Use an origin without `/api`. Packaged builds still require an
+explicit Cloud origin; saved accounts keep their original servers.
+
 Linux-specific commands:
 
 ```bash
