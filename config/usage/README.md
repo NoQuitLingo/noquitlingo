@@ -164,15 +164,14 @@ bounded before submission and the configured maximum output is sent to the
 provider. Larger multi-call workflows use named `workflows` bounds. For example,
 `library_collections` needs explicitly selected `max_input_units`,
 `max_output_units`, and `max_attempts` sufficient for taxonomy, both assignment
-passes, repairs and empty-content retries. The workflow reserves this whole
-bounded envelope first and cancels unused child reservations. With LLM fallback,
-it conservatively funds `workflows.<name>.max_attempts` slots for **each**
-selected endpoint before submitting anything. `max_attempts_per_operation`
-must cover their sum (twice the workflow bound for two endpoints), and budgets
-must cover both sets of holds. Each lane consumes only its exact allowlisted
-profile; uncertain primary liability is never transferred to a backup. Unused
-slots are canceled on workflow completion. No sample values
-in documentation grant an allowance. Clients send one `Idempotency-Key` per
+passes, repairs and empty-content retries. Before submitting anything, fund
+the entire request plan for **each** selected endpoint. Workflows without a
+per-request plan reserve the configured maximum. `max_attempts_per_operation`
+must cover the sum of the configured attempt ceilings (twice the workflow bound
+for two endpoints), and budgets must cover the planned holds. Each lane consumes
+only its exact allowlisted profile; uncertain primary liability is never
+transferred to a backup. Unused slots are canceled on workflow completion.
+No sample values in documentation grant an allowance. Clients send one `Idempotency-Key` per
 intentional action and retain it across transport retries; replay returns the
 existing operation status without repeating upstream work.
 
@@ -183,16 +182,18 @@ the `features.text_ai` fields for two explicit `text_routes`. The attempt
 limits include headroom for the test fixture. These values are not defaults.
 The example does not enable a feature or set a budget.
 
-Both initial and pending previews use `library_collections`. A preview can
-request a taxonomy and one repair, then make two assignment passes in batches
-of up to 80 items. With two explicit routes, each route needs enough attempts
-for the entire preview. A single endpoint that retries empty responses in
-place also needs room for those retries.
+Both initial and pending previews use `library_collections`. Each selected
+route reserves two taxonomy calls (including one possible repair) plus two
+assignment calls per batch of up to 80 items. Count only the items being
+organized: 1–80 items reserve four calls per route, 81–160 reserve six.
+A pending preview counts only pending items. A single endpoint that retries
+empty responses in place also needs room for those retries.
 
-Input limits apply to the serialized UTF-8 bytes of each call, including
-tools and template allowances. A character count alone does not establish
-that a request fits. The output limit must cover the larger of the taxonomy
-and assignment requests.
+Each call uses the workflow input ceiling and the requested output cap for
+that step. Input limits apply to the serialized UTF-8 bytes of each call,
+including tools and template allowances. A character count alone does not
+establish that a request fits. The output limit must cover the larger of the
+taxonomy and assignment requests. Unused repair and fallback holds are released.
 
 ### Text and media tariffs
 

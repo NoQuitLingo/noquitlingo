@@ -518,7 +518,9 @@ async def test_multi_call_preflight_rejects_before_any_submission(ledger, monkey
         assert all(b.used == b.reserved == 0 for b in money)
 
 
-def configured_fallback(service, monkeypatch, *, attempts=4, workflow=False):
+def configured_fallback(
+    service, monkeypatch, *, attempts=4, workflow=False, budget="0.1"
+):
     import json
     from decimal import Decimal
     from dataclasses import replace
@@ -527,7 +529,7 @@ def configured_fallback(service, monkeypatch, *, attempts=4, workflow=False):
     from app.services.core import llm
     from tests.helpers.usage import fixed_estimate, text_profile, usage_config
 
-    base = usage_config(budget="0.1")
+    base = usage_config(budget=budget)
     backup = fixed_estimate(text_profile())
     backup["id"] = "test_backup"
     backup["binding"].update(
@@ -599,6 +601,126 @@ def configured_fallback(service, monkeypatch, *, attempts=4, workflow=False):
     routed = llm.LLMService()
     monkeypatch.setattr(llm, "llm_service", routed)
     return routed, runtime, create_first, create_other
+
+
+async def test_library_funds_only_pending_batches_before_submission(
+    ledger, monkeypatch
+):
+    from dataclasses import replace
+
+    from app.models.orm import (
+        ContentSource,
+        LibraryCollectionIntent,
+        LibraryEntry,
+        SourceItem,
+        UserLibraryCollection,
+    )
+    from app.models.usage.pricing import UsagePolicy
+    from app.services.content.subscription import (
+        library_collection_intent_service as library,
+    )
+
+    service, sessions, engine = ledger
+    # Both lanes together need $0.2592 for one batch, but $0.36 for two.
+    routed, runtime, first, other = configured_fallback(
+        service, monkeypatch, attempts=20, budget="0.28"
+    )
+    monkeypatch.setattr(library, "llm_service", routed)
+    monkeypatch.setattr(library, "get_usage_runtime", lambda: runtime)
+    policy = service.configuration.policy.model_dump()
+    policy["text_routes"] = ("primary", "fallback")
+    policy["features"]["text_ai"]["workflows"] = {
+        "library_collections": {
+            "max_input_units": 40000,
+            "max_output_units": 12000,
+            "max_attempts": 10,
+        }
+    }
+    service.configuration = replace(
+        service.configuration, policy=UsagePolicy.model_validate(policy)
+    )
+    async with engine.begin() as conn:
+        for model in (
+            ContentSource,
+            SourceItem,
+            LibraryEntry,
+            LibraryCollectionIntent,
+            UserLibraryCollection,
+        ):
+            await conn.run_sync(model.__table__.create)
+    source_id = "builtin:audiobook:local"
+    async with sessions.begin() as db:
+        source = ContentSource(
+            source_id=source_id, source_type="audiobook", title="Audio"
+        )
+        db.add(source)
+        await db.flush()
+        books = [
+            SourceItem(
+                source_db_id=source.id,
+                item_id=str(i),
+                item_type="audiobook_book",
+                title=f"故事 {i}",
+            )
+            for i in range(81)
+        ]
+        db.add_all(books)
+        await db.flush()
+        db.add_all(LibraryEntry(user_id="1", source_item_id=b.id) for b in books)
+        db.add(
+            LibraryCollectionIntent(
+                user_id="1",
+                source_db_id=source.id,
+                source_id=source_id,
+                instruction="Group by genre",
+                inventory_fingerprint="old",
+            )
+        )
+        db.add(
+            UserLibraryCollection(
+                user_id="1",
+                source_db_id=source.id,
+                source_id=source_id,
+                collection_key="stories",
+                title="Stories",
+                origin="intent_llm",
+                match_rules_json={"item_ids": [b.item_id for b in books[:-1]]},
+            )
+        )
+
+    async with owned_usage_scope("1", "full", "full", runtime=runtime):
+        with pytest.raises(ApplicationError) as denied:
+            await library.preview_library_collections(
+                sessions, user_id="1", source_id=source_id, instruction="Group by genre"
+            )
+    assert denied.value.code == "usage.quota_exhausted"
+    first.assert_not_awaited()
+    other.assert_not_awaited()
+
+    def classify(*, tool_choice, **_):
+        name = tool_choice["function"]["name"]
+        result = (
+            {"collections": []}
+            if name.endswith("proposals")
+            else {"assignments": [{"i": "80", "c": ["stories"]}]}
+        )
+        reply = receipt()
+        function = SimpleNamespace(name=name, arguments=json.dumps(result))
+        reply.choices[0].message.tool_calls = [SimpleNamespace(function=function)]
+        return reply
+
+    first.side_effect = classify
+    async with owned_usage_scope("1", "pending", "pending", runtime=runtime):
+        preview = await library.preview_pending_library_collections(
+            sessions, user_id="1", source_id=source_id
+        )
+    assert preview.existing_collections[0].item_ids == ["80"]
+    assert first.await_count == 3
+    other.assert_not_awaited()
+    async with sessions() as db:
+        buckets = list(await db.scalars(sa.select(UsageBucket)))
+        assert all(b.reserved == 0 for b in buckets)
+        assert next(b.used for b in buckets if b.meter == "text_ai:daily") == 1
 
 
 @pytest.mark.parametrize("workflow", [False, True])

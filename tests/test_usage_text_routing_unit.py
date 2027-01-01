@@ -208,8 +208,9 @@ async def test_reverse_priority_preserves_consent_order_and_one_action(
     assert (bucket.used, bucket.reserved) == (1, 0)
 
 
-async def test_library_policy_funds_repair_and_two_full_assignment_passes(
-    lanes, db_session, monkeypatch
+@pytest.mark.parametrize("book_count, calls", [(80, 4), (81, 6), (161, 8), (300, 10)])
+async def test_library_policy_funds_repair_and_two_assignment_passes(
+    lanes, db_session, monkeypatch, book_count, calls
 ):
     from app.services.content.subscription import (
         library_collection_intent_service as library,
@@ -231,8 +232,8 @@ async def test_library_policy_funds_repair_and_two_full_assignment_passes(
     monkeypatch.setattr(library, "get_usage_runtime", lambda: lanes.usage)
     monkeypatch.setattr(library, "llm_service", lanes.service)
     books = [
-        library._CollectionBook(i, str(i), "book", f"Novel {i}", None, {})
-        for i in range(300)
+        library._CollectionBook(i, str(i), "book", f"Novel 小说 {i}", None, {})
+        for i in range(book_count)
     ]
     monkeypatch.setattr(library, "_load_source", AsyncMock())
     monkeypatch.setattr(library, "_load_visible_books", AsyncMock(return_value=books))
@@ -264,15 +265,37 @@ async def test_library_policy_funds_repair_and_two_full_assignment_passes(
         source_id="builtin:reading:local",
         instruction="Group by genre",
     )
-    assert set(preview.collections[0].item_ids) == {str(i) for i in range(300)}
+    assert set(preview.collections[0].item_ids) == {str(i) for i in range(book_count)}
     attempts = list(await db_session.scalars(sa.select(UsageAttempt)))
-    assert sum(a.state == "settled" for a in attempts) == 10
-    # Each of the two routes reserves the example's full per-route allowance.
-    per_route = patch["workflows"]["library_collections"]["max_attempts"]
-    assert sum(a.state == "cancelled" for a in attempts) == 2 * per_route - 10
+    assert sum(a.state == "settled" for a in attempts) == calls
+    assert sum(a.state == "cancelled" for a in attempts) == calls
     assert all(
         bucket.reserved == 0
         for bucket in await db_session.scalars(sa.select(UsageBucket))
+    )
+
+
+@pytest.mark.parametrize("pending", [False, True])
+async def test_missing_library_workflow_rejects_before_reading_shelf(lanes, pending):
+    from app.services.content.subscription import (
+        library_collection_intent_service as library,
+    )
+
+    preview = (
+        library.preview_pending_library_collections
+        if pending
+        else library.preview_library_collections
+    )
+    with pytest.raises(ApplicationError) as denied:
+        await preview(
+            lambda: pytest.fail("shelf read before workflow check"),
+            user_id="1",
+            source_id="builtin:reading:local",
+            **({} if pending else {"instruction": "Group by genre"}),
+        )
+    assert (denied.value.status_code, denied.value.code) == (
+        503,
+        "usage.temporarily_unavailable",
     )
 
 
@@ -330,6 +353,16 @@ async def test_workflow_only_funds_selected_lane_and_legacy_accessor_cannot_bypa
     assert list(await db_session.scalars(sa.select(UsageAttempt.profile_id))) == [
         "fallback"
     ]
+
+
+async def test_legacy_single_endpoint_must_fund_in_place_retries(lanes):
+    lanes.configure(routes=None, attempts=1)
+    lanes.service.fallback_client = None
+    plan = workflow.TextWorkflow("example")
+    with pytest.raises(ApplicationError) as denied:
+        async with plan.fund((32,), empty_content_retries=1):
+            pytest.fail("The workflow cannot cover a retry")
+    assert denied.value.code == "usage.temporarily_unavailable"
 
 
 async def test_unfunded_alternate_is_not_submitted(lanes):

@@ -42,10 +42,19 @@ from app.services.content.reading.instance_library_access import (
     is_instance_library_reading_book,
 )
 from app.services.content.subscription import library_collection_service
+from app.services.content.subscription.library_collection_work import (
+    ASSIGNMENT_BATCH_SIZE,
+    ASSIGNMENT_MAX_OUTPUT_TOKENS,
+    EMPTY_CONTENT_RETRIES,
+    LIBRARY_WORKFLOW,
+    MAX_PREVIEW_BOOKS,
+    TAXONOMY_MAX_OUTPUT_TOKENS,
+    preview_output_limits,
+)
 from app.services.core.llm import llm_service
 from app.services.core.observability import ApplicationError
 from app.services.usage.runtime import get_usage_runtime
-from app.services.usage.workflow import funded_workflow
+from app.services.usage.workflow import TextWorkflow
 
 
 logger = logging.getLogger(__name__)
@@ -56,10 +65,7 @@ _COLLECTION_SOURCE_TYPES = {
     "builtin:visual-reading:local": ("visual-reading", "comic_book"),
     "builtin:audiobook:local": ("audiobook", "audiobook_book"),
 }
-MAX_PREVIEW_BOOKS = 300
 MAX_PREVIEW_CONTEXT_CHARS = 120_000
-TAXONOMY_MAX_OUTPUT_TOKENS = 12_000
-ASSIGNMENT_BATCH_SIZE = 80
 _ASSIGNMENT_MAX_CONCURRENCY = 6
 _ASSIGNMENT_ID_COMPACTION_THRESHOLD = 16
 _COLLECTION_NAMING_GUIDANCE = (
@@ -757,7 +763,7 @@ async def _request_taxonomy(
         temperature=0,
         max_tokens=TAXONOMY_MAX_OUTPUT_TOKENS,
         json_tool=_TAXONOMY_JSON_TOOL,
-        empty_content_retries=1,
+        empty_content_retries=EMPTY_CONTENT_RETRIES,
         log_message_content=False,
     )
     try:
@@ -812,7 +818,7 @@ async def _request_pending_taxonomy(
         temperature=0,
         max_tokens=TAXONOMY_MAX_OUTPUT_TOKENS,
         json_tool=_PENDING_TAXONOMY_JSON_TOOL,
-        empty_content_retries=1,
+        empty_content_retries=EMPTY_CONTENT_RETRIES,
         log_message_content=False,
     )
     try:
@@ -1168,7 +1174,6 @@ def _preview_response(
     )
 
 
-@funded_workflow("library_collections")
 async def preview_library_collections(
     session_factory: AsyncSessionFactory,
     *,
@@ -1177,6 +1182,7 @@ async def preview_library_collections(
     instruction: str,
     previous_preview: LibraryCollectionAIPreviewContext | None = None,
 ) -> LibraryCollectionAIPreviewResponse:
+    workflow = TextWorkflow(LIBRARY_WORKFLOW)
     cleaned_instruction = instruction.strip()
     if not cleaned_instruction or len(cleaned_instruction) > 1000:
         raise InvalidLibraryCollectionInstructionError(
@@ -1192,17 +1198,21 @@ async def preview_library_collections(
     previous_context = _previous_preview_context(previous_preview, contexts)
 
     try:
-        taxonomy_groups, taxonomy_warnings = await _generate_collection_taxonomy(
-            instruction=cleaned_instruction,
-            contexts=contexts,
-            previous_preview=previous_context,
-        )
-        groups, quality = await _generate_verified_preview_groups(
-            instruction=cleaned_instruction,
-            contexts=contexts,
-            taxonomy_groups=taxonomy_groups,
-            taxonomy_warnings=taxonomy_warnings,
-        )
+        async with workflow.fund(
+            preview_output_limits(len(contexts)),
+            empty_content_retries=EMPTY_CONTENT_RETRIES,
+        ):
+            taxonomy_groups, taxonomy_warnings = await _generate_collection_taxonomy(
+                instruction=cleaned_instruction,
+                contexts=contexts,
+                previous_preview=previous_context,
+            )
+            groups, quality = await _generate_verified_preview_groups(
+                instruction=cleaned_instruction,
+                contexts=contexts,
+                taxonomy_groups=taxonomy_groups,
+                taxonomy_warnings=taxonomy_warnings,
+            )
     except (LibraryCollectionIntentError, ApplicationError):
         raise
     except Exception as exc:  # pragma: no cover - provider dependent
@@ -1868,9 +1878,9 @@ async def _request_assignment_batch(
                 },
             ],
             temperature=0,
-            max_tokens=4000,
+            max_tokens=ASSIGNMENT_MAX_OUTPUT_TOKENS,
             json_tool=_ASSIGNMENT_JSON_TOOL,
-            empty_content_retries=1,
+            empty_content_retries=EMPTY_CONTENT_RETRIES,
             log_message_content=False,
         )
     try:
@@ -1954,13 +1964,13 @@ def _confirmed_category_payloads(
     ]
 
 
-@funded_workflow("library_collections")
 async def preview_pending_library_collections(
     session_factory: AsyncSessionFactory,
     *,
     user_id: str,
     source_id: str,
 ) -> LibraryCollectionAIPendingPreviewResponse:
+    workflow = TextWorkflow(LIBRARY_WORKFLOW)
     async with open_async_session(session_factory) as db:
         source = await _load_source(db, source_id=source_id)
         await sync_pending_classification_state(db, user_id=user_id, source=source)
@@ -2000,23 +2010,27 @@ async def preview_pending_library_collections(
 
     existing_categories = _confirmed_category_payloads(intent_collections)
     try:
-        proposed_groups, proposal_warnings = await _generate_pending_taxonomy(
-            instruction=instruction,
-            existing_categories=existing_categories,
-            contexts=pending_contexts,
-        )
-        proposed_categories = [
-            {**category, "kind": "proposed"}
-            for category in _assignment_categories(proposed_groups)
-        ]
-        assignments, quality = await _generate_verified_assignments(
-            instruction=instruction,
-            categories=[*existing_categories, *proposed_categories],
-            contexts=pending_contexts,
-            primary_mode="pending_primary",
-            review_mode="pending_review",
-            initial_warnings=proposal_warnings,
-        )
+        async with workflow.fund(
+            preview_output_limits(len(pending_contexts)),
+            empty_content_retries=EMPTY_CONTENT_RETRIES,
+        ):
+            proposed_groups, proposal_warnings = await _generate_pending_taxonomy(
+                instruction=instruction,
+                existing_categories=existing_categories,
+                contexts=pending_contexts,
+            )
+            proposed_categories = [
+                {**category, "kind": "proposed"}
+                for category in _assignment_categories(proposed_groups)
+            ]
+            assignments, quality = await _generate_verified_assignments(
+                instruction=instruction,
+                categories=[*existing_categories, *proposed_categories],
+                contexts=pending_contexts,
+                primary_mode="pending_primary",
+                review_mode="pending_review",
+                initial_warnings=proposal_warnings,
+            )
     except (LibraryCollectionIntentError, ApplicationError):
         raise
     except Exception as exc:  # pragma: no cover - provider dependent
