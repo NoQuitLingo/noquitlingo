@@ -1,12 +1,9 @@
 # Usage configuration
 
-These three JSON files document the formats for tariffs, FX and the free
-policy. Keep live bundles, business limits and target mappings outside this
-checkout, in private operator storage with separate protected backups. Keep
-credentials out of all three files. The default catalog contains
-reference prices, including a Kitten Nano planning estimate. None grants
-production approval. Feature profile lists are empty and USD budgets are unset
-by default.
+These JSON files illustrate the tariff, exchange rate and usage policy formats.
+The default catalog contains reference prices, not approved rates. Feature
+profile lists are empty and USD budgets are unset by default. Keep credentials
+out of all three files.
 
 ```bash
 python scripts/check_usage_config.py
@@ -38,7 +35,7 @@ field and policy allowlist do not bypass backend credentials, feature switches,
 account eligibility, or atomic reservations.
 
 For text chat, Fun-ASR publisher URLs, Podcast Clip and Fun-ASR captions, operators may choose
-`status: "fixed_estimate"` in the private catalog. Bind the actual account,
+`status: "fixed_estimate"` in the price catalog. Bind the account,
 endpoint, protocol and model, set `effective_from` (optionally `effective_until`),
 leave `rules_verified` and `max_work_verified` false, omit `off_peak` and specify
 positive rates for **every** required meter. For chat and publisher URLs,
@@ -178,6 +175,26 @@ slots are canceled on workflow completion. No sample values
 in documentation grant an allowance. Clients send one `Idempotency-Key` per
 intentional action and retain it across transport retries; replay returns the
 existing operation status without repeating upstream work.
+
+### Library organization example
+
+The [synthetic example](../usage-examples/library-collections.json) illustrates
+the `features.text_ai` fields for two explicit `text_routes`. The attempt
+limits include headroom for the test fixture. These values are not defaults.
+The example does not enable a feature or set a budget.
+
+Both initial and pending previews use `library_collections`. A preview can
+request a taxonomy and one repair, then make two assignment passes in batches
+of up to 80 items. With two explicit routes, each route needs enough attempts
+for the entire preview. A single endpoint that retries empty responses in
+place also needs room for those retries.
+
+Input limits apply to the serialized UTF-8 bytes of each call, including
+tools and template allowances. A character count alone does not establish
+that a request fits. The output limit must cover the larger of the taxonomy
+and assignment requests.
+
+### Text and media tariffs
 
 Supported hosted text usage contracts are `deepseek_chat_v1`, `openai_chat_v1`,
 `dashscope_chat_v1`, and `minimax_chat_v1`, with disjoint cached/uncached input and

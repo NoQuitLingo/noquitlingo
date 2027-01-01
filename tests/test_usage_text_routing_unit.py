@@ -1,6 +1,8 @@
 """Public synthetic chat lanes, with the real scoped admission and SQLite ledger."""
 
 from dataclasses import replace
+import json
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
@@ -137,13 +139,15 @@ async def lanes(db_session, monkeypatch):
     for module in (runtime, chat, workflow):
         monkeypatch.setattr(module, "get_usage_runtime", lambda: usage)
 
-    def configure(routes=("fallback", "primary"), *, attempts=2):
+    def configure(routes=("fallback", "primary"), *, attempts=2, workflows=None):
         limits = base.policy.features["text_ai"].model_copy(
             update={
                 "profile_ids": ("primary", "fallback"),
                 "daily": 1,
                 "max_attempts_per_operation": attempts,
-                "workflows": {
+                "workflows": workflows
+                if workflows is not None
+                else {
                     "example": WorkLimits(
                         max_input_units=1024, max_output_units=32, max_attempts=1
                     )
@@ -202,6 +206,74 @@ async def test_reverse_priority_preserves_consent_order_and_one_action(
         sa.select(UsageBucket).where(UsageBucket.meter == "text_ai:daily")
     )
     assert (bucket.used, bucket.reserved) == (1, 0)
+
+
+async def test_library_policy_funds_repair_and_two_full_assignment_passes(
+    lanes, db_session, monkeypatch
+):
+    from app.services.content.subscription import (
+        library_collection_intent_service as library,
+    )
+
+    example = (
+        Path(__file__).parents[1] / "config/usage-examples/library-collections.json"
+    )
+    patch = json.loads(example.read_text(encoding="utf-8"))
+    lanes.configure(
+        attempts=patch["max_attempts_per_operation"],
+        workflows={
+            k: WorkLimits.model_validate(v) for k, v in patch["workflows"].items()
+        },
+    )
+    ledger = lanes.usage.service
+    # The test ledger shares one SQLite connection between the assignment tasks.
+    ledger.capacity = replace(ledger.capacity, user_attempts=1)
+    monkeypatch.setattr(library, "get_usage_runtime", lambda: lanes.usage)
+    monkeypatch.setattr(library, "llm_service", lanes.service)
+    books = [
+        library._CollectionBook(i, str(i), "book", f"Novel {i}", None, {})
+        for i in range(300)
+    ]
+    monkeypatch.setattr(library, "_load_source", AsyncMock())
+    monkeypatch.setattr(library, "_load_visible_books", AsyncMock(return_value=books))
+
+    def classify(*, messages, tool_choice, model, **_):
+        payload = json.loads(messages[1]["content"])
+        if "available_collections" in payload:
+            key = payload["available_collections"][0]["collection_key"]
+            result = {
+                "assignments": [
+                    {"i": b["item_id"], "c": [key]} for b in payload["books"]
+                ]
+            }
+        elif lanes.fallback.await_count == 1:
+            result = {"collections": []}  # force the single taxonomy repair
+        else:
+            result = {"collections": [{"title": "Novels", "summary": "Fiction"}]}
+        reply = response(model, None)
+        function = NS(
+            name=tool_choice["function"]["name"], arguments=json.dumps(result)
+        )
+        reply.choices[0].message.tool_calls = [NS(function=function)]
+        return reply
+
+    lanes.fallback.side_effect = classify
+    preview = await library.preview_library_collections(
+        ledger.sessions,
+        user_id="1",
+        source_id="builtin:reading:local",
+        instruction="Group by genre",
+    )
+    assert set(preview.collections[0].item_ids) == {str(i) for i in range(300)}
+    attempts = list(await db_session.scalars(sa.select(UsageAttempt)))
+    assert sum(a.state == "settled" for a in attempts) == 10
+    # Each of the two routes reserves the example's full per-route allowance.
+    per_route = patch["workflows"]["library_collections"]["max_attempts"]
+    assert sum(a.state == "cancelled" for a in attempts) == 2 * per_route - 10
+    assert all(
+        bucket.reserved == 0
+        for bucket in await db_session.scalars(sa.select(UsageBucket))
+    )
 
 
 async def test_revocation_on_first_lane_prevents_second_submission(lanes):

@@ -385,7 +385,7 @@ open a circuit for 30 seconds, followed by one recovery trial. SDK retries stay
 disabled. Explicit DashScope and native/live voice paths are configured separately.
 
 Hosted installations must approve each selected provider/endpoint/model/account
-binding in a [private usage bundle](../../config/usage/README.md), fund each
+binding in a [usage bundle](../../config/usage/README.md), fund each
 submission and allow sufficient attempts. With explicit `text_routes`, only the
 selected roles may submit. The alternate is eligible only for transient upstream
 transport failures, selected server errors or a positively identified rate limit,

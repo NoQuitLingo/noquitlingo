@@ -1,0 +1,10 @@
+{
+  "max_attempts_per_operation": 24,
+  "workflows": {
+    "library_collections": {
+      "max_input_units": 65536,
+      "max_output_units": 16384,
+      "max_attempts": 12
+    }
+  }
+}
