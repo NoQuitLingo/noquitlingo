@@ -21,6 +21,7 @@ import { AccountMenu } from "./AccountMenu";
 
 const {
   mockActivateAccountById,
+  mockActiveAccount,
   mockGetCurrentUser,
   mockLogout,
   mockRemoveAccountProfile,
@@ -30,6 +31,11 @@ const {
 } = vi.hoisted(() => ({
   mockUploadAvatar: vi.fn(),
   mockSetUser: vi.fn(),
+  mockActiveAccount: {
+    id: "active-account",
+    email: "ada@example.com",
+    backendBaseUrl: "http://127.0.0.1:8000",
+  },
   mockUser: {
     username: "Ada",
     email: "ada@example.com",
@@ -58,11 +64,7 @@ vi.mock("../../auth/accountProfiles", () => ({
   readAccountRegistry: () => ({
     activeAccountId: "active-account",
     accounts: [
-      {
-        id: "active-account",
-        email: "ada@example.com",
-        backendBaseUrl: "http://127.0.0.1:8000",
-      },
+      mockActiveAccount,
       {
         id: "other-account",
         email: "other@example.com",
@@ -95,6 +97,7 @@ beforeEach(() => {
   authService.invalidateRuntime();
   authService.setSessionScope("active-account");
   cache.setScope("active-account");
+  mockActiveAccount.backendBaseUrl = "http://127.0.0.1:8000";
   mockUploadAvatar.mockReset();
   mockSetUser.mockReset();
   mockLogout.mockClear();
@@ -109,6 +112,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   cache.dispose();
 });
 
@@ -145,6 +149,23 @@ function chooseAvatar(
   fireEvent.change(input, { target: { files: [file] } });
   return input;
 }
+
+it.each(["settings", "menu"] as const)(
+  "omits the active Cloud host but keeps saved server labels in Desktop %s",
+  (mode) => {
+    vi.stubGlobal("noQuitLingoDesktop", {});
+    mockActiveAccount.backendBaseUrl = "https://api.noquitlingo.net";
+    render(
+      <MemoryRouter>
+        <AccountMenu mode={mode} />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText("ada@example.com")).toBeVisible();
+    expect(screen.queryByText(/api\.noquitlingo\.net/)).not.toBeInTheDocument();
+    expect(screen.getByText(/api\.example\.com/)).toBeVisible();
+  },
+);
 
 describe("AccountMenu compact logout", () => {
   it("signs out without removing the saved account", async () => {
@@ -186,12 +207,9 @@ describe("AccountMenu settings mode", () => {
     });
   });
 
-  it("uses the native settings account layout", () => {
-    render(
-      <MemoryRouter>
-        <AccountMenu mode="settings" />
-      </MemoryRouter>,
-    );
+  it("uses the native settings account layout for a self-hosted Desktop account", () => {
+    vi.stubGlobal("noQuitLingoDesktop", {});
+    renderSettings();
 
     expect(screen.getByLabelText("Account avatar")).toHaveTextContent("A");
     expect(screen.getByText("Ada")).toBeInTheDocument();

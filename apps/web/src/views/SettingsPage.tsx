@@ -74,7 +74,6 @@ import {
   isLookupPronunciationSource,
   type LookupPronunciationSource,
   type LookupPronunciationServerProvider,
-  getServerHostLabel,
   isExplanationLocale,
   isThemePreference,
   normalizeBackendOrigin,
@@ -130,6 +129,7 @@ import {
   readAccountRegistry,
   type AccountProfile,
 } from "../auth/accountProfiles";
+import { getActiveAccountServerLabel } from "../auth/accountServerLabel";
 import { useAuth } from "../context/AuthContext";
 import { shouldShowStorybookOpener } from "./settingsStorybookOpener";
 import { DesktopUpdateIndicator } from "./settings/DesktopUpdateSettings";
@@ -323,12 +323,9 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
     user?.email ||
     activeAccount?.email ||
     t("auth:account.noActiveSession");
-  const serverLabel = activeAccount
-    ? getServerHostLabel(
-        activeAccount.backendBaseUrl,
-        t("auth:account.unknownServer"),
-      )
-    : t("auth:account.noServerSelected");
+  const serverLabel = getActiveAccountServerLabel(activeAccount, t);
+  const labelParts = [t("settings:account.title"), displayName];
+  if (serverLabel) labelParts.push(serverLabel);
   const profileInitial = displayName[0]?.toUpperCase() || "U";
   const avatarUrl = useProtectedAvatarUrl(user?.avatar_url);
 
@@ -336,10 +333,7 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
     <button
       type="button"
       onClick={onClick}
-      aria-label={formatter.formatList(
-        [t("settings:account.title"), displayName, serverLabel],
-        { type: "unit" },
-      )}
+      aria-label={formatter.formatList(labelParts, { type: "unit" })}
       className="mb-6 flex w-full items-center gap-3 text-start"
     >
       <span className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-text-primary text-lg font-bold text-text-inverse">
@@ -353,9 +347,11 @@ const MobileAccountSummaryRow = ({ onClick }: { onClick: () => void }) => {
         <span className="block truncate text-base font-semibold text-text-primary">
           {displayName}
         </span>
-        <span className="mt-1 block truncate text-xs text-text-muted">
-          {serverLabel}
-        </span>
+        {serverLabel ? (
+          <span className="mt-1 block truncate text-xs text-text-muted">
+            {serverLabel}
+          </span>
+        ) : null}
       </span>
       <ForwardChevronIcon className="h-4 w-4 shrink-0 text-text-muted" />
     </button>

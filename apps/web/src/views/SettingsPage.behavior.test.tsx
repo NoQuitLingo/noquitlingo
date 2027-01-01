@@ -131,6 +131,7 @@ const settingsMocks = vi.hoisted(() => ({
   deleteWordbook: vi.fn(),
   importWordbook: vi.fn(),
   setWordbookActive: vi.fn(),
+  activeAccountBackend: "http://127.0.0.1:8000",
   getAuthBaseUrl: vi.fn(),
   getDesktopRuntimeInfo: vi.fn(),
   getDesktopSystemPath: vi.fn(),
@@ -184,14 +185,14 @@ vi.mock("../context/AuthContext", () => ({
 }));
 
 vi.mock("../auth/accountProfiles", () => ({
-  getActiveAccountBackendOrigin: () => "http://127.0.0.1:8000",
+  getActiveAccountBackendOrigin: () => settingsMocks.activeAccountBackend,
   readAccountRegistry: () => ({
     activeAccountId: "account-1",
     accounts: [
       {
         id: "account-1",
         email: "ada@example.com",
-        backendBaseUrl: "http://127.0.0.1:8000",
+        backendBaseUrl: settingsMocks.activeAccountBackend,
       },
     ],
     tokensByAccountId: {},
@@ -496,7 +497,10 @@ describe("SettingsPage Storybook opener", () => {
       etag: null,
       snapshot: { words: [], phrases: [], total: 0 },
     });
-    settingsMocks.getAuthBaseUrl.mockReturnValue("http://127.0.0.1:8000");
+    settingsMocks.activeAccountBackend = "http://127.0.0.1:8000";
+    settingsMocks.getAuthBaseUrl.mockReturnValue(
+      settingsMocks.activeAccountBackend,
+    );
     settingsMocks.getDesktopRuntimeInfo.mockResolvedValue(null);
     settingsMocks.getDesktopSystemPath.mockResolvedValue("");
     settingsMocks.saveBlobWithDesktopDialog.mockResolvedValue(false);
@@ -1891,6 +1895,24 @@ describe("SettingsPage Storybook opener", () => {
     expect(
       await screen.findByText(/Dictionary folder saved/i),
     ).toBeInTheDocument();
+  });
+
+  it("omits the Cloud host from the compact Desktop account label", async () => {
+    setSettingsViewport(true);
+    settingsMocks.activeAccountBackend = "https://api.noquitlingo.net";
+    settingsMocks.getAuthBaseUrl.mockReturnValue(
+      settingsMocks.activeAccountBackend,
+    );
+    vi.stubGlobal("noQuitLingoDesktop", {});
+    try {
+      renderSettingsPage();
+      const account = await screen.findByRole("button", {
+        name: "Account, Ada",
+      });
+      expect(account).not.toHaveTextContent("api.noquitlingo.net");
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("uses a native-style category index on mobile web", async () => {
