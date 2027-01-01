@@ -5,6 +5,7 @@ import {
   authFetch,
   podcastApi,
   runWithRequestDeadline,
+  type PodcastEpisode,
 } from "@noquitlingo/api";
 import {
   createOfflineAudiobookBook,
@@ -28,10 +29,12 @@ import {
 import { useDownloadStore } from "@noquitlingo/store";
 
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
+import { downloadIntensivePodcast } from "../podcast/intensivePodcastDownload";
 import type { SegmentItem, UnifiedSourceType } from "./unifiedPlayerTypes";
 import { resolveUnifiedPlayerArtworkUrl } from "./unifiedPlayerArtworkUrl";
 import { resolveUnifiedPlayerPlaybackUrl } from "./unifiedPlayerPlaybackUrl";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
+import { mobileStreamingRequest } from "../../lib/mobileStreamingRequest";
 import { resolveAssetUrl } from "../../utils/navHelpers";
 import {
   audiobookDownloadService,
@@ -45,6 +48,7 @@ import {
 
 type MobilePlayerPlaybackAccess = {
   audio_url?: string | null;
+  podcastEpisode?: PodcastEpisode;
 };
 
 type UseUnifiedPlayerContentOptions = {
@@ -136,7 +140,7 @@ export function useUnifiedPlayerContent({
   );
   const coreQuery = useClientReadQuery({
     cache,
-    resource: playerCoreResource(authFetch, {
+    resource: playerCoreResource(mobileStreamingRequest, {
       sourceType: normalizedSourceType ?? "podcast",
       contentId: validId ? contentId! : "1",
       locale,
@@ -193,7 +197,7 @@ export function useUnifiedPlayerContent({
   const rssTranscriptQuery = useClientReadQuery({
     cache,
     resource: audiobookTranscriptResource(
-      authFetch,
+      mobileStreamingRequest,
       contentId || "pending",
       rssChapter?.track_id || "pending",
     ),
@@ -485,7 +489,12 @@ export function useUnifiedPlayerContent({
                   { signal },
                 );
           }
-          return podcastApi.getEpisode(Number(contentId), { signal });
+          const episode = await podcastApi.getEpisode(Number(contentId), {
+            signal,
+          });
+          if (episode.id !== Number(contentId))
+            throw new Error("Unexpected podcast episode");
+          return { audio_url: episode.audio_url, podcastEpisode: episode };
         },
         15_000,
         signal,
@@ -521,6 +530,20 @@ export function useUnifiedPlayerContent({
     void cache.invalidateScope(scope, ["player-core"], reason);
   }, [cache, scope, playbackDenied, playbackStatus]);
 
+  // A download finishing during playback must not recreate the audio handle
+  // or rewind the lesson. The next entry will prefer the saved file.
+  const podcastEntry =
+    normalizedSourceType === "podcast" && podcastScopeKey && scope
+      ? JSON.stringify([scope, epoch, podcastScopeKey, contentId])
+      : null;
+  const [openedPodcast, setOpenedPodcast] = useState<{
+    key: string;
+    streaming: boolean;
+  } | null>(null);
+  const keepCurrentStream =
+    openedPodcast?.key === podcastEntry &&
+    openedPodcast.streaming &&
+    Boolean(playbackQuery.data?.audio_url);
   const playbackUrl = useMemo(() => {
     if (
       !normalizedSourceType ||
@@ -538,7 +561,9 @@ export function useUnifiedPlayerContent({
       sourceType: normalizedSourceType,
       contentId,
       serverAudioUrl: retainedAudioUrl ?? playbackQuery.data?.audio_url,
-      downloadedAudioPath: downloadedPodcastAudioPath,
+      downloadedAudioPath: keepCurrentStream
+        ? null
+        : downloadedPodcastAudioPath,
       podcastDownloadScopeReady:
         normalizedSourceType !== "podcast" || podcastScopeKey !== null,
     });
@@ -549,11 +574,48 @@ export function useUnifiedPlayerContent({
     playbackDenied,
     contentId,
     downloadedPodcastAudioPath,
+    keepCurrentStream,
     normalizedSourceType,
     podcastScopeKey,
     retainedAudioUrl,
     playbackQuery.data?.audio_url,
     audiobookProgressQuery.isLoading,
+  ]);
+
+  useEffect(() => {
+    if (
+      !podcastEntry ||
+      !podcastScopeKey ||
+      !playbackUrl ||
+      openedPodcast?.key === podcastEntry
+    )
+      return;
+    // Completed transcripts can open straight from a retained feed preview.
+    // Reuse the player's live episode instead of fetching a second media grant.
+    const episode = playbackQuery.data?.podcastEpisode;
+    if (
+      !downloadedPodcastAudioPath &&
+      (!episode || !playbackQuery.isFetchedAfterMount)
+    )
+      return;
+    setOpenedPodcast({
+      key: podcastEntry,
+      streaming: !downloadedPodcastAudioPath,
+    });
+    if (!downloadedPodcastAudioPath && episode) {
+      void downloadIntensivePodcast(
+        { ...episode, transcript_status: "completed" },
+        podcastScopeKey,
+      );
+    }
+  }, [
+    podcastEntry,
+    podcastScopeKey,
+    playbackUrl,
+    openedPodcast,
+    playbackQuery.data?.podcastEpisode,
+    playbackQuery.isFetchedAfterMount,
+    downloadedPodcastAudioPath,
   ]);
 
   const bookCover = coreQuery.data?.metadata?.cover_url;
@@ -763,6 +825,7 @@ export function useUnifiedPlayerContent({
         ? coreData.metadata.subtitle_revision
         : null,
     audiobookProgress: audiobookProgressQuery.data,
+    podcastJobStatus: podcastUpdates.data.status,
     transcriptionStatus: isRssAudiobook
       ? (matchingRemoteTranscript?.status ??
         (offlineChapter
@@ -795,6 +858,7 @@ export function useUnifiedPlayerContent({
         : null,
     ]),
     downloadedPodcastAudioPath,
+    podcastCacheScope: normalizedSourceType === "podcast" ? scope : null,
     artworkUrl,
   };
 }

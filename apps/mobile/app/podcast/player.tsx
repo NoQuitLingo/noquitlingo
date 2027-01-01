@@ -123,7 +123,6 @@ import {
 import { usePlayerCoverTransition } from "../../src/features/player/PlayerCoverTransition";
 import { podcastPlayerKey } from "../../src/features/player/normalPlayback";
 import { resolvePodcastPlayerRouteSyncAction } from "../../src/features/podcast/playerRouteSync";
-import { resolveTranscriptStatus } from "../../src/components/podcast/transcriptStatus";
 import { getPodcastTranscriptAction } from "../../src/features/podcast/transcriptionAction";
 import { PodcastTranscriptActionButton } from "../../src/features/podcast/PodcastTranscriptActionButton";
 import { episodeActionIconSize } from "../../src/features/podcast/PodcastControlIcons";
@@ -280,10 +279,6 @@ function PodcastPlayerScreen() {
   const [playlistFeedbackTone, setPlaylistFeedbackTone] = useState<
     "error" | "info"
   >("info");
-  const [isTranscriptionStarting, setIsTranscriptionStarting] = useState(false);
-  const [transcriptStatusOverride, setTranscriptStatusOverride] = useState<
-    string | null
-  >(null);
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const isMountedRef = useRef(true);
   const activeEpisodeIdRef = useRef(id);
@@ -654,8 +649,6 @@ function PodcastPlayerScreen() {
 
   useEffect(() => {
     collapseAdjustmentControl();
-    setTranscriptStatusOverride(null);
-    setIsTranscriptionStarting(false);
     activeEpisodeIdRef.current = id;
     liveCaptionControllerGenerationRef.current += 1;
     liveCaptionReanchorGenerationRef.current += 1;
@@ -697,59 +690,12 @@ function PodcastPlayerScreen() {
     void refetchEpisode();
   }, [id, isActivePlayerRequest, refetchEpisode]);
 
-  const { openIntensiveListening, canTranscribe } =
+  const { openIntensiveListening, canTranscribe, transcriptStatuses } =
     usePodcastIntensiveListeningAction({
       podcastScopeKey: scopeKey,
-      transcriptStatusByEpisodeId:
-        transcriptStatusOverride !== null
-          ? { [id]: transcriptStatusOverride }
-          : undefined,
-      upsertEpisodeTranscriptStatus: (episodeId, status) => {
-        if (episodeId === id) {
-          setTranscriptStatusOverride(status);
-        }
-      },
       isStillActive: isActivePlayerRequest,
-      onStartingChange: setIsTranscriptionStarting,
-      onTranscriptStatusPolled: () => {
-        void refetchEpisode();
-      },
+      watchEpisode: isFocused ? (episode ?? displayEpisode) : null,
     });
-
-  useFocusEffect(
-    useCallback(() => {
-      const resolved = resolveTranscriptStatus(
-        transcriptStatusOverride || episode?.transcript_status,
-      );
-
-      if (resolved !== "pending" && resolved !== "processing") {
-        return;
-      }
-
-      const pollEpisodeId = id;
-      const timer = setInterval(() => {
-        void refetchEpisode().then((result) => {
-          if (!isActivePlayerRequest(pollEpisodeId)) {
-            return;
-          }
-          const nextStatus = result.data?.transcript_status;
-          if (nextStatus) {
-            setTranscriptStatusOverride(resolveTranscriptStatus(nextStatus));
-          }
-        });
-      }, 5000);
-
-      return () => {
-        clearInterval(timer);
-      };
-    }, [
-      episode?.transcript_status,
-      id,
-      isActivePlayerRequest,
-      refetchEpisode,
-      transcriptStatusOverride,
-    ]),
-  );
   const getLiveCaptionSamplingAvailable = useCallback(
     () => audioService.isLiveCaptionSamplingAvailable(liveCaptionAudioUri),
     [liveCaptionAudioUri],
@@ -1608,7 +1554,7 @@ function PodcastPlayerScreen() {
   }
 
   const transcriptStatus =
-    transcriptStatusOverride || displayEpisode.transcript_status;
+    transcriptStatuses?.[id] ?? displayEpisode.transcript_status;
   const transcriptAction = getPodcastTranscriptAction(transcriptStatus);
   const liveCaptionButtonUnavailable =
     !liveCaptionsOpen && !liveCaptionAvailability.canStartLiveCaptions;
@@ -1786,7 +1732,6 @@ function PodcastPlayerScreen() {
                   ? transcriptAction
                   : { ...transcriptAction, disabled: true }
               }
-              isStarting={isTranscriptionStarting}
               onPress={handleTranscriptAction}
             />
           ) : null}

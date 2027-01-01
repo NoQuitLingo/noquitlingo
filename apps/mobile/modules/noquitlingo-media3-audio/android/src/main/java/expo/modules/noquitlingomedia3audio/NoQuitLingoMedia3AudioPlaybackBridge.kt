@@ -34,7 +34,12 @@ internal object NoQuitLingoMedia3AudioPlaybackBridge {
     // Stop the old owner and pending starts before publishing the next lease.
     // No cache, download, ledger, or user-data files are deleted here.
     stop(context)
-    return cacheOwner.bind(scope)
+    return synchronized(cacheOwner) { cacheOwner.bind(scope) }
+  }
+
+  // The inline Expo player constructs its data sources off the service thread.
+  fun inlineCacheScope(generation: Int): String? = synchronized(cacheOwner) {
+    cacheOwner.scope?.takeIf { cacheOwner.generation == generation }
   }
 
   fun start(

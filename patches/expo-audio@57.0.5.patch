@@ -2,12 +2,13 @@ diff --git a/android/build.gradle b/android/build.gradle
 index f465e68db548adeff856a5dd3d01162dbd2bf3d9..2d29caa5b7e8fecedd7d0a29e829118426e70ab0 100644
 --- a/android/build.gradle
 +++ b/android/build.gradle
-@@ -26,7 +26,8 @@ dependencies {
+@@ -26,7 +26,9 @@ dependencies {
    implementation 'androidx.appcompat:appcompat:1.7.1'
    implementation 'androidx.core:core-ktx:1.15.0'
 
 -  def androidxMedia3Version = "1.9.0"
 +  // Compile the PCM sink against the same API packaged by noquitlingo-media3-audio.
++  implementation project(':noquitlingo-media3-audio')
 +  def androidxMedia3Version = "1.11.1"
    implementation "androidx.media3:media3-session:$androidxMedia3Version"
    implementation "androidx.media3:media3-ui:$androidxMedia3Version"
@@ -178,7 +179,27 @@ index 992239ba7631ce0c97c0b41c5fbf61cc842386fe..948cba57839c6e5346e43a860f53863c
            )
            playlist.loopMode = loop
            playlist.setMediaItemCreator { source ->
-@@ -915,9 +952,62 @@
+@@ -871,10 +908,17 @@ class AudioModule : Module() {
+-    val preloadedBytes = AudioPreloadManager.get(uriString)
++    val episodeId = source.podcastEpisodeId
++    val generation = source.podcastCacheGeneration
++    val preloadedBytes = if (episodeId == null) AudioPreloadManager.get(uriString) else null
+     val factory: DataSource.Factory = if (preloadedBytes != null) {
+       InMemoryDataSourceFactory(preloadedBytes)
+     } else {
+       when (uri.scheme) {
+-        "http", "https" -> httpDataSourceFactory(source.headers)
++        "http", "https" -> {
++          val upstream = httpDataSourceFactory(source.headers)
++          if (episodeId != null && generation != null && retrieveStreamType(uri) == CONTENT_TYPE_OTHER) {
++            expo.modules.noquitlingomedia3audio.intensivePodcastDataSource(context, upstream, episodeId, generation)
++          } else upstream
++        }
+         else -> DefaultDataSource.Factory(context)
+       }
+     }
+     return buildMediaSourceFactory(factory, mediaItem)
+@@ -915,9 +959,62 @@
    }
  
    @Suppress("DEPRECATION")
@@ -340,7 +361,16 @@ diff --git a/android/src/main/java/expo/modules/audio/AudioRecords.kt b/android/
 index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..814ec9303b0fd14cdeaa64eaaa87aebc433f0f88 100644
 --- a/android/src/main/java/expo/modules/audio/AudioRecords.kt
 +++ b/android/src/main/java/expo/modules/audio/AudioRecords.kt
-@@ -25,6 +25,7 @@ enum class LoopMode(val value: String) : Enumerable {
+@@ -12,5 +12,7 @@ class AudioSource(
+ class AudioSource(
+   @Field val uri: String?,
+   @Field val headers: Map<String, String>?,
+-  @Field val name: String? = null
++  @Field val name: String? = null,
++  @Field val podcastEpisodeId: String? = null,
++  @Field val podcastCacheGeneration: Int? = null
+ ) : Record
+@@ -25,6 +27,7 @@ enum class LoopMode(val value: String) : Enumerable {
  class AudioMode(
    @Field val shouldPlayInBackground: Boolean = false,
    @Field val shouldRouteThroughEarpiece: Boolean?,
@@ -348,7 +378,7 @@ index 86880d92fd5b6413e8596e1b2b8ae28f2981addd..814ec9303b0fd14cdeaa64eaaa87aebc
    @Field val interruptionMode: InterruptionMode?,
    @Field val allowsBackgroundRecording: Boolean = false,
    @Field val playsInSilentMode: Boolean = true
-@@ -137,4 +138,6 @@ class AudioStreamOptions : Record {
+@@ -137,4 +140,6 @@ class AudioStreamOptions : Record {
    @Field var channels: Int = 1
 
    @Field var encoding: AudioStreamEncoding = AudioStreamEncoding.FLOAT32

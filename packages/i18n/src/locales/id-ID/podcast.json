@@ -578,8 +578,8 @@
   "transcription": {
     "inProgressTitle": "Transkripsi sedang berlangsung",
     "inProgressMessage": "Tunggu hingga transkrip selesai.",
-    "startedNotice": "Transkripsi dimulai. Harap tunggu.",
-    "processingNotice": "Sedang mentranskripsi. Harap tunggu.",
+    "startedNotice": "Transkripsi dimulai. Anda bisa meninggalkan layar ini.",
+    "processingNotice": "Transkripsi berjalan di latar belakang.",
     "preparingAccountTitle": "Menyiapkan akun",
     "preparingAccountMessage": "Unduhan podcast masih dimuat.",
     "downloadInProgressTitle": "Unduhan sedang berlangsung",

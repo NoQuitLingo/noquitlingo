@@ -170,7 +170,11 @@ class DownloadService {
     await this.downloadEpisode(activeDownload.episode, feedback);
   }
 
-  async downloadEpisode(episode: PodcastEpisode, feedback = false) {
+  async downloadEpisode(
+    episode: PodcastEpisode,
+    feedback = false,
+    expectedScopeId?: string,
+  ) {
     // Only explicit Download/Retry entry points opt in. Intensive preparation,
     // restored tasks and ordinary progress publication must remain silent.
     const runtimeCurrent = authService.captureRuntimeGuard();
@@ -183,6 +187,8 @@ class DownloadService {
       await pendingCleanup;
     }
 
+    if (!runtimeCurrent() || (expectedScopeId && scopeId !== expectedScopeId))
+      return;
     const store = useDownloadStore.getState();
 
     if (
@@ -369,7 +375,19 @@ class DownloadService {
         if (!publishProgress(1, true)) {
           return;
         }
-        store.addDownload(episode, result.uri, size, scopeId);
+        // Server transcription can finish before the audio transfer. Keep the
+        // latest episode state rather than the snapshot from the initial tap.
+        const active = getScopedPodcastActiveDownload(
+          useDownloadStore.getState().activeDownloads,
+          episode.id,
+          scopeId,
+        );
+        store.addDownload(
+          active?.episode ?? episode,
+          result.uri,
+          size,
+          scopeId,
+        );
         store.removeActiveDownload(episode.id, scopeId);
         podcastTaskActivity.downloadCompleted(activityRef);
         if (feedback) playMobileHaptic("complete", runtimeCurrent);

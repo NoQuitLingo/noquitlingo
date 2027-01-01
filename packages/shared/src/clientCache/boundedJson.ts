@@ -10,10 +10,10 @@ export async function readBoundedCacheJson(
 ): Promise<unknown> {
   if (Number(response.headers.get("Content-Length")) > maxBytes) {
     void response.body?.cancel().catch(() => {});
-    throw new CacheReadError("invalid-response");
+    throw new CacheReadError("invalid-response", "body-too-large");
   }
-  const reader = response.body?.getReader();
-  if (!reader) throw new CacheReadError("invalid-response");
+  const reader = response.body?.getReader?.();
+  if (!reader) throw new CacheReadError("invalid-response", "missing-reader");
   const abort = () => {
     void reader.cancel().catch(() => {});
   };
@@ -30,12 +30,17 @@ export async function readBoundedCacheJson(
         break;
       }
       bytes += chunk.value.byteLength;
-      if (bytes > maxBytes) throw new CacheReadError("invalid-response");
+      if (bytes > maxBytes)
+        throw new CacheReadError("invalid-response", "body-too-large");
       parts.push(decoder.decode(chunk.value, { stream: true }));
     }
     if (signal.aborted) throw new CacheReadError("obsolete");
     parts.push(decoder.decode());
-    return JSON.parse(parts.join(""));
+    try {
+      return JSON.parse(parts.join(""));
+    } catch {
+      throw new CacheReadError("invalid-response", "invalid-json");
+    }
   } finally {
     signal.removeEventListener("abort", abort);
     if (!complete) void reader.cancel().catch(() => {});

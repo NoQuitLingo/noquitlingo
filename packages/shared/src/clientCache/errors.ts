@@ -14,7 +14,13 @@ export class CacheReadError extends Error {
     public readonly code: CacheReadErrorCode,
     /** Optional bounded evidence; never changes error/retry semantics. */
     public readonly stage?:
-      "cancelled" | "runtime-fence" | "storage-fence" | "page-publish",
+      | "cancelled"
+      | "runtime-fence"
+      | "storage-fence"
+      | "page-publish"
+      | "missing-reader"
+      | "body-too-large"
+      | "invalid-json",
   ) {
     super(`Client read: ${code}`);
     this.name = "CacheReadError";

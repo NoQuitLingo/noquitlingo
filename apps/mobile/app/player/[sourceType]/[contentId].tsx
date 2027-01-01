@@ -39,6 +39,7 @@ import {
   lexicalFields,
   type LearningLanguage,
 } from "@noquitlingo/language-core";
+import { CacheReadError } from "@noquitlingo/shared/client-cache";
 import { useAssistantPlayback } from "@noquitlingo/shared/assistant";
 import { useMutation } from "@tanstack/react-query";
 import {
@@ -710,6 +711,8 @@ export default function UnifiedPlayerRoute() {
     segments: unshiftedSegments,
     adjustedSegments: manuallyAdjustedSegments,
     podcastTranscriptRevision,
+    podcastJobStatus,
+    podcastCacheScope,
     playbackUrl,
     playbackAccessPending,
     playbackSessionKey,
@@ -857,8 +860,9 @@ export default function UnifiedPlayerRoute() {
 
   useEffect(() => {
     if (!error) return;
+    const stage = error instanceof CacheReadError ? error.stage : null;
     reportMobileActionFailure(error, {
-      operation: `${normalizedSourceType || "unknown"}.player.load`,
+      operation: `${normalizedSourceType || "unknown"}.player.load${stage ? `.${stage}` : ""}`,
     });
   }, [error, normalizedSourceType]);
 
@@ -1152,6 +1156,7 @@ export default function UnifiedPlayerRoute() {
     sourceType: normalizedSourceType,
     contentId,
     playbackUrl,
+    podcastCacheScope,
     sessionKey: playbackSessionKey,
     fallbackDurationSeconds: transcriptDurationSeconds,
     initialPositionSeconds:
@@ -3386,7 +3391,27 @@ export default function UnifiedPlayerRoute() {
   }
 
   if (loading || error) {
-    const failure = error ? getMobileActionFailureFeedback(error, {}) : null;
+    const code = error instanceof CacheReadError ? error.code : null;
+    const status =
+      code === "unauthorized"
+        ? 401
+        : code === "forbidden"
+          ? 403
+          : (error as { status?: number } | null)?.status;
+    const failure = error
+      ? getMobileActionFailureFeedback(code && status ? { status } : error, {})
+      : null;
+    const unavailableMessage =
+      normalizedSourceType !== "podcast"
+        ? t("content:audiobook.readerUnavailable")
+        : code === "not-found" || status === 404 || status === 410
+          ? t("podcast:player.episodeUnavailableTitle")
+          : failure?.category === "authentication" ||
+              failure?.category === "authorization"
+            ? formatMessage(failure.titleDescriptor)
+            : podcastJobStatus === "queued" || podcastJobStatus === "running"
+              ? t("podcast:transcription.inProgressTitle")
+              : t("podcast:review.mobile.transcriptUnavailable");
     const guidance =
       failure &&
       (failure.category === "authentication" ||
@@ -3426,11 +3451,7 @@ export default function UnifiedPlayerRoute() {
             <>
               <ReadFailureRow
                 variant="screen"
-                message={t(
-                  normalizedSourceType === "podcast"
-                    ? "podcast:player.episodeUnavailableTitle"
-                    : "content:audiobook.readerUnavailable",
-                )}
+                message={unavailableMessage}
                 onRetry={() => void retryUnavailableContent()}
                 retryAccessibilityLabel={t(
                   "player:actions.reloadPlayerContent",

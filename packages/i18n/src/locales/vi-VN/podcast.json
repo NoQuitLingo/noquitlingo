@@ -578,8 +578,8 @@
   "transcription": {
     "inProgressTitle": "Đang phiên âm",
     "inProgressMessage": "Vui lòng chờ bản chép lời hoàn tất.",
-    "startedNotice": "Đã bắt đầu chép lời. Vui lòng đợi.",
-    "processingNotice": "Đang chép lời. Vui lòng đợi.",
+    "startedNotice": "Đã bắt đầu chép lời. Bạn có thể rời màn hình này.",
+    "processingNotice": "Quá trình chép lời đang chạy trong nền.",
     "preparingAccountTitle": "Đang chuẩn bị tài khoản",
     "preparingAccountMessage": "Các bản tải xuống podcast vẫn đang được tải.",
     "downloadInProgressTitle": "Đang tải xuống",

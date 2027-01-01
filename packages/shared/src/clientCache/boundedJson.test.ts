@@ -31,6 +31,17 @@ it("decodes a multibyte character split between chunks", async () => {
   });
 });
 
+it("distinguishes a missing stream reader from malformed JSON", async () => {
+  await expect(read(new Response(null))).rejects.toMatchObject({
+    code: "invalid-response",
+    stage: "missing-reader",
+  });
+  await expect(read(new Response("{"))).rejects.toMatchObject({
+    code: "invalid-response",
+    stage: "invalid-json",
+  });
+});
+
 it.each(["missing", "dishonest", "oversize"])(
   "cancels a body whose %s Content-Length cannot protect the byte budget",
   async (kind) => {
@@ -51,6 +62,7 @@ it.each(["missing", "dishonest", "oversize"])(
     );
     await expect(read(response)).rejects.toMatchObject({
       code: "invalid-response",
+      stage: "body-too-large",
     });
     expect(cancel).toHaveBeenCalledOnce();
   },

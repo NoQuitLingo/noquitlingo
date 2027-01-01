@@ -588,8 +588,8 @@
   "transcription": {
     "inProgressTitle": "받아쓰기 진행 중",
     "inProgressMessage": "받아쓰기가 완료될 때까지 기다려 주세요.",
-    "startedNotice": "받아쓰기를 시작했습니다. 잠시 기다려 주세요.",
-    "processingNotice": "받아쓰는 중입니다. 잠시 기다려 주세요.",
+    "startedNotice": "받아쓰기를 시작했어요. 이 화면을 나가도 계속 진행돼요.",
+    "processingNotice": "백그라운드에서 받아쓰는 중이에요.",
     "preparingAccountTitle": "계정 준비 중",
     "preparingAccountMessage": "팟캐스트 다운로드를 아직 불러오고 있습니다.",
     "downloadInProgressTitle": "다운로드 진행 중",

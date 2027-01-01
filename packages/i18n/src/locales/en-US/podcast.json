@@ -588,8 +588,8 @@
   "transcription": {
     "inProgressTitle": "Transcription in progress",
     "inProgressMessage": "Please wait for the transcript to complete.",
-    "startedNotice": "Transcription started. Please wait.",
-    "processingNotice": "Transcribing. Please wait.",
+    "startedNotice": "Transcription started. You can leave this screen.",
+    "processingNotice": "Transcription is running in the background.",
     "preparingAccountTitle": "Preparing account",
     "preparingAccountMessage": "Podcast downloads are still loading.",
     "downloadInProgressTitle": "Download in progress",

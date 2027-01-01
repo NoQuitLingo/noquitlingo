@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef } from "react";
 import { useFocusEffect, useRouter } from "expo-router";
 import { File } from "expo-file-system";
 import {
-  authService,
   podcastApi,
   type ClientCapabilities,
   type PodcastEpisode,
@@ -26,7 +25,7 @@ import { useDownloadStore } from "@noquitlingo/store";
 import { resolveTranscriptStatus } from "../../components/podcast/transcriptStatus";
 import { nativeMultipartFetch } from "../../lib/nativeMultipartFetch";
 import { mobileRoutes } from "../../navigation/routes";
-import { downloadService } from "../../services/DownloadService";
+import { downloadIntensivePodcast } from "./intensivePodcastDownload";
 import {
   dismissNativeNotice,
   showNativeNotice,
@@ -41,6 +40,12 @@ import {
 } from "./transcriptionAction";
 import { getPodcastTranscriptionFailureNotice } from "./podcastTranscriptionFeedback";
 import { reportMobileActionFailure } from "../../utils/mobileActionFailure";
+import {
+  claimTranscriptRequest,
+  usePodcastTranscriptStatuses,
+  MOBILE_TRANSCRIPTION_SOURCE,
+} from "./podcastTranscriptRequests";
+export { isPodcastTranscriptTracked } from "./podcastTranscriptRequests";
 
 type TranscriptStatusByEpisodeId = Record<number, string>;
 
@@ -50,9 +55,8 @@ export interface UsePodcastIntensiveListeningActionOptions {
   transcriptStatusByEpisodeId?: TranscriptStatusByEpisodeId;
   upsertEpisodeTranscriptStatus?: (episodeId: number, status: string) => void;
   isStillActive?: (episodeId: number) => boolean;
-  onStartingChange?: (isStarting: boolean) => void;
-  onTranscriptStatusPolled?: () => void;
-  watchDownloadedTranscripts?: boolean;
+  watchEpisode?: PodcastEpisode | null;
+  watchEpisodes?: readonly PodcastEpisode[];
 }
 
 type TranscriptStatus = ReturnType<typeof resolveTranscriptStatus>;
@@ -71,32 +75,6 @@ function mobileInput(capabilities: ClientCapabilities | null | undefined) {
 }
 
 const alwaysActive = () => true;
-const transcriptRequests = new Map<string, () => boolean>();
-
-export function isPodcastTranscriptTracked(
-  scopeKey: string,
-  episodeId: number,
-) {
-  return transcriptRequests.get(`${scopeKey}:${episodeId}`)?.() === true;
-}
-
-function claimTranscriptRequest(
-  scopeKey: string | null | undefined,
-  episodeId: number,
-) {
-  const requestKey = `${scopeKey ?? ""}:${episodeId}`;
-  if (transcriptRequests.get(requestKey)?.()) return;
-  const isCurrent = authService.captureRuntimeGuard();
-  transcriptRequests.set(requestKey, isCurrent);
-  return {
-    isCurrent,
-    release: () => {
-      if (transcriptRequests.get(requestKey) === isCurrent)
-        transcriptRequests.delete(requestKey);
-    },
-  };
-}
-
 function isBusy(status: TranscriptStatus) {
   return status === "pending" || status === "processing";
 }
@@ -114,6 +92,18 @@ function saveDownloadedTranscriptStatus(
 ) {
   if (!scopeKey) return;
   const store = useDownloadStore.getState();
+  const active = getScopedPodcastActiveDownload(
+    store.activeDownloads,
+    episodeId,
+    scopeKey,
+  );
+  if (active?.episode && active.episode.transcript_status !== status) {
+    store.updateActiveDownload(
+      episodeId,
+      { episode: { ...active.episode, transcript_status: status } },
+      scopeKey,
+    );
+  }
   const saved = getScopedPodcastDownload(store.downloads, episodeId, scopeKey);
   if (saved && saved.episode.transcript_status !== status) {
     store.updateDownloadEpisode(
@@ -130,11 +120,11 @@ export function usePodcastIntensiveListeningAction({
   transcriptStatusByEpisodeId,
   upsertEpisodeTranscriptStatus,
   isStillActive = alwaysActive,
-  onStartingChange,
-  onTranscriptStatusPolled,
-  watchDownloadedTranscripts = false,
+  watchEpisode,
+  watchEpisodes,
 }: UsePodcastIntensiveListeningActionOptions) {
   const router = useRouter();
+  const statuses = usePodcastTranscriptStatuses(podcastScopeKey);
   const canTranscribe = mobileInput(useClientCapabilities()) !== null;
   const downloadMap = useDownloadStore((state) => state.downloads);
   const activeDownloadMap = useDownloadStore((state) => state.activeDownloads);
@@ -158,7 +148,7 @@ export function usePodcastIntensiveListeningAction({
   const trackTranscript = useCallback(
     async ({
       episode,
-      isCurrent,
+      request,
       isSurfaceCurrent,
       status,
       jobId,
@@ -166,34 +156,43 @@ export function usePodcastIntensiveListeningAction({
       queuedMessage,
     }: {
       episode: PodcastEpisode;
-      isCurrent: () => boolean;
+      request: NonNullable<ReturnType<typeof claimTranscriptRequest>>;
       isSurfaceCurrent: () => boolean;
       status: TranscriptStatus;
       jobId?: string;
       activityRef?: TranscriptActivity;
       queuedMessage?: MessageDescriptor;
     }) => {
+      const { isCurrent } = request;
       const episodeId = episode.id;
       let queuedNoticeId: number | undefined;
       while (isCurrent()) {
         try {
-          const currentJob =
-            await podcastApi.getCurrentTranscriptionJob(episodeId);
+          const { job: currentJob, available } = await request.read();
           if (!isCurrent()) return;
           const job =
-            currentJob ||
-            (jobId
+            jobId && currentJob?.id !== jobId
               ? await podcastApi.getTranscriptionJob(jobId).catch(() => null)
-              : null);
+              : currentJob;
           if (!isCurrent()) return;
-          const items = job
-            ? null
-            : await podcastApi.getEpisodesBatch([episodeId]);
+          const items =
+            job || available
+              ? null
+              : await podcastApi.getEpisodesBatch([episodeId]);
           if (!isCurrent()) return;
 
           const nextStatus = job
             ? resolveJobStatus(job.status)
-            : resolveTranscriptStatus(items?.[0]?.episode?.transcript_status);
+            : available
+              ? "completed"
+              : resolveTranscriptStatus(items?.[0]?.episode?.transcript_status);
+          // A restored row is only a hint. Unlike an admission receipt, it
+          // must not leave an orphan spinner when the job no longer exists.
+          if (!jobId && !activityRef && !job && nextStatus === "none") {
+            request.publish("none");
+            saveDownloadedTranscriptStatus(podcastScopeKey, episodeId, "none");
+            return;
+          }
           // The job can be accepted before the episode summary catches up.
           if (
             nextStatus !== "none" &&
@@ -201,13 +200,14 @@ export function usePodcastIntensiveListeningAction({
           ) {
             status = nextStatus;
           }
+          request.publish(status);
           saveDownloadedTranscriptStatus(podcastScopeKey, episodeId, status);
 
           if (job && !activityRef && isBusy(status)) {
             activityRef = {
               taskId: `podcast-transcription:${job.id}`,
               platform: "mobile",
-              sourceId: "mobile:podcast-transcription",
+              sourceId: MOBILE_TRANSCRIPTION_SOURCE,
               resource: {
                 type: "podcast_episode",
                 id: String(episodeId),
@@ -232,7 +232,6 @@ export function usePodcastIntensiveListeningAction({
 
           if (isSurfaceCurrent()) {
             upsertEpisodeTranscriptStatus?.(episodeId, status);
-            onTranscriptStatusPolled?.();
           }
 
           if (queuedMessage && status !== "pending") {
@@ -310,44 +309,49 @@ export function usePodcastIntensiveListeningAction({
             tone: "success",
           });
         }
-        await new Promise((resolve) => setTimeout(resolve, 5000));
+        await request.wait();
       }
     },
-    [
-      feedId,
-      onTranscriptStatusPolled,
-      podcastScopeKey,
-      router,
-      upsertEpisodeTranscriptStatus,
-    ],
+    [feedId, podcastScopeKey, router, upsertEpisodeTranscriptStatus],
   );
 
   useEffect(() => {
-    if (!watchDownloadedTranscripts || !podcastScopeKey) return;
-    for (const { episode, scopeId } of Object.values(downloadMap)) {
-      if (scopeId !== podcastScopeKey) continue;
+    if (!podcastScopeKey) return;
+    const watch = (episode: PodcastEpisode) => {
       const status = resolveTranscriptStatus(episode.transcript_status);
-      if (!isBusy(status)) continue;
-      const request = claimTranscriptRequest(podcastScopeKey, episode.id);
-      if (!request) continue;
+      if (!isBusy(status) || statuses[episode.id]) return;
+      const request = claimTranscriptRequest(
+        podcastScopeKey,
+        episode.id,
+        status,
+      );
+      if (!request) return;
       void trackTranscript({
         episode,
         status,
-        isCurrent: request.isCurrent,
+        request,
         isSurfaceCurrent: () => false,
       }).finally(request.release);
-    }
-  }, [
-    downloadMap,
-    podcastScopeKey,
-    trackTranscript,
-    watchDownloadedTranscripts,
-  ]);
+    };
+    if (watchEpisode) watch(watchEpisode);
+    watchEpisodes?.forEach(watch);
+  }, [podcastScopeKey, trackTranscript, watchEpisodes, watchEpisode, statuses]);
 
   const openIntensiveListening = useCallback(
     async (episode: PodcastEpisode) => {
       const actionEpisodeId = episode.id;
-      const request = claimTranscriptRequest(podcastScopeKey, actionEpisodeId);
+      const knownStatus = resolveTranscriptStatus(
+        transcriptStatusByEpisodeId?.[actionEpisodeId] ??
+          statuses[actionEpisodeId] ??
+          episode.transcript_status,
+      );
+      const request = claimTranscriptRequest(
+        podcastScopeKey,
+        actionEpisodeId,
+        knownStatus === "completed" || isBusy(knownStatus)
+          ? knownStatus
+          : "pending",
+      );
       if (!request) return;
 
       const actionFocusVersion = focusVersion.current;
@@ -358,6 +362,7 @@ export function usePodcastIntensiveListeningAction({
       const isSurfaceCurrent = () =>
         isSurfaceMounted() && focusVersion.current === actionFocusVersion;
       const publishStatus = (status: TranscriptStatus) => {
+        request.publish(status);
         saveDownloadedTranscriptStatus(
           podcastScopeKey,
           actionEpisodeId,
@@ -368,7 +373,6 @@ export function usePodcastIntensiveListeningAction({
         }
       };
       let polling = false;
-      let starting = false;
       const followJob = (
         status: TranscriptStatus,
         jobId?: string,
@@ -382,7 +386,7 @@ export function usePodcastIntensiveListeningAction({
           jobId,
           activityRef,
           queuedMessage,
-          isCurrent: request.isCurrent,
+          request,
           isSurfaceCurrent,
         }).finally(request.release);
       };
@@ -396,12 +400,12 @@ export function usePodcastIntensiveListeningAction({
         const savedStatus = resolveTranscriptStatus(
           downloadedEpisode?.transcript_status,
         );
-        const localStatus = resolveTranscriptStatus(
-          transcriptStatusByEpisodeId?.[actionEpisodeId] ||
-            episode.transcript_status,
-        );
-        let status = savedStatus === "none" ? localStatus : savedStatus;
+        let status =
+          knownStatus === "completed" || savedStatus === "none"
+            ? knownStatus
+            : savedStatus;
         let jobId: string | undefined;
+        let downloadEpisode = episode;
         if (status !== "completed") {
           try {
             const job =
@@ -416,12 +420,16 @@ export function usePodcastIntensiveListeningAction({
                 actionEpisodeId,
               ]);
               if (!request.isCurrent()) return;
+              const live = items?.[0]?.episode;
+              if (live?.id === actionEpisodeId && live.audio_url)
+                downloadEpisode = live;
               const canonical = resolveTranscriptStatus(
-                items?.[0]?.episode?.transcript_status,
+                live?.transcript_status,
               );
               if (canonical !== "none" || !isBusy(status)) status = canonical;
             }
-            publishStatus(status);
+            // A retry still owns the spinner until its admission settles.
+            if (isBusy(status) || status === "completed") publishStatus(status);
           } catch (statusError) {
             if (!isSurfaceCurrent()) return;
             reportMobileActionFailure(statusError, {
@@ -439,6 +447,8 @@ export function usePodcastIntensiveListeningAction({
         const action = getPodcastTranscriptAction(status);
         if (action.kind === "wait") {
           if (isSurfaceCurrent()) {
+            if (podcastScopeKey)
+              void downloadIntensivePodcast(downloadEpisode, podcastScopeKey);
             showNativeNotice({
               message: describeMessage(
                 action.status === "pending"
@@ -514,7 +524,7 @@ export function usePodcastIntensiveListeningAction({
               singleLine: true,
               tone: "info",
             });
-            await downloadService.downloadEpisode(episode);
+            await downloadIntensivePodcast(downloadEpisode, podcastScopeKey);
             if (!isSurfaceCurrent()) {
               return;
             }
@@ -552,8 +562,6 @@ export function usePodcastIntensiveListeningAction({
           );
         };
 
-        starting = true;
-        onStartingChange?.(true);
         const input = mobileInput(await ensureClientCapabilities());
         if (!isSurfaceCurrent()) return;
         if (!input) {
@@ -561,6 +569,11 @@ export function usePodcastIntensiveListeningAction({
           return;
         }
         const publisherUrl = input === "publisher_url";
+        if (publisherUrl) {
+          // The server reads the publisher URL. Saving a local copy is a
+          // separate operation, not a prerequisite or an upload fallback.
+          void downloadIntensivePodcast(downloadEpisode, podcastScopeKey);
+        }
         const response = publisherUrl
           ? await refreshCapabilitiesOnRejection(
               podcastApi.startTranscriptionJob(actionEpisodeId, {
@@ -579,7 +592,7 @@ export function usePodcastIntensiveListeningAction({
             response.job_id || `mobile:${podcastScopeKey}:${actionEpisodeId}`
           }`,
           platform: "mobile",
-          sourceId: "mobile:podcast-transcription",
+          sourceId: MOBILE_TRANSCRIPTION_SOURCE,
           resource: {
             type: "podcast_episode",
             id: String(actionEpisodeId),
@@ -594,7 +607,6 @@ export function usePodcastIntensiveListeningAction({
           stage: nextStatus === "processing" ? "transcribing" : "queued",
         });
         publishStatus(nextStatus);
-        if (isSurfaceCurrent()) onTranscriptStatusPolled?.();
 
         if (nextStatus === "completed") {
           podcastTaskActivity.transcriptionCompleted(activityRef);
@@ -646,7 +658,6 @@ export function usePodcastIntensiveListeningAction({
         });
       } finally {
         if (!polling) request.release();
-        if (starting && isSurfaceMounted()) onStartingChange?.(false);
       }
     },
     [
@@ -654,8 +665,7 @@ export function usePodcastIntensiveListeningAction({
       downloadMap,
       feedId,
       isStillActive,
-      onStartingChange,
-      onTranscriptStatusPolled,
+      statuses,
       podcastScopeKey,
       trackTranscript,
       router,
@@ -666,6 +676,7 @@ export function usePodcastIntensiveListeningAction({
 
   return {
     canTranscribe,
+    transcriptStatuses: statuses,
     openIntensiveListening,
   };
 }

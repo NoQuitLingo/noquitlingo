@@ -588,8 +588,8 @@
   "transcription": {
     "inProgressTitle": "Transkription läuft",
     "inProgressMessage": "Warten Sie, bis die Transkription abgeschlossen ist.",
-    "startedNotice": "Transkription gestartet. Bitte warten.",
-    "processingNotice": "Transkription läuft. Bitte warten.",
+    "startedNotice": "Transkription gestartet. Du kannst diese Ansicht verlassen.",
+    "processingNotice": "Die Transkription läuft im Hintergrund.",
     "preparingAccountTitle": "Konto wird vorbereitet",
     "preparingAccountMessage": "Podcast-Downloads werden noch geladen.",
     "downloadInProgressTitle": "Download läuft",

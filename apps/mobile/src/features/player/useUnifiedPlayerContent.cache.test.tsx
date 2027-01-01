@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   statusRequest: vi.fn(),
   playback: vi.fn(),
+  downloadEpisode: vi.fn(),
   audiobookPlayback: vi.fn(),
   rssBook: vi.fn(),
   rssTrackPlayback: vi.fn(),
@@ -67,11 +68,19 @@ vi.mock("../../services/AudiobookProgressService", () => ({
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mocks.cache,
 }));
-vi.mock("@noquitlingo/store", async (original) => ({
-  ...(await original<typeof import("@noquitlingo/store")>()),
-  useDownloadStore: (selector: (state: object) => unknown) =>
-    selector({ downloads: mocks.downloads }),
+vi.mock("../../services/DownloadService", () => ({
+  downloadService: { downloadEpisode: mocks.downloadEpisode },
 }));
+vi.mock("@noquitlingo/store", async (original) => {
+  const getState = () => ({ downloads: mocks.downloads, activeDownloads: {} });
+  return {
+    ...(await original<typeof import("@noquitlingo/store")>()),
+    useDownloadStore: Object.assign(
+      (selector: (state: object) => unknown) => selector(getState()),
+      { getState },
+    ),
+  };
+});
 vi.mock("@noquitlingo/i18n/react", () => ({
   useI18n: () => ({ locale: "en-US" }),
 }));
@@ -716,6 +725,34 @@ describe("mobile player durable content and live playback", () => {
     expect(model.playbackAccessPending).toBe(false);
   });
 
+  it("saves a ready lesson once without replacing the stream when its file arrives", async () => {
+    await mount();
+    const session = model.playbackSessionKey;
+    expect(model.playbackUrl).toBe(bundle.audio_url);
+    expect(mocks.downloadEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 7,
+        audio_url: bundle.audio_url,
+        transcript_status: "completed",
+      }),
+      false,
+      "download-a",
+    );
+    mocks.downloads = {
+      owned: {
+        scopeId: "download-a",
+        episode: { id: 7 },
+        localPath: "file:///owned/7.mp3",
+        downloadedAt: 1,
+      },
+    };
+    await act(async () => renderer!.rerender({}));
+    expect(model.downloadedPodcastAudioPath).toBe("file:///owned/7.mp3");
+    expect(model.playbackUrl).toBe(bundle.audio_url);
+    expect(model.playbackSessionKey).toBe(session);
+    expect(mocks.downloadEpisode).toHaveBeenCalledOnce();
+  });
+
   it("shows downloaded audio and subtitles before a hung stale-validation request", async () => {
     await seed();
     await vi.advanceTimersByTimeAsync(3_600_001);
@@ -732,6 +769,7 @@ describe("mobile player durable content and live playback", () => {
     expect(model.title).toBe("Saved transcript");
     expect(model.playbackUrl).toBe("file:///owned/7.mp3");
     expect(mocks.playback).not.toHaveBeenCalled();
+    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_001);
     });

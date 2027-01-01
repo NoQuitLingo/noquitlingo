@@ -321,6 +321,7 @@ describe("usePodcastIntensiveListeningAction", () => {
         pending = player.result.current.openIntensiveListening(episode);
       });
       player.unmount();
+      expect(downloads.result.current.transcriptStatuses[42]).toBe("pending");
 
       await openEpisode(downloads);
       expect(mocks.startMobileTranscriptionJob).toHaveBeenCalledTimes(1);
@@ -449,9 +450,10 @@ describe("usePodcastIntensiveListeningAction", () => {
     ],
     ["podcast.transcription.retry.later", "errors:service.message"],
   ])(
-    "uses the publisher job without a download and shows a safe notice for %s",
+    "starts the publisher job without waiting for the download and shows a safe notice for %s",
     async (code, notice) => {
       mocks.storeState.downloads = {};
+      mocks.downloadEpisode.mockReturnValueOnce(new Promise(() => {}));
       mocks.capabilities.mockReturnValue(offered("publisher_url"));
       mocks.startTranscriptionJob.mockResolvedValueOnce({
         status: "pending",
@@ -469,7 +471,11 @@ describe("usePodcastIntensiveListeningAction", () => {
         force: false,
         executor: "publisher_url",
       });
-      expect(mocks.downloadEpisode).not.toHaveBeenCalled();
+      expect(mocks.downloadEpisode).toHaveBeenCalledExactlyOnceWith(
+        episode,
+        false,
+        "scope-1",
+      );
       expect(mocks.startMobileTranscriptionJob).not.toHaveBeenCalled();
       await waitFor(() =>
         expect(mocks.showNativeNotice).toHaveBeenCalledExactlyOnceWith({
