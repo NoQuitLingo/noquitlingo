@@ -28,10 +28,10 @@ Necesitas un servidor Linux (x86-64 o ARM64) con `curl`, Docker Engine y Docker 
 
 Elige esta opción si vas a usar NoQuitLingo de forma local o si administras tu propio proxy inverso. Usa Docker Engine 28 o una versión posterior para que solo se pueda acceder al puerto publicado desde el propio servidor.
 
-En un directorio vacío, ejecuta estos comandos para descargar [compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml), iniciar el servidor y crear tu cuenta de administrador:
+En un directorio vacío, ejecuta estos comandos para descargar [compose.yml](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.4/compose.yml), iniciar el servidor y crear tu cuenta de administrador:
 
 ```bash
-curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml &&
+curl -fLo compose.yml https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.4/compose.yml &&
   docker compose up -d --wait &&
   docker compose exec app python scripts/user_admin.py setup-admin
 ```
@@ -53,7 +53,7 @@ En el servidor, entra en un directorio donde tengas permiso de escritura y desca
 
 ```bash
 curl --fail --location --output noquitlingo-install.sh \
-  https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/noquitlingo-install.sh
+  https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.4/noquitlingo-install.sh
 ```
 
 Cuando termine la descarga, revisa el contenido de `noquitlingo-install.sh`. Luego ejecuta el instalador para iniciar la configuración guiada:
@@ -106,7 +106,7 @@ Inicia sesión con tu cuenta de ese servidor. Si acabas de instalarlo, usa el co
 
 ### Actualiza tu servidor
 
-- **Docker Compose:** Haz una copia de seguridad de los volúmenes y reemplaza `compose.yml` por la [versión más reciente](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.3/compose.yml) en el mismo directorio. Ejecuta `docker compose pull`, `docker compose down` y `docker compose up -d --wait`, en ese orden. Nunca agregues `-v` a `down`: se eliminarían tus datos y credenciales.
+- **Docker Compose:** Haz una copia de seguridad de los volúmenes y reemplaza `compose.yml` por la [versión más reciente](https://github.com/NoQuitLingo/noquitlingo/releases/download/v1.0.4/compose.yml) en el mismo directorio. Ejecuta `docker compose pull`, `docker compose down` y `docker compose up -d --wait`, en ese orden. Nunca agregues `-v` a `down`: se eliminarían tus datos y credenciales.
 - **Instalador guiado:** Si usaste un instalador anterior (como el de v1.0.1 o v1.0.2), [actualiza el Runtime una sola vez](deploy/self-host/README.md#guided-updates) cuando el instalador incluya el Runtime 1.0.35 o posterior. Así, el servidor podrá buscar actualizaciones sin depender de la etiqueta **Latest** de GitHub. Ejecuta `sudo noquitlingo update`, no `install`. Consulta la guía de [copias de seguridad y restauración de versiones anteriores](deploy/self-host/README.md#rollback-backup-and-restore).
 - **Instalación desde el código fuente:** [Actualiza el servidor con una versión compilada localmente](deploy/self-host/README.md#update-from-a-local-release).
 
