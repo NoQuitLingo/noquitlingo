@@ -52,7 +52,12 @@ export function AudiobookPlaybackChaptersSheet({
     setSelectingTrackId(chapter.track_id);
     try {
       const playback = audiobookPlaybackService.getSnapshot();
-      if (chapter.track_id === playback.currentTrackId) {
+      // A blocked source has no resumable session. Explicit selection checks
+      // again for retained audio or a new secure source.
+      if (
+        chapter.track_id === playback.currentTrackId &&
+        playback.errorCode !== "insecure_audio_source"
+      ) {
         if (!playback.isAudioPlaying && !playback.isAudioBuffering) {
           await audiobookPlaybackService.resume();
         }

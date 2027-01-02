@@ -141,8 +141,8 @@ pnpm --filter @noquitlingo/mobile test:jest --runTestsByPath src/components/auth
 With `POLICY_PLUGIN_PATH` and `POLICY_REQUIRED_OPERATIONS` unset, registration
 uses the built-in signup checks and Wordbook imports use the configured public
 limits (`WORD_BOOK_MAX_BOOKS_PER_USER`, `WORD_BOOK_MAX_ENTRIES_PER_BOOK`,
-`WORD_BOOK_MAX_ENTRIES_PER_USER`). Neither feature needs a plugin, extra tables,
-or a network service.
+`WORD_BOOK_MAX_ENTRIES_PER_USER`). Content uploads retain the existing server
+limits without a monthly cap. No plugin or external policy service is required.
 
 `POLICY_PLUGIN_PATH` must name an absolute, trusted Python file. Mount its
 operator-owned directory read-only in **every** serving slot; do not put code,
@@ -158,10 +158,18 @@ normalized email domain. Never commit or roll back in the plugin. Wordbook
 and learning language. The service still locks, counts and deduplicates; file
 and entry-size safeguards are not allowances.
 
+The optional `uploads` operation resolves synchronous
+`upload_limits(*, actor_id, content_kind)` from local policy state. Return
+`UploadLimits(max_per_month=..., max_bytes=...)`: omit either restriction with
+`None`, use zero monthly slots to disable new intake, and express positive
+sizes in bytes. The [upload service](content-upload.md#configuration) owns
+admission, duplicate handling, recovery and successful-inclusion accounting.
+
 A missing override keeps its public default. A broken override fails its operation
-with 503; a configured file that cannot load blocks both protected writes, not
-returning sign-ins. For managed workers, list mandatory overrides in
-`POLICY_REQUIRED_OPERATIONS` (comma-separated `registration`, `wordbook`). Unknown,
+with 503; a configured file that cannot load blocks protected writes, not
+returning sign-ins or existing library reads. For managed workers, list mandatory
+overrides in `POLICY_REQUIRED_OPERATIONS` (comma-separated `registration`,
+`wordbook`, `uploads`). Unknown,
 missing or invalid required overrides prevent startup. Keep storage setup
 and access grants separate from worker startup and public Alembic revisions.
 
@@ -363,10 +371,32 @@ You can use your own ID (1–32 lowercase letters, digits, dots, underscores or
 hyphens). The ID controls hosted pricing bindings and provider-specific request
 defaults where available. It does not supply a URL, key or model.
 
-For custom options, set endpoint-local JSON
-`LLM_PRIMARY_EXTRA_BODY` / `LLM_FALLBACK_EXTRA_BODY`. Primary-specific options and
-model overrides are never copied to the alternate endpoint. Qualification must
-cover tools, JSON, streaming and usage receipts, not just an HTTP 200 response.
+The shared [Chat Completions options](../../app/services/core/llm_options.py)
+are resolved for the selected endpoint and model on every attempt. They apply
+to ordinary text, JSON, tools and streams, not just Reading:
+
+- Native DeepSeek V4 and `deepseek-flash` default to `{"thinking":{"type":"disabled"}}`.
+- Supported Alibaba Cloud Model Studio DeepSeek and Qwen models use
+  `{"enable_thinking":false}` on the `/compatible-mode/v1` endpoint, even with a
+  custom provider ID. Only documented hybrid models receive this switch;
+  [some snapshots require thinking](https://help.aliyun.com/zh/model-studio/deep-thinking).
+- `minimax` retains `reasoning_split` and its minimum temperature adjustment.
+  A familiar model name alone does not add options to an unknown provider.
+
+Set `LLM_PRIMARY_EXTRA_BODY` and `LLM_FALLBACK_EXTRA_BODY` independently as JSON
+objects. Each top-level key overrides the corresponding built-in default. `{}`
+keeps the defaults. For example, a self-hosted operator can opt a supported
+Model Studio primary into thinking with `LLM_PRIMARY_EXTRA_BODY='{"enable_thinking":true}'`.
+Leave enough output tokens for both reasoning and the answer. A primary-only
+request override takes precedence for that call; neither primary options nor
+model overrides are copied to fallback, even when fallback is selected first.
+Hosted usage policy still validates the merged options before submission.
+
+When changing endpoints, remove options from the previous API. For example,
+`thinking` and `enable_thinking` are different JSON keys, not aliases; leaving a
+native DeepSeek override on a Model Studio route can send both. Verify complete
+answers under the actual output limits, tools, JSON, streaming and usage
+receipts, not just an HTTP 200 response.
 
 Each shared generation call makes at most one alternate submission for an eligible network error,
 timeout, provider 429/5xx, or unusable provider response. Local quota/admission,
@@ -377,7 +407,7 @@ open a circuit for 30 seconds, followed by one recovery trial. SDK retries stay
 disabled. Explicit DashScope and native/live voice paths are configured separately.
 
 Hosted installations must approve each selected provider/endpoint/model/account
-binding in a [private usage bundle](../../config/usage/README.md), fund each
+binding in a [usage bundle](../../config/usage/README.md), fund each
 submission and allow sufficient attempts. With explicit `text_routes`, only the
 selected roles may submit. The alternate is eligible only for transient upstream
 transport failures, selected server errors or a positively identified rate limit,
@@ -416,10 +446,15 @@ COLLOCATION_MAX_CONCURRENT_DETECTIONS=4
 COLLOCATION_MAX_QUEUED_DETECTIONS=8
 COLLOCATION_QUEUE_WAIT_TIMEOUT_SECONDS=5
 COLLOCATION_RETRY_AFTER_SECONDS=5
+COLLOCATION_PREFETCH_MAX_CONCURRENT=1
 ```
 
-These caps apply per App process. Re-evaluate aggregate provider concurrency
-before adding replicas; do not treat larger pool or queue values as the database
+These caps apply per App process. With usage enforcement enabled, the
+[optional Reading controls](../../config/usage/README.md#optional-policy-controls)
+can replace the shared waiting and prefetch caps independently with per-account
+limits within that process. Active detection slots and the queue deadline remain
+shared settings. Re-evaluate aggregate provider concurrency before adding
+replicas; do not treat larger pool or queue values as the database
 connection-lifecycle fix.
 
 ## Speech Synthesis
@@ -752,8 +787,9 @@ BETA_OPT_IN_AVAILABLE=true
 
 - `PODCAST_AUDIO_RELAY_ALLOWED=false` disables new relay playback and downloads,
   including token issuance and access with previously issued relay tokens.
-  Clients use publisher audio or an existing local copy instead. RSS fetching
-  remains server-side and is unaffected.
+  Existing local copies still play. Only clients with the relay preference
+  off may use publisher audio directly. RSS fetching remains server-side
+  and is unaffected.
 - `BETA_OPT_IN_AVAILABLE=false` hides **Beta features** and disables the
   client Beta experience. It does not change release channels or clear the
   saved opt-in. This UI policy is not an API authorization mechanism.

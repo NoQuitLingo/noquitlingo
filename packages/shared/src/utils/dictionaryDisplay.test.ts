@@ -3,6 +3,79 @@ import { describe, expect, it } from "vitest";
 import { toDictionaryDisplayEntry } from "./dictionaryDisplay";
 
 describe("dictionary display adapter", () => {
+  it.each([
+    ["free_ecdict", "glasses", "glass", "s3"],
+    ["free_ecdict_zh", "children", "child", "s"],
+  ])(
+    "filters false plurals and exchange codes in cached %s entries",
+    (source_id, word, lemma, relation) => {
+      const entry = toDictionaryDisplayEntry({
+        source_id,
+        word,
+        forms: [
+          { label: "exchange relation", form: relation, tags: ["1"] },
+          { label: "lemma", form: lemma, tags: ["0"] },
+          { label: "plural", form: word + "s", tags: ["s"] },
+        ],
+      });
+      expect(entry?.inflections).toEqual([
+        { form: lemma, label: "lemma", tags: [] },
+      ]);
+    },
+  );
+
+  it.each([
+    ["economics", "", false],
+    ["stepchildren", "stepchild", false],
+    ["stamen", "staman", true],
+    ["GPS", "", true],
+  ])(
+    "checks the headword and lemma, not just relation codes: %s",
+    (word, lemma, keep) => {
+      const entry = toDictionaryDisplayEntry({
+        source_id: "free_ecdict",
+        word,
+        forms: [
+          ...(lemma ? [{ label: "lemma", form: lemma }] : []),
+          ...(word === "stamen"
+            ? [{ label: "exchange relation", form: "s" }]
+            : []),
+          { label: "plural", form: word + "s" },
+        ],
+      });
+      expect(entry?.inflections).toHaveLength(
+        Number(Boolean(lemma)) + Number(keep),
+      );
+    },
+  );
+
+  it("keeps only the descriptive copy of a duplicate but preserves code-only spellings", () => {
+    const entry = toDictionaryDisplayEntry({
+      source_id: "free_ecdict",
+      word: "purple",
+      forms: [
+        { label: "f", form: "purples", tags: ["f"] },
+        { label: "plural", form: "purples", tags: ["s"] },
+        { label: "b", form: "purpler", tags: ["b"] },
+      ],
+    });
+    expect(entry?.inflections).toEqual([
+      { label: "plural", form: "purples", tags: [] },
+      { form: "purpler", tags: [] },
+    ]);
+  });
+
+  it("preserves real plurals of ECDICT nouns ending in s", () => {
+    const entry = toDictionaryDisplayEntry({
+      source_id: "free_ecdict",
+      word: "glass",
+      forms: [{ label: "plural", form: "glasses", tags: ["s"] }],
+    });
+    expect(entry?.inflections).toEqual([
+      { label: "plural", form: "glasses", tags: [] },
+    ]);
+  });
+
   it("renders runtime translations as visible definitions when no senses exist", () => {
     const entry = toDictionaryDisplayEntry({
       source_id: "free_ecdict",

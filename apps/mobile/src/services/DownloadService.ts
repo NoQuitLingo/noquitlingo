@@ -29,7 +29,7 @@ import {
   getScopedPodcastDownload,
 } from "../features/podcast/downloadScope";
 import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
-import { canUsePodcastAudioRelay } from "../utils/podcastAudioRelay";
+import { resolveMobilePodcastPlaybackRelay } from "../utils/podcastAudioRelay";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
@@ -170,7 +170,11 @@ class DownloadService {
     await this.downloadEpisode(activeDownload.episode, feedback);
   }
 
-  async downloadEpisode(episode: PodcastEpisode, feedback = false) {
+  async downloadEpisode(
+    episode: PodcastEpisode,
+    feedback = false,
+    expectedScopeId?: string,
+  ) {
     // Only explicit Download/Retry entry points opt in. Intensive preparation,
     // restored tasks and ordinary progress publication must remain silent.
     const runtimeCurrent = authService.captureRuntimeGuard();
@@ -183,6 +187,8 @@ class DownloadService {
       await pendingCleanup;
     }
 
+    if (!runtimeCurrent() || (expectedScopeId && scopeId !== expectedScopeId))
+      return;
     const store = useDownloadStore.getState();
 
     if (
@@ -290,17 +296,14 @@ class DownloadService {
 
       const isRelayRequestCurrent = () =>
         runtimeCurrent() && isDownloadStillActive();
-      const useRelay = await canUsePodcastAudioRelay(isRelayRequestCurrent);
-      const relayUri =
-        useRelay && isRelayRequestCurrent()
-          ? await buildPodcastBackendProxyPlaybackUri(episode.id)
-          : null;
-      if (!isDownloadStillActive()) {
-        return;
-      }
-
-      const downloadUri =
-        relayUri && runtimeCurrent() ? relayUri : episode.audio_url;
+      const useRelay = await resolveMobilePodcastPlaybackRelay(
+        isRelayRequestCurrent,
+      );
+      if (!isRelayRequestCurrent()) return;
+      const downloadUri = useRelay
+        ? await buildPodcastBackendProxyPlaybackUri(episode.id)
+        : episode.audio_url;
+      if (!isRelayRequestCurrent()) return;
       if (!downloadUri) {
         throw new Error("Episode audio URL is missing");
       }
@@ -369,7 +372,19 @@ class DownloadService {
         if (!publishProgress(1, true)) {
           return;
         }
-        store.addDownload(episode, result.uri, size, scopeId);
+        // Server transcription can finish before the audio transfer. Keep the
+        // latest episode state rather than the snapshot from the initial tap.
+        const active = getScopedPodcastActiveDownload(
+          useDownloadStore.getState().activeDownloads,
+          episode.id,
+          scopeId,
+        );
+        store.addDownload(
+          active?.episode ?? episode,
+          result.uri,
+          size,
+          scopeId,
+        );
         store.removeActiveDownload(episode.id, scopeId);
         podcastTaskActivity.downloadCompleted(activityRef);
         if (feedback) playMobileHaptic("complete", runtimeCurrent);

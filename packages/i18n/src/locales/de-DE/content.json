@@ -409,6 +409,8 @@
     "increaseSpeed": "Wiedergabegeschwindigkeit erhöhen",
     "nextChapterOffline": "Das nächste Kapitel wurde nicht heruntergeladen. Stelle die Verbindung wieder her oder wähle ein heruntergeladenes Kapitel.",
     "nextChapterOfflineNotice": "Das nächste Kapitel lässt sich gerade nicht abspielen.",
+    "insecureAudio": "HTTPS-Audio erforderlich",
+    "insecureAudioNotice": "Die Audioquelle verwendet eine unsichere HTTP-Verbindung. Wähle ein Kapitel oder Hörbuch mit HTTPS.",
     "notDownloaded": "Nicht heruntergeladen",
     "playbackSpeed": "Wiedergabegeschwindigkeit",
     "preparingDownload": "Download wird vorbereitet…",

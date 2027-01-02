@@ -112,13 +112,24 @@ function itemDurationSeconds(item: AudiobookPlaybackQueueItem, native = 0) {
   return Math.max(0, native - start);
 }
 
+function isInsecureRssAudio(
+  book: AudiobookBook | null,
+  item: AudiobookPlaybackQueueItem,
+) {
+  return (
+    (book?.source_kind === "rss" || item.bookId.startsWith("rss-")) &&
+    /^http:/i.test(item.uri.trimStart())
+  );
+}
+
 class AudiobookPlaybackService {
   private state = INITIAL_STATE;
   private listeners = new Set<() => void>();
   private queue: AudiobookPlaybackQueueItem[] = [];
   private book: AudiobookBook | null = null;
   private lookahead: Promise<void> | null = null;
-  private nextUnavailable = false;
+  private nextChapterError:
+    "next_chapter_offline" | "insecure_audio_source" | null = null;
   private currentIndex = -1;
   private commandGeneration = 0;
   private ownerScopeId: string | null = null;
@@ -135,7 +146,7 @@ class AudiobookPlaybackService {
   private nextMedia3ProgressDrainAt = 0;
   private expoPlayer: AudioPlayer | null = null;
   private expoSubscription: { remove: () => void } | null = null;
-  private disposeExpoArtwork: (() => void) | null = null;
+  private disposePlayerArtwork: (() => void) | null = null;
   private iosCheckpointTimer: ReturnType<typeof setInterval> | null = null;
   private expoTransitionInFlight = false;
   private progressWrite = Promise.resolve();
@@ -236,7 +247,7 @@ class AudiobookPlaybackService {
     if (this.lookahead) return this.lookahead;
     if (
       !this.book ||
-      this.nextUnavailable ||
+      this.nextChapterError ||
       !this.isCurrent(generation, lease)
     )
       return Promise.resolve();
@@ -257,7 +268,7 @@ class AudiobookPlaybackService {
         // An offline snapshot may contain chapters 1 and 3 but not 2. Retained
         // stable-ID continuity prevents treating those files as adjacent.
         if (last.nextTrackId && last.nextTrackId !== next?.track_id) {
-          this.nextUnavailable = true;
+          this.nextChapterError = "next_chapter_offline";
           break;
         }
         if (!next) break;
@@ -265,6 +276,11 @@ class AudiobookPlaybackService {
         try {
           const resolved = await this.resolveChapter(book, next);
           if (!this.isCurrent(generation, lease)) return;
+          // Don't interrupt a playable chapter or queue an insecure successor.
+          if (isInsecureRssAudio(book, resolved)) {
+            this.nextChapterError = "insecure_audio_source";
+            break;
+          }
           const session = this.media3Session;
           this.queue.push(resolved);
           queued = resolved;
@@ -275,7 +291,7 @@ class AudiobookPlaybackService {
             if (!this.isCurrent(generation, lease)) return;
             if (!result.appended) {
               this.queue.pop();
-              this.nextUnavailable = true;
+              this.nextChapterError = "next_chapter_offline";
               break;
             }
           }
@@ -283,7 +299,7 @@ class AudiobookPlaybackService {
           if (this.isCurrent(generation, lease)) {
             if (queued && this.queue[this.queue.length - 1] === queued)
               this.queue.pop();
-            this.nextUnavailable = true;
+            this.nextChapterError = "next_chapter_offline";
           }
           break;
         }
@@ -294,14 +310,14 @@ class AudiobookPlaybackService {
       if (this.lookahead === work) this.lookahead = null;
       if (
         this.isCurrent(generation, lease) &&
-        this.nextUnavailable &&
+        this.nextChapterError &&
         this.currentIndex === this.queue.length - 1 &&
         this.state.isAudioReady &&
         this.state.audioPositionMillis >=
           this.state.audioDurationMillis - CLIP_END_EPSILON_SECONDS * 1000
       ) {
         this.patch({
-          errorCode: "next_chapter_offline",
+          errorCode: this.nextChapterError,
           isAudioBuffering: false,
         });
       }
@@ -312,7 +328,9 @@ class AudiobookPlaybackService {
   private nativeQueueItem(item: AudiobookPlaybackQueueItem) {
     return {
       artist: item.artist || item.bookTitle,
-      artworkUrl: item.artworkUrl || undefined,
+      artworkUrl: item.artworkUrl?.startsWith("file://")
+        ? item.artworkUrl
+        : undefined,
       bookId: item.bookId,
       durationSeconds: item.durationSeconds || undefined,
       endTimeSeconds: item.endTimeSeconds ?? undefined,
@@ -336,13 +354,22 @@ class AudiobookPlaybackService {
     resumeDurationSeconds?: number;
     playbackRate?: number;
   }) {
-    const items = input.items.filter(
+    const queue = input.items.filter(
       (item) => item.uri && item.bookId && item.trackId,
     );
-    const currentIndex = items.findIndex(
+    const selected = queue.findIndex(
       (item) => item.trackId === input.currentTrackId,
     );
-    if (currentIndex < 0) throw new Error("Audiobook chapter is unavailable");
+    if (selected < 0) throw new Error("Audiobook chapter is unavailable");
+
+    // A supplied queue, like lookahead, must not cross an insecure chapter.
+    const book = input.book ?? null;
+    let first = selected;
+    let end = selected + 1;
+    while (first > 0 && !isInsecureRssAudio(book, queue[first - 1])) first--;
+    while (end < queue.length && !isInsecureRssAudio(book, queue[end])) end++;
+    const items = queue.slice(first, end);
+    const currentIndex = selected - first;
 
     const generation = ++this.commandGeneration;
     const runtimeCurrent = authService.captureRuntimeGuard();
@@ -389,9 +416,9 @@ class AudiobookPlaybackService {
     this.ownerScopeId = persistenceScope.scopeId;
     this.runtimeCurrent = runtimeCurrent;
     this.queue = items;
-    this.book = input.book ?? null;
+    this.book = book;
     this.lookahead = null;
-    this.nextUnavailable = false;
+    this.nextChapterError = end < queue.length ? "insecure_audio_source" : null;
     this.currentIndex = currentIndex;
     const playbackRate = clampRate(input.playbackRate ?? 1);
     // This display hint must never become a clip boundary or queue metadata.
@@ -401,9 +428,10 @@ class AudiobookPlaybackService {
       (Number.isFinite(hint) && hint > (input.startPositionSeconds ?? 0)
         ? hint
         : 0);
+    const insecure = isInsecureRssAudio(this.book, current);
     this.publishForItem(current, {
-      errorCode: null,
-      isAudioBuffering: true,
+      errorCode: insecure ? "insecure_audio_source" : null,
+      isAudioBuffering: !insecure,
       isAudioPlaying: false,
       isAudioReady: false,
       isNativeQueue: false,
@@ -412,11 +440,16 @@ class AudiobookPlaybackService {
       audioDurationMillis: Math.max(1, initialDuration * 1000),
     });
 
+    // Keep the chapter picker available, but never give HTTP audio to a player.
+    if (insecure) return;
+
     if (Platform.OS === "android" && isMedia3AudioAvailable()) {
       const session = await startMedia3Audio(
         {
           artist: current.artist || current.bookTitle,
-          artworkUrl: current.artworkUrl || undefined,
+          artworkUrl: current.artworkUrl?.startsWith("file://")
+            ? current.artworkUrl
+            : undefined,
           bookId: current.bookId,
           cacheOwnerScope: authService.getSessionScope(),
           durationSeconds: current.durationSeconds || undefined,
@@ -427,6 +460,7 @@ class AudiobookPlaybackService {
           mediaKind: "audiobook_chapter",
           mediaRevision: current.mediaRevision ?? undefined,
           origin: current.origin,
+          playbackGeneration: generation,
           playbackRate,
           queue: items.map((item) => this.nativeQueueItem(item)),
           startPositionSeconds: Math.max(0, input.startPositionSeconds ?? 0),
@@ -499,6 +533,7 @@ class AudiobookPlaybackService {
           "audiobook",
         );
         this.patch({ isNativeQueue: true });
+        this.bindMedia3Artwork(generation, lease);
         void this.fillLookahead(generation, lease);
         return;
       }
@@ -532,6 +567,7 @@ class AudiobookPlaybackService {
   }
 
   async resume() {
+    if (this.state.errorCode === "insecure_audio_source") return;
     const lease = this.ownershipLease;
     const generation = this.commandGeneration;
     if (!lease || !this.isCurrent(generation, lease)) return;
@@ -539,14 +575,14 @@ class AudiobookPlaybackService {
       this.state.errorCode === "next_chapter_offline" &&
       !this.blockedMedia3NextChapterId
     ) {
-      this.nextUnavailable = false;
+      this.nextChapterError = null;
       await this.fillLookahead(generation, lease);
       if (!this.isCurrent(generation, lease)) return;
       if (this.blockedMedia3NextChapterId) {
         this.media3Session?.resume();
         return;
       }
-      if (this.nextUnavailable && this.currentIndex === this.queue.length - 1)
+      if (this.nextChapterError && this.currentIndex === this.queue.length - 1)
         return;
       this.patch({ errorCode: null });
       if (!this.media3Session && this.queue[this.currentIndex + 1]) {
@@ -575,6 +611,7 @@ class AudiobookPlaybackService {
     if (!lease || !this.isCurrent(this.commandGeneration, lease)) return;
     const { errorCode, currentTrackId, audioPositionMillis, playbackRate } =
       this.state;
+    if (errorCode === "insecure_audio_source") return;
     if (!errorCode || errorCode === "next_chapter_offline") {
       await this.resume();
       return;
@@ -629,7 +666,13 @@ class AudiobookPlaybackService {
       return;
     }
     const item = this.currentItem();
-    if (!item || !this.ownerScopeId || !this.runtimeCurrent?.()) return;
+    if (
+      !this.expoPlayer ||
+      !item ||
+      !this.ownerScopeId ||
+      !this.runtimeCurrent?.()
+    )
+      return;
     this.queueProgress(item, false);
     await this.progressWrite;
   }
@@ -650,7 +693,7 @@ class AudiobookPlaybackService {
     this.queue = [];
     this.book = null;
     this.lookahead = null;
-    this.nextUnavailable = false;
+    this.nextChapterError = null;
     this.currentIndex = -1;
     this.ownerScopeId = null;
     this.runtimeCurrent = null;
@@ -662,8 +705,8 @@ class AudiobookPlaybackService {
     this.invitationAudio?.dispose();
     this.invitationAudio = null;
     this.stopIosCheckpointTimer();
-    this.disposeExpoArtwork?.();
-    this.disposeExpoArtwork = null;
+    this.disposePlayerArtwork?.();
+    this.disposePlayerArtwork = null;
     this.expoSubscription?.remove();
     this.expoSubscription = null;
     const expoPlayer = this.expoPlayer;
@@ -701,8 +744,8 @@ class AudiobookPlaybackService {
   ) {
     const item = this.queue[index];
     if (!item || !this.isCurrent(generation, lease)) return;
-    this.disposeExpoArtwork?.();
-    this.disposeExpoArtwork = null;
+    this.disposePlayerArtwork?.();
+    this.disposePlayerArtwork = null;
     this.invitationAudio?.dispose();
     this.invitationAudio = null;
     this.expoSubscription?.remove();
@@ -792,7 +835,7 @@ class AudiobookPlaybackService {
         };
         player.setActiveForLockScreen(true, metadata, LOCK_SCREEN_OPTIONS);
         if (item.artworkUrl && !metadata.artworkUrl) {
-          this.disposeExpoArtwork = this.bindExpoArtwork(
+          this.disposePlayerArtwork = this.bindPlayerArtwork(
             item.artworkUrl,
             () =>
               this.isCurrent(generation, lease) && this.expoPlayer === player,
@@ -825,14 +868,40 @@ class AudiobookPlaybackService {
     }
   }
 
-  private bindExpoArtwork(
+  private bindMedia3Artwork(
+    generation: number,
+    lease: MobileAudioOwnershipLease,
+  ) {
+    this.disposePlayerArtwork?.();
+    this.disposePlayerArtwork = null;
+    const session = this.media3Session;
+    const item = this.currentItem();
+    if (!session || !item?.artworkUrl || item.artworkUrl.startsWith("file://"))
+      return;
+    this.disposePlayerArtwork = this.bindPlayerArtwork(
+      item.artworkUrl,
+      () =>
+        this.isCurrent(generation, lease) &&
+        this.media3Session === session &&
+        this.currentItem() === item,
+      (artworkUrl) => {
+        // Native checks the stable media ID as well. Empty clears a revoked file.
+        void session.updateCurrentMetadata({
+          episodeId: item.trackId,
+          playbackGeneration: generation,
+          artworkUrl: artworkUrl ?? "",
+        });
+      },
+    );
+  }
+
+  private bindPlayerArtwork(
     url: string,
     isCurrent: () => boolean,
     update: (uri?: string) => void,
   ) {
-    // Expo's lock-screen loader has no session headers and retries failed
-    // URLs on playback ticks. Resolve remote art through the scoped image
-    // owner instead; don't pass it a protected URL or display-only bytes.
+    // System artwork loaders have no session headers. Resolve remote art
+    // through the scoped image owner, never a protected URL or transient file.
     const cache = getMobileMediaCache();
     const admission = cache.getAdmission();
     const controller = new AbortController();
@@ -941,7 +1010,7 @@ class AudiobookPlaybackService {
       this.patch({
         isAudioBuffering: false,
         isAudioPlaying: false,
-        errorCode: this.nextUnavailable ? "next_chapter_offline" : null,
+        errorCode: this.nextChapterError,
       });
       return;
     }
@@ -973,11 +1042,23 @@ class AudiobookPlaybackService {
     );
     const statusIndex =
       typeof status.mediaItemIndex === "number" ? status.mediaItemIndex : -1;
-    const nextIndex = indexById >= 0 ? indexById : statusIndex;
-    const item = this.queue[nextIndex] ?? this.currentItem();
+    const reportedIndex = indexById >= 0 ? indexById : statusIndex;
+    const nextIndex = this.queue[reportedIndex]
+      ? reportedIndex
+      : this.currentIndex;
+    const item = this.queue[nextIndex];
     if (!item) return;
     const changedChapter = this.currentIndex !== nextIndex;
     const wasPlaying = this.state.isAudioPlaying;
+    // Media3 continues publishing idle ticks after a terminal cleartext failure
+    // (including a redirect from HTTPS). An idle tick isn't a recovery.
+    if (
+      !changedChapter &&
+      !playing &&
+      !held &&
+      this.state.errorCode === "insecure_audio_source"
+    )
+      return;
     this.currentIndex = nextIndex;
     this.publishForItem(item, {
       audioDurationMillis: Math.max(
@@ -985,12 +1066,10 @@ class AudiobookPlaybackService {
         itemDurationSeconds(item, status.duration) * 1000,
       ),
       audioPositionMillis: Math.max(0, status.positionMillis),
-      errorCode:
-        held ||
-        (status.didJustFinish &&
-          this.nextUnavailable &&
-          nextIndex === this.queue.length - 1)
-          ? "next_chapter_offline"
+      errorCode: held
+        ? "next_chapter_offline"
+        : status.didJustFinish && nextIndex === this.queue.length - 1
+          ? this.nextChapterError
           : null,
       isAudioBuffering: buffering,
       isAudioPlaying: playing,
@@ -998,6 +1077,7 @@ class AudiobookPlaybackService {
       isNativeQueue: true,
       playbackRate: this.state.playbackRate,
     });
+    if (changedChapter) this.bindMedia3Artwork(generation, lease);
     if (changedChapter && !held) void this.fillLookahead(generation, lease);
     if (status.didJustFinish && wasPlaying) {
       void audiobookProgressService

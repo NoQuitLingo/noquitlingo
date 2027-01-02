@@ -94,7 +94,7 @@ describe("localProgress", () => {
     await vi.advanceTimersByTimeAsync(15_000);
     expect(await pending).toEqual({ position: 0, isFinished: false });
   });
-  it("falls back to the scoped cursor within the download's server budget", async () => {
+  it("returns the scoped cursor before a stalled server read and bounds the background request", async () => {
     vi.useFakeTimers();
     vi.stubGlobal("indexedDB", {});
     mocks.readLocal.mockResolvedValueOnce({
@@ -104,10 +104,10 @@ describe("localProgress", () => {
     });
     mocks.getEpisodePosition.mockReturnValueOnce(new Promise(() => {}));
 
-    const pending = getLatestPosition(7, { serverDeadlineMs: 1_000 });
-    await vi.advanceTimersByTimeAsync(1_000);
-
-    expect(await pending).toEqual({ position: 37.5, isFinished: true });
+    const initial = await getLatestPosition(7, { playback: {} });
+    expect(initial).toMatchObject({ position: 37.5, isFinished: true });
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(await initial.refresh).toBeNull();
     expect(mocks.readLocal).toHaveBeenCalledWith(
       "progress-account-a",
       7,
@@ -128,7 +128,7 @@ describe("localProgress", () => {
     vi.useRealTimers();
   });
 
-  it("uses server current position over a newer local timestamp when online", () => {
+  it("does not let untimed server progress overwrite a newer local observation", () => {
     const latest = resolveLatestPositionFromSources({
       local: {
         episodeId: 1,
@@ -146,7 +146,7 @@ describe("localProgress", () => {
       },
     });
 
-    expect(latest.position).toBe(871);
+    expect(latest.position).toBe(6178);
     expect(latest.isFinished).toBe(false);
   });
 

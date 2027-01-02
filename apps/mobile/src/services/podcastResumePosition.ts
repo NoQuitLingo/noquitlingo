@@ -1,29 +1,4 @@
 const PODCAST_RESUME_DURATION_TIMEOUT_MS = 4_000;
-const PODCAST_RESUME_END_TOLERANCE_SECONDS = 1;
-
-export function isPodcastResumePositionAtEnd(
-  positionSeconds: number,
-  durationSeconds: number,
-): boolean {
-  return (
-    Number.isFinite(positionSeconds) &&
-    positionSeconds > 0 &&
-    Number.isFinite(durationSeconds) &&
-    durationSeconds > 0 &&
-    positionSeconds >= durationSeconds - PODCAST_RESUME_END_TOLERANCE_SECONDS
-  );
-}
-
-export function resolvePodcastResumePosition(
-  positionSeconds: number,
-  durationSeconds: number,
-): number {
-  return !Number.isFinite(positionSeconds) ||
-    positionSeconds <= 0 ||
-    isPodcastResumePositionAtEnd(positionSeconds, durationSeconds)
-    ? 0
-    : positionSeconds;
-}
 
 // The player's existing status subscription supplies the duration. A decoder
 // that cannot report a finite duration keeps the caller's metadata fallback.

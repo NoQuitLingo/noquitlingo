@@ -17,7 +17,7 @@
   },
   "fileTooLarge": {
     "title": "Fichier trop volumineux",
-    "message": "Le fichier sélectionné dépasse la limite d’envoi du serveur."
+    "message": "Choisissez un fichier plus petit."
   },
   "rateLimited": {
     "title": "Veuillez patienter",

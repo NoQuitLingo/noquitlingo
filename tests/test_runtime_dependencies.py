@@ -114,7 +114,7 @@ def test_mdict_import_dependencies_are_offline_only():
         "mdict-py==0.1a4",
     ]
     assert package_data["project"]["optional-dependencies"]["parquet-import"] == [
-        "pyarrow>=21,<24"
+        "pyarrow>=26.0.1,<27"
     ]
     for dependencies in (
         root_data["project"]["dependencies"],

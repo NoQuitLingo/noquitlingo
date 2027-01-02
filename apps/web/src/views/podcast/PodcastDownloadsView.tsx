@@ -1201,7 +1201,7 @@ export default function PodcastDownloadsView() {
                     retryable={dState?.retryable}
                     onRetry={() => {
                       void cacheDesktopLocalPodcastEpisode(ep, item.feed);
-                      void startDownload(ep);
+                      void startDownload(ep, "saved");
                     }}
                     onCancel={() => {
                       if (deviceTask && activeId === ep.id)

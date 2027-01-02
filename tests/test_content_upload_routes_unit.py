@@ -19,6 +19,7 @@ from app.models.content.content_upload_schemas import (
     ContentUploadSessionResponse,
 )
 from app.services.content.upload.module import ContentUploadModuleError
+from app.services.content.upload.quota import IntakeLimits
 
 
 def _session_result(*, status: str = "receiving") -> ContentUploadSessionResponse:
@@ -81,6 +82,9 @@ class _FakeModule:
         self.session_call = None
         self.chunk_call = None
         self.error: ContentUploadModuleError | None = None
+
+    def reading_limits(self, user_id):
+        return IntakeLimits(max_bytes=1024)
 
     async def accept(self, *, user_id, upload):
         if self.error:
@@ -250,7 +254,9 @@ async def test_create_rejects_wrong_or_extra_multipart_fields(files):
 @pytest.mark.asyncio
 async def test_create_rejects_declared_oversize_before_parsing(monkeypatch):
     module = _FakeModule()
-    monkeypatch.setattr(router.settings, "CONTENT_UPLOAD_MAX_BYTES", 8)
+    monkeypatch.setattr(
+        module, "reading_limits", lambda user_id: IntakeLimits(max_bytes=8)
+    )
     async with _client(module) as client:
         response = await client.post(
             "/api/content/uploads",

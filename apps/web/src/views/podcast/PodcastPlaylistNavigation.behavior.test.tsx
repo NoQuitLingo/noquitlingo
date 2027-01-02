@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   apiGet: vi.fn(),
   apiPost: vi.fn(),
   playEpisode: vi.fn(),
+  resolveEpisode: vi.fn(),
 }));
 vi.mock("@noquitlingo/api", async (original) => ({
   ...(await original<typeof import("@noquitlingo/api")>()),
@@ -48,6 +49,14 @@ vi.mock("../../components/ui", () => ({
 }));
 vi.mock("../../context/DesktopRuntimeContext", () => ({
   useOptionalDesktopRuntime: () => null,
+}));
+vi.mock("./resolvePodcastReadAction", () => ({
+  resolvePodcastReadAction: mocks.resolveEpisode,
+}));
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: { settings: { podcastProxyPlaybackEnabled: false } },
+  }),
 }));
 vi.mock("../../context/PodcastContext", () => ({
   usePodcast: () => ({
@@ -191,6 +200,37 @@ describe("podcast playlist navigation", () => {
       }
     },
   );
+
+  it("plays the first owned episode from zero without waiting for a library batch", async () => {
+    mocks.resolveEpisode.mockResolvedValue({
+      episode: {
+        ...episodeBatch[0].episode,
+        audio_url: "",
+        position_seconds: 17,
+      },
+      startPosition: null,
+    });
+    render(
+      <MemoryRouter>
+        <PodcastPlaylistsView />
+      </MemoryRouter>,
+      { wrapper: business.wrapper },
+    );
+    const [playFromTop] = await screen.findAllByRole("button", {
+      name: "Play playlist Learning Mix from top",
+    });
+    await userEvent.click(playFromTop);
+    await waitFor(() =>
+      expect(mocks.playEpisode).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 42, audio_url: "" }),
+        null,
+        0,
+        null,
+        expect.objectContaining({ mode: "playlist", playlistId: playlist.id }),
+      ),
+    );
+    expect(mocks.apiPost).not.toHaveBeenCalled();
+  });
 
   it("does not queue a playlist deletion until the owner dialog is confirmed", async () => {
     const user = userEvent.setup();

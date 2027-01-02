@@ -8,7 +8,7 @@ import wave
 import pytest
 from sqlalchemy import select
 
-from app.models.content.content_upload_orm import ContentUploadAsset
+from app.models.content.content_upload_orm import ContentUploadAsset, ContentUploadClaim
 from app.models.content.content_upload_schemas import (
     ContentUploadSessionCreate,
     ContentUploadSessionFileCreate,
@@ -19,6 +19,8 @@ from app.services.content.audiobook.audiobook_content_indexer import (
 )
 from app.services.content.upload.audiobook_validation import validate_audiobook_package
 from app.services.content.upload.module import ContentUploadModuleError
+from app.services.content.upload import quota
+from app.services.policy.contract import Policies, UploadLimits
 from tests.helpers.content_upload_fixtures import create_content_upload_runtime
 
 
@@ -239,6 +241,84 @@ async def test_audio_intakes_include_separately_and_replayed_completion_does_not
             ]
     finally:
         await module.shutdown()
+        await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_recovered_audio_session_keeps_its_admission_month_and_package_limit(
+    tmp_path, monkeypatch
+):
+    from datetime import UTC, datetime
+    from zipfile import ZIP_DEFLATED, ZipFile
+
+    runtime = await create_content_upload_runtime(tmp_path)
+    payload = _pcm_wav_bytes()
+    now = datetime(2025, 12, 31, 23, 59, tzinfo=UTC)
+    monkeypatch.setattr(quota, "utc_now", lambda: now)
+
+    class Provider:
+        def upload_limits(self, *, actor_id, content_kind):
+            return UploadLimits(max_per_month=1, max_bytes=len(payload))
+
+    def worker():
+        return runtime.module(
+            schedule_background=False,
+            policies=Policies(uploads=Provider()),
+            audiobook_index_runner=_index_runner(runtime),
+        )
+
+    async def received(owner, name, data, kind):
+        request = _create_request(name, len(data)).model_copy(
+            update={"input_kind": kind}
+        )
+        created = await owner.create_session(user_id="alice", request=request)
+        await owner.append_session_chunk(
+            user_id="alice",
+            session_id=created.session_id,
+            file_id=created.files[0].file_id,
+            offset=0,
+            payload=data,
+        )
+        await owner.complete_session(user_id="alice", session_id=created.session_id)
+        return created.session_id
+
+    old, restarted = worker(), worker()
+    try:
+        session = await received(old, "a.wav", payload, "file")
+        await old.shutdown()
+        now = datetime(2026, 1, 1, tzinfo=UTC)
+        await restarted._finalize_session(session)
+        assert (
+            await restarted.get_session(user_id="alice", session_id=session)
+        ).status == "linked"
+        async with runtime.session_factory() as db:
+            assert (
+                await db.scalar(select(ContentUploadClaim.quota_used_month)) == 202512
+            )
+
+        compressed = io.BytesIO()
+        with ZipFile(compressed, "w", ZIP_DEFLATED) as archive:
+            archive.writestr("a.wav", payload)
+            archive.writestr("b.wav", payload)
+        oversized = await received(restarted, "set.zip", compressed.getvalue(), "zip")
+        await restarted._finalize_session(oversized)
+        failure = await restarted.get_session(user_id="alice", session_id=oversized)
+        assert (
+            failure.status == "failed"
+            and failure.error.code == "content_upload.too_large"
+        )
+
+        # A duplicate finalized in the new month must not consume its slot.
+        duplicate = await received(restarted, "a.wav", payload, "file")
+        await restarted._finalize_session(duplicate)
+        assert (
+            await restarted.get_session(user_id="alice", session_id=duplicate)
+        ).status == "linked"
+        await restarted.create_session(
+            user_id="alice", request=_create_request("next.wav", len(payload))
+        )
+    finally:
+        await restarted.shutdown()
         await runtime.close()
 
 

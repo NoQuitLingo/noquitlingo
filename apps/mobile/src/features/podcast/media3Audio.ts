@@ -179,6 +179,12 @@ export function bindMedia3PlaybackCacheOwner(scope: string | null): void {
   }
 }
 
+export function getMedia3PlaybackCacheGeneration(scope: string) {
+  return nativeCacheOwnerScope === scope && nativeCacheOwnerGuard?.()
+    ? nativeCacheOwnerGeneration
+    : null;
+}
+
 const unavailablePlaybackCacheInfo: Media3PodcastPlaybackCacheInfo = {
   available: false,
   error: "Playback cache controls aren't available on this device.",

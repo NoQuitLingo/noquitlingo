@@ -588,8 +588,8 @@
   "transcription": {
     "inProgressTitle": "ट्रांसक्रिप्शन प्रगति में है",
     "inProgressMessage": "ट्रांसक्रिप्ट पूरा होने तक प्रतीक्षा करें।",
-    "startedNotice": "ट्रांसक्रिप्शन शुरू हो गया। थोड़ा इंतज़ार करें।",
-    "processingNotice": "ट्रांसक्रिप्शन जारी है। थोड़ा इंतज़ार करें।",
+    "startedNotice": "ट्रांसक्रिप्शन शुरू हो गया। आप इस स्क्रीन से जा सकते हैं।",
+    "processingNotice": "ट्रांसक्रिप्शन बैकग्राउंड में चल रहा है।",
     "preparingAccountTitle": "खाता तैयार हो रहा है",
     "preparingAccountMessage": "पॉडकास्ट डाउनलोड अभी लोड हो रहे हैं।",
     "downloadInProgressTitle": "डाउनलोड प्रगति में है",

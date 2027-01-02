@@ -412,6 +412,8 @@
     "increaseSpeed": "Aumentar velocidad de reproducción",
     "nextChapterOffline": "El siguiente capítulo no está descargado. Vuelve a conectarte o elige un capítulo descargado.",
     "nextChapterOfflineNotice": "No se puede reproducir el siguiente capítulo por ahora.",
+    "insecureAudio": "Se requiere audio por HTTPS",
+    "insecureAudioNotice": "El audio usa una conexión HTTP no segura. Elige un capítulo o audiolibro que use HTTPS.",
     "notDownloaded": "No descargado",
     "playbackSpeed": "Velocidad de reproducción",
     "preparingDownload": "Preparando descarga…",

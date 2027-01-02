@@ -5,6 +5,6 @@
   "description": "Glob 7 call shapes still used by Jest 29 and Electron packaging tools",
   "main": "index.cjs",
   "dependencies": {
-    "glob": "14.0.9"
+    "glob": "15.0.20"
   }
 }

@@ -12,6 +12,7 @@ import {
   type FetchImplementation,
 } from "../auth";
 
+import { runWithRequestDeadline } from "../requestDeadline";
 import type { components, operations } from "../schema";
 
 export type PodcastAlignmentRequest =
@@ -138,6 +139,8 @@ export interface PodcastEpisode {
   transcript_status: string;
   /** Saved metadata may have no progress observation; resume uses its owner. */
   position_seconds?: number;
+  /** Timestamp of the progress observation, not of this metadata request. */
+  position_updated_at_ms?: number | null;
   progress_percent?: number | null;
   is_finished?: boolean;
 }
@@ -609,6 +612,28 @@ function syncObservedPosition(
     `/api/podcast/episode/${episodeId}/position/sync`,
     position,
     options,
+  );
+}
+
+// A stalled gateway must release the single-flight queue and native journal
+// so their existing retry paths can run. Bound JSON decoding as well as fetch.
+const PLAYBACK_SYNC_TIMEOUT_MS = 15_000;
+function readPlaybackState<T>(path: string) {
+  return runWithRequestDeadline(
+    (signal) => apiGet<T>(path, { signal }),
+    PLAYBACK_SYNC_TIMEOUT_MS,
+  );
+}
+function syncNativeFact<T>(
+  path: string,
+  body: object,
+  options?: Pick<RequestInit, "signal">,
+) {
+  // A replay owner supplying its own signal already owns cancellation.
+  if (options?.signal) return apiPost<T>(path, body, options);
+  return runWithRequestDeadline(
+    (signal) => apiPost<T>(path, body, { signal }),
+    PLAYBACK_SYNC_TIMEOUT_MS,
   );
 }
 
@@ -1109,9 +1134,9 @@ export const podcastApi = {
   },
 
   async getPositionPreflight(episodeId: number) {
-    return apiGet(
+    return readPlaybackState<PodcastPositionState>(
       `/api/podcast/episode/${episodeId}/position`,
-    ) as Promise<PodcastPositionState>;
+    );
   },
 
   async syncCompletionPosition(
@@ -1119,7 +1144,7 @@ export const podcastApi = {
     payload: PodcastCompletionSyncPayload,
     options?: Pick<RequestInit, "signal">,
   ) {
-    return apiPost(
+    return syncNativeFact<PositionSyncResponse>(
       `/api/podcast/episode/${episodeId}/position/completion-sync`,
       {
         sync_kind: "completion",
@@ -1132,14 +1157,14 @@ export const podcastApi = {
         playback_rate: payload.playback_rate ?? 1,
       },
       options,
-    ) as Promise<PositionSyncResponse>;
+    );
   },
 
   async repairPositionConditional(
     episodeId: number,
     payload: PodcastProgressRepairPayload,
   ) {
-    return apiPost(
+    return syncNativeFact<PositionSyncResponse>(
       `/api/podcast/episode/${episodeId}/position/progress-repair`,
       {
         sync_kind: "progress_repair",
@@ -1151,14 +1176,14 @@ export const podcastApi = {
         progress_update_policy: "repair_if_unchanged",
         expected: payload.expected,
       },
-    ) as Promise<PositionSyncResponse>;
+    );
   },
 
   async recordNativeListeningCatchup(
     episodeId: number,
     payload: NativeListeningCatchupPayload,
   ) {
-    return apiPost(
+    return syncNativeFact<NativeListeningCatchupResponse>(
       `/api/podcast/episode/${episodeId}/listening/native-catchup`,
       {
         sync_kind: "native_listening_catchup",
@@ -1170,7 +1195,7 @@ export const podcastApi = {
         listening_mode: payload.listening_mode ?? "normal",
         timezone: payload.timezone ?? resolveClientTimezone(),
       },
-    ) as Promise<NativeListeningCatchupResponse>;
+    );
   },
 
   // Session Management
@@ -1203,9 +1228,9 @@ export const podcastApi = {
     },
 
     async getCurrentList(limit = 20) {
-      const list = (await apiGet(
+      const list = await readPlaybackState<PodcastCurrentListResponse>(
         `/api/podcast/current-list?limit=${limit}`,
-      )) as PodcastCurrentListResponse;
+      );
       return {
         ...list,
         current_episode: withCurrentListFeedTitle(list.current_episode),
@@ -1220,9 +1245,9 @@ export const podcastApi = {
       const suffix = finishedEpisodeId
         ? `?finished_episode_id=${finishedEpisodeId}`
         : "";
-      const item = (await apiGet(
+      const item = await readPlaybackState<PodcastCurrentListItem | null>(
         `/api/podcast/current-list/next${suffix}`,
-      )) as PodcastCurrentListItem | null;
+      );
       return item ? withCurrentListFeedTitle(item) : null;
     },
 

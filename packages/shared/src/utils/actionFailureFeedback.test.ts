@@ -14,6 +14,23 @@ const fallback = {
 
 describe("getActionFailureFeedback", () => {
   it.each([
+    [
+      429,
+      "content.upload.monthly.limit",
+      "sources:uploads.errors.monthlyLimit",
+    ],
+    [403, "content.upload.disabled", "sources:uploads.errors.typeDisabled"],
+    [503, "content.upload.disabled", "errors:service.message"],
+  ])(
+    "distinguishes upload restrictions from transient failures (%s)",
+    (status, code, id) => {
+      expect(
+        getActionFailureFeedback({ status, code }).messageDescriptor.id,
+      ).toBe(id);
+    },
+  );
+
+  it.each([
     ["usage.rate_limited", "errors:usage.rateLimited"],
     ["usage.concurrency_limited", "errors:usage.concurrencyLimited"],
     ["usage.quota_exhausted", "errors:usage.quotaExhausted"],

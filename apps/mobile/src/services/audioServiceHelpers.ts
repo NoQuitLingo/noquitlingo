@@ -2,10 +2,6 @@ import type { AudioMetadata } from "expo-audio";
 import type { PodcastEpisode } from "@noquitlingo/api";
 
 import { resolvePodcastArtworkDescriptor } from "../features/podcast/podcastArtworkMetadata";
-import {
-  migrateLegacyStorageKey,
-  resolveScopedPersistenceKey,
-} from "../lib/persistenceScope";
 
 const DEFAULT_PODCAST_ARTIST = "NoQuitLingo Podcast";
 
@@ -135,14 +131,4 @@ export function buildMedia3PodcastMetadata(episode: PodcastEpisode) {
     durationSeconds: getPositiveFiniteSeconds(episode.duration_seconds),
     title: cleanMetadataText(richEpisode.title) || "Podcast Episode",
   };
-}
-
-export async function getPodcastPositionStorageKey(episodeId: number) {
-  const legacyKey = `podcast_position_${episodeId}`;
-  const scopedKey = await resolveScopedPersistenceKey(
-    "mobile:podcast:position",
-    episodeId,
-  );
-  await migrateLegacyStorageKey(scopedKey, legacyKey);
-  return scopedKey;
 }

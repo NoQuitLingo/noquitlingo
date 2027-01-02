@@ -233,6 +233,8 @@
       "protectedFile": "Este archivo está protegido. Elige un archivo sin DRM.",
       "unavailable": "Las cargas no están disponibles en este servidor. Inténtalo más tarde o consulta al administrador.",
       "removed": "El administrador del servidor eliminó este archivo. Elige otro archivo.",
+      "monthlyLimit": "Alcanzaste el límite de esta categoría. Inténtalo de nuevo el próximo mes.",
+      "typeDisabled": "No puedes subir archivos a esta categoría.",
       "invalidAudiobook": "No se pudo leer este audiolibro. Elige un archivo o una carpeta compatible.",
       "storage": "No hay suficiente espacio para agregar este audiolibro.",
       "expired": "Esta carga venció. Vuelve a elegir los archivos."

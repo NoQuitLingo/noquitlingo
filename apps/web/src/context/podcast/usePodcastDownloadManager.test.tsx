@@ -9,7 +9,11 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
+import {
+  authService,
+  AuthRuntimeChangedError,
+  podcastApi,
+} from "@noquitlingo/api";
 
 const mocks = vi.hoisted(() => ({
   downloadEpisodeForRuntime: vi.fn(),
@@ -177,6 +181,40 @@ describe("usePodcastDownloadManager", () => {
         "noquitlingo.podcast.pendingDesktopDownloads.v2::scope",
       ),
     ).toBe("{}");
+  });
+
+  it("uses current media metadata for a retry instead of a saved address", async () => {
+    const current = {
+      id: 42,
+      title: "Episode",
+      audio_url: "https://cdn.example/current.mp3",
+      guid: "episode-42",
+      transcript_status: "none",
+    };
+    const read = vi.spyOn(podcastApi, "getEpisode").mockResolvedValue(current);
+    try {
+      const { result } = renderHook(() =>
+        usePodcastDownloadManager({
+          desktopRuntime: false,
+          authReady: true,
+          scopeRefreshKey: "scope",
+          updateDesktopContentDownloadDir: vi.fn(),
+          addToast: vi.fn(),
+        }),
+      );
+      await act(async () => {
+        await result.current.startDownload(
+          { ...current, audio_url: "https://cdn.example/expired" },
+          "saved",
+        );
+      });
+      expect(mocks.downloadEpisodeForRuntime.mock.calls[0]?.[1]).toMatchObject({
+        id: 42,
+        audio_url: current.audio_url,
+      });
+    } finally {
+      read.mockRestore();
+    }
   });
 
   it("dismisses a failed transfer after its controller is gone without removing saved episodes", async () => {

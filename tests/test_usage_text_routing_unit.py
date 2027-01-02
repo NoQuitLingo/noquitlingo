@@ -1,6 +1,8 @@
 """Public synthetic chat lanes, with the real scoped admission and SQLite ledger."""
 
 from dataclasses import replace
+import json
+from pathlib import Path
 from types import SimpleNamespace as NS
 from unittest.mock import AsyncMock
 
@@ -137,13 +139,15 @@ async def lanes(db_session, monkeypatch):
     for module in (runtime, chat, workflow):
         monkeypatch.setattr(module, "get_usage_runtime", lambda: usage)
 
-    def configure(routes=("fallback", "primary"), *, attempts=2):
+    def configure(routes=("fallback", "primary"), *, attempts=2, workflows=None):
         limits = base.policy.features["text_ai"].model_copy(
             update={
                 "profile_ids": ("primary", "fallback"),
                 "daily": 1,
                 "max_attempts_per_operation": attempts,
-                "workflows": {
+                "workflows": workflows
+                if workflows is not None
+                else {
                     "example": WorkLimits(
                         max_input_units=1024, max_output_units=32, max_attempts=1
                     )
@@ -204,6 +208,97 @@ async def test_reverse_priority_preserves_consent_order_and_one_action(
     assert (bucket.used, bucket.reserved) == (1, 0)
 
 
+@pytest.mark.parametrize("book_count, calls", [(80, 4), (81, 6), (161, 8), (300, 10)])
+async def test_library_policy_funds_repair_and_two_assignment_passes(
+    lanes, db_session, monkeypatch, book_count, calls
+):
+    from app.services.content.subscription import (
+        library_collection_intent_service as library,
+    )
+
+    example = (
+        Path(__file__).parents[1] / "config/usage-examples/library-collections.json"
+    )
+    patch = json.loads(example.read_text(encoding="utf-8"))
+    lanes.configure(
+        attempts=patch["max_attempts_per_operation"],
+        workflows={
+            k: WorkLimits.model_validate(v) for k, v in patch["workflows"].items()
+        },
+    )
+    ledger = lanes.usage.service
+    # The test ledger shares one SQLite connection between the assignment tasks.
+    ledger.capacity = replace(ledger.capacity, user_attempts=1)
+    monkeypatch.setattr(library, "get_usage_runtime", lambda: lanes.usage)
+    monkeypatch.setattr(library, "llm_service", lanes.service)
+    books = [
+        library._CollectionBook(i, str(i), "book", f"Novel 小说 {i}", None, {})
+        for i in range(book_count)
+    ]
+    monkeypatch.setattr(library, "_load_source", AsyncMock())
+    monkeypatch.setattr(library, "_load_visible_books", AsyncMock(return_value=books))
+
+    def classify(*, messages, tool_choice, model, **_):
+        payload = json.loads(messages[1]["content"])
+        if "available_collections" in payload:
+            key = payload["available_collections"][0]["collection_key"]
+            result = {
+                "assignments": [
+                    {"i": b["item_id"], "c": [key]} for b in payload["books"]
+                ]
+            }
+        elif lanes.fallback.await_count == 1:
+            result = {"collections": []}  # force the single taxonomy repair
+        else:
+            result = {"collections": [{"title": "Novels", "summary": "Fiction"}]}
+        reply = response(model, None)
+        function = NS(
+            name=tool_choice["function"]["name"], arguments=json.dumps(result)
+        )
+        reply.choices[0].message.tool_calls = [NS(function=function)]
+        return reply
+
+    lanes.fallback.side_effect = classify
+    preview = await library.preview_library_collections(
+        ledger.sessions,
+        user_id="1",
+        source_id="builtin:reading:local",
+        instruction="Group by genre",
+    )
+    assert set(preview.collections[0].item_ids) == {str(i) for i in range(book_count)}
+    attempts = list(await db_session.scalars(sa.select(UsageAttempt)))
+    assert sum(a.state == "settled" for a in attempts) == calls
+    assert sum(a.state == "cancelled" for a in attempts) == calls
+    assert all(
+        bucket.reserved == 0
+        for bucket in await db_session.scalars(sa.select(UsageBucket))
+    )
+
+
+@pytest.mark.parametrize("pending", [False, True])
+async def test_missing_library_workflow_rejects_before_reading_shelf(lanes, pending):
+    from app.services.content.subscription import (
+        library_collection_intent_service as library,
+    )
+
+    preview = (
+        library.preview_pending_library_collections
+        if pending
+        else library.preview_library_collections
+    )
+    with pytest.raises(ApplicationError) as denied:
+        await preview(
+            lambda: pytest.fail("shelf read before workflow check"),
+            user_id="1",
+            source_id="builtin:reading:local",
+            **({} if pending else {"instruction": "Group by genre"}),
+        )
+    assert (denied.value.status_code, denied.value.code) == (
+        503,
+        "usage.temporarily_unavailable",
+    )
+
+
 async def test_revocation_on_first_lane_prevents_second_submission(lanes):
     sessions = lanes.usage.service.sessions
     disclosure = ai_consent.current_disclosures()["phrase"]
@@ -260,6 +355,16 @@ async def test_workflow_only_funds_selected_lane_and_legacy_accessor_cannot_bypa
     ]
 
 
+async def test_legacy_single_endpoint_must_fund_in_place_retries(lanes):
+    lanes.configure(routes=None, attempts=1)
+    lanes.service.fallback_client = None
+    plan = workflow.TextWorkflow("example")
+    with pytest.raises(ApplicationError) as denied:
+        async with plan.fund((32,), empty_content_retries=1):
+            pytest.fail("The workflow cannot cover a retry")
+    assert denied.value.code == "usage.temporarily_unavailable"
+
+
 async def test_unfunded_alternate_is_not_submitted(lanes):
     lanes.configure(attempts=1)
     lanes.fallback.side_effect = TimeoutError()
@@ -276,6 +381,18 @@ async def test_missing_lane_fails_closed_instead_of_using_an_unlisted_endpoint(l
         await lanes.service.chat_complete(MESSAGES)
     assert denied.value.code == "usage.temporarily_unavailable"
     lanes.primary.assert_not_awaited()
+
+
+async def test_endpoint_option_override_still_requires_hosted_approval(
+    lanes, db_session
+):
+    lanes.service.fallback_extra_body = {"enable_thinking": True}
+    with pytest.raises(ApplicationError) as denied:
+        await lanes.service.chat_complete(MESSAGES)
+    assert denied.value.code == "usage.temporarily_unavailable"
+    lanes.primary.assert_not_awaited()
+    lanes.fallback.assert_not_awaited()
+    assert await db_session.scalar(sa.select(UsageAttempt.id)) is None
 
 
 async def test_quota_denial_does_not_try_another_lane(lanes, monkeypatch):
@@ -313,6 +430,22 @@ async def test_permanent_or_local_failure_never_retries_or_returns_provider_deta
     assert "synthetic-private" not in str(denied.value)
     lanes.fallback.assert_awaited_once()
     lanes.primary.assert_not_awaited()
+
+
+async def test_length_stop_is_settled_but_not_accepted_or_retried(lanes, db_session):
+    truncated = response("fallback-fixture", "-")
+    truncated.choices[0].finish_reason = "length"
+    truncated.usage["completion_tokens"] = 160
+    lanes.fallback.return_value = truncated
+    with pytest.raises(UnusableLLMResponse, match="incomplete_response"):
+        await lanes.service.create_primary_chat_completion(
+            messages=MESSAGES, max_tokens=160, empty_content_retries=1
+        )
+    lanes.primary.assert_not_awaited()
+    lanes.fallback.assert_awaited_once()
+    attempt = (await db_session.scalars(sa.select(UsageAttempt))).one()
+    assert attempt.state == "settled"
+    assert attempt.observed_quantities["output_tokens"] == 160
 
 
 async def test_empty_output_does_not_duplicate_a_policy_lane(lanes):

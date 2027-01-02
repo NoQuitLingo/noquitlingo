@@ -139,6 +139,7 @@ describe("cached article delivery ownership", () => {
     const response = new Response("core");
     const request = vi.fn<NavigationRequest>();
     const delivery = {
+      allowEmptyInitialChunk: true,
       edgeRequest: vi
         .fn<ChapterDeliveryTransport["edgeRequest"]>()
         .mockResolvedValue(response),
@@ -160,6 +161,7 @@ describe("cached article delivery ownership", () => {
     expect(readOptions().delivery).toBe(bound);
     expect(bound).not.toBe(delivery);
     expect(bound.sha256).toBeUndefined();
+    expect(bound.allowEmptyInitialChunk).toBe(true);
     const init = {
       signal: new AbortController().signal,
       headers: { "X-NoQuitLingo-Delivery-Capability": "synthetic" },

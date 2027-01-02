@@ -228,6 +228,8 @@
       "protectedFile": "This file is protected. Choose a DRM-free file.",
       "unavailable": "Uploads aren't available on this server. Try again later or ask its administrator.",
       "removed": "This file was removed by the server administrator. Choose another file.",
+      "monthlyLimit": "Upload limit reached for this category. Try again next month.",
+      "typeDisabled": "You can’t upload to this category.",
       "invalidAudiobook": "This audiobook couldn't be read. Choose a supported file or folder.",
       "storage": "There isn't enough storage to add this audiobook.",
       "expired": "This upload expired. Select the files again."

@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -15,6 +15,7 @@ from app.services.learning.sentence_study_service import (
     SentenceStudyService,
     sentence_study_service,
 )
+from app.services.usage import runtime as usage_runtime
 
 
 logger = logging.getLogger(__name__)
@@ -35,6 +36,7 @@ class _Reservation:
     active: bool = False
     released: bool = False
     queued_started: float | None = None
+    queue_owner: str | None = field(default=None, repr=False)
     ready: asyncio.Event = field(default_factory=asyncio.Event)
 
     async def wait_for_start(self) -> None:
@@ -76,6 +78,7 @@ class CollocationAdmission:
         self.retry_after_seconds = max(int(retry_after_seconds), 1)
         self._active = 0
         self._queue: deque[_Reservation] = deque()
+        self._waiting: Counter[str | None] = Counter()
         self._last_overload_log_at: dict[str, float] = {}
 
     @property
@@ -95,7 +98,22 @@ class CollocationAdmission:
         if not allow_queue:
             return None
 
-        if len(self._queue) >= self.max_queued:
+        # Only a new cache miss that actually waits takes a slot. Authentication
+        # binds the account to the same scope used for provider admission.
+        runtime = usage_runtime.get_usage_runtime()
+        scope = usage_runtime.current_scope.get() if runtime.hosted else None
+        owner = scope.account_key if scope else None
+        user_limit = (
+            runtime.service.capacity.user_collocation_waiting_sentences
+            if owner is not None
+            else None
+        )
+        full = (
+            len(self._queue) >= self.max_queued
+            if user_limit is None
+            else self._waiting[owner] >= user_limit
+        )
+        if full:
             runtime_metrics.record_collocation_rejected()
             self._log_overload("queue_full")
             raise CollocationOverloadedError(
@@ -103,6 +121,9 @@ class CollocationAdmission:
                 retry_after_seconds=self.retry_after_seconds,
             )
 
+        # Track owners even under the shared limit: a reload keeps existing waits.
+        reservation.queue_owner = owner
+        self._waiting[owner] += 1
         reservation.queued_started = time.perf_counter()
         self._queue.append(reservation)
         runtime_metrics.collocation_wait_started()
@@ -117,6 +138,10 @@ class CollocationAdmission:
     def _finish_queue_wait(self, reservation: _Reservation) -> None:
         if reservation.queued_started is None:
             return
+        owner = reservation.queue_owner
+        self._waiting[owner] -= 1
+        if not self._waiting[owner]:
+            del self._waiting[owner]
         runtime_metrics.collocation_wait_finished(
             time.perf_counter() - reservation.queued_started
         )
@@ -153,6 +178,7 @@ class CollocationAdmission:
         reservation.released = True
         self._finish_queue_wait(reservation)
         runtime_metrics.record_collocation_cancelled()
+        reservation.ready.set()
         return True
 
     def release(self, reservation: _Reservation) -> None:
@@ -182,18 +208,18 @@ class CollocationAdmission:
         self._last_overload_log_at[reason] = now
         logger.warning(
             "Collocation admission overload: reason=%s active=%s queued=%s "
-            "max_active=%s max_queued=%s retry_after_seconds=%s",
+            "max_active=%s retry_after_seconds=%s",
             reason,
             self._active,
             len(self._queue),
             self.max_concurrent,
-            self.max_queued,
             self.retry_after_seconds,
         )
 
 
 @dataclass(slots=True)
 class _Flight:
+    reservation: _Reservation
     task: asyncio.Task[list[dict[str, Any]]] | None = None
     waiters: int = 0
     active: bool = False
@@ -307,10 +333,8 @@ class CollocationDetectionCoordinator:
         session_factory: AsyncSessionFactory,
         reservation: _Reservation,
     ) -> _Flight:
-        flight = _Flight()
-        task = asyncio.create_task(
-            self._run_flight(flight, sentence, session_factory, reservation)
-        )
+        flight = _Flight(reservation)
+        task = asyncio.create_task(self._run_flight(flight, sentence, session_factory))
         flight.task = task
         self._flights[cache_key] = flight
         task.add_done_callback(
@@ -329,6 +353,8 @@ class CollocationDetectionCoordinator:
         if self._flights.get(cache_key) is flight:
             self._flights.pop(cache_key, None)
         if task.cancelled():
+            # A task cancelled before its first step never runs its finally block.
+            self._admission.release(flight.reservation)
             return
         try:
             task.exception()
@@ -339,26 +365,32 @@ class CollocationDetectionCoordinator:
         task = flight.task
         if task is None:
             raise RuntimeError("Collocation flight did not start")
+        owns_wait = flight.waiters == 0 and flight.reservation.queue_owner is not None
         flight.waiters += 1
         try:
             return await asyncio.shield(task)
         finally:
-            flight.waiters = max(flight.waiters - 1, 0)
-            if flight.waiters == 0 and not flight.active and not task.done():
-                task.cancel()
+            flight.waiters -= 1
+            if not flight.active and not task.done():
+                # A queued flight cannot outlive its initiating usage scope.
+                # Let joiners retry rather than charging a different account.
+                if owns_wait:
+                    self._admission.cancel_queued(flight.reservation)
+                if not flight.waiters:
+                    task.cancel()
 
     async def _run_flight(
         self,
         flight: _Flight,
         sentence: str,
         session_factory: AsyncSessionFactory,
-        reservation: _Reservation,
     ) -> list[dict[str, Any]]:
+        reservation = flight.reservation
         try:
             await reservation.wait_for_start()
             if reservation.released:
                 raise CollocationOverloadedError(
-                    reason="queue_timeout",
+                    reason="queue_cancelled",
                     retry_after_seconds=self._admission.retry_after_seconds,
                 )
             flight.active = True
@@ -388,15 +420,13 @@ class CollocationDetectionCoordinator:
                 )
         finally:
             await reservation.release()
-            from app.services.usage.runtime import current_scope, get_usage_runtime
-
-            scope = current_scope.get()
+            scope = usage_runtime.current_scope.get()
             if scope is not None and scope.closed:
                 # An active shared flight can outlive its HTTP waiter. Once it
                 # ends, retry finalization that could not release submitted work
                 # when the request closed. Other unfinished/uncertain attempts
                 # keep their existing holds.
-                runtime = get_usage_runtime()
+                runtime = usage_runtime.get_usage_runtime()
                 if runtime.hosted:
                     await runtime.close_scope(scope)
 

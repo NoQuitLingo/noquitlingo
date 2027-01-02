@@ -302,6 +302,10 @@ vi.mock("@legendapp/list/react-native", async () => {
   return { LegendList };
 });
 
+vi.mock("expo-router/react-navigation", async () => ({
+  NavigationContext: (await import("react")).createContext(null),
+}));
+
 vi.mock("expo-router", async () => {
   const React = await import("react");
   return {

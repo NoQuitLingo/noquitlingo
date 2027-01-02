@@ -608,8 +608,8 @@
   "transcription": {
     "inProgressTitle": "Транскрибация выполняется",
     "inProgressMessage": "Дождитесь завершения транскрибации.",
-    "startedNotice": "Транскрибация началась. Подождите.",
-    "processingNotice": "Идёт транскрибация. Подождите.",
+    "startedNotice": "Транскрибация началась. Можно уйти с этого экрана.",
+    "processingNotice": "Транскрибация идёт в фоновом режиме.",
     "preparingAccountTitle": "Подготовка учётной записи",
     "preparingAccountMessage": "Загрузки подкастов ещё загружаются.",
     "downloadInProgressTitle": "Выполняется загрузка",

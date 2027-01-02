@@ -12,6 +12,8 @@ export interface ChapterDeliveryTransport {
   edgeRequest(url: string, init: RequestInit): Promise<Response>;
   /** Native binary SHA-256 when WebCrypto is unavailable; lowercase hex. */
   sha256?(bytes: Uint8Array): Promise<string>;
+  /** Expo Android may flush an empty initial buffer before any network bytes. */
+  allowEmptyInitialChunk?: boolean;
 }
 
 const DELIVERY_TYPE = "application/vnd.noquitlingo.chapter-delivery+json";
@@ -380,6 +382,7 @@ export async function fetchChapterDelivery(options: {
     const buffer =
       max === undefined ? undefined : new Uint8Array(length ?? max);
     const chunks: Uint8Array[] | undefined = buffer ? undefined : [];
+    let allowEmpty = options.delivery.allowEmptyInitialChunk === true;
     let size = 0;
     signal.addEventListener("abort", abort, { once: true });
     try {
@@ -392,10 +395,16 @@ export async function fetchChapterDelivery(options: {
           if (
             !ArrayBuffer.isView(part.value) ||
             typedArrayName?.call(part.value) !== "Uint8Array" ||
-            part.value.byteLength === 0 ||
             part.value.byteLength > buffer.byteLength - size
           )
             throw terminal();
+          // The native startup flush is not EOF. Never spin on empty chunks
+          // or tolerate empties after data; all byte/digest checks still apply.
+          if (!part.value.byteLength) {
+            if (!allowEmpty || size !== 0) throw terminal();
+            allowEmpty = false;
+            continue;
+          }
           buffer.set(part.value, size);
         } else chunks!.push(part.value);
         size += part.value.byteLength;

@@ -147,6 +147,8 @@ class CapacityLimits:
     global_attempts: int = 8
     user_voice: int = 1
     user_queued: int = 1
+    user_collocation_waiting_sentences: int | None = None
+    user_collocation_prefetch_batches: int | None = None
 
 
 @dataclass(frozen=True)

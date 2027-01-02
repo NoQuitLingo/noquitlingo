@@ -50,6 +50,7 @@ const fixture = vi.hoisted(() => ({
   subscribe: vi.fn(),
   refreshFeed: vi.fn(),
   getFeed: vi.fn(),
+  getEpisode: vi.fn(),
   alert: vi.fn(),
   nowOffset: 0,
   detailMounted: vi.fn(),
@@ -63,6 +64,7 @@ vi.mock("@noquitlingo/api", async (original) => ({
   podcastApi: {
     ...(await original<typeof import("@noquitlingo/api")>()).podcastApi,
     getFeed: fixture.getFeed,
+    getEpisode: fixture.getEpisode,
     refreshFeed: fixture.refreshFeed,
   },
 }));
@@ -76,7 +78,18 @@ vi.mock("@noquitlingo/shared", async (original) => ({
     isSubscribing: false,
   }),
 }));
+vi.mock("../../lib/persistenceScope", () => ({
+  getActiveMobilePersistenceScope: async () => ({
+    scopeId: "download-scope",
+    accountId: "account-1",
+    backendBaseUrl: "https://a.test",
+  }),
+}));
 vi.mock("@noquitlingo/store", () => ({
+  useDownloadStore: { getState: () => ({ downloads: {} }) },
+  useSettingsStore: {
+    getState: () => ({ podcastProxyPlaybackEnabled: false }),
+  },
   usePodcastStore: (selector: (state: object) => unknown) =>
     selector({ currentEpisode: null, isPlaying: false, isBuffering: false }),
   selectCurrentEpisode: (state: { currentEpisode: null }) =>
@@ -372,6 +385,53 @@ describe("mobile podcast feed read-cache integration", () => {
         ),
       ).toBe(true),
     );
+  });
+  it("plays a saved Unfinished match after a restart while the gateway is stalled", async () => {
+    const { resolvePodcastReadAction } = await vi.importActual<
+      typeof import("./resolvePodcastReadAction")
+    >("./resolvePodcastReadAction");
+    fixture.resolve.mockImplementationOnce(resolvePodcastReadAction);
+    const saved = {
+      ...current,
+      audio_url: "https://publisher.test/episode.mp3",
+      position_updated_at_ms: 1767225600000,
+    };
+    fixture.request.mockImplementation(async (path: string) =>
+      Response.json(
+        path.includes("transcription-jobs/batch")
+          ? { jobs: {} }
+          : { ...body(), episodes: [saved] },
+      ),
+    );
+    const first = mount();
+    await screen.findByText("Episode one");
+    await first.unmountAsync();
+    await reopenBusiness();
+    fixture.request.mockImplementation(() => new Promise(() => {}));
+    fixture.getEpisode.mockImplementation(() => new Promise(() => {}));
+    business.runtime.setAvailable(true);
+    mount();
+    await screen.findByText("Episode one");
+    fireEvent.press(screen.getByLabelText("unfinished"));
+    await screen.findByText("filter:unfinished:ready");
+    fireEvent.press(screen.getByLabelText("Play 1"));
+    await waitFor(() => expect(fixture.play).toHaveBeenCalledOnce());
+    expect(fixture.play).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 1,
+        audio_url: saved.audio_url,
+        position_seconds: 90,
+      }),
+      undefined,
+      "normal",
+      expect.objectContaining({
+        mode: "channel",
+        feedId: 7,
+        sourceOrder: { progress_filter: "unfinished" },
+      }),
+    );
+    expect(fixture.getEpisode).not.toHaveBeenCalled();
+    expect(fixture.alert).not.toHaveBeenCalled();
   });
   it("resolves live playback metadata and never seeds autoplay with preview progress", async () => {
     mount();

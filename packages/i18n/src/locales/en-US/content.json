@@ -409,6 +409,8 @@
     "increaseSpeed": "Increase playback speed",
     "nextChapterOffline": "The next chapter is not downloaded. Reconnect or choose a downloaded chapter.",
     "nextChapterOfflineNotice": "Can’t play the next chapter right now.",
+    "insecureAudio": "HTTPS audio required",
+    "insecureAudioNotice": "This audio uses insecure HTTP. Choose a chapter or audiobook that uses HTTPS.",
     "notDownloaded": "Not downloaded",
     "playbackSpeed": "Playback speed",
     "preparingDownload": "Preparing download…",

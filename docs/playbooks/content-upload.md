@@ -44,7 +44,8 @@ download API.
   Upload transfer admission and session mutations use host locks during overlap;
   the one-hour start-rate counter remains process-local and resets per App boot.
   Startup recovery and independent collectors do not run against a live peer.
-  This is not a multi-host or general replica quota system. See
+  Optional monthly counters use the database, not those process-local counters.
+  This does not make general multi-host operation supported. See
   [Single-host deployment](self-host-release.md#backend-bluegreen-updates).
 
 The owning implementation is `app/services/content/upload/`. Routes must call
@@ -554,6 +555,32 @@ players issuing later Range requests; clients fetch these URLs live and must not
 persist them. The free-space reserve applies before reception and publication.
 Admission has no unbounded wait queue; overload and hourly starts return `429`
 with `Retry-After`.
+
+An optional [upload policy](environment-configuration.md#optional-business-policies)
+can narrow server limits independently for `reading`, `audiobook` and `comic`.
+Without one, self-hosted uploads have no monthly limit. Local-Only profiles do
+not use account policies. New restrictions do not hide or cap existing library
+entries. The App and applied managed imports use the same intake; a dry run
+does not reserve slots.
+
+- Admission is scoped to authenticated account, kind and UTC calendar month.
+  Reading reserves after bounded reception identifies the asset. A resumable
+  package reserves once at creation, before accepting chunks. Its declared
+  total and the admitted audiobook expansion ceiling survive restarts.
+- The transaction serializes competing admissions (PostgreSQL advisory lock or
+  SQLite writer). Moving a session hold to a canonical claim is atomic.
+  Only successful Library Entry inclusion converts a hold to use. Failure,
+  cancellation and expiry release holds; withdrawal never refunds prior use.
+  An already active duplicate adds no use. Re-including the same asset in the
+  same month counts at most once. While full, a new session cannot start even
+  if its bytes would eventually match an existing package.
+- UTC rollover needs no scheduled reset: recovered work keeps its original
+  month. No usage is inferred from pre-migration claims or sessions. Migrate
+  before enabling the override and drain workers that do not understand it.
+- Policy denials use the existing error envelope: `403` for a disabled kind,
+  `413` for excessive size, `429 content.upload.monthly.limit` for a full
+  month (not the hourly retry timer), and `503` for an unavailable policy.
+  Size limits never relax transfer, archive, validation or storage safeguards.
 
 For Self-host, edit `/opt/noquitlingo/shared/.env`, then recreate App:
 

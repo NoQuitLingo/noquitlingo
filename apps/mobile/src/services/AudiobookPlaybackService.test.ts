@@ -7,6 +7,10 @@ const mocks = vi.hoisted(() => ({
   platformOS: "android",
   startMedia3Audio: vi.fn(),
   getDownload: vi.fn(),
+  coverRead: vi.fn(),
+  coverSubscribe: vi.fn(
+    (_listener: (change: { kind: "scope" }) => void) => () => {},
+  ),
   getTrackMediaAccess: vi.fn(),
   reconcileNativeSnapshots: vi.fn(),
   setAudioModeAsync: vi.fn(),
@@ -62,6 +66,19 @@ vi.mock("expo-audio", () => ({
 
 vi.mock("../lib/platform-init", () => ({
   getApiBaseUrl: () => "https://backend.test",
+}));
+vi.mock("../lib/mobileClientCache", () => {
+  const admission = { scope: "account-a" };
+  return {
+    getMobileMediaCache: () => ({
+      getAdmission: () => admission,
+      subscribe: mocks.coverSubscribe,
+      read: mocks.coverRead,
+    }),
+  };
+});
+vi.mock("../lib/mobileImageResource", () => ({
+  createMobileImageResource: async () => ({ key: "private-cover" }),
 }));
 vi.mock("./AudiobookDownloadService", () => ({
   audiobookDownloadService: { get: mocks.getDownload },
@@ -192,6 +209,160 @@ describe("AudiobookPlaybackService", () => {
       media_revision: null,
     })),
   };
+
+  it("gives Media3 only leased local artwork, clearing it on account retirement", async () => {
+    const release = vi.fn();
+    mocks.coverRead.mockResolvedValueOnce({
+      file: { uri: "file:///cache/scoped-cover.jpg", release },
+    });
+    const artworkUrl =
+      "https://backend.test/api/content/audiobook/books/rss-book/cover";
+    await audiobookPlaybackService.playQueue({
+      items: queue.map((item) => ({ ...item, artworkUrl })),
+      currentTrackId: queue[0].trackId,
+    });
+    const [request] = mocks.startMedia3Audio.mock.calls[0];
+    expect(request.playbackGeneration).toBeGreaterThan(0);
+    expect(request.artworkUrl).toBeUndefined();
+    expect(
+      request.queue.every(
+        (item: AudiobookPlaybackQueueItem) => !item.artworkUrl,
+      ),
+    ).toBe(true);
+    await vi.waitFor(() =>
+      expect(media3Session.updateCurrentMetadata).toHaveBeenCalledWith({
+        episodeId: queue[0].trackId,
+        playbackGeneration: request.playbackGeneration,
+        artworkUrl: "file:///cache/scoped-cover.jpg",
+      }),
+    );
+    const [invalidate] = mocks.coverSubscribe.mock.calls[0];
+    invalidate({ kind: "scope" });
+    expect(release).toHaveBeenCalledOnce();
+    expect(media3Session.updateCurrentMetadata).toHaveBeenLastCalledWith({
+      episodeId: queue[0].trackId,
+      playbackGeneration: request.playbackGeneration,
+      artworkUrl: "",
+    });
+  });
+
+  it("releases a delayed cover instead of applying it to the next chapter", async () => {
+    const release = vi.fn();
+    let resolve!: (value: unknown) => void;
+    mocks.coverRead.mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done;
+      }),
+    );
+    await audiobookPlaybackService.playQueue({
+      items: [
+        { ...queue[0], artworkUrl: "https://backend.test/cover" },
+        queue[1],
+      ],
+      currentTrackId: queue[0].trackId,
+    });
+    await vi.waitFor(() => expect(mocks.coverRead).toHaveBeenCalledOnce());
+    mocks.media3Listeners?.onStatus({
+      mediaId: queue[1].trackId,
+      positionMillis: 0,
+      playing: true,
+      isBuffering: false,
+    });
+    resolve({ file: { uri: "file:///cache/stale-cover.jpg", release } });
+    await vi.waitFor(() => expect(release).toHaveBeenCalledOnce());
+    expect(media3Session.updateCurrentMetadata).not.toHaveBeenCalled();
+  });
+
+  it("keeps the chapter picker but never starts an HTTP RSS source", async () => {
+    mocks.getTrackMediaAccess.mockResolvedValueOnce({
+      audio_url: "http://publisher.test/chapter.mp3",
+    });
+    await audiobookPlaybackService.playBook({
+      book: longBook,
+      currentTrackId: "stable-0",
+    });
+    expect(audiobookPlaybackService.getSnapshot()).toMatchObject({
+      currentTrackId: "stable-0",
+      errorCode: "insecure_audio_source",
+      isAudioPlaying: false,
+      isAudioBuffering: false,
+    });
+    expect(audiobookPlaybackService.getActiveBook()).toBe(longBook);
+    await audiobookPlaybackService.resume();
+    await audiobookPlaybackService.retry();
+    expect(mocks.getTrackMediaAccess).toHaveBeenCalledOnce();
+    expect(mocks.startMedia3Audio).not.toHaveBeenCalled();
+    expect(mocks.createAudioPlayer).not.toHaveBeenCalled();
+
+    await audiobookPlaybackService.playBook({
+      book: longBook,
+      currentTrackId: "stable-1",
+    });
+    expect(audiobookPlaybackService.getSnapshot().errorCode).toBeNull();
+    expect(mocks.startMedia3Audio).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a retained chapter playable between blocked RSS sources without skipping ahead", async () => {
+    const blocked = { ...queue[0], uri: "http://publisher.test/audio" };
+    await audiobookPlaybackService.playQueue({
+      items: [
+        { ...blocked, trackId: "before" },
+        queue[0],
+        { ...blocked, trackId: "after" },
+        queue[1],
+      ],
+      currentTrackId: queue[0].trackId,
+    });
+    expect(mocks.startMedia3Audio.mock.calls[0][0].queue).toMatchObject([
+      { mediaId: queue[0].trackId, uri: "file:///chapter-a.mp3" },
+    ]);
+  });
+
+  it("keeps a native insecure-source failure through idle ticks, not a new chapter", async () => {
+    await audiobookPlaybackService.playQueue({
+      items: queue,
+      currentTrackId: queue[0].trackId,
+    });
+    mocks.media3Listeners?.onEvent({
+      type: "playback_failed",
+      category: "insecure_audio_source",
+    });
+    const idle = { playing: false, isBuffering: false, positionMillis: 0 };
+    mocks.media3Listeners?.onStatus({ ...idle, mediaId: queue[0].trackId });
+    expect(audiobookPlaybackService.getSnapshot().errorCode).toBe(
+      "insecure_audio_source",
+    );
+    await audiobookPlaybackService.resume();
+    expect(media3Session.resume).not.toHaveBeenCalled();
+    mocks.media3Listeners?.onStatus({ ...idle, mediaId: queue[1].trackId });
+    expect(audiobookPlaybackService.getSnapshot().errorCode).toBeNull();
+  });
+
+  it("reports an HTTP successor only when the secure chapter finishes", async () => {
+    mocks.getTrackMediaAccess
+      .mockResolvedValueOnce({ audio_url: "https://publisher.test/first" })
+      .mockResolvedValueOnce({ audio_url: "http://publisher.test/second" });
+    await audiobookPlaybackService.playBook({
+      book: longBook,
+      currentTrackId: "stable-0",
+    });
+    await vi.waitFor(() =>
+      expect(mocks.getTrackMediaAccess).toHaveBeenCalledTimes(2),
+    );
+    expect(media3Session.appendQueue).not.toHaveBeenCalled();
+    expect(audiobookPlaybackService.getSnapshot().errorCode).toBeNull();
+    mocks.media3Listeners?.onStatus({
+      mediaId: "stable-0",
+      duration: 30,
+      positionMillis: 30000,
+      playing: false,
+      isBuffering: false,
+      didJustFinish: true,
+    });
+    expect(audiobookPlaybackService.getSnapshot().errorCode).toBe(
+      "insecure_audio_source",
+    );
+  });
 
   it("replenishes native lookahead beyond eleven chapters without a mounted route", async () => {
     await audiobookPlaybackService.playBook({

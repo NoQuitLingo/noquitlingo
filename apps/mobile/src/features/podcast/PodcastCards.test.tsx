@@ -46,6 +46,12 @@ vi.mock("react-native", async () => {
   };
 });
 
+vi.mock("expo-router/react-navigation", async () => ({
+  NavigationContext: (await import("react")).createContext(null),
+}));
+
+vi.mock("expo-router", () => ({ useIsFocused: () => true }));
+
 vi.mock("expo-image", async () => {
   const React = await import("react");
   return {

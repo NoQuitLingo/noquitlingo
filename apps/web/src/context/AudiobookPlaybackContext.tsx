@@ -42,7 +42,10 @@ const AUDIOBOOK_SPEED_KEY = "audiobook_playback_rate_v1";
 const SPEEDS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
 export type AudiobookPlaybackErrorCode =
-  "source_unavailable" | "playback_failed" | "next_chapter_offline";
+  | "source_unavailable"
+  | "playback_failed"
+  | "next_chapter_offline"
+  | "insecure_audio_source";
 
 export interface AudiobookPlaybackSnapshot {
   book: AudiobookBook | null;
@@ -355,6 +358,13 @@ export function AudiobookPlaybackProvider({
         contentOrigin,
         { signal },
       );
+      // Retained audio was resolved first. Don't let the browser auto-upgrade
+      // or attempt to play a publisher's unsupported HTTP enclosure.
+      if (
+        (book.source_kind === "rss" || book.id.startsWith("rss-")) &&
+        /^http:/i.test(access.audio_url.trimStart())
+      )
+        return null;
       const mediaRevision =
         "source_revision" in access &&
         typeof access.source_revision === "string"
@@ -500,9 +510,17 @@ export function AudiobookPlaybackProvider({
           !runtimeIsCurrent() ||
           authService.getSessionScope() !== ownerScope
         ) {
-          if (resolved.source.objectUrl?.startsWith("blob:")) {
+          if (resolved?.source.objectUrl?.startsWith("blob:")) {
             URL.revokeObjectURL(resolved.source.objectUrl);
           }
+          return;
+        }
+        if (!resolved) {
+          if (audio.hasAttribute("src")) {
+            audio.removeAttribute("src");
+            audio.load();
+          }
+          patch({ errorCode: "insecure_audio_source", isLoading: false });
           return;
         }
         const selection = selectionRef.current;
@@ -639,8 +657,8 @@ export function AudiobookPlaybackProvider({
     const audio = audioRef.current;
     if (!selection || !audio) return;
     const source = sourceRef.current;
+    if (!source) return;
     if (
-      source &&
       !source.offline &&
       source.expiresAt !== null &&
       source.expiresAt <= Date.now()
@@ -654,8 +672,9 @@ export function AudiobookPlaybackProvider({
     const lease = claimOwnership();
     try {
       await audio.play();
-      if (!lease.isCurrent()) audio.pause();
+      if (sourceRef.current === source && !lease.isCurrent()) audio.pause();
     } catch (error) {
+      if (!lease.isCurrent() || sourceRef.current !== source) return;
       reportWebActionFailure(error, { operation: "audiobook.playback.resume" });
       patch({ errorCode: "playback_failed", isPlaying: false });
     }
@@ -665,7 +684,7 @@ export function AudiobookPlaybackProvider({
     (seconds: number) => {
       const audio = audioRef.current;
       const selection = selectionRef.current;
-      if (!audio || !selection) return;
+      if (!audio || !selection || !sourceRef.current) return;
       const duration = chapterDuration(selection.chapter, audio.duration || 0);
       const relative = boundedPosition(seconds, duration);
       audio.currentTime = chapterStart(selection.chapter) + relative;
@@ -720,7 +739,8 @@ export function AudiobookPlaybackProvider({
 
   const retry = useCallback(async () => {
     const selection = selectionRef.current;
-    if (!selection) return;
+    if (!selection || snapshotRef.current.errorCode === "insecure_audio_source")
+      return;
     await playChapter(selection.book, selection.chapter, {
       contentOrigin: selection.contentOrigin,
       startPositionSeconds: snapshotRef.current.positionSeconds,
@@ -938,10 +958,12 @@ export function AudiobookPlaybackProvider({
       <audio
         ref={audioRef}
         data-testid="app-audiobook-audio"
-        onCanPlay={() => patch({ isLoading: false, isReady: true })}
+        onCanPlay={() => {
+          if (sourceRef.current) patch({ isLoading: false, isReady: true });
+        }}
         onDurationChange={(event) => {
           const selection = selectionRef.current;
-          if (!selection) return;
+          if (!selection || !sourceRef.current) return;
           patch({
             durationSeconds: chapterDuration(
               selection.chapter,
@@ -949,9 +971,11 @@ export function AudiobookPlaybackProvider({
             ),
           });
         }}
-        onEnded={() => void playAdjacent(1)}
+        onEnded={() => {
+          if (sourceRef.current) void playAdjacent(1);
+        }}
         onError={() => {
-          if (!selectionRef.current) return;
+          if (!selectionRef.current || !sourceRef.current) return;
           patch({
             errorCode: "playback_failed",
             isLoading: false,
@@ -959,14 +983,19 @@ export function AudiobookPlaybackProvider({
           });
         }}
         onPause={() => {
+          if (!sourceRef.current) return;
           patch({ isLoading: false, isPlaying: false });
           if (!suppressPauseCheckpointRef.current) checkpoint(false);
         }}
-        onPlay={() => patch({ errorCode: null, isPlaying: true })}
-        onPlaying={() => patch({ isLoading: false, isPlaying: true })}
+        onPlay={() => {
+          if (sourceRef.current) patch({ errorCode: null, isPlaying: true });
+        }}
+        onPlaying={() => {
+          if (sourceRef.current) patch({ isLoading: false, isPlaying: true });
+        }}
         onTimeUpdate={(event) => {
           const selection = selectionRef.current;
-          if (!selection) return;
+          if (!selection || !sourceRef.current) return;
           const duration = chapterDuration(
             selection.chapter,
             event.currentTarget.duration || 0,
@@ -986,7 +1015,9 @@ export function AudiobookPlaybackProvider({
             void playAdjacent(1);
           }
         }}
-        onWaiting={() => patch({ isLoading: true })}
+        onWaiting={() => {
+          if (sourceRef.current) patch({ isLoading: true });
+        }}
       />
     </AudiobookPlaybackContext.Provider>
   );

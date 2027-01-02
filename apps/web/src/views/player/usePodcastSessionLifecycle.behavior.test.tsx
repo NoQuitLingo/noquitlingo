@@ -249,6 +249,29 @@ describe("intensive podcast progress", () => {
     },
   );
 
+  it.each([
+    { clock: 0, expected: 82 },
+    { clock: 0.25, expected: 0.25 },
+  ])(
+    "resumes at autoplay only before the clock advances (time: $clock)",
+    async ({ clock, expected }) => {
+      renderPlayer(
+        {},
+        {
+          ...bundle,
+          metadata: { ...bundle.metadata, position_seconds: 82 },
+        },
+      );
+      await act(async () => {
+        audio.dispatchEvent(new Event("loadedmetadata"));
+        await audio.play();
+        // The first timeupdate may not have reached React yet.
+        audio.currentTime = clock;
+      });
+      expect(audio.currentTime).toBe(expected);
+    },
+  );
+
   it("does not checkpoint a download that was only opened", () => {
     const { unmount } = renderPlayer({ podcastAudioSource: "desktop-file" });
     audio.currentTime = 120;

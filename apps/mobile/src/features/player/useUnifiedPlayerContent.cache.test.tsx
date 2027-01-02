@@ -1,4 +1,6 @@
 import React from "react";
+import { File } from "expo-file-system";
+import { ingestPodcastRecords } from "@noquitlingo/shared/local-data";
 import { message } from "@noquitlingo/i18n";
 import { act, renderHook } from "@testing-library/react-native/pure";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -26,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   request: vi.fn(),
   statusRequest: vi.fn(),
   playback: vi.fn(),
+  downloadEpisode: vi.fn(),
   audiobookPlayback: vi.fn(),
   rssBook: vi.fn(),
   rssTrackPlayback: vi.fn(),
@@ -67,11 +70,19 @@ vi.mock("../../services/AudiobookProgressService", () => ({
 vi.mock("../../lib/mobileClientCache", () => ({
   getMobileClientCache: () => mocks.cache,
 }));
-vi.mock("@noquitlingo/store", async (original) => ({
-  ...(await original<typeof import("@noquitlingo/store")>()),
-  useDownloadStore: (selector: (state: object) => unknown) =>
-    selector({ downloads: mocks.downloads }),
+vi.mock("../../services/DownloadService", () => ({
+  downloadService: { downloadEpisode: mocks.downloadEpisode },
 }));
+vi.mock("@noquitlingo/store", async (original) => {
+  const getState = () => ({ downloads: mocks.downloads, activeDownloads: {} });
+  return {
+    ...(await original<typeof import("@noquitlingo/store")>()),
+    useDownloadStore: Object.assign(
+      (selector: (state: object) => unknown) => selector(getState()),
+      { getState },
+    ),
+  };
+});
 vi.mock("@noquitlingo/i18n/react", () => ({
   useI18n: () => ({ locale: "en-US" }),
 }));
@@ -239,6 +250,7 @@ beforeEach(async () => {
   vi.useFakeTimers();
   vi.setSystemTime(1_000_000);
   vi.resetAllMocks();
+  vi.spyOn(File.prototype, "exists", "get").mockReturnValue(true);
   storage = createMemoryCacheStorage();
   mocks.cache = new ClientReadCache(storage);
   mocks.cache.setScope(createCacheScope("https://backend-a.test", "account-a"));
@@ -271,6 +283,7 @@ afterEach(async () => {
   removeAudioPreparation = undefined;
   business.dispose();
   mocks.cache.dispose();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 describe("mobile player durable content and live playback", () => {
@@ -447,6 +460,34 @@ describe("mobile player durable content and live playback", () => {
     expect(model.playbackSessionKey).not.toBe(audioSession);
   });
 
+  it("does not fall back to track zero or start HTTP audio in intensive listening", async () => {
+    sourceType = "audiobook";
+    const bookId = "rss-fixture";
+    const trackId = "unsupported-track";
+    mocks.rssBook.mockResolvedValue({
+      id: bookId,
+      title: "RSS",
+      chapters: [
+        { track_index: 2, track_id: trackId, availability: "available" },
+      ],
+    });
+    mocks.statusRequest.mockResolvedValue(
+      Response.json({ track_id: trackId, status: "missing", segments: [] }),
+    );
+    mocks.rssTrackPlayback.mockResolvedValue({
+      audio_url: "http://publisher.test/chapter.mp3",
+    });
+    await mount(2, bookId);
+    expect(model).toMatchObject({
+      insecureAudio: true,
+      playbackUrl: null,
+      playbackAccessPending: false,
+      loading: false,
+      audiobookTrackId: trackId,
+    });
+    expect(model.restrictionError).toBeTruthy();
+  });
+
   it.each(["missing", "unavailable", "different revision"])(
     "plays the exact retained RSS chapter when the remote transcript is %s",
     async (status) => {
@@ -479,7 +520,7 @@ describe("mobile player durable content and live playback", () => {
             { track_index: 2, track_id: trackId, availability: "available" },
           ],
         });
-        mocks.request.mockResolvedValue(
+        mocks.statusRequest.mockResolvedValue(
           Response.json(
             status === "missing"
               ? { track_id: trackId, status: "missing", segments: [] }
@@ -694,6 +735,46 @@ describe("mobile player durable content and live playback", () => {
     expect(mocks.request).toHaveBeenCalledTimes(1);
     expect(mocks.playback).toHaveBeenCalledTimes(1);
   });
+  it("plays a saved publisher while the separate download waits for current media", async () => {
+    await seed();
+    const saved = "https://media.test/episode-7.mp3";
+    await ingestPodcastRecords(await business.runtime.context(), [
+      {
+        episode: {
+          id: 7,
+          title: "Episode",
+          audio_url: saved,
+          guid: "episode-7",
+          position_seconds: 12,
+          position_updated_at_ms: 1234,
+          is_finished: true,
+        },
+        feed: { id: 3, title: "Channel" },
+      },
+    ]);
+    let release!: (episode: { id: number; audio_url: string }) => void;
+    mocks.playback.mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    await mount();
+    expect(model.playbackUrl).toBe(saved);
+    expect(model.podcastResume).toMatchObject({
+      position_seconds: 12,
+      is_finished: true,
+    });
+    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
+    await act(async () => release({ id: 7, audio_url: bundle.audio_url }));
+    await flush();
+    expect(mocks.downloadEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({ audio_url: bundle.audio_url }),
+      false,
+      "download-a",
+    );
+    expect(model.playbackUrl).toBe(saved);
+  });
+
   it("shows the restored transcript while live playback access is still pending", async () => {
     await seed();
     let release!: (value: { id: number; audio_url: string }) => void;
@@ -716,6 +797,34 @@ describe("mobile player durable content and live playback", () => {
     expect(model.playbackAccessPending).toBe(false);
   });
 
+  it("saves a ready lesson once without replacing the stream when its file arrives", async () => {
+    await mount();
+    const session = model.playbackSessionKey;
+    expect(model.playbackUrl).toBe(bundle.audio_url);
+    expect(mocks.downloadEpisode).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: 7,
+        audio_url: bundle.audio_url,
+        transcript_status: "completed",
+      }),
+      false,
+      "download-a",
+    );
+    mocks.downloads = {
+      owned: {
+        scopeId: "download-a",
+        episode: { id: 7 },
+        localPath: "file:///owned/7.mp3",
+        downloadedAt: 1,
+      },
+    };
+    await act(async () => renderer!.rerender({}));
+    expect(model.downloadedPodcastAudioPath).toBe("file:///owned/7.mp3");
+    expect(model.playbackUrl).toBe(bundle.audio_url);
+    expect(model.playbackSessionKey).toBe(session);
+    expect(mocks.downloadEpisode).toHaveBeenCalledOnce();
+  });
+
   it("shows downloaded audio and subtitles before a hung stale-validation request", async () => {
     await seed();
     await vi.advanceTimersByTimeAsync(3_600_001);
@@ -732,6 +841,7 @@ describe("mobile player durable content and live playback", () => {
     expect(model.title).toBe("Saved transcript");
     expect(model.playbackUrl).toBe("file:///owned/7.mp3");
     expect(mocks.playback).not.toHaveBeenCalled();
+    expect(mocks.downloadEpisode).not.toHaveBeenCalled();
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_001);
     });
@@ -758,6 +868,20 @@ describe("mobile player durable content and live playback", () => {
     await act(async () => renderer!.rerender({}));
     expect(model.playbackUrl).toBe(download.localPath);
     expect(model.playbackSessionKey).not.toBe(originalSession);
+  });
+
+  it("re-resolves media when the owned file has disappeared", async () => {
+    vi.spyOn(File.prototype, "exists", "get").mockReturnValue(false);
+    mocks.downloads = {
+      owned: {
+        scopeId: "download-a",
+        episode: { id: 7, audio_url: "https://old.test/expired" },
+        localPath: "file:///gone/7.mp3",
+      },
+    };
+    await mount();
+    expect(model.downloadedPodcastAudioPath).toBeNull();
+    expect(model.playbackUrl).toBe(bundle.audio_url);
   });
 
   it("does not use another account's explicit download", async () => {

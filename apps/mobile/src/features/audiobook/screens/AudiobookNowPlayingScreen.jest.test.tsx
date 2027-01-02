@@ -10,6 +10,12 @@ import {
 } from "@testing-library/react-native";
 import type { AudiobookBook } from "@noquitlingo/api";
 import type { NativeBottomSheetProps } from "../../../components/ui/NativeBottomSheet.types";
+import { showNativeNotice } from "../../../components/ui/nativeNotice";
+
+jest.mock("../../../components/ui/nativeNotice", () => ({
+  ...jest.requireActual("../../../components/ui/nativeNotice"),
+  showNativeNotice: jest.fn(),
+}));
 
 const mockRouter = {
   back: jest.fn(),
@@ -221,6 +227,34 @@ describe("AudiobookNowPlayingScreen", () => {
         height: 44,
       });
     }
+  });
+
+  it("explains the HTTPS requirement and resolves an explicit chapter selection afresh", async () => {
+    mockPlayback.errorCode = "insecure_audio_source";
+    mockPlayback.isAudioPlaying = false;
+    mockPlayback.isAudioReady = false;
+    render(<AudiobookNowPlayingScreen />);
+
+    expect(showNativeNotice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        message:
+          "This audio uses insecure HTTP. Choose a chapter or audiobook that uses HTTPS.",
+        tone: "warning",
+      }),
+    );
+    expect(screen.getByText("HTTPS audio required")).toBeOnTheScreen();
+    expect(screen.queryByLabelText("Try audio again")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "HTTPS audio required" }),
+    ).toBeDisabled();
+    fireEvent.press(screen.getByRole("button", { name: "Chapters" }));
+    fireEvent.press(screen.getByRole("button", { name: /3 · Chapter Three/ }));
+    await waitFor(() =>
+      expect(mockPlayBook).toHaveBeenCalledWith(
+        expect.objectContaining({ currentTrackId: "chapter-3" }),
+      ),
+    );
+    expect(mockResume).not.toHaveBeenCalled();
   });
 
   it("keeps the Podcast gauge visible when audiobook speed controls expand", () => {

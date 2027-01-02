@@ -6,6 +6,7 @@ import {
   bindMedia3PlaybackCacheOwner,
   clearMedia3PodcastPlaybackCache,
   getMedia3PodcastPlaybackCacheInfo,
+  getMedia3PlaybackCacheGeneration,
 } from "./media3Audio";
 
 export type PodcastPlaybackCacheInfo = {
@@ -78,6 +79,41 @@ export function getIosPodcastCacheSource(
     };
   }
   return undefined;
+}
+
+/** Cache the inline player's own buffered ranges, not a second download.
+ * Explicit files, unbound owners and older binaries keep ordinary playback. */
+export function intensivePodcastSource(
+  uri: string,
+  episodeId: string,
+  scope: string | null,
+) {
+  if (
+    !scope ||
+    !/^https?:\/\//i.test(uri) ||
+    scope !== authService.getSessionScope()
+  )
+    return { uri };
+  if (Platform.OS === "android") {
+    const generation = getMedia3PlaybackCacheGeneration(scope);
+    if (generation != null)
+      return {
+        uri,
+        podcastEpisodeId: episodeId,
+        podcastCacheGeneration: generation,
+      };
+  } else if (Platform.OS === "ios") {
+    const proxy =
+      uri.split(/[?#]/, 1)[0] ===
+      `${authService.getBaseUrl()}/api/podcast/episode/${episodeId}/download`;
+    const podcastCache = getIosPodcastCacheSource(
+      scope,
+      Number(episodeId),
+      proxy ? "proxy" : "direct",
+    );
+    if (podcastCache) return { uri, podcastCache };
+  }
+  return { uri };
 }
 
 export async function getPodcastPlaybackCacheInfo() {

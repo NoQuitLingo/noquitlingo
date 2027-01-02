@@ -4,6 +4,7 @@ import {
   type AudioStatus,
 } from "expo-audio";
 import type { PodcastEpisode } from "@noquitlingo/api";
+import { podcastResumeSeconds } from "@noquitlingo/shared/local-data";
 import {
   parseActualPlayingSnapshot,
   type ActualPlayingSnapshot,
@@ -35,10 +36,7 @@ import {
   getDurationMillis,
   normalizePlaybackRate,
 } from "./audioServiceHelpers";
-import {
-  createPodcastResumeDurationProbe,
-  resolvePodcastResumePosition,
-} from "./podcastResumePosition";
+import { createPodcastResumeDurationProbe } from "./podcastResumePosition";
 
 export type PodcastPlaybackBackendId = Extract<
   AudioBackendId,
@@ -59,7 +57,6 @@ type PlatformOS = typeof Platform.OS;
 
 const PODCAST_AUDIO_UPDATE_INTERVAL_MS = 500;
 const PODCAST_PITCH_CORRECTION_QUALITY = "medium";
-const PODCAST_REPLAY_END_EPSILON_SECONDS = 3;
 const MEDIA3_STATE_READY = 3;
 const MEDIA3_DISCONTINUITY_REASON_SEEK = 1;
 
@@ -98,7 +95,6 @@ export type StartPodcastPlaybackOptions = {
   };
   localActivityTracking?: boolean;
   episode: PodcastEpisode;
-  initialFallbackUri?: string;
   isStartCurrent?: () => boolean;
   onAudioPlayerCreated?: (player: AudioPlayer) => void;
   onBeforeRemove?: (player: AudioPlayer) => void;
@@ -229,22 +225,7 @@ function getPlayerDurationSeconds(player: AudioPlayer) {
 }
 
 function getQueuedEpisodeStartPositionSeconds(episode: PodcastEpisode) {
-  const positionSeconds = Number(
-    episode.position_seconds ?? (episode as any).current_position ?? 0,
-  );
-  if (!Number.isFinite(positionSeconds) || positionSeconds <= 0) {
-    return undefined;
-  }
-
-  const durationSeconds = Number(episode.duration_seconds ?? 0);
-  const shouldReplayFinishedFromBeginning =
-    Boolean(episode.is_finished) &&
-    Number.isFinite(durationSeconds) &&
-    durationSeconds > 0 &&
-    positionSeconds >= durationSeconds - PODCAST_REPLAY_END_EPSILON_SECONDS;
-  return shouldReplayFinishedFromBeginning
-    ? undefined
-    : Math.max(0, positionSeconds);
+  return podcastResumeSeconds(episode) || undefined;
 }
 
 export function normalizeExpoAudioPlaybackStatus(
@@ -378,8 +359,8 @@ export class ExpoAudioPodcastBackend {
         if (duration === null) throw new Error("Could not load podcast audio");
         if (duration > 0) {
           nativeResumeDuration = duration;
-          initialPositionSeconds = resolvePodcastResumePosition(
-            positionSeconds,
+          initialPositionSeconds = podcastResumeSeconds(
+            { position_seconds: positionSeconds, is_finished: true },
             duration,
           );
         }
@@ -446,7 +427,6 @@ export class Media3PodcastBackend {
     completedDownloadResume,
     localActivityTracking,
     episode,
-    initialFallbackUri,
     isStartCurrent,
     onEvent,
     onChunk,
@@ -474,7 +454,6 @@ export class Media3PodcastBackend {
         emitPcm: Boolean(onChunk),
         localActivityTracking,
         episodeId,
-        initialFallbackUri,
         isPlaying: !resumeDuration,
         playbackRate: normalizePlaybackRate(playbackRate),
         playbackGeneration,
@@ -544,8 +523,11 @@ export class Media3PodcastBackend {
       if (duration !== null && isStartCurrent?.() !== false) {
         if (duration > 0) {
           durationSeconds = duration;
-          positionSeconds = resolvePodcastResumePosition(
-            completedDownloadResume.positionSeconds,
+          positionSeconds = podcastResumeSeconds(
+            {
+              position_seconds: completedDownloadResume.positionSeconds,
+              is_finished: true,
+            },
             duration,
           );
         }

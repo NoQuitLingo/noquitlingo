@@ -373,6 +373,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   downloadStatus,
   downloadProgress = 0,
   transcriptStatus,
+  transcriptTracked,
   favoriteBusy = false,
   testID,
   onPress,
@@ -394,6 +395,7 @@ export function PodcastHomeFavoriteEpisodeRow({
   downloadStatus?: PodcastDownloadTaskStatus;
   downloadProgress?: number;
   transcriptStatus?: string;
+  transcriptTracked?: boolean;
   favoriteBusy?: boolean;
   testID?: string;
   onPress?: PressHandler;
@@ -419,6 +421,7 @@ export function PodcastHomeFavoriteEpisodeRow({
       downloadStatus={isOffline ? undefined : downloadStatus}
       downloadProgress={downloadProgress}
       transcriptStatus={transcriptStatus}
+      transcriptTracked={transcriptTracked}
       testID={testID}
       onPress={onPress}
       onToggleFavorite={onRemoveFavorite}
@@ -445,6 +448,7 @@ function PodcastHomeEpisodeRow({
   downloadStatus,
   downloadProgress = 0,
   transcriptStatus,
+  transcriptTracked,
   testID,
   onPress,
   onToggleFavorite,
@@ -467,6 +471,7 @@ function PodcastHomeEpisodeRow({
   downloadStatus?: PodcastDownloadTaskStatus;
   downloadProgress?: number;
   transcriptStatus?: string;
+  transcriptTracked?: boolean;
   testID?: string;
   onPress?: PressHandler;
   onToggleFavorite?: PressHandler;
@@ -480,7 +485,8 @@ function PodcastHomeEpisodeRow({
   const { t, formatter, formatMessage } = useI18n();
   const transcriptAction = getPodcastTranscriptAction(transcriptStatus);
   const transcriptWait =
-    downloadAction === "delete" && transcriptAction.kind === "wait"
+    (downloadAction === "delete" || transcriptTracked) &&
+    transcriptAction.kind === "wait"
       ? transcriptAction.status
       : null;
   const downloadBusy =
@@ -615,7 +621,7 @@ function PodcastHomeEpisodeRow({
           </View>
         ) : null}
 
-        {transcriptWait ? (
+        {downloadAction === "delete" && transcriptWait ? (
           <View style={themedStyles.downloadStatus}>
             <Text
               accessibilityLiveRegion="polite"

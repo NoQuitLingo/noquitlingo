@@ -66,12 +66,18 @@ from app.services.learning.collocation_detection_service import (
     collocation_detection_coordinator,
 )
 from app.services.learning.sentence_study_service import CollocationGenerationError
-from app.services.usage.runtime import current_scope, owned_usage_scope
+from app.services.usage import runtime as usage_runtime
 
 router = APIRouter(prefix="/api/sentence-study", tags=["sentence-study"])
 logger = logging.getLogger(__name__)
 
-_collocation_prefetch_running: List[asyncio.Task[Any]] = []
+_collocation_prefetch_running: dict[str, list[asyncio.Task[None]]] = {}
+
+
+def _prefetch_count(account_key: str | None) -> int:
+    if account_key is None:
+        return sum(len(tasks) for tasks in _collocation_prefetch_running.values())
+    return len(_collocation_prefetch_running.get(account_key, ()))
 
 
 def _collocation_cache_key(sentence: str) -> str:
@@ -121,7 +127,7 @@ async def _prefetch_collocation_batch(
 ) -> None:
     # The response may finish before the first cache miss. The batch owns its
     # admission and cleanup independently of the completed HTTP scope.
-    async with owned_usage_scope(account_key, usage_key, sentences):
+    async with usage_runtime.owned_usage_scope(account_key, usage_key, sentences):
         for sentence in sentences:
             try:
                 await collocation_detection_coordinator.prefetch(
@@ -150,11 +156,23 @@ def _start_prefetch_batch(
     *,
     account_key: str,
 ) -> bool:
-    max_prefetch = max(0, settings.COLLOCATION_PREFETCH_MAX_CONCURRENT)
-    if max_prefetch <= 0 or len(_collocation_prefetch_running) >= max_prefetch:
+    runtime = usage_runtime.get_usage_runtime()
+    try:
+        user_limit = (
+            runtime.service.capacity.user_collocation_prefetch_batches
+            if runtime.hosted
+            else None
+        )
+    except ApplicationError:
+        # Optional work can be dropped when the policy is unavailable.
+        return False
+    if user_limit is None:
+        if _prefetch_count(None) >= settings.COLLOCATION_PREFETCH_MAX_CONCURRENT:
+            return False
+    elif _prefetch_count(account_key) >= user_limit:
         return False
 
-    request_scope = current_scope.get()
+    request_scope = usage_runtime.current_scope.get()
     usage_key = request_scope.idempotency_key if request_scope else uuid4().hex
     task = asyncio.create_task(
         _prefetch_collocation_batch(
@@ -164,11 +182,13 @@ def _start_prefetch_batch(
             usage_key=usage_key,
         )
     )
-    _collocation_prefetch_running.append(task)
+    running = _collocation_prefetch_running.setdefault(account_key, [])
+    running.append(task)
 
     def _finish(done_task: asyncio.Task[Any]) -> None:
-        if task in _collocation_prefetch_running:
-            _collocation_prefetch_running.remove(task)
+        running.remove(task)
+        if not running:
+            _collocation_prefetch_running.pop(account_key, None)
         exception = _task_exception(done_task)
         if exception is not None:
             report_exception(
@@ -516,6 +536,33 @@ async def prefetch_collocations(
     }
 
 
+def _collocation_batch_width(count: int, *, cache_only: bool) -> int:
+    if cache_only or count < 2:
+        return count
+    runtime = usage_runtime.get_usage_runtime()
+    if not runtime.hosted:
+        return count
+    try:
+        capacity = runtime.service.capacity
+    except ApplicationError:
+        # Broken metering must not prevent cached reads. A real miss still
+        # passes through normal provider admission and fails closed.
+        return 1
+    # Each uncached sentence can occupy an attempt in the same text operation.
+    # Leave room for the visible WordWise request and any still-running prefetch
+    # (cancelling its HTTP request does not cancel the background task).
+    scope = usage_runtime.current_scope.get()
+    total_prefetch = _prefetch_count(None)
+    user_prefetch = total_prefetch
+    if scope and capacity.user_collocation_prefetch_batches is not None:
+        user_prefetch = _prefetch_count(scope.account_key)
+    available = min(
+        capacity.user_attempts - user_prefetch,
+        capacity.global_attempts - total_prefetch,
+    )
+    return min(count, max(1, available - 1))
+
+
 @router.post(
     "/detect-collocations-batch", response_model=DetectCollocationsBatchResponse
 )
@@ -535,17 +582,20 @@ async def detect_collocations_batch(
             detail="detect-collocations-batch accepts max 10 sentences",
         )
 
-    sentences = req.sentences
-
+    sentences = list(dict.fromkeys(req.sentences))
+    cache_only = req.cache_only or not allowed
+    slots = asyncio.Semaphore(
+        _collocation_batch_width(len(sentences), cache_only=cache_only)
+    )
     resolved_session_factory = _resolve_session_factory(session_factory)
 
     async def detect_one(sentence: str):
         try:
-            collocations = await _get_or_detect_collocations_bounded(
-                sentence,
-                resolved_session_factory,
-                cache_only=req.cache_only or not allowed,
-            )
+            # Wait before opening a session or joining the process-wide queue.
+            async with slots:
+                collocations = await _get_or_detect_collocations_bounded(
+                    sentence, resolved_session_factory, cache_only=cache_only
+                )
             return sentence, [CollocationItem(**c) for c in collocations], None
         except ApplicationError as exc:
             if not req.allow_partial_results or not exc.code.startswith("ai.consent."):

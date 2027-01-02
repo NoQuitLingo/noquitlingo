@@ -128,6 +128,11 @@ La [guía de contribución](CONTRIBUTING.md) explica cómo reportar problemas y 
 - [Configuración del diccionario](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles) y [reconocimiento de texto (OCR)](docs/playbooks/content-ocr-runtime.md#provider-modes).
 - [Índice de documentación](docs/README.md) con las demás guías y procedimientos.
 
+## Hoja de ruta
+
+- **v1.x (versión actual):** Nos enfocamos en mejorar el rendimiento, ofrecer soporte para más dispositivos y facilitar el uso de las aplicaciones móviles y de escritorio. No tenemos previsto añadir nuevas funciones importantes en v1.x.
+- **v2.0:** Planeamos lanzar las versiones estables del lector de cómics y del Asistente en tiempo real, ambos en fase beta.
+
 ## Agradecimientos
 
 Gracias a la comunidad de [LINUX DO](https://linux.do/).

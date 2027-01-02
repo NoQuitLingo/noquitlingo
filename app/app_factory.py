@@ -180,11 +180,11 @@ async def _reconcile_stale_podcast_transcription_jobs() -> int:
         return await mark_stale_transcription_jobs_interrupted(db=db)
 
 
-async def _create_content_runtime():
+async def _create_content_runtime(policies):
     from app.core.db import AsyncSessionLocal
     from app.services.content.runtime import ContentRuntime
 
-    return await ContentRuntime.create(settings, AsyncSessionLocal)
+    return await ContentRuntime.create(settings, AsyncSessionLocal, policies=policies)
 
 
 async def _start_content_upload_recovery(runtime):
@@ -338,7 +338,7 @@ async def _owned_application_lifespan(app: FastAPI):
     # In particular, SDK clients must outlive canceled native preparation jobs.
     app.state.content_upload_module = None
     app.state.content_runtime = None
-    runtime = await _create_content_runtime()
+    runtime = await _create_content_runtime(app.state.policies)
     app.state.content_runtime = runtime
     deployment = current_deployment()
     if deployment is not None:

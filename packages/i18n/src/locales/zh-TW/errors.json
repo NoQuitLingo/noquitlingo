@@ -17,7 +17,7 @@
   },
   "fileTooLarge": {
     "title": "檔案過大",
-    "message": "所選檔案超過了伺服器允許的上傳大小。"
+    "message": "請選擇較小的檔案。"
   },
   "rateLimited": {
     "title": "請稍後再試",

@@ -522,7 +522,8 @@ async def test_collocation_work_cannot_use_replacement_grant(
             json={"learning_language": "en", "sentences": [text]},
         )
         assert reply.json()["count"] == 1
-        task = sentence_study._collocation_prefetch_running[-1]
+        user = verify_token(headers["Authorization"].removeprefix("Bearer "))
+        task = sentence_study._collocation_prefetch_running[str(user.user_id)][-1]
         try:
             await replace_grant()
         finally:

@@ -8,6 +8,7 @@ import {
   AuthRuntimeChangedError,
   podcastApi,
 } from "@noquitlingo/api";
+import { requirePodcastPlaybackRelay } from "@noquitlingo/shared/local-data";
 import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 import { assertSecurePodcastAudioUrl } from "@noquitlingo/shared/podcast-media";
 import { resolveApiUrl } from "./backendEndpoint";
@@ -315,6 +316,7 @@ export async function downloadEpisodeForRuntime(
   onProgress?: ProgressCallback,
   signal?: AbortSignal,
   preferBackendAudioProxy = false,
+  localOnly = false,
 ): Promise<void> {
   const assertCurrent = captureOfflineRuntime();
   return withEpisodeLock(episode.id, async () => {
@@ -363,8 +365,11 @@ export async function downloadEpisodeForRuntime(
     }
 
     assertSecurePodcastAudioUrl(episode.audio_url);
-    const useBackendAudioProxy =
-      preferBackendAudioProxy && (await ensurePodcastAudioRelayAllowed());
+    const useBackendAudioProxy = await requirePodcastPlaybackRelay(
+      preferBackendAudioProxy,
+      ensurePodcastAudioRelayAllowed,
+      localOnly,
+    );
     assertCurrent();
     if (signal?.aborted) throw createDesktopDownloadFailure("cancelled");
 

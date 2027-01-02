@@ -406,6 +406,8 @@
     "increaseSpeed": "Tambah kecepatan pemutaran",
     "nextChapterOffline": "Bab berikutnya belum diunduh. Sambungkan kembali atau pilih bab yang telah diunduh.",
     "nextChapterOfflineNotice": "Bab berikutnya belum bisa diputar.",
+    "insecureAudio": "Audio memerlukan HTTPS",
+    "insecureAudioNotice": "Audio ini menggunakan koneksi HTTP yang tidak aman. Pilih bab atau buku audio yang menggunakan HTTPS.",
     "notDownloaded": "Belum diunduh",
     "playbackSpeed": "Kecepatan pemutaran",
     "preparingDownload": "Menyiapkan unduhan…",

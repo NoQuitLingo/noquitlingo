@@ -154,6 +154,60 @@ describe("useCollocationLoader", () => {
     expect(apiMocks.detectCollocationsBatch).not.toHaveBeenCalled();
   });
 
+  it("publishes late live-state phrases into the mounted reader without replacing foreground results", async () => {
+    let loader!: UseCollocationLoaderReturn;
+    const foreground = "They set off yesterday.";
+    const next = "We set off early.";
+    const empty = "Nothing special here.";
+    const phrase = { text: "set off", start_word_idx: 1, end_word_idx: 2 };
+    const reader = (initialEntries: InitialCollocationEntry[]) => (
+      <HookHarness
+        cacheScopeKey="chapter"
+        publishCacheVersion={false}
+        initialEntries={initialEntries}
+        onValue={(value) => (loader = value)}
+      />
+    );
+    let renderer!: ReturnType<typeof create>;
+    act(() => {
+      renderer = create(reader([]));
+    });
+    const store = loader.collocationStore;
+    const onChange = vi.fn();
+    store.subscribeSentences([next, empty], onChange);
+    apiMocks.detectCollocationsBatch.mockResolvedValueOnce({
+      results: { [foreground]: [] },
+    });
+    await act(() => loader.loadCollocations([foreground]));
+
+    // The bootstrap lands while a two-chunk load is still on its first request.
+    const first = Array.from({ length: 10 }, (_, i) => `Sentence ${i}.`);
+    const pending = deferred<{ results: Record<string, never[]> }>();
+    apiMocks.detectCollocationsBatch.mockReturnValueOnce(pending.promise);
+    let load!: Promise<void>;
+    act(() => {
+      load = loader.loadCollocations([...first, next, empty]);
+    });
+    const entries = [
+      { sentence: foreground, collocations: [phrase] },
+      { sentence: next, collocations: [phrase] },
+      { sentence: empty, collocations: [] },
+    ];
+    act(() => renderer.update(reader(entries)));
+    act(() => renderer.update(reader([...entries])));
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(store.getCollocations(foreground)).toEqual([]);
+    expect(store.getCollocations(next)).toEqual([phrase]);
+    expect(store.getCollocations(empty)).toEqual([]);
+    await act(async () => {
+      pending.resolve({
+        results: Object.fromEntries(first.map((s) => [s, []])),
+      });
+      await load;
+    });
+    expect(apiMocks.detectCollocationsBatch).toHaveBeenCalledTimes(2);
+  });
+
   it("clears seeded and asynchronously loaded data when the cache scope changes", async () => {
     let loader!: UseCollocationLoaderReturn;
     const oldSentence = "Old source sentence.";

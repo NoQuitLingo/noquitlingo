@@ -161,6 +161,10 @@ vi.mock("../visual-reading/ComicLibraryParts", async () => {
       ),
   };
 });
+vi.mock("expo-router/react-navigation", async () => ({
+  NavigationContext: (await import("react")).createContext(null),
+}));
+
 vi.mock("expo-router", async () => {
   const React = await import("react");
   return {

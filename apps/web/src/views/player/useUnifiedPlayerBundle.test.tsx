@@ -23,7 +23,6 @@ const mocks = vi.hoisted(() => ({
   sharesActiveBackend: vi.fn(),
   getAudiobookProgress: vi.fn(),
   getLatestPosition: vi.fn(),
-  getLocalPosition: vi.fn(),
   resolvePodcastAudioSource: vi.fn(),
   getEpisode: vi.fn(),
   getAudiobookMediaAccess: vi.fn(),
@@ -60,7 +59,6 @@ vi.mock("../../utils/audiobookDownloads", () => ({
 }));
 vi.mock("../../utils/localProgress", () => ({
   getLatestPosition: mocks.getLatestPosition,
-  getLocalPosition: mocks.getLocalPosition,
 }));
 vi.mock("./podcastAudioSource", () => ({
   resolvePodcastAudioSource: mocks.resolvePodcastAudioSource,
@@ -152,7 +150,6 @@ beforeEach(() => {
     position: 88,
     isFinished: false,
   });
-  mocks.getLocalPosition.mockResolvedValue(null);
   mocks.getAudiobookProgress.mockResolvedValue({
     track_index: 3,
     position_seconds: 91,
@@ -236,8 +233,11 @@ describe("private Desktop podcast playback", () => {
 
   it("opens a cold download with word timings and local progress without models or a remote bundle", async () => {
     mocks.request.mockRejectedValue(new Error("offline"));
-    mocks.getLatestPosition.mockReturnValue(new Promise(() => undefined));
-    mocks.getLocalPosition.mockResolvedValue({ position: 13 });
+    mocks.getLatestPosition.mockResolvedValue({
+      position: 13,
+      isFinished: false,
+      refresh: new Promise(() => undefined),
+    });
     const { result } = renderHook(() => useUnifiedPlayerBundle(options));
     await waitFor(() =>
       expect(result.current.bundle?.metadata?.position_seconds).toBe(13),
@@ -359,6 +359,42 @@ describe("retained RSS Intensive playback", () => {
     authService.setSessionScope(ownerScope);
     mocks.listAudiobookDownloads.mockResolvedValue([download]);
     mocks.getAudiobookOfflinePlaybackUrl.mockResolvedValue(download.storageRef);
+  });
+
+  it("keeps timed text but never publishes an HTTP enclosure to Intensive", async () => {
+    mocks.listAudiobookDownloads.mockResolvedValue([]);
+    mocks.getRssBookDetails.mockResolvedValue({
+      title: "RSS",
+      chapters: [
+        {
+          track_id: "track-three",
+          track_index: 2,
+          media_revision: "recording-v1",
+        },
+      ],
+    });
+    const media = deferred<unknown>();
+    mocks.getRssTrackMediaAccess.mockReturnValue(media.promise);
+    mocks.getRssTrackTranscript.mockResolvedValue({
+      status: "ready",
+      source_revision: "recording-v1",
+      transcript_revision: "text-v1",
+      segments: [{ start_time: 0, end_time: 1, text: "Timed text." }],
+    });
+    const { result } = renderHook(() => useUnifiedPlayerBundle(rssOptions));
+    await waitFor(() =>
+      expect(result.current.audiobookTranscriptReady).toBe(true),
+    );
+    await act(async () =>
+      media.resolve({
+        source_revision: "recording-v1",
+        audio_url: "http://publisher.test/track.mp3",
+      }),
+    );
+    expect(result.current.audioUrl).toBe("");
+    expect(result.current.restrictionError).toContain("HTTPS");
+    expect(result.current.retryable).toBe(false);
+    expect(result.current.bundle?.blocks[0].text).toBe("Timed text.");
   });
 
   it("resolves the admitted file but does not admit Intensive without a transcript", async () => {
@@ -1137,9 +1173,11 @@ describe("unified player cached core and live owners", () => {
       source: "cache",
       ownedObjectUrl: "blob:owned",
     });
-    mocks.getLocalPosition.mockReturnValue(new Promise(() => undefined));
-    const { unmount } = renderHook(() => useUnifiedPlayerBundle(options));
-    await waitFor(() => expect(mocks.getLocalPosition).toHaveBeenCalled());
+    mocks.getLatestPosition.mockReturnValue(new Promise(() => undefined));
+    const { result, unmount } = renderHook(() =>
+      useUnifiedPlayerBundle(options),
+    );
+    await waitFor(() => expect(result.current.audioUrl).toBe("blob:owned"));
     unmount();
     expect(revoke).toHaveBeenCalledExactlyOnceWith("blob:owned");
     vi.unstubAllGlobals();
@@ -1187,8 +1225,11 @@ describe("unified player cached core and live owners", () => {
     vi.spyOn(Date, "now").mockReturnValue(now + 3_600_001);
     const pending = deferred<Response>();
     mocks.request.mockReturnValue(pending.promise);
-    mocks.getLatestPosition.mockReturnValue(new Promise(() => undefined));
-    mocks.getLocalPosition.mockResolvedValue({ position: 25 });
+    mocks.getLatestPosition.mockResolvedValue({
+      position: 25,
+      isFinished: false,
+      refresh: new Promise(() => undefined),
+    });
     mocks.resolvePodcastAudioSource.mockResolvedValue({
       audioUrl: "noquitlingo-media://local-audio/owned/audio.mp3",
       source: "desktop-file",

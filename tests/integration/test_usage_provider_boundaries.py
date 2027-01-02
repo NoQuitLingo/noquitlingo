@@ -16,6 +16,7 @@ from app.services.core import ai_consent
 from app.services.core.observability import ApplicationError
 from app.services.usage.chat import create_metered_chat, normalize_chat_usage
 from app.services.usage.runtime import UsageRuntime, owned_usage_scope
+from app.services.usage.service import CapacityLimits
 from app.services.usage.workflow import funded_workflow
 from tests.integration.test_usage_ledger import ledger  # noqa: F401
 
@@ -188,7 +189,7 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
     service.configuration = usage_config(budget="0.01")
     runtime = runtime_for(service)
     monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
-    monkeypatch.setattr(routes, "_collocation_prefetch_running", [])
+    monkeypatch.setattr(routes, "_collocation_prefetch_running", {})
     client, create = fake_client()
     release = asyncio.Event()
     request_scopes = []
@@ -227,7 +228,7 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
                 },
                 headers=headers,
             )
-        tasks = list(routes._collocation_prefetch_running)
+        tasks = list(routes._collocation_prefetch_running["1"])
         assert response.status_code == 200
         assert response.json() == {"status": "prefetching", "count": 2, "dropped": 0}
         assert request_scopes[0].closed
@@ -253,6 +254,123 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
         assert all(b.reserved == 0 for b in await db.scalars(sa.select(UsageBucket)))
 
 
+async def test_readers_prefetch_independently_without_narrowing_other_batches(
+    ledger, monkeypatch
+):
+    from app.api.routers.learning import sentence_study as routes
+    from app.services.usage.runtime import current_scope
+
+    service, sessions, _ = ledger
+    service.capacity = CapacityLimits(
+        user_attempts=5, user_collocation_prefetch_batches=1
+    )
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    running = {}
+    monkeypatch.setattr(routes, "_collocation_prefetch_running", running)
+    release = asyncio.Event()
+    started = asyncio.Event()
+    calls = []
+
+    async def prefetch(sentence, _sessions):
+        calls.append((current_scope.get().account_key, sentence))
+        if len(calls) == 2:
+            started.set()
+        await release.wait()
+
+    monkeypatch.setattr(routes.collocation_detection_coordinator, "prefetch", prefetch)
+
+    async def start(owner):
+        async with owned_usage_scope(owner, "reader-" + owner, []):
+            request = routes.PrefetchCollocationsRequest(
+                learning_language="en", sentences=["first", "second"]
+            )
+            return await routes.prefetch_collocations(
+                request, user_id=owner, session_factory=sessions
+            )
+
+    try:
+        assert (await start("1"))["count"] == 2
+        assert (await start("1"))["dropped"] == 2
+        async with owned_usage_scope("2", "foreground", []):
+            assert routes._collocation_batch_width(10, cache_only=False) == 4
+        assert (await start("2"))["count"] == 2
+        async with owned_usage_scope("1", "foreground", []):
+            assert routes._collocation_batch_width(10, cache_only=False) == 3
+        # Both readers still count against a smaller global attempt pool.
+        service.capacity = CapacityLimits(
+            user_attempts=5, global_attempts=5, user_collocation_prefetch_batches=1
+        )
+        async with owned_usage_scope("1", "foreground", []):
+            assert routes._collocation_batch_width(10, cache_only=False) == 2
+        await asyncio.wait_for(started.wait(), timeout=1)
+        assert sorted(calls) == [("1", "first"), ("2", "first")]
+        task = running["1"][0]
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert (await start("1"))["count"] == 2
+    finally:
+        release.set()
+        await asyncio.gather(*(task for tasks in running.values() for task in tasks))
+    assert not running
+    assert calls.count(("2", "second")) == 1
+
+
+async def test_reading_batch_shares_hosted_capacity_with_wordwise(ledger, monkeypatch):
+    from app.api.routers.learning import sentence_study as routes
+    from tests.helpers.usage import usage_config
+    from tests.integration.test_usage_ledger import begin, reserve
+
+    service, sessions, _ = ledger
+    service.configuration = usage_config(budget="0.1")
+    service.capacity = CapacityLimits(user_attempts=3)
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    client, create = fake_client()
+    sentences = [f"Carry on with task {i}." for i in range(6)]
+
+    async def generate(sentence):
+        await call(runtime, client)
+        return [
+            dict(text="Carry on", reasoning="phrase", start_word_idx=0, end_word_idx=1)
+        ]
+
+    detector = routes.sentence_study_service
+    monkeypatch.setattr(detector, "get_collocations_from_memory", lambda _: None)
+    monkeypatch.setattr(
+        detector, "load_collocations_from_db", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr(detector, "generate_collocations", generate)
+    monkeypatch.setattr(
+        detector,
+        "persist_collocations",
+        AsyncMock(side_effect=lambda db, s, items: items),
+    )
+
+    # A hint for a visible word still holds a slot while the next screen loads.
+    hints = await begin(service, key="wordwise")
+    held = await reserve(service, hints)
+    try:
+        async with owned_usage_scope("1", "reading", sentences, runtime=runtime):
+            batch = await routes.detect_collocations_batch(
+                routes.DetectCollocationsBatchRequest(
+                    learning_language="en",
+                    sentences=sentences,
+                    allow_partial_results=True,
+                ),
+                session_factory=sessions,
+                allowed=True,
+            )
+        assert [batch.results[s][0].text for s in sentences] == ["Carry on"] * len(
+            sentences
+        )
+        assert create.await_count == len(sentences)
+    finally:
+        await service.cancel_unsubmitted(held.id)
+        await service.finish(hints.id)
+
+
 async def test_failed_batch_releases_usage_when_surviving_shared_flight_settles(
     ledger, monkeypatch
 ):
@@ -271,6 +389,8 @@ async def test_failed_batch_releases_usage_when_surviving_shared_flight_settles(
     from app.services.usage.service import usage_error
 
     service, sessions, _ = ledger
+    # This scenario needs two simultaneous detections plus the reader hint slot.
+    service.capacity = CapacityLimits(user_attempts=3)
     runtime = runtime_for(service)
     monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
     await grant_phrase_consent(ledger, monkeypatch)
@@ -518,7 +638,9 @@ async def test_multi_call_preflight_rejects_before_any_submission(ledger, monkey
         assert all(b.used == b.reserved == 0 for b in money)
 
 
-def configured_fallback(service, monkeypatch, *, attempts=4, workflow=False):
+def configured_fallback(
+    service, monkeypatch, *, attempts=4, workflow=False, budget="0.1"
+):
     import json
     from decimal import Decimal
     from dataclasses import replace
@@ -527,7 +649,7 @@ def configured_fallback(service, monkeypatch, *, attempts=4, workflow=False):
     from app.services.core import llm
     from tests.helpers.usage import fixed_estimate, text_profile, usage_config
 
-    base = usage_config(budget="0.1")
+    base = usage_config(budget=budget)
     backup = fixed_estimate(text_profile())
     backup["id"] = "test_backup"
     backup["binding"].update(
@@ -599,6 +721,126 @@ def configured_fallback(service, monkeypatch, *, attempts=4, workflow=False):
     routed = llm.LLMService()
     monkeypatch.setattr(llm, "llm_service", routed)
     return routed, runtime, create_first, create_other
+
+
+async def test_library_funds_only_pending_batches_before_submission(
+    ledger, monkeypatch
+):
+    from dataclasses import replace
+
+    from app.models.orm import (
+        ContentSource,
+        LibraryCollectionIntent,
+        LibraryEntry,
+        SourceItem,
+        UserLibraryCollection,
+    )
+    from app.models.usage.pricing import UsagePolicy
+    from app.services.content.subscription import (
+        library_collection_intent_service as library,
+    )
+
+    service, sessions, engine = ledger
+    # Both lanes together need $0.2592 for one batch, but $0.36 for two.
+    routed, runtime, first, other = configured_fallback(
+        service, monkeypatch, attempts=20, budget="0.28"
+    )
+    monkeypatch.setattr(library, "llm_service", routed)
+    monkeypatch.setattr(library, "get_usage_runtime", lambda: runtime)
+    policy = service.configuration.policy.model_dump()
+    policy["text_routes"] = ("primary", "fallback")
+    policy["features"]["text_ai"]["workflows"] = {
+        "library_collections": {
+            "max_input_units": 40000,
+            "max_output_units": 12000,
+            "max_attempts": 10,
+        }
+    }
+    service.configuration = replace(
+        service.configuration, policy=UsagePolicy.model_validate(policy)
+    )
+    async with engine.begin() as conn:
+        for model in (
+            ContentSource,
+            SourceItem,
+            LibraryEntry,
+            LibraryCollectionIntent,
+            UserLibraryCollection,
+        ):
+            await conn.run_sync(model.__table__.create)
+    source_id = "builtin:audiobook:local"
+    async with sessions.begin() as db:
+        source = ContentSource(
+            source_id=source_id, source_type="audiobook", title="Audio"
+        )
+        db.add(source)
+        await db.flush()
+        books = [
+            SourceItem(
+                source_db_id=source.id,
+                item_id=str(i),
+                item_type="audiobook_book",
+                title=f"故事 {i}",
+            )
+            for i in range(81)
+        ]
+        db.add_all(books)
+        await db.flush()
+        db.add_all(LibraryEntry(user_id="1", source_item_id=b.id) for b in books)
+        db.add(
+            LibraryCollectionIntent(
+                user_id="1",
+                source_db_id=source.id,
+                source_id=source_id,
+                instruction="Group by genre",
+                inventory_fingerprint="old",
+            )
+        )
+        db.add(
+            UserLibraryCollection(
+                user_id="1",
+                source_db_id=source.id,
+                source_id=source_id,
+                collection_key="stories",
+                title="Stories",
+                origin="intent_llm",
+                match_rules_json={"item_ids": [b.item_id for b in books[:-1]]},
+            )
+        )
+
+    async with owned_usage_scope("1", "full", "full", runtime=runtime):
+        with pytest.raises(ApplicationError) as denied:
+            await library.preview_library_collections(
+                sessions, user_id="1", source_id=source_id, instruction="Group by genre"
+            )
+    assert denied.value.code == "usage.quota_exhausted"
+    first.assert_not_awaited()
+    other.assert_not_awaited()
+
+    def classify(*, tool_choice, **_):
+        name = tool_choice["function"]["name"]
+        result = (
+            {"collections": []}
+            if name.endswith("proposals")
+            else {"assignments": [{"i": "80", "c": ["stories"]}]}
+        )
+        reply = receipt()
+        function = SimpleNamespace(name=name, arguments=json.dumps(result))
+        reply.choices[0].message.tool_calls = [SimpleNamespace(function=function)]
+        return reply
+
+    first.side_effect = classify
+    async with owned_usage_scope("1", "pending", "pending", runtime=runtime):
+        preview = await library.preview_pending_library_collections(
+            sessions, user_id="1", source_id=source_id
+        )
+    assert preview.existing_collections[0].item_ids == ["80"]
+    assert first.await_count == 3
+    other.assert_not_awaited()
+    async with sessions() as db:
+        buckets = list(await db.scalars(sa.select(UsageBucket)))
+        assert all(b.reserved == 0 for b in buckets)
+        assert next(b.used for b in buckets if b.meter == "text_ai:daily") == 1
 
 
 @pytest.mark.parametrize("workflow", [False, True])

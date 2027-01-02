@@ -42,7 +42,7 @@ if [[ "${1:-}" == "compose" ]]; then
       printf '%s\n' "${FAKE_RUNNING_SERVICES-app dictionary-service}" | tr ' ' '\n'
       ;;
     *" ps -q postgres "*) echo "postgres-container" ;;
-    *" ps -q app "*) echo "app-container" ;;
+    *" ps -q app "*|*" ps -q blue "*|*" ps -q green "*) echo "app-container" ;;
     *" ps -q dictionary-service "*) echo "dictionary-container" ;;
     *" ps -q gateway "*) echo "gateway-container" ;;
     *"version_num FROM alembic_version"*)
@@ -87,7 +87,9 @@ if [[ "${1:-}" == "compose" ]]; then
         echo '<html>ok</html>'
       fi
       ;;
-    *" stop app "*)
+    *" up -d --no-build --no-deps blue "*) [[ -z "${LUMORA_BLUE_PREDECESSOR-unset}" ]] || exit 62 ;;
+    *" up -d --no-build --no-deps green "*) [[ -z "${LUMORA_GREEN_PREDECESSOR-unset}" ]] || exit 62 ;;
+    *" stop app "*|*" stop blue "*|*" stop green "*)
       [[ "${FAKE_STOP_FAIL:-}" != 1 ]] || exit 55
       touch "${FAKE_DOCKER_STATE:?}/stopped"
       ;;
@@ -452,6 +454,56 @@ def test_backup_stops_writers_and_restores_prior_state(tmp_path, scheduled, held
         for line in lifecycle
         if "backup-cron /usr/local/bin/noquitlingo-backup" in line
     )
+
+
+@pytest.mark.parametrize("slot,ingress_fails", [("blue", True), ("green", False)])
+def test_scheduled_backup_restores_active_slot_and_checks_ingress(
+    tmp_path, slot, ingress_fails
+):
+    root, _, env = _write_runtime(tmp_path)
+    routing = root / "shared/deployment"
+    routing.mkdir()
+    (routing / "active").write_text(slot + "\n")
+    env["FAKE_RUNNING_SERVICES"] = f"{slot} dictionary-service"
+    env[f"LUMORA_{slot.upper()}_PREDECESSOR"] = "old-instance"
+    if ingress_fails:
+        env["FAKE_GATEWAY_HEALTH_FAIL"] = "1"
+
+    result = subprocess.run(
+        ["bash", str(CLI), "backup", "--scheduled"],
+        env=env,
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    if ingress_fails:
+        assert result.returncode != 0
+        assert "resumed ingress health failed" in result.stderr, result.stderr
+    else:
+        assert result.returncode == 0, result.stderr
+    assert (root / "shared/maintenance/enabled").exists() is ingress_fails
+    log = Path(env["FAKE_DOCKER_LOG"]).read_text()
+    assert f"ps --status running --services {slot} dictionary-service" in log
+    assert f"stop {slot} dictionary-service" in log
+    assert "BACKUP_LABEL=scheduled" in log
+    (startup,) = [line for line in log.splitlines() if " up -d " in line]
+    assert startup.endswith(f" {slot} dictionary-service")
+
+
+def test_backup_rejects_inactive_slot_before_maintenance(tmp_path):
+    root, _, env = _write_runtime(tmp_path)
+    routing = root / "shared/deployment"
+    routing.mkdir()
+    (routing / "active").write_text("green\n")
+    env["FAKE_RUNNING_SERVICES"] = "blue"
+
+    result = subprocess.run(
+        ["bash", str(CLI), "backup"], env=env, text=True, capture_output=True
+    )
+    assert result.returncode != 0
+    assert "Unexpected service in backup state: blue" in result.stderr
+    assert not (root / "shared/maintenance/enabled").exists()
+    assert " stop " not in Path(env["FAKE_DOCKER_LOG"]).read_text()
 
 
 def test_deferred_backup_requires_confirmation_and_keeps_writers_stopped(tmp_path):

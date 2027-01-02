@@ -62,6 +62,25 @@ function barrier() {
   return { promise, release };
 }
 
+it("does not refresh a retired local read under the next account", async () => {
+  const { runtime } = await fixture("sqlite");
+  runtime.setAvailable(true);
+  const synchronize = vi.fn();
+  const pending = readLocalResource(runtime, {
+    id: "retired-read",
+    feature: "learning",
+    collections: [],
+    checkpoints: [],
+    async read() {
+      runtime.setScope(scopeB);
+      return { complete: false };
+    },
+    synchronize,
+  });
+  await expect(pending).rejects.toMatchObject({ code: "retired" });
+  expect(synchronize).not.toHaveBeenCalled();
+});
+
 it("fences compound checkpoint reads before and after an A-to-B-to-A admission", async () => {
   const { storage, runtime, context: oldContext } = await fixture("sqlite");
   await oldContext.commit({

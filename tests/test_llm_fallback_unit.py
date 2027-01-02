@@ -13,6 +13,7 @@ from app.config import Settings
 from app.services.core import llm
 from app.services.core.llm_routing import UnusableLLMResponse
 from app.services.core.observability import ApplicationError
+from app.services.learning.sentence_study_service import SentenceStudyService
 
 MESSAGES = [{"role": "user", "content": "PRIVATE-PROMPT-NEVER-LOG"}]
 
@@ -198,6 +199,107 @@ async def test_local_denial_invalid_request_and_cancellation_never_switch(
     with pytest.raises(type(error)):
         await service.chat_complete(MESSAGES)
     fallback(service).assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_compact_collocations_use_the_answer_budget_for_both_prompts(service):
+    service.provider = "custom"
+    service.base_url = "https://fixture.cn-beijing.maas.aliyuncs.com/compatible-mode/v1"
+    service.model_name = "deepseek-v4.1-flash-1017"
+    study = SentenceStudyService()
+    study.llm = service
+
+    async def complete(**kwargs):
+        if kwargs.get("extra_body", {}).get("enable_thinking") is not False:
+            truncated = response("")
+            truncated.choices[0].finish_reason = "length"
+            truncated.choices[0].message.reasoning_content = "unfinished reasoning"
+            return truncated
+        return response(
+            "malformed" if kwargs["max_tokens"] == 160 else "hung up,hung,3"
+        )
+
+    primary(service).side_effect = complete
+    result = await study.generate_collocations("She hung up the phone.")
+    assert [item["text"] for item in result] == ["hung up"]
+    assert [c.kwargs["max_tokens"] for c in primary(service).await_args_list] == [
+        160,
+        96,
+    ]
+    fallback(service).assert_not_awaited()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url,model,expected",
+    [
+        (
+            "https://api.deepseek.com/v1",
+            "deepseek-flash",
+            {"thinking": {"type": "disabled"}},
+        ),
+        (
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "deepseek-v4-pro",
+            {"enable_thinking": False},
+        ),
+        (
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "qwen3.7-max-2026-05-20",
+            {"enable_thinking": False},
+        ),
+        (
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "qwen3.7-max-2026-05-17",
+            None,
+        ),
+        ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-unknown", None),
+        (
+            "https://fixture.maas.aliyuncs.com.invalid/compatible-mode/v1",
+            "qwen3.8-flash",
+            None,
+        ),
+    ],
+)
+async def test_chat_defaults_follow_destination_and_requested_model(
+    service, url, model, expected
+):
+    service.provider = "openai"
+    service.base_url = url
+    await service.chat_complete(MESSAGES, model=model)
+    assert primary(service).call_args.kwargs.get("extra_body") == expected
+
+
+@pytest.mark.asyncio
+async def test_explicit_options_override_defaults_without_changing_later_calls(service):
+    service.base_url = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+    service.model_name = "qwen3.8-flash"
+    service.primary_extra_body = {"enable_thinking": True, "custom": "keep"}
+    await service.create_primary_chat_completion(
+        messages=MESSAGES, extra_body={"enable_thinking": False}
+    )
+    await service.chat_complete(MESSAGES)
+    assert [call.kwargs["extra_body"] for call in primary(service).await_args_list] == [
+        {"enable_thinking": False, "custom": "keep"},
+        {"enable_thinking": True, "custom": "keep"},
+    ]
+
+
+@pytest.mark.asyncio
+async def test_collocation_thinking_options_follow_the_serving_endpoint(service):
+    service.provider = service.fallback_provider = "custom"
+    service.model_name = service.fallback_model_name = "deepseek-v4.1-flash"
+    service.fallback_base_url = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+    primary(service).side_effect = status_error(503)
+    fallback(service).return_value = response("-")
+    study = SentenceStudyService()
+    study.llm = service
+
+    assert await study.generate_collocations("A red book.") == []
+    assert "extra_body" not in primary(service).call_args.kwargs
+    assert fallback(service).call_args.kwargs["extra_body"] == {
+        "enable_thinking": False
+    }
 
 
 @pytest.mark.asyncio

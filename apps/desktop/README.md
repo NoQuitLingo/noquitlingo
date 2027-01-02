@@ -21,6 +21,10 @@ This command starts:
 - web (`@noquitlingo/web`) on fixed `http://127.0.0.1:5173` (strict port)
 - desktop shell (`@noquitlingo/desktop`)
 
+**NoQuitLingo Cloud** uses the [production API by default](../../docs/playbooks/desktop-runtime-release.md#local-commands),
+even in desktop dev. To sign in against the local backend instead, choose
+**Self-hosted server** and enter `http://127.0.0.1:8000`.
+
 ### On-device podcast transcription in desktop dev
 
 On Windows x64, macOS or glibc Linux (arm64/x64), install the host's native

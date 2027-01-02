@@ -21,10 +21,9 @@ import {
   mobileAudioOwnership,
   type MobileAudioOwnershipLease,
 } from "../../services/MobileAudioOwnership";
-import {
-  createPodcastResumeDurationProbe,
-  resolvePodcastResumePosition,
-} from "../../services/podcastResumePosition";
+import { podcastResumeSeconds } from "@noquitlingo/shared/local-data";
+import { createPodcastResumeDurationProbe } from "../../services/podcastResumePosition";
+import { intensivePodcastSource } from "../podcast/podcastPlaybackCache";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { clamp } from "./unifiedPlayerUtils";
 import {
@@ -44,6 +43,7 @@ type UseInlineExpoAudioPlayerOptions = {
   sourceType: UnifiedSourceType | null;
   contentId?: string | null;
   playbackUrl: string | null;
+  podcastCacheScope?: string | null;
   sessionKey: string | null;
   fallbackDurationSeconds?: number;
   initialPositionSeconds?: number;
@@ -83,6 +83,7 @@ export function useInlineExpoAudioPlayer({
   sourceType,
   contentId,
   playbackUrl,
+  podcastCacheScope = null,
   sessionKey,
   fallbackDurationSeconds,
   initialPositionSeconds = 0,
@@ -600,7 +601,9 @@ export function useInlineExpoAudioPlayer({
       let failedBeforeInstall = false;
       try {
         const sound = createAudioPlayer(
-          { uri: playbackUrl },
+          sourceType === "podcast"
+            ? intensivePodcastSource(playbackUrl, contentId, podcastCacheScope)
+            : { uri: playbackUrl },
           {
             updateInterval: INLINE_EXPO_AUDIO_UPDATE_INTERVAL_MS,
             enableRecentAudio: sourceType === "podcast",
@@ -613,6 +616,13 @@ export function useInlineExpoAudioPlayer({
             if (!isAdmitted()) return;
             // Android reports a native source error separately from the idle
             // playback state. Do not leave the optimistic Play state active.
+            if (
+              (status as AudioStatus & { podcastCacheRecovering?: boolean })
+                .podcastCacheRecovering
+            ) {
+              setIsAudioBuffering(true);
+              return;
+            }
             if (status.error || isUnloadedFailureStatus(status)) {
               if (pendingSound) {
                 failedBeforeInstall = true;
@@ -760,9 +770,10 @@ export function useInlineExpoAudioPlayer({
           if (sound.isLoaded) resumeDuration.observe(sound.duration);
           nativeDuration = (await resumeDuration.wait()) ?? 0;
           if (!isAdmitted()) return;
-          safeInitialPosition = resolvePodcastResumePosition(
-            safeInitialPosition,
+          safeInitialPosition = podcastResumeSeconds(
+            { position_seconds: safeInitialPosition },
             nativeDuration || seed.savedPodcastDuration,
+            "intensive",
           );
         }
         if (!failedBeforeInstall && safeInitialPosition > 0) {
@@ -874,6 +885,7 @@ export function useInlineExpoAudioPlayer({
     onPodcastPlayback,
     onResetReplay,
     playbackAvailable,
+    podcastCacheScope,
     podcastPlaybackUrl,
     pauseAudio,
     sessionKey,

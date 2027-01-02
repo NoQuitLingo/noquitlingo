@@ -68,12 +68,40 @@ class WordbookPolicy(Protocol):
         ...
 
 
+UploadKind = Literal["reading", "audiobook", "comic"]
+
+
+@dataclass(frozen=True, slots=True)
+class UploadLimits:
+    """Optional restrictions on new intake, never on access to existing items."""
+
+    max_per_month: int | None = None
+    max_bytes: int | None = None
+
+    def validate_override(self) -> None:
+        for value, minimum, maximum in (
+            (self.max_per_month, 0, 2**31 - 1),
+            (self.max_bytes, 1, 2**63 - 1),
+        ):
+            if value is not None and (
+                type(value) is not int or not minimum <= value <= maximum
+            ):
+                raise ValueError("Invalid upload limit")
+
+
+class UploadPolicy(Protocol):
+    def upload_limits(self, *, actor_id: str, content_kind: UploadKind) -> UploadLimits:
+        """Resolve from local state. The upload service owns locking and counting."""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class Policies:
     """Version 2 open_policy() yields just the overrides. Omitted operations keep defaults."""
 
     registration: RegistrationPolicy | None = None
     wordbook: WordbookPolicy | None = None
+    uploads: UploadPolicy | None = None
 
 
 class Admission(Protocol):

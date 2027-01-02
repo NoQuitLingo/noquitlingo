@@ -30,6 +30,7 @@ import { useCacheAdmission } from "@noquitlingo/shared";
 import { getMobileClientCache } from "../../../lib/mobileClientCache";
 import { useManualRefresh } from "../../../hooks/useManualRefresh";
 import { resolvePodcastReadAction } from "../resolvePodcastReadAction";
+import { savedPodcastQueueEpisode } from "@noquitlingo/shared/local-data";
 import { readMobilePodcastLibraryEpisodes } from "../libraryQueries";
 import { message as describeMessage } from "@noquitlingo/i18n";
 import { useI18n } from "@noquitlingo/i18n/react";
@@ -494,22 +495,27 @@ function PodcastPlaylistDetailContent({ playlistId }: { playlistId: string }) {
   );
 
   const handlePlayFromItem = useCallback(
-    async (item: EpisodeBatchItem, startPosition?: number) => {
+    async (item: EpisodeBatchItem) => {
       if (!playlist) return;
       const isCurrent = authService.captureRuntimeGuard();
       try {
+        const expectedScope = getMobileClientCache().getScope();
         const episode = await resolvePodcastReadAction(item.episode.id, {
           allowDownloadedAudio: true,
           signal: new AbortController().signal,
-          expectedScope: getMobileClientCache().getScope(),
+          expectedScope,
         });
         if (!isCurrent()) return;
-        await audioService.playEpisode(episode, startPosition, "normal", {
+        await audioService.playEpisode(episode, undefined, "normal", {
           mode: "playlist",
           playlistId: playlist.id,
           playlistName: playlist.name,
           sourceName: playlist.name,
-          queue: items.map((entry) => entry.episode),
+          queue: items.map((entry) =>
+            entry.episode.id === episode.id
+              ? episode
+              : savedPodcastQueueEpisode(entry.episode, expectedScope),
+          ),
         });
         if (!isCurrent()) return;
         router.push({
@@ -759,7 +765,7 @@ interface PlaylistEpisodeRowProps {
   item: EpisodeBatchItem;
   itemCount: number;
   onAccessibleReorder: (index: number, offset: -1 | 1) => void;
-  onPlay: (item: EpisodeBatchItem, startPosition?: number) => Promise<void>;
+  onPlay: (item: EpisodeBatchItem) => Promise<void>;
   onRemove: (episodeId: number) => Promise<void>;
 }
 
@@ -851,7 +857,7 @@ const PlaylistEpisodeRow = memo(function PlaylistEpisodeRow({
         accessibilityValue={
           isFinished ? { text: t("podcast:status.completed") } : undefined
         }
-        onPress={() => void onPlay(item, 0)}
+        onPress={() => void onPlay(item)}
         style={themedStyles.episodeMain}
       >
         <View style={themedStyles.artworkShell}>

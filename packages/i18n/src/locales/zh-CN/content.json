@@ -409,6 +409,8 @@
     "increaseSpeed": "提高播放速度",
     "nextChapterOffline": "下一章尚未下载。请重新联网或选择已下载的章节。",
     "nextChapterOfflineNotice": "暂时无法播放下一章。",
+    "insecureAudio": "仅支持 HTTPS 音频",
+    "insecureAudioNotice": "此音频使用不安全的 HTTP 连接。请选择使用 HTTPS 的章节或有声书。",
     "notDownloaded": "未下载",
     "playbackSpeed": "播放速度",
     "preparingDownload": "正在准备下载…",

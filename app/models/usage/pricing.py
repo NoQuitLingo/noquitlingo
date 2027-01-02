@@ -459,6 +459,13 @@ class CapacityPolicy(FileModel):
     global_attempts: int = Field(ge=1, le=1000)
     user_voice: int = Field(ge=1, le=10)
     user_queued: int = Field(ge=1, le=100)
+    # Omitted controls must not change the content hash of existing bundles.
+    user_collocation_waiting_sentences: int | None = Field(
+        default=None, ge=0, le=100, exclude_if=lambda value: value is None
+    )
+    user_collocation_prefetch_batches: int | None = Field(
+        default=None, ge=0, le=100, exclude_if=lambda value: value is None
+    )
 
 
 class UsagePolicy(FileModel):

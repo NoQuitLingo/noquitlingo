@@ -711,9 +711,6 @@ function PodcastHomeContent() {
     (recentlyPlayedLoading || libraryLoading);
   const [downloadCoverImageByEpisodeId, setDownloadCoverImageByEpisodeId] =
     useState<Record<number, string>>({});
-  const [transcriptStatus, setTranscriptStatus] = useState<
-    Record<number, string>
-  >({});
   const isMountedRef = useRef(true);
   const rssResolveInFlightRef = useRef(false);
   const latestDownloadScopeKeyRef = useRef<string | null>(downloadScopeKey);
@@ -739,31 +736,30 @@ function PodcastHomeContent() {
     if (latestDownloadScopeKeyRef.current === downloadScopeKey) return;
     latestDownloadScopeKeyRef.current = downloadScopeKey;
     setDownloadCoverImageByEpisodeId({});
-    setTranscriptStatus({});
   }, [downloadScopeKey]);
 
-  const upsertEpisodeTranscriptStatus = useCallback(
-    (episodeId: number, status: string) => {
-      setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
-    },
-    [],
-  );
-
   const isPodcastHomeActive = useCallback(() => isMountedRef.current, []);
-
-  const { openIntensiveListening, canTranscribe } =
-    usePodcastIntensiveListeningAction({
-      podcastScopeKey: downloadScopeKey,
-      transcriptStatusByEpisodeId: transcriptStatus,
-      upsertEpisodeTranscriptStatus,
-      isStillActive: isPodcastHomeActive,
-      watchDownloadedTranscripts: activeTab === "downloads",
-    });
 
   const downloads = useMemo(
     () => selectScopedPodcastDownloads(downloadMap, downloadScopeKey),
     [downloadMap, downloadScopeKey],
   );
+  const isFocused = useIsFocused();
+  const watchEpisodes = useMemo(() => {
+    if (!isFocused) return;
+    if (activeTab === "downloads") return downloads.map((item) => item.episode);
+    if (activeTab === "favorites")
+      return favoriteItems.map((item) => item.episode);
+  }, [activeTab, downloads, favoriteItems, isFocused]);
+  const {
+    openIntensiveListening,
+    canTranscribe,
+    transcriptStatuses: transcriptStatus = {},
+  } = usePodcastIntensiveListeningAction({
+    podcastScopeKey: downloadScopeKey,
+    isStillActive: isPodcastHomeActive,
+    watchEpisodes,
+  });
   const activeDownloads = useMemo(
     () =>
       selectScopedPodcastActiveDownloads(activeDownloadMap, downloadScopeKey),
@@ -1230,7 +1226,6 @@ function PodcastHomeContent() {
     [handlePlay],
   );
 
-  const isFocused = useIsFocused();
   const { requestDeletion, deletingDownloads } = usePodcastDownloadDeletion(
     isFocused ? downloadScopeKey : null,
     activeTab,
@@ -1620,6 +1615,7 @@ function PodcastHomeContent() {
           }
           downloadProgress={activeDownload?.progress}
           transcriptStatus={status}
+          transcriptTracked={Boolean(transcriptStatus[episodeId])}
           onAddToPlaylist={() => void handleAddToPlaylist(episodeId)}
           onOpenIntensive={
             canShowPodcastTranscriptAction(status, canTranscribe)
@@ -2086,7 +2082,10 @@ function PodcastHomeContent() {
                     { maxUnits: 2, unitDisplay: "short" },
                   )}`}
                   artworkUris={coverImageUrls}
-                  transcriptStatus={item.episode.transcript_status}
+                  transcriptStatus={
+                    transcriptStatus[item.episode.id] ??
+                    item.episode.transcript_status
+                  }
                   isFavorite={isFavorite}
                   favoriteBusy={Boolean(removingFavorite[item.episode.id])}
                   testID={`downloaded-episode-row-${item.episode.id}`}
@@ -2101,7 +2100,8 @@ function PodcastHomeContent() {
                   }
                   onOpenIntensive={
                     canShowPodcastTranscriptAction(
-                      item.episode.transcript_status,
+                      transcriptStatus[item.episode.id] ??
+                        item.episode.transcript_status,
                       canTranscribe,
                     )
                       ? () => handleOpenIntensive(item.episode)
@@ -2140,6 +2140,7 @@ function PodcastHomeContent() {
         handleToggleFavorite,
         removingFavorite,
         sortedDownloads,
+        transcriptStatus,
         t,
         themedStyles,
       ],

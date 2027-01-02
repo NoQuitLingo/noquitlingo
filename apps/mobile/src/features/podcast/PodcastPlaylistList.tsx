@@ -10,7 +10,7 @@ import {
 import { FlatList } from "react-native-gesture-handler";
 import { useRouter } from "expo-router";
 import { authService } from "@noquitlingo/api";
-import { readMobilePodcastLibraryEpisodes } from "./libraryQueries";
+import { readSavedPodcastPlaylist } from "@noquitlingo/shared/local-data";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { getMobileClientCache } from "../../lib/mobileClientCache";
 import { message as describeMessage } from "@noquitlingo/i18n";
@@ -167,34 +167,24 @@ export function PodcastPlaylistList({
       const isCurrent = authService.captureRuntimeGuard();
       try {
         const episodeIds = playlist.items.map((item) => item.episodeId);
+        const expectedScope = getMobileClientCache().getScope();
         const firstEpisode = await resolvePodcastReadAction(episodeIds[0], {
           allowDownloadedAudio: true,
           signal: new AbortController().signal,
-          expectedScope: getMobileClientCache().getScope(),
+          expectedScope,
         });
         if (!isCurrent()) return;
-        // Optional queue metadata must not prevent a retained first episode
-        // from playing when this exact batch has never been viewed online.
-        const data = await readMobilePodcastLibraryEpisodes(episodeIds)
-          .then((result) => result.data)
-          .catch((error) => {
-            if (error?.code !== "unavailable") throw error;
-            return [{ episode: firstEpisode }];
-          });
+        const queue = await readSavedPodcastPlaylist(episodeIds, expectedScope);
         if (!isCurrent()) return;
-        const indexMap = new Map<number, number>();
-        episodeIds.forEach((id, index) => indexMap.set(id, index));
-        const sorted = [...data].sort(
-          (a, b) =>
-            (indexMap.get(a.episode.id) ?? Number.MAX_SAFE_INTEGER) -
-            (indexMap.get(b.episode.id) ?? Number.MAX_SAFE_INTEGER),
-        );
         await audioService.playEpisode(firstEpisode, 0, "normal", {
           mode: "playlist",
           playlistId: playlist.id,
           playlistName: playlist.name,
           sourceName: playlist.name,
-          queue: sorted.map((entry) => entry.episode),
+          queue: [
+            firstEpisode,
+            ...queue.slice(1).map((entry) => entry.episode),
+          ],
         });
         if (!isCurrent()) return;
         router.push({

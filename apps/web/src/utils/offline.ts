@@ -4,6 +4,7 @@
  */
 
 import { authService } from "@noquitlingo/api";
+import { requirePodcastPlaybackRelay } from "@noquitlingo/shared/local-data";
 import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 import {
   assertSecurePodcastAudioUrl,
@@ -185,8 +186,10 @@ export async function downloadEpisodeForOffline(
       }
     : undefined;
 
-  const useBackendAudioProxy =
-    preferBackendAudioProxy && (await ensurePodcastAudioRelayAllowed());
+  const useBackendAudioProxy = await requirePodcastPlaybackRelay(
+    preferBackendAudioProxy,
+    ensurePodcastAudioRelayAllowed,
+  );
   if (!isCurrent() || signal?.aborted) throw cancelled();
 
   if (!useBackendAudioProxy) {

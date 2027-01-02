@@ -53,6 +53,7 @@ import {
   startMedia3Audio,
   startMedia3PcmTap,
 } from "./media3Audio";
+import { intensivePodcastSource } from "./podcastPlaybackCache";
 
 const scopeA = '["https://api.example/tenant-a","account-a"]';
 const scopeB = '["https://api.example/tenant-b","account-a"]';
@@ -75,6 +76,19 @@ beforeEach(() => {
 });
 
 describe("Media3 authenticated cache owner bridge", () => {
+  it("gives Intensive streams the current native lease, never local files or another account", () => {
+    const stream = () => intensivePodcastSource(options.uri, "42", scopeA);
+    expect(stream()).toEqual({
+      uri: options.uri,
+      podcastEpisodeId: "42",
+      podcastCacheGeneration: state.nativeGeneration,
+    });
+    const file = "file:///saved/42.mp3";
+    expect(intensivePodcastSource(file, "42", scopeA)).toEqual({ uri: file });
+    switchOwner(scopeB);
+    expect(stream()).toEqual({ uri: options.uri });
+  });
+
   it("pauses and removes CC without disabling recent playback history, and fences retired taps", async () => {
     await startMedia3Audio({ ...options, emitPcm: true });
     const listener = vi.fn();

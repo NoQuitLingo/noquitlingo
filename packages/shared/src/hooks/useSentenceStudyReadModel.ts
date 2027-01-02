@@ -16,6 +16,8 @@ import type { ChapterDeliveryTransport } from "../clientCache/chapterDelivery";
 import type { NavigationRequest } from "../clientCache/resources/navigation";
 import { CacheReadError } from "../clientCache/errors";
 import { getPlatformAdapter } from "../platform/adapter";
+import { getLocalDataRuntime } from "../localData/runtime";
+import { learningSubjectResource } from "../localData/features/learning";
 import {
   createReadingProgressBinding,
   type ReadingProgressBinding,
@@ -99,6 +101,7 @@ export function useSentenceStudyReadModel({
     () =>
       delivery
         ? {
+            allowEmptyInitialChunk: delivery.allowEmptyInitialChunk,
             sha256: delivery.sha256
               ? async (bytes) => {
                   if (!binding?.isCurrent())
@@ -257,10 +260,32 @@ export function useSentenceStudyReadModel({
   );
   const retry = useCallback(async () => {
     if (!binding?.isCurrent()) return;
-    await latest.current.reading.actions.retry();
+    const { reading, counters } = latest.current;
+    const { core, stateReady, error } = reading.data;
+    const runtime = getLocalDataRuntime(cache);
+    if (
+      core &&
+      stateReady &&
+      !error &&
+      counters.isError &&
+      runtime &&
+      getLocalLearningAccess()
+    ) {
+      const language = materialLanguage(core.metadata).learningLanguage;
+      const resource =
+        language && learningSubjectResource("study", core.id, language);
+      // Only a failed preparation is in cooldown. Do not reset the bookmark
+      // for it; revision conflicts still need full chapter recovery below.
+      if (resource && runtime.refreshState(resource.id) === "failed") {
+        runtime.requestResourceRefresh(resource);
+        await counters.refetch({ cancelRefetch: false });
+        return;
+      }
+    }
+    await reading.actions.retry();
     if (binding.isCurrent() && latest.current.reading.data.stateReady)
       await latest.current.counters.refetch({ cancelRefetch: false });
-  }, [binding]);
+  }, [binding, cache]);
   const denied =
     counters.error instanceof CacheReadError &&
     ["unauthorized", "forbidden", "not-found"].includes(counters.error.code);

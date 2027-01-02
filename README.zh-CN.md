@@ -128,6 +128,11 @@ sudo bash ./noquitlingo-install.sh && sudo noquitlingo install
 - [词典配置](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles)和[文字识别（OCR）](docs/playbooks/content-ocr-runtime.md#provider-modes)。
 - 其他指南和操作手册见[文档索引](docs/README.md)。
 
+## 路线图
+
+- **v1.x（当前版本）**：我们将集中解决性能问题，适配更多设备，改进移动端和桌面端的界面与交互体验。v1.x 不再新增重大功能。
+- **v2.0**：计划正式推出漫画阅读和 AI 语音助手。这两项功能目前都在测试中。
+
 ## 致谢
 
 感谢 [LINUX DO](https://linux.do/) 社区。

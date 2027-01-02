@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from contextlib import asynccontextmanager
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -14,6 +15,8 @@ from app.services.learning.collocation_detection_service import (
     CollocationOverloadedError,
 )
 from app.services.learning.sentence_study_service import CollocationGenerationError
+from app.services.usage import runtime as usage_runtime
+from app.services.usage.service import CapacityLimits
 
 
 pytestmark = pytest.mark.asyncio
@@ -281,6 +284,40 @@ async def test_last_waiter_cancellation_removes_queued_work() -> None:
 
     release.set()
     await first
+
+
+async def test_cancelled_queue_owner_frees_slot_without_using_a_closed_scope(
+    monkeypatch,
+) -> None:
+    runtime = usage_runtime.UsageRuntime(SimpleNamespace(USAGE_ENFORCEMENT="on"))
+    runtime._service = SimpleNamespace(
+        capacity=CapacityLimits(user_collocation_waiting_sentences=1)
+    )
+    monkeypatch.setattr(usage_runtime, "get_usage_runtime", lambda: runtime)
+    service = _Service()
+    coordinator, admission = _coordinator(service)
+    active = admission.reserve(allow_queue=True)
+
+    async def request(owner):
+        async with usage_runtime.owned_usage_scope(owner, "read", []):
+            return await coordinator.get_or_detect("shared", _session_factory)
+
+    first = asyncio.create_task(request("a"))
+    await _wait_until(lambda: admission.queued_count == 1)
+    joined = asyncio.create_task(request("b"))
+    await _wait_until(lambda: coordinator._flights["shared"].waiters == 2)
+    first.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await first
+    with pytest.raises(CollocationOverloadedError, match="queue_cancelled"):
+        await joined
+    assert not service.generate_calls
+
+    async with usage_runtime.owned_usage_scope("a", "next", []):
+        replacement = admission.reserve(allow_queue=True)
+        await replacement.release()
+    await active.release()
+    assert await request("b") == _payload()
 
 
 async def test_prefetch_never_consumes_a_foreground_queue_slot() -> None:

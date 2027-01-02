@@ -1,5 +1,9 @@
 import { useMemo } from "react";
 import { authService } from "@noquitlingo/api";
+import {
+  withPodcastPosition,
+  type PodcastPosition,
+} from "@noquitlingo/shared/local-data";
 import { useDownloadStore } from "@noquitlingo/store";
 
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
@@ -10,13 +14,15 @@ export function usePodcastDownloadPosition({
   scopeKey,
   localPath,
   sessionKey,
+  resume,
 }: {
   episodeId: number;
   scopeKey: string | null;
   localPath: string | null;
   sessionKey: string;
+  resume?: PodcastPosition;
 }) {
-  const episode = useDownloadStore((state) => {
+  const downloaded = useDownloadStore((state) => {
     if (!scopeKey || !localPath) return undefined;
     const download = getScopedPodcastDownload(
       state.downloads,
@@ -25,12 +31,8 @@ export function usePodcastDownloadPosition({
     );
     return download?.localPath === localPath ? download.episode : undefined;
   });
-  const position = episode?.position_seconds ?? 0;
-  // Let the audio player check EOF against the file it actually loads. A
-  // completed episode can still have a valid cursor from a partial replay.
-  const initialPositionSeconds =
-    Number.isFinite(position) && position > 0 ? position : 0;
-
+  // An owned file may also have a newer seek in the device journal.
+  const episode = downloaded ? withPodcastPosition(downloaded, resume) : resume;
   const savePosition = useMemo(() => {
     if (!scopeKey || !localPath) return undefined;
     const isCurrent = authService.captureLocalAdmissionGuard();
@@ -63,6 +65,7 @@ export function usePodcastDownloadPosition({
         episodeId,
         {
           position_seconds: positionSeconds,
+          position_updated_at_ms: Date.now(),
           ...(duration && duration > 0
             ? {
                 duration_seconds: duration,
@@ -80,7 +83,7 @@ export function usePodcastDownloadPosition({
   }, [episodeId, localPath, scopeKey, sessionKey]);
 
   return {
-    initialPositionSeconds,
+    initialPositionSeconds: episode?.position_seconds ?? 0,
     savedDurationSeconds: episode?.duration_seconds ?? 0,
     savePosition,
   };

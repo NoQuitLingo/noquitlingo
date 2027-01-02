@@ -29,7 +29,7 @@ def _stub_content_upload_recovery(monkeypatch):
         async def aclose(self):
             await self.uploads.shutdown()
 
-    async def _create():
+    async def _create(policies):
         return _NoopRuntime()
 
     async def _start(runtime):

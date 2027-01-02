@@ -8,7 +8,9 @@ from fastapi import FastAPI, Request
 from app.config import settings
 from app.services.core.observability import ApplicationError
 from app.services.policy import registration_admission, wordbook_limits
-from app.services.policy.contract import WordbookLimits
+from app.services.policy.contract import Policies, UploadLimits, WordbookLimits
+from app.services.content.upload.errors import ContentUploadModuleError
+from app.services.content.upload.quota import intake_limits
 from app.services.policy.loader import policy_lifespan
 
 
@@ -117,6 +119,60 @@ async def test_broken_plugin_does_not_disable_admission(
         async with policy_lifespan(app):
             pytest.fail("A broken required provider must prevent startup")
     assert "private" not in caplog.text
+
+
+@pytest.mark.parametrize("override", ["None", "object()"])
+async def test_mandatory_upload_provider_must_be_present_and_usable(
+    tmp_path, monkeypatch, override
+):
+    path = tmp_path / "uploads.py"
+    path.write_text(
+        dedent(f"""\
+        from contextlib import asynccontextmanager
+        from app.services.policy.contract import Policies
+        API_VERSION = 2
+
+        @asynccontextmanager
+        async def open_policy():
+            yield Policies(uploads={override})
+    """),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(settings, "POLICY_PLUGIN_PATH", str(path))
+    monkeypatch.setattr(settings, "POLICY_REQUIRED_OPERATIONS", "uploads")
+    with pytest.raises(RuntimeError, match="Required policy unavailable"):
+        async with policy_lifespan(FastAPI()):
+            pytest.fail("Missing or malformed mandatory upload policy")
+
+
+def test_upload_override_defaults_safety_bounds_and_failure(monkeypatch):
+    monkeypatch.setattr(settings, "POLICY_PLUGIN_PATH", "")
+    monkeypatch.setattr(settings, "CONTENT_UPLOAD_MAX_BYTES", 17)
+    for policies in (None, Policies()):
+        limits = intake_limits(settings, policies, "actor", "reading")
+        assert limits.max_bytes == 17 and limits.max_per_month is None
+
+    class Provider:
+        def upload_limits(self, *, actor_id, content_kind):
+            assert content_kind == "reading"
+            return (
+                UploadLimits(max_bytes=22, max_per_month=2)
+                if actor_id == "actor"
+                else UploadLimits(max_bytes=False)
+            )
+
+    policies = Policies(uploads=Provider())
+    limits = intake_limits(settings, policies, "actor", "reading")
+    assert (limits.max_bytes, limits.max_per_month) == (17, 2)
+    monkeypatch.setattr(settings, "POLICY_PLUGIN_PATH", "configured")
+    for provider in (None, policies):
+        with pytest.raises(ContentUploadModuleError) as exc:
+            intake_limits(settings, provider, "another", "reading")
+        assert exc.value.status_code == 503
+        assert (
+            intake_limits(settings, provider, "local:profile", "reading").max_per_month
+            is None
+        )
 
 
 async def test_wordbook_only_plugin_is_scoped_to_the_actor(tmp_path, monkeypatch):

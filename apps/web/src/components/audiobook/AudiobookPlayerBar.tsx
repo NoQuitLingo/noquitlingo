@@ -335,24 +335,29 @@ export default function AudiobookPlayerBar() {
     resolveCoverImageUrl(book.cover_image_url) ??
     null;
   const nextChapterOffline = playback.errorCode === "next_chapter_offline";
-  const errorMessage = nextChapterOffline
-    ? t("content:audiobook.nextChapterOffline")
-    : playback.errorCode
-      ? t("content:audiobook.tryAudioAgain")
-      : null;
+  const insecure = playback.errorCode === "insecure_audio_source";
+  const errorMessage = insecure
+    ? t("content:audiobook.insecureAudio")
+    : nextChapterOffline
+      ? t("content:audiobook.nextChapterOffline")
+      : playback.errorCode
+        ? t("content:audiobook.tryAudioAgain")
+        : null;
 
   const transport = {
     isPlaying: playback.isPlaying,
     isLoading: playback.isLoading,
-    retry: Boolean(playback.errorCode),
-    disabled: !playback.isReady && !playback.errorCode,
+    retry: Boolean(playback.errorCode) && !insecure,
+    disabled: insecure || (!playback.isReady && !playback.errorCode),
     skipDisabled: !playback.isReady,
     toggleLabel: t(
-      playback.errorCode
-        ? "content:audiobook.tryAudioAgain"
-        : playback.isPlaying
-          ? "content:audiobook.pauseAudiobook"
-          : "content:audiobook.playAudiobook",
+      insecure
+        ? "content:audiobook.insecureAudio"
+        : playback.errorCode
+          ? "content:audiobook.tryAudioAgain"
+          : playback.isPlaying
+            ? "content:audiobook.pauseAudiobook"
+            : "content:audiobook.playAudiobook",
     ),
     backLabel: t("content:audiobook.skipBack"),
     forwardLabel: t("content:audiobook.skipForward"),

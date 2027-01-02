@@ -128,6 +128,11 @@ Android 기기에서 처음 두 링크는 Chrome으로 열고 Play 스토어에�
 - [사전 설정](docs/playbooks/dictionary-runtime.md#environment-and-runtime-profiles)과 [문자 인식(OCR)](docs/playbooks/content-ocr-runtime.md#provider-modes)
 - 그 밖의 가이드와 운영 절차는 [문서 목록](docs/README.md)에서 확인하세요.
 
+## 로드맵
+
+- **v1.x(현재 버전):** 성능 문제를 해결하고 지원 기기를 늘리며 모바일 앱과 데스크톱 앱의 화면 구성과 사용성을 개선합니다. v1.x에서는 더 이상 대규모 기능을 추가할 계획이 없습니다.
+- **v2.0:** 현재 베타 버전인 만화 읽기 기능과 실시간 어시스턴트를 정식으로 출시할 예정입니다.
+
 ## 감사의 말
 
 [LINUX DO](https://linux.do/) 커뮤니티에 감사드립니다.

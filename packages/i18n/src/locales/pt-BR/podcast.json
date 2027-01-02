@@ -598,8 +598,8 @@
   "transcription": {
     "inProgressTitle": "Transcrição em andamento",
     "inProgressMessage": "Aguarde a transcrição terminar.",
-    "startedNotice": "Transcrição iniciada. Aguarde.",
-    "processingNotice": "Transcrevendo. Aguarde.",
+    "startedNotice": "Transcrição iniciada. Você pode sair desta tela.",
+    "processingNotice": "A transcrição continua em segundo plano.",
     "preparingAccountTitle": "Preparando conta",
     "preparingAccountMessage": "Os downloads de podcasts ainda estão carregando.",
     "downloadInProgressTitle": "Download em andamento",

@@ -36,7 +36,7 @@ let request: ReturnType<
   typeof vi.fn<(path: string, init?: RequestInit) => Promise<Response>>
 >;
 let model: ReturnType<typeof usePodcastFeedReadModel>;
-let filter: "all" | "finished";
+let filter: "all" | "finished" | "unfinished";
 let pollEpisodeImport: boolean;
 function View() {
   model = usePodcastFeedReadModel({
@@ -348,6 +348,90 @@ describe("podcast feed read model", () => {
     expect(model.data.episodes.map((episode) => episode.id)).toEqual([
       11, 10, 4, 3, 2, 1,
     ]);
+  });
+
+  it("bounds a stalled filter request and ignores its response after retry", async () => {
+    const saved = body();
+    saved.episodes[0].is_finished = true;
+    request.mockResolvedValueOnce(Response.json(saved));
+    await mount();
+    let release!: (response: Response) => void;
+    request.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    filter = "unfinished";
+    await act(async () => renderer!.update(<View />));
+    await flush();
+    expect(model.data.episodes.map(({ id }) => id)).toEqual([2]);
+    expect(model.data.hasProvisionalEpisodes).toBe(true);
+    expect(model.data.coverage).toBe("partial");
+    expect(model.data.hasNextPage).toBe(false);
+    expect(model.data.failure).toBeNull();
+    const signal = request.mock.calls.at(-1)?.[1]?.signal;
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(15_000);
+    });
+    await flush();
+    expect(signal?.aborted).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(model.data.failure).toMatchObject({ code: "unavailable" });
+    expect(model.data.isRefreshing).toBe(false);
+    expect(model.data.episodes.map(({ id }) => id)).toEqual([2]);
+
+    request.mockResolvedValueOnce(Response.json(body(0, 10)));
+    await act(async () => {
+      await model.actions.retry();
+    });
+    await flush();
+    expect(model.data.failure).toBeNull();
+    expect(model.data.hasProvisionalEpisodes).toBe(false);
+    expect(model.data.hasNextPage).toBe(true);
+    expect(model.data.episodes.map(({ id }) => id)).toEqual([11, 10]);
+    await act(async () => release(Response.json(body(0, 20))));
+    await flush();
+    expect(model.data.episodes.map(({ id }) => id)).toEqual([11, 10]);
+  });
+
+  it("cancels a stalled body and exposes its failure to a new observer during cooldown", async () => {
+    await mount();
+    const cancel = vi.fn();
+    request.mockResolvedValueOnce(new Response(new ReadableStream({ cancel })));
+    filter = "finished";
+    await act(async () => renderer!.update(<View />));
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    await flush();
+    expect(cancel).toHaveBeenCalledOnce();
+    await act(async () => renderer!.unmount());
+    await mount();
+    expect(request).toHaveBeenCalledTimes(2);
+    expect(model.data.failure).toMatchObject({ code: "unavailable" });
+    expect(model.data.episodes).toEqual([]);
+  });
+
+  it("reports an offline cold filter with no matches and recovers on reconnect", async () => {
+    const saved = body();
+    saved.episodes.forEach((episode) => {
+      episode.is_finished = true;
+    });
+    request.mockResolvedValueOnce(Response.json(saved));
+    await mount();
+    local.runtime.setAvailable(false);
+    filter = "unfinished";
+    await act(async () => renderer!.update(<View />));
+    await flush();
+    expect(model.data.feed?.title).toBe("Feed");
+    expect(model.data.episodes).toEqual([]);
+    expect(model.data.failure).toMatchObject({ code: "unavailable" });
+    expect(request).toHaveBeenCalledOnce();
+    await act(async () => local.runtime.setAvailable(true));
+    await flush();
+    expect(model.data.failure).toBeNull();
+    expect(model.data.episodes.map(({ id }) => id)).toEqual([2, 1]);
   });
 
   it("keeps only the same feed's header while replacement filters wait for local data", async () => {

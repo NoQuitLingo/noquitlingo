@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     ForeignKey,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -181,6 +182,9 @@ class ContentUploadClaim(Base):
     )
     user_id: Mapped[str] = mapped_column(Text, nullable=False)
     original_filename: Mapped[str] = mapped_column(String(260), nullable=False)
+    # UTC YYYYMM. Count one canonical asset per account, never a worker retry.
+    quota_pending_month: Mapped[int | None] = mapped_column(Integer)
+    quota_used_month: Mapped[int | None] = mapped_column(Integer)
     # Set only by a newly server-received intake; atomically consumed on inclusion.
     # Retained claim history alone never revives a removed Library Entry.
     inclusion_pending: Mapped[bool] = mapped_column(
@@ -258,6 +262,9 @@ class ContentUploadSession(Base):
     status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="receiving", server_default="receiving"
     )
+    # Preserve the admitted period and expansion limit through restart/recovery.
+    quota_month: Mapped[int | None] = mapped_column(Integer)
+    quota_max_bytes: Mapped[int | None] = mapped_column(BigInteger)
     total_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     received_size_bytes: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"

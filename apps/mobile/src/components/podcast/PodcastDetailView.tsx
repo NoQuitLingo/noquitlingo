@@ -412,9 +412,7 @@ export const PodcastEpisodeRow = memo(function PodcastEpisodeRow({
   const mergedTranscriptStatus = transcriptStatus || item.transcript_status;
   const transcriptAction = getPodcastTranscriptAction(mergedTranscriptStatus);
   const isTranscriptBusy =
-    isPreparingTranscript ||
-    mergedTranscriptStatus === "pending" ||
-    mergedTranscriptStatus === "processing";
+    isPreparingTranscript || transcriptAction.kind === "wait";
   const { effectivePosition, progressPercent, isFinished } =
     resolvePodcastEpisodeProgress({
       episode: item,
@@ -1018,6 +1016,8 @@ export const PodcastDetailView = ({
       favoriteEpisodeIds,
       favoriteLoading,
       preparingTranscriptEpisodeIds,
+      transcriptStatus,
+      canTranscribe,
     }),
     [
       activeDownloads,
@@ -1030,6 +1030,8 @@ export const PodcastDetailView = ({
       isCurrentEpisodePlaying,
       offlineEpisodeIds,
       preparingTranscriptEpisodeIds,
+      transcriptStatus,
+      canTranscribe,
     ],
   );
 

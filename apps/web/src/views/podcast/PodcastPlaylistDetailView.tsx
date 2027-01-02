@@ -111,10 +111,7 @@ interface SortablePlaylistEpisodeRowProps {
   isReordering: boolean;
   item: EpisodeBatchItem;
   itemCount: number;
-  onPlay: (
-    item: EpisodeBatchItem,
-    startPosition?: number | null,
-  ) => Promise<void>;
+  onPlay: (item: EpisodeBatchItem) => Promise<void>;
   onRemove: (episodeId: number) => Promise<void>;
 }
 
@@ -185,7 +182,7 @@ function SortablePlaylistEpisodeRow({
         aria-description={
           isFinished ? t("podcast:status.completed") : undefined
         }
-        onClick={() => void onPlay(item, 0)}
+        onClick={() => void onPlay(item)}
         sizeClassName={PODCAST_EPISODE_COVER_SIZE_CLASS}
         iconClassName={PODCAST_EPISODE_COVER_ICON_CLASS}
         fallbackIconClassName={PODCAST_EPISODE_COVER_FALLBACK_ICON_CLASS}
@@ -475,9 +472,9 @@ export default function PodcastPlaylistDetailView() {
   );
 
   const handlePlayFromItem = useCallback(
-    async (item: EpisodeBatchItem, startPosition: number | null = 0) => {
+    async (item: EpisodeBatchItem) => {
       if (!playlist) return;
-      await playEpisode(item.episode, item.feed, startPosition, playbackQueue, {
+      await playEpisode(item.episode, item.feed, null, playbackQueue, {
         mode: "playlist",
         playlistId: playlist.id,
         playlistName: playlist.name,

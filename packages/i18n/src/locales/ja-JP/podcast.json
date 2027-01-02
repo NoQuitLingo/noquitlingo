@@ -588,8 +588,8 @@
   "transcription": {
     "inProgressTitle": "文字起こし中",
     "inProgressMessage": "文字起こしが完了するまでお待ちください。",
-    "startedNotice": "文字起こしを開始しました。お待ちください。",
-    "processingNotice": "文字起こし中です。お待ちください。",
+    "startedNotice": "文字起こしを開始しました。この画面を離れても続行されます。",
+    "processingNotice": "バックグラウンドで文字起こし中です。",
     "preparingAccountTitle": "アカウントを準備中",
     "preparingAccountMessage": "ポッドキャストのダウンロードを読み込み中です。",
     "downloadInProgressTitle": "ダウンロード中",

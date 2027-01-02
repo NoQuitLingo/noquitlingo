@@ -712,8 +712,12 @@ class NoQuitLingoMedia3AudioPlaybackService : MediaSessionService() {
       metadata.artist?.takeIf { it.isNotBlank() }?.let {
         metadataBuilder.setArtist(it)
       }
-      metadata.artworkUrl?.trim()?.takeIf(::isRemoteUri)?.let {
-        metadataBuilder.setArtworkUri(Uri.parse(it))
+      metadata.artworkUrl?.trim()?.let { artwork ->
+        if (currentItem.mediaMetadata.mediaType == MediaMetadata.MEDIA_TYPE_AUDIO_BOOK_CHAPTER) {
+          metadataBuilder.setArtworkUri(audiobookArtworkUri(artwork))
+        } else if (isRemoteUri(artwork)) {
+          metadataBuilder.setArtworkUri(Uri.parse(artwork))
+        }
       }
       metadata.durationMs?.takeIf { it > 0 }?.let {
         metadataBuilder.setDurationMs(it)
@@ -1530,6 +1534,21 @@ class NoQuitLingoMedia3AudioPlaybackService : MediaSessionService() {
     }
   }
 
+  // The app resolves authenticated covers; the notification service must
+  // never fetch a protected URL itself or read an arbitrary file.
+  private fun audiobookArtworkUri(value: String?): Uri? {
+    if (value.isNullOrBlank()) return null
+    val uri = Uri.parse(value)
+    if (uri.scheme != "file" || !uri.authority.isNullOrEmpty()) return null
+    val path = uri.path ?: return null
+    return runCatching {
+      val file = java.io.File(path).canonicalFile
+      if (file.startsWith(cacheDir.canonicalFile) || file.startsWith(filesDir.canonicalFile)) {
+        Uri.fromFile(file)
+      } else null
+    }.getOrNull()
+  }
+
   private fun isRemoteUri(uri: String): Boolean {
     val scheme = Uri.parse(uri).scheme ?: return false
     return scheme.equals("http", ignoreCase = true) ||
@@ -1698,9 +1717,13 @@ class NoQuitLingoMedia3AudioPlaybackService : MediaSessionService() {
         }
       )
 
-    item.artworkUrl
-      ?.takeIf { it.isNotBlank() }
-      ?.let { metadataBuilder.setArtworkUri(Uri.parse(it)) }
+    if (isAudiobook) {
+      metadataBuilder.setArtworkUri(audiobookArtworkUri(item.artworkUrl))
+    } else {
+      item.artworkUrl
+        ?.takeIf { it.isNotBlank() }
+        ?.let { metadataBuilder.setArtworkUri(Uri.parse(it)) }
+    }
     item.durationMs?.let { metadataBuilder.setDurationMs(it) }
 
     val mediaItemBuilder = MediaItem.Builder()

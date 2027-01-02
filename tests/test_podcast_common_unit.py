@@ -35,11 +35,13 @@ def test_build_response_helpers_and_sign_verify_roundtrip(monkeypatch):
             "published_at": None,
             "transcript_status": "completed",
             "position_seconds": 0,
+            "position_updated_at_ms": 1767225600000,
             "is_finished": False,
         }
     )
     assert ep.id == 2
     assert ep.position_seconds == 0
+    assert ep.position_updated_at_ms == 1767225600000
 
     detail = module.build_feed_detail_response({"feed": feed, "episodes": []})
     assert detail.feed.title == "Feed"

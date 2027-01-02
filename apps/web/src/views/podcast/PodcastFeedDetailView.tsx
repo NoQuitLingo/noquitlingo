@@ -27,6 +27,7 @@ import {
 } from "../../lib/webClientCache";
 import { CacheReadError } from "@noquitlingo/shared/client-cache";
 import { authFetch } from "../../api/auth";
+import { useGlobalState } from "../../context/GlobalContext";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import { podcastDescriptionText } from "./podcastDescription";
 import type { MouseEvent, PointerEvent, ReactNode } from "react";
@@ -189,6 +190,11 @@ export default function PodcastFeedDetailView() {
   const { currentTime, duration } = usePodcastPlaybackProgress();
   const { addToast } = useToast();
   const { formatMessage, formatter, locale, t } = useI18n();
+  const {
+    state: {
+      settings: { podcastProxyPlaybackEnabled },
+    },
+  } = useGlobalState();
   const desktopRuntime = isDesktopRuntime();
   const desktopRuntimeState = useOptionalDesktopRuntime();
   const localOnlyMode =
@@ -386,6 +392,7 @@ export default function PodcastFeedDetailView() {
       try {
         const result = await resolvePodcastReadAction(episode, {
           allowDownloadedAudio,
+          proxyPlaybackEnabled: podcastProxyPlaybackEnabled,
           localOnly: localOnlyMode,
           expectedScope: cacheScope,
           signal: controller.signal,
@@ -395,7 +402,7 @@ export default function PodcastFeedDetailView() {
         pendingActions.current.delete(controller);
       }
     },
-    [capturePageGuard, localOnlyMode, cacheScope],
+    [capturePageGuard, localOnlyMode, cacheScope, podcastProxyPlaybackEnabled],
   );
 
   const {
@@ -870,8 +877,7 @@ export default function PodcastFeedDetailView() {
   ) {
     const intent = ++playIntent.current;
     const isCurrent = capturePageGuard();
-    if (desktopRuntime && isCurrent() && resumeLoadedEpisode(episode.id))
-      return;
+    if (isCurrent() && resumeLoadedEpisode(episode.id)) return;
     setResolvingEpisodeId(episode.id);
     try {
       const resolved = await resolveCurrentEpisode(episode, true);

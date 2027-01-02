@@ -286,7 +286,7 @@ async def test_outer_lifespan_closes_runtime_on_every_exit(monkeypatch, phase):
 
     runtime = Runtime()
 
-    async def create():
+    async def create(policies):
         return runtime
 
     @asynccontextmanager

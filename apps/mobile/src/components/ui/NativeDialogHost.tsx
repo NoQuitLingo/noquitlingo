@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useLayoutEffect,
   useState,
@@ -11,6 +12,8 @@ import {
   StyleSheet,
   View,
 } from "react-native";
+import { useIsFocused } from "expo-router";
+import { NavigationContext } from "expo-router/react-navigation";
 import { isMessageDescriptor } from "@noquitlingo/i18n";
 import { useI18n } from "@noquitlingo/i18n/react";
 
@@ -24,7 +27,7 @@ import {
 } from "./nativeDialog";
 
 // A root SwiftUI / Compose anchor cannot present over a separate native
-// modal window. Only the top mounted modal may host the shared dialog queue.
+// modal window. Only the top foreground modal may host the shared dialog queue.
 const modalHosts = new Set<symbol>();
 const listeners = new Set<() => void>();
 const publish = () => listeners.forEach((fn) => fn());
@@ -36,6 +39,21 @@ const subscribe = (fn: () => void) => {
 };
 const topHost = () => Array.from(modalHosts).at(-1);
 export function NativeDialogHost({ modal = false }: { modal?: boolean }) {
+  const navigation = useContext(NavigationContext);
+  // A pushed screen can detach a native modal without unmounting its React
+  // tree. Leave the sheet intact, but release its claim on new dialogs.
+  return modal && navigation ? (
+    <FocusedModalHost />
+  ) : (
+    <DialogPresenter modal={modal} />
+  );
+}
+
+function FocusedModalHost() {
+  return useIsFocused() ? <DialogPresenter modal /> : null;
+}
+
+function DialogPresenter({ modal }: { modal: boolean }) {
   const [id] = useState(() => Symbol());
   useLayoutEffect(() => {
     if (!modal) return;

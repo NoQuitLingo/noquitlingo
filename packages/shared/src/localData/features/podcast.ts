@@ -2,6 +2,7 @@ import {
   authService,
   bindPodcastRecordIngestion,
   podcastApi,
+  runWithRequestDeadline,
   subscribeApiMutations,
   type PodcastRecordInput,
   type PodcastEpisodeProgressFilter,
@@ -119,6 +120,7 @@ export type SavedPodcastEpisode = CachedPodcastEpisodeCore & {
 export interface LocalPodcastFeed {
   feed?: CachedPodcastFeed;
   episodes: SavedPodcastEpisode[];
+  hasProvisionalEpisodes: boolean;
   totalEpisodes: number;
   isSubscribed?: boolean;
   hasMoreLocal: boolean;
@@ -156,6 +158,21 @@ function feedRecord(
     { order: feed.title, search: `${feed.title} ${feed.author ?? ""}` },
   );
 }
+// Feed and batch responses may arrive out of order. A later fetch is not
+// evidence of a later listen, and a newer rewind is not stale progress.
+function mergeProgress(
+  previous: LocalRecord | undefined,
+  next: Progress | undefined,
+) {
+  const saved = previous && episodeValue(previous).preview;
+  if (
+    !next ||
+    (saved?.position_updated_at_ms ?? 0) > (next.position_updated_at_ms ?? 0)
+  )
+    return {};
+  return { preview: next };
+}
+
 async function mergeEpisodes(
   context: LocalReadContext,
   episodes: CachedPodcastEpisodeCore[],
@@ -173,14 +190,13 @@ async function mergeEpisodes(
   );
   const progress = new Map(states.map((state) => [state.id, state]));
   return episodes.map((episode) => {
-    const old = recordObject(prior.get(String(episode.id)));
+    const previous = prior.get(String(episode.id));
+    const old = recordObject(previous);
     const value = {
       ...old,
       ...episode,
       feed_id: feedId,
-      ...(progress.has(episode.id)
-        ? { preview: progress.get(episode.id) }
-        : {}),
+      ...mergeProgress(previous, progress.get(episode.id)),
     };
     return projectedRecord("podcast-episodes", String(episode.id), value, {
       parent: String(feedId),
@@ -474,10 +490,16 @@ export async function synchronizePodcastFeed(
   });
   if (query) params.set("q", query);
   if (filter !== "all") params.set("progress_filter", filter);
-  const { json, snapshot } = await requestLocalJson(
-    context,
-    request,
-    `/api/podcast/feed/${feedId}?${params}`,
+  // Keep publication outside the race: an adapter can ignore cancellation.
+  const { json, snapshot } = await runWithRequestDeadline(
+    (signal) =>
+      requestLocalJson(
+        { ...context, signal },
+        request,
+        `/api/podcast/feed/${feedId}?${params}`,
+      ),
+    10_000,
+    context.signal,
   );
   const projection = {
     feedId,
@@ -590,10 +612,12 @@ export function podcastFeedLocalResource(
       ),
     async read(context) {
       const feed = await readRecord(context, "podcast-feeds", String(feedId));
-      const checkpoint = await context.checkpoint(checkpointId);
-      const base = await context.checkpoint(feedCheckpoint(feedId));
+      const marker = await context.checkpoint(checkpointId);
+      const cursor = marker?.cursor as
+        { total?: number; subscribed?: boolean } | undefined;
+      const provisional = filter !== "all" && !marker;
       let records: LocalRecord[], hasMore: boolean;
-      if (filter === "all") {
+      if (filter === "all" || provisional) {
         const window = await readLocalWindow(
           context,
           {
@@ -603,8 +627,19 @@ export function podcastFeedLocalResource(
           },
           limit,
         );
-        records = window.records;
+        // Preview only explicit progress in this bounded feed window. Never
+        // persist inferred membership or mix it into an acquired filter.
+        records = provisional
+          ? window.records.filter(
+              (row) =>
+                episodeValue(row).preview?.is_finished ===
+                (filter === "finished"),
+            )
+          : window.records;
         hasMore = window.hasMore;
+      } else if (marker?.coverage === "complete" && cursor?.total === 0) {
+        records = [];
+        hasMore = false;
       } else {
         // Only an authoritative membership query can classify unknown progress.
         const window = await readLocalWindow(
@@ -632,18 +667,17 @@ export function podcastFeedLocalResource(
           });
         hasMore = window.hasMore;
       }
-      const marker = checkpoint ?? (!query && filter === "all" ? base : null);
-      const cursor = marker?.cursor as
-        { total?: number; subscribed?: boolean } | undefined;
       if (!feed && !records.length && !marker) return { complete: false };
       return {
         data: {
           feed: feed?.value as unknown as CachedPodcastFeed | undefined,
           episodes: records.map(episodeValue),
+          hasProvisionalEpisodes: provisional && records.length > 0,
           totalEpisodes: cursor?.total ?? records.length,
           isSubscribed: cursor?.subscribed,
           hasMoreLocal: hasMore,
-          hasMoreRemote: marker?.coverage !== "complete",
+          // Until the filtered head arrives there is no remote next offset.
+          hasMoreRemote: !provisional && marker?.coverage !== "complete",
         },
         complete: marker?.coverage === "complete" && !hasMore,
       };
@@ -831,6 +865,7 @@ export async function ingestPodcastRecords(
         },
       );
       const progress = item.episode.position_seconds;
+      const observedAt = item.episode.position_updated_at_ms;
       const preview =
         typeof progress === "number" &&
         Number.isFinite(progress) &&
@@ -839,6 +874,11 @@ export async function ingestPodcastRecords(
           ? {
               id: item.episode.id,
               position_seconds: progress,
+              ...(observedAt &&
+              Number.isSafeInteger(observedAt) &&
+              observedAt > 0
+                ? { position_updated_at_ms: observedAt }
+                : {}),
               is_finished: item.episode.is_finished,
               ...(typeof item.episode.progress_percent === "number"
                 ? { progress_percent: item.episode.progress_percent }
@@ -861,7 +901,7 @@ export async function ingestPodcastRecords(
             ...old,
             ...episode,
             feed_id: item.feed.id,
-            ...(preview ? { preview } : {}),
+            ...mergeProgress(prior, preview),
             ...(item.episode.guid && item.episode.audio_url
               ? { detail: true }
               : {}),

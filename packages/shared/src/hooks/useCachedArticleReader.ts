@@ -107,6 +107,7 @@ export function useCachedArticleReader(
     () =>
       delivery
         ? {
+            allowEmptyInitialChunk: delivery.allowEmptyInitialChunk,
             sha256: delivery.sha256
               ? async (bytes) => {
                   if (!binding?.isCurrent())

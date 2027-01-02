@@ -130,10 +130,19 @@ remote work free or imply that a vendor task stopped.
 
 Admission atomically checks every applicable product, monetary and capacity
 window before applying any hold. A multi-call workflow reserves its full bounded
-envelope before the first call. Renewals and retries require funded bounded
-attempts. Submitted attempts retain their original account, endpoint, model,
-prices, FX and windows. Configuration edits and policy rollbacks do not reset
-usage or rewrite those attempts.
+envelope before the first call. Library organization checks its named policy
+before reading the shelf, then reserves two category calls (including a repair)
+and two assignment passes over the actual batches of up to 80 items. Pending
+previews count only the pending items. Each selected route funds the whole plan
+independently; a legacy single route must also cover in-place retries. Each
+attempt uses the workflow input ceiling and its own requested output bound.
+One preview consumes one text action on first submission, not one per batch.
+Test both preview paths and the maximum plan against the projected bundle;
+valid text generation alone does not establish library availability.
+
+Renewals and retries require funded bounded attempts. Submitted attempts retain
+their original account, endpoint, model, prices, FX and windows. Configuration
+edits and policy rollbacks do not reset usage or rewrite those attempts.
 
 Actual receipts settle known usage. Unknown remote outcomes retain money and
 execution capacity until termination is proven. Recovery polls a durable saved

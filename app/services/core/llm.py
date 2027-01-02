@@ -13,10 +13,12 @@ from typing import (
     Literal,
     cast,
 )
+
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from google import genai
 from app.config import settings
 from app.services.core.ai_consent import has_bound_consent
+from app.services.core.llm_options import chat_provider_options
 from app.services.core.llm_routing import ChatEndpoint, LLMRouter, UnusableLLMResponse
 
 if TYPE_CHECKING:
@@ -387,59 +389,6 @@ class LLMService:
             raise usage_error("temporarily_unavailable", feature="text_ai")
         return selected
 
-    def _provider_extra_body(
-        self, model: Optional[str] = None, *, provider: Optional[str] = None
-    ) -> Dict[str, Any]:
-        provider = provider or self.provider
-        if provider == "minimax":
-            return {"reasoning_split": True}
-        resolved_model = (model or self.model_name or "").strip()
-        if provider == "deepseek" and resolved_model.startswith("deepseek-v4-"):
-            return {"thinking": {"type": "disabled"}}
-        return {}
-
-    def _build_primary_completion_kwargs(
-        self,
-        *,
-        model: Optional[str] = None,
-        max_tokens: Optional[int] = None,
-        temperature: Optional[float] = None,
-        stream: bool = False,
-        response_format: Optional[Dict[str, str]] = None,
-        tools: Optional[List[Dict[str, Any]]] = None,
-        tool_choice: Optional[Any] = None,
-        extra_body: Optional[Dict[str, Any]] = None,
-        _endpoint: ChatEndpoint | None = None,
-    ) -> Dict[str, Any]:
-        endpoint = _endpoint or self.routing_endpoints()[0]
-        resolved_model = model or endpoint.model
-        kwargs: Dict[str, Any] = {"model": resolved_model}
-        if max_tokens is not None:
-            kwargs["max_tokens"] = max_tokens
-        if temperature is not None:
-            if endpoint.provider == "minimax" and temperature <= 0:
-                temperature = 0.1
-            kwargs["temperature"] = temperature
-        if stream:
-            kwargs["stream"] = True
-        if response_format is not None:
-            kwargs["response_format"] = response_format
-        if tools is not None:
-            kwargs["tools"] = tools
-        if tool_choice is not None:
-            kwargs["tool_choice"] = tool_choice
-
-        merged_extra = self._provider_extra_body(
-            resolved_model, provider=endpoint.provider
-        )
-        merged_extra.update(endpoint.extra_body)
-        if extra_body:
-            merged_extra.update(extra_body)
-        if merged_extra:
-            kwargs["extra_body"] = merged_extra
-
-        return kwargs
-
     async def create_primary_chat_completion(
         self,
         *,
@@ -469,19 +418,20 @@ class LLMService:
             )
 
         async def submit(endpoint: ChatEndpoint):
-            primary = endpoint.role == "primary"
-            kwargs = self._build_primary_completion_kwargs(
-                # A provider's model names/options are not portable to another URL.
-                model=model if primary else endpoint.model,
-                max_tokens=max_tokens,
-                temperature=temperature,
-                stream=stream,
-                response_format=response_format,
-                tools=tools,
-                tool_choice=tool_choice,
-                extra_body=extra_body if primary else None,
-                _endpoint=endpoint,
+            kwargs = chat_provider_options(
+                endpoint, model=model, temperature=temperature, extra_body=extra_body
             )
+            if max_tokens is not None:
+                kwargs["max_tokens"] = max_tokens
+            if stream:
+                kwargs["stream"] = True
+            if response_format is not None:
+                kwargs["response_format"] = response_format
+            if tools is not None:
+                kwargs["tools"] = tools
+            if tool_choice is not None:
+                kwargs["tool_choice"] = tool_choice
+
             if routes is not None:
                 # No body diagnostics or compatibility re-submission on a policy lane.
                 return await endpoint.client.chat.completions.create(
@@ -489,7 +439,7 @@ class LLMService:
                 )
             method = (
                 "create_primary_chat_completion"
-                if primary
+                if endpoint.role == "primary"
                 else "create_fallback_chat_completion"
             )
             self._log_request_body(

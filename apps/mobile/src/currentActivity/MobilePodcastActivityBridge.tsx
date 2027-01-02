@@ -17,6 +17,19 @@ import {
 import { usePodcastPlaybackContextSnapshot } from "../features/podcast/podcastPlaybackContextSnapshot";
 import { useMobilePodcastActivityMetadata } from "./mobilePodcastActivityMetadata";
 import { createPollingGate } from "../utils/pollingGate";
+import { MOBILE_TRANSCRIPTION_SOURCE } from "../features/podcast/podcastTranscriptRequests";
+
+// The initiating request follows accepted jobs across navigation. This bridge
+// only needs to reconcile tasks restored without that live owner.
+function needsReconciliation(
+  task: ReturnType<typeof getPodcastBackgroundTasks>[number],
+) {
+  return (
+    task.platform === "mobile" &&
+    task.kind === "transcription" &&
+    task.sourceId !== MOBILE_TRANSCRIPTION_SOURCE
+  );
+}
 
 const SOURCE_ID = "mobile:podcast-playback";
 const TASK_SOURCE_ID = "mobile:podcast-background-tasks";
@@ -180,9 +193,7 @@ export function MobilePodcastActivityBridge() {
   const mobileTranscriptionTaskIds = useMemo(
     () =>
       backgroundTasks
-        .filter(
-          (task) => task.platform === "mobile" && task.kind === "transcription",
-        )
+        .filter(needsReconciliation)
         .map((task) => task.id)
         .sort()
         .join("|"),
@@ -194,9 +205,7 @@ export function MobilePodcastActivityBridge() {
     let disposed = false;
 
     const reconcile = async () => {
-      const tasks = getPodcastBackgroundTasks().filter(
-        (task) => task.platform === "mobile" && task.kind === "transcription",
-      );
+      const tasks = getPodcastBackgroundTasks().filter(needsReconciliation);
       await Promise.all(
         tasks.map(async (task) => {
           const episodeId = Number(task.resource.id);

@@ -4,7 +4,7 @@
 
 The limited-beta feedback form supports accounts on the operator's hosted service. On Mobile, Web, and Desktop it opens from **Settings → About → Send feedback**. About remains available when feedback is unavailable, including in Desktop Local-Only mode. Feedback is not a user inbox, reply channel, public ticket history, or email-app handoff.
 
-The hosted backend authenticates the active account, normalizes the selected images and relays to the dedicated feedback Worker in the sibling `../NoQuitLingo-UptimeFlare` checkout (set `NOQUITLINGO_MONITOR_DIR` for a different feedback E2E checkout). That Worker owns separate D1/private R2 storage. Cloudflare provisioning, private administrator review, production binding preservation and lifecycle activation are maintained in that repo's `docs/feedback.md`; monitor history is not feedback storage.
+The backend authenticates the active account, normalizes screenshots and sends the submission to the configured feedback relay. The relay owns report storage, deduplication, review and expiry.
 
 Enablement is server-owned: `FEEDBACK_ENABLED` defaults off. Admission additionally requires non-embedded mode, an exact HTTPS `/v1/feedback` relay URL and an independently generated server-only relay credential. Feedback is independent of `USAGE_ENFORCEMENT`: an official deployment can enable feedback without enabling hosted AI usage enforcement.
 
@@ -28,18 +28,8 @@ Use `require_account`, not `get_current_user_id`: the latter can admit Local-Onl
 
 `useFeedbackCapability` reads `features.feedback` from the [shared capability response](api-client.md#backend-capabilities) and fails closed if unavailable. Discovery failures never produce a retry prompt. Expiry hides new entry points but keeps an open draft; check current eligibility again before dispatch. Both forms key drafts by cache-admission epoch, retain drafts after failed sends and fence late results after account/backend changes. Blob previews and request controllers are released on unmount. Feedback text belongs only to transient form state, not analytics or general caches.
 
-## Verification and isolated real services
+## Verification
 
-Use focused backend/security, API, shared-hook, formal mobile Jest and web UI lanes per [Post-change verification](post-change-verification.md). Check generated API schemas, types and all production locales after contract/copy changes. The sibling repo's built Pages artifact tests, not Next middleware alone, establish local all-path Access/alias protection.
+Follow [Post-change verification](post-change-verification.md) for backend, API, shared-hook, mobile and web checks. Test the relay with synthetic messages and images. Verify that retries do not duplicate reports, expired reports cannot be read, and cleanup removes stored images as well as report data.
 
-The following **opt-in commands create billable-capable Cloudflare resources** and require explicit authorization, the sibling checkout's private core receipt, installed pinned tooling and the authorized local `CF_WORKS_API_TOKEN`. They never activate production. Use a fresh run directory:
-
-```sh
-uv run python scripts/diagnostics/feedback_service_e2e.py prepare --run .local/feedback-e2e/my-run
-uv run python scripts/diagnostics/feedback_service_e2e.py verify --run .local/feedback-e2e/my-run
-uv run python scripts/diagnostics/feedback_service_e2e.py cleanup --run .local/feedback-e2e/my-run
-```
-
-The helper creates uniquely named test Worker/D1/R2 resources and a real loopback backend with isolated SQLite/home/content, no ambient provider configuration and real signup/login. Private credentials stay in ignored receipts and child-process environments; the owned Vite server denies those files. Test-only administrator/cleanup routes exist only in an ignored disposable wrapper. Cleanup drains synthetic data, verifies resource absence and stops only owned processes. Preserve a failed run's private receipt for cleanup; a cleaned run cannot be reused.
-
-Backdating a synthetic report tests expiry predicates and the actual cleanup handler, not 30 days of elapsed wall time or real Cron delivery. A configured lifecycle rule is not observed lifecycle execution. Browser-width acceptance is not native-device acceptance, and controlled local Access JWT tests are not the owner's live OTP acceptance. Keep these boundaries explicit when reporting or activating production.
+The optional `scripts/diagnostics/feedback_service_e2e.py` helper requires `NOQUITLINGO_MONITOR_DIR` to point to a compatible feedback test project. It can create billable resources. Use it only with explicit authorization in an isolated test environment, never against a shared backend. Keep the run receipt until cleanup succeeds; it contains credentials and identifies the resources owned by the run.

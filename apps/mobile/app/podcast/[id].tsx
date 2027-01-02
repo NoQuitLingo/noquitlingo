@@ -13,6 +13,7 @@ import {
   usePodcastFeedJobs,
   usePodcastMutations,
   useFavoriteEpisodeIds,
+  resolveTranscriptStatus,
 } from "@noquitlingo/shared";
 import {
   podcastApi,
@@ -54,17 +55,22 @@ import {
 import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylistModal";
 import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { usePodcastIntensiveListeningAction } from "../../src/features/podcast/usePodcastIntensiveListeningAction";
+import { usePodcastTranscriptStatuses } from "../../src/features/podcast/podcastTranscriptRequests";
 import { usePodcastStyles } from "../../src/components/podcast/podcastStyles";
 import { mobileRoutes } from "../../src/navigation/routes";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { recordPodcastFeedAccess } from "../../src/utils/podcastFeedAccess";
 import { showNativeAlert } from "../../src/components/ui/nativeDialog";
-import { showRefreshNotice } from "../../src/components/ui/nativeNotice";
+import {
+  showNativeNotice,
+  showRefreshNotice,
+} from "../../src/components/ui/nativeNotice";
 import {
   getMobileActionFailureFeedback,
   reportMobileActionFailure,
 } from "../../src/utils/mobileActionFailure";
 import { getMobileClientCache } from "../../src/lib/mobileClientCache";
+import { mobileStreamingRequest } from "../../src/lib/mobileStreamingRequest";
 import { resolvePodcastReadAction } from "../../src/features/podcast/resolvePodcastReadAction";
 import { downloadService } from "../../src/services/DownloadService";
 import { useMobileTheme } from "../../src/theme/mobileThemeContext";
@@ -142,9 +148,7 @@ export default function PodcastDetailScreen() {
   const [resolvingEpisodeId, setResolvingEpisodeId] = useState<number | null>(
     null,
   );
-  const [transcriptStatus, setTranscriptStatus] = useState<
-    Record<number, string>
-  >({});
+  const tracked = usePodcastTranscriptStatuses(podcastScopeKey);
   const isMountedRef = useRef(true);
   const activeFeedIdRef = useRef(feedId);
   activeFeedIdRef.current = feedId;
@@ -189,7 +193,7 @@ export default function PodcastDetailScreen() {
   const isFocused = useIsFocused();
   const feedModel = usePodcastFeedReadModel({
     cache,
-    request: authFetch,
+    request: mobileStreamingRequest,
     feedId,
     locale,
     query: debouncedQuery,
@@ -203,8 +207,20 @@ export default function PodcastDetailScreen() {
   const liveJobs = usePodcastFeedJobs({
     cache,
     request: authFetch,
-    episodeIds: feedModel.data.episodes.map((episode) => episode.id),
+    // The request owner already checks these jobs, even after a route change.
+    // Rejoin discovery on completion, focus or a cold start.
+    episodeIds: isFocused
+      ? feedModel.data.episodes
+          .map((episode) => episode.id)
+          .filter(
+            (id) => tracked[id] !== "pending" && tracked[id] !== "processing",
+          )
+      : [],
   });
+  const transcriptStatus = useMemo(
+    () => ({ ...tracked, ...liveJobs.data.statuses }),
+    [tracked, liveJobs.data.statuses],
+  );
   const failure =
     feedModel.data.failure ??
     feedModel.data.stateFailure ??
@@ -333,13 +349,6 @@ export default function PodcastDetailScreen() {
 
   const totalEpisodes = data?.total_episodes || 0;
 
-  const upsertEpisodeTranscriptStatus = useCallback(
-    (episodeId: number, status: string) => {
-      setTranscriptStatus((prev) => ({ ...prev, [episodeId]: status }));
-    },
-    [],
-  );
-
   const episodeImportStatus = feedModel.data.feed?.episode_import_status;
   const handleRefreshFeed = useCallback(
     async (retryImport = false) => {
@@ -435,7 +444,6 @@ export default function PodcastDetailScreen() {
       feedId,
       podcastScopeKey,
       transcriptStatusByEpisodeId: transcriptStatus,
-      upsertEpisodeTranscriptStatus,
       isStillActive: isActiveTranscriptPoll,
     });
 
@@ -443,7 +451,6 @@ export default function PodcastDetailScreen() {
     activeFeedIdRef.current = feedId;
     setQuery("");
     setDebouncedQuery("");
-    setTranscriptStatus({});
     clearTranscriptPreparations();
     setProgressFilter("all");
     refreshInFlightRef.current = false;
@@ -806,7 +813,10 @@ export default function PodcastDetailScreen() {
             : undefined
         }
         isUpdating={canRetainFilterView}
-        updateFailed={canRetainFilterView && Boolean(feedModel.data.failure)}
+        updateFailed={
+          (canRetainFilterView || feedModel.data.hasProvisionalEpisodes) &&
+          Boolean(feedModel.data.failure)
+        }
         onRetryUpdate={() => {
           void retry();
         }}
@@ -822,7 +832,7 @@ export default function PodcastDetailScreen() {
           void loadMore();
         }}
         canTranscribe={canTranscribe}
-        transcriptStatus={{ ...liveJobs.data.statuses, ...transcriptStatus }}
+        transcriptStatus={transcriptStatus}
         preparingTranscriptEpisodeIds={preparingTranscriptEpisodeIds}
         currentEpisodeId={currentEpisodeId}
         isCurrentEpisodePlaying={resolvingEpisodeId == null && isPlaying}
@@ -834,6 +844,10 @@ export default function PodcastDetailScreen() {
             const episode = await resolvePodcastReadAction(preview.id, {
               expectedScope: cacheScope,
               allowDownloadedAudio: true,
+              // Pass the scoped record, not the list's compatibility defaults.
+              channelEpisode: feedModel.data.episodes.find(
+                (row) => row.id === preview.id && row.feed_id === feedId,
+              ),
               signal,
             });
             if (signal.aborted || intent !== playIntent.current) return;
@@ -872,9 +886,24 @@ export default function PodcastDetailScreen() {
           const episodeId = preview.id;
           const preparations = transcriptPreparations.current;
           if (preparations.has(episodeId)) return;
+          const status = resolveTranscriptStatus(
+            transcriptStatus[episodeId] ?? preview.transcript_status,
+          );
+          if (status === "pending" || status === "processing") {
+            showNativeNotice({
+              message: describeMessage(
+                status === "pending"
+                  ? "podcast:transcription.queuedTitle"
+                  : "podcast:transcription.processingNotice",
+              ),
+              tone: "info",
+              dedupeKey: `podcast-transcription-busy:${episodeId}`,
+            });
+            return;
+          }
 
           void runCurrentAction("podcast.feed.intensive", async (signal) => {
-            if (preview.transcript_status === "completed") {
+            if (status === "completed") {
               // Read-only entry: the player owns scoped transcript restoration
               // and validates playback/progress independently of this preview.
               router.push(

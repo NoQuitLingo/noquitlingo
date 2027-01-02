@@ -33,6 +33,7 @@ import {
   readAccountRegistry,
   type AccountProfile,
 } from "../../auth/accountProfiles";
+import { getActiveAccountServerLabel } from "../../auth/accountServerLabel";
 import { useAuth } from "../../context/AuthContext";
 import { buildAddAccountLoginPath } from "../../views/auth/loginRouteMode";
 import { ConfirmDialog } from "../ui";
@@ -168,12 +169,7 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
     userName ||
     userEmail ||
     "L")[0].toUpperCase();
-  const activeServerLabel = activeAccount
-    ? getServerHostLabel(
-        activeAccount.backendBaseUrl,
-        t("auth:account.unknownServer"),
-      )
-    : t("auth:account.noServerSelected");
+  const activeServerLabel = getActiveAccountServerLabel(activeAccount, t);
   const avatarUrl = useProtectedAvatarUrl(user?.avatar_url);
   const canEditAvatar = user?.isLocalProfile !== true;
 
@@ -559,9 +555,11 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                 ) : null}
               </div>
             ) : null}
-            <p className="mt-1 max-w-full truncate text-sm text-text-muted">
-              {activeServerLabel}
-            </p>
+            {activeServerLabel ? (
+              <p className="mt-1 max-w-full truncate text-sm text-text-muted">
+                {activeServerLabel}
+              </p>
+            ) : null}
             {canEditAvatar && isUploadingAvatar ? (
               <p className="mt-2 text-xs text-text-muted md:mt-1">
                 {t("auth:account.avatar.uploading")}
@@ -799,13 +797,10 @@ export function AccountMenu({ mode = "menu" }: { mode?: AccountMenuMode }) {
                 {menuUserEmail}
               </p>
             ) : null}
-            {activeAccount ? (
+            {activeAccount && activeServerLabel ? (
               <p className="mt-1 truncate text-[10px] font-mono uppercase tracking-wide text-text-muted">
                 {getServerTag(activeAccount.backendBaseUrl)} -{" "}
-                {getServerHostLabel(
-                  activeAccount.backendBaseUrl,
-                  t("auth:account.unknownServer"),
-                )}
+                {activeServerLabel}
               </p>
             ) : null}
           </div>

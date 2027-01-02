@@ -398,7 +398,25 @@ describe("podcastApi", () => {
 
     await expect(podcastApi.getPositionPreflight(42)).resolves.toEqual(state);
 
-    expect(apiGetMock).toHaveBeenCalledWith("/api/podcast/episode/42/position");
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/podcast/episode/42/position",
+      { signal: expect.any(AbortSignal) },
+    );
+  });
+
+  it("releases a stalled native preflight so the pending fact can be retried", async () => {
+    vi.useFakeTimers();
+    try {
+      apiGetMock.mockReturnValueOnce(new Promise(() => {}));
+      const pending = expect(
+        podcastApi.getPositionPreflight(42),
+      ).rejects.toMatchObject({ code: "network.timeout" });
+      await vi.advanceTimersByTimeAsync(15_000);
+      await pending;
+      expect(apiGetMock.mock.calls[0][1].signal.aborted).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("requests batch podcast playback tokens", async () => {
@@ -517,6 +535,7 @@ describe("podcastApi", () => {
           is_finished: false,
         },
       },
+      { signal: expect.any(AbortSignal) },
     );
   });
 
@@ -550,6 +569,7 @@ describe("podcastApi", () => {
         listening_mode: "normal",
         timezone: "America/Los_Angeles",
       },
+      { signal: expect.any(AbortSignal) },
     );
   });
 

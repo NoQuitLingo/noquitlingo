@@ -1,4 +1,6 @@
-import { authService, type FetchImplementation } from "@noquitlingo/api";
+import { Platform } from "react-native";
+import { authService } from "@noquitlingo/api";
+import { createMobileStreamingFetch } from "./mobileStreamingRequest";
 import {
   CacheReadError,
   type ChapterDeliveryTransport,
@@ -15,17 +17,7 @@ async function request(
   // Capture before the lazy native import AND before authFetch's async work.
   // Guard inside its implementation too: authFetch may reject a late response
   // itself, before this caller has an opportunity to cancel the response body.
-  const streamingFetch: FetchImplementation = async (target, options) => {
-    if (!current()) throw new CacheReadError("obsolete");
-    const { fetch } = await import("expo/fetch");
-    if (!current()) throw new CacheReadError("obsolete");
-    const response = await (fetch as FetchImplementation)(target, options);
-    if (!current()) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new CacheReadError("obsolete");
-    }
-    return response;
-  };
+  const streamingFetch = createMobileStreamingFetch(current);
   try {
     if (!current()) throw new CacheReadError("obsolete");
     const response = await (authenticated
@@ -47,6 +39,7 @@ export const mobileReadingRequest: NavigationRequest = (url, init) =>
   request(url, init, true);
 
 export const mobileChapterDelivery: ChapterDeliveryTransport = {
+  allowEmptyInitialChunk: Platform.OS === "android",
   async sha256(bytes) {
     const { CryptoDigestAlgorithm, digest } = await import("expo-crypto");
     // Copy only this byte view, never its potentially larger backing buffer.

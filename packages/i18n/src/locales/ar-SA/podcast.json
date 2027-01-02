@@ -628,8 +628,8 @@
   "transcription": {
     "inProgressTitle": "النسخ قيد التنفيذ",
     "inProgressMessage": "انتظر حتى يكتمل النص.",
-    "startedNotice": "بدأ النسخ. يُرجى الانتظار.",
-    "processingNotice": "جارٍ النسخ. يُرجى الانتظار.",
+    "startedNotice": "بدأ النسخ. يمكنك مغادرة هذه الشاشة.",
+    "processingNotice": "جارٍ النسخ في الخلفية.",
     "preparingAccountTitle": "جارٍ إعداد الحساب",
     "preparingAccountMessage": "لا تزال تنزيلات البودكاست قيد التحميل.",
     "downloadInProgressTitle": "التنزيل قيد التنفيذ",

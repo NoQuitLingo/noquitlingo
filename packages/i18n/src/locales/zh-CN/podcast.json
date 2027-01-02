@@ -578,8 +578,8 @@
   "transcription": {
     "inProgressTitle": "转录进行中",
     "inProgressMessage": "请等待转录完成。",
-    "startedNotice": "转录开始，请稍等",
-    "processingNotice": "正在转录，请稍等",
+    "startedNotice": "转录已开始，可以离开此页面。",
+    "processingNotice": "正在后台转录。",
     "preparingAccountTitle": "正在准备账户",
     "preparingAccountMessage": "播客下载仍在加载。",
     "downloadInProgressTitle": "下载进行中",

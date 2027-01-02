@@ -550,7 +550,7 @@ describe("DownloadService", () => {
     );
   });
 
-  it("downloads directly without clearing the saved relay opt-in when policy denies relay", async () => {
+  it("does not bypass the saved opt-in when the relay is unavailable", async () => {
     mocks.settingsState.podcastProxyPlaybackEnabled = true;
     const publisherUri = "https://example.com/audio.mp3";
     await downloadService.downloadEpisode({
@@ -560,7 +560,7 @@ describe("DownloadService", () => {
     } as PodcastEpisode);
 
     expect(mocks.buildPodcastBackendProxyPlaybackUri).not.toHaveBeenCalled();
-    expect(mocks.createDownloadResumable.mock.calls[0]?.[0]).toBe(publisherUri);
+    expect(mocks.createDownloadResumable).not.toHaveBeenCalled();
     expect(mocks.settingsState.podcastProxyPlaybackEnabled).toBe(true);
   });
 

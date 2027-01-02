@@ -421,6 +421,8 @@
     "increaseSpeed": "زيادة سرعة التشغيل",
     "nextChapterOffline": "الفصل التالي غير منزّل. أعد الاتصال أو اختر فصلًا تم تنزيله.",
     "nextChapterOfflineNotice": "يتعذّر تشغيل الفصل التالي حاليًا.",
+    "insecureAudio": "يتطلب الصوت اتصال HTTPS",
+    "insecureAudioNotice": "يستخدم هذا الصوت اتصال HTTP غير آمن. اختر فصلًا أو كتابًا صوتيًا يستخدم HTTPS.",
     "notDownloaded": "غير منزّل",
     "playbackSpeed": "سرعة التشغيل",
     "preparingDownload": "جارٍ تحضير التنزيل…",

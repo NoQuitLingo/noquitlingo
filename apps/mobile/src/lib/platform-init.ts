@@ -54,6 +54,7 @@ import { getResolvedMobileUiLocale } from "../i18n/mobileI18n";
 import { createCacheScope } from "@noquitlingo/shared/client-cache";
 import { setVerificationOnlyClientScope } from "@noquitlingo/shared/client-policy";
 import { getMobileClientCache } from "./mobileClientCache";
+import { resetPodcastTranscriptRequests } from "../features/podcast/podcastTranscriptRequests";
 import { bindPodcastPlaybackCacheOwner } from "../features/podcast/podcastPlaybackCache";
 import {
   markStartupPhase,
@@ -622,6 +623,7 @@ export function initializePlatformAdapters() {
 
   // The session lease, not a persisted Zustand user, enables protected reads.
   runtime.subscriptions.push(
+    authService.subscribeRuntimeRetirement(resetPodcastTranscriptRequests),
     useAuthStore.subscribe((state) => {
       // A display-lease expiry is not logout: retained audiobook files keep their
       // already-bound native owner. Explicit account transitions call

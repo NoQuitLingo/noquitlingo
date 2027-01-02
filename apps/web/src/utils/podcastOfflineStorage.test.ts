@@ -582,6 +582,27 @@ describe("downloadEpisodeForRuntime", () => {
     expect(clearDesktopExportedAudioPathsMock).not.toHaveBeenCalled();
   });
 
+  it("does not turn a Local-Only proxy preference into a publisher download", async () => {
+    statDesktopPathMock.mockResolvedValueOnce({ exists: false });
+    await expect(
+      downloadEpisodeForRuntime(
+        true,
+        {
+          id: 42,
+          title: "Episode",
+          audio_url: "https://cdn.example/episode.mp3",
+        },
+        "D:/Downloads/podcasts",
+        undefined,
+        undefined,
+        true,
+        true,
+      ),
+    ).rejects.toThrow("relay unavailable");
+    expect(ensurePodcastAudioRelayAllowed).not.toHaveBeenCalled();
+    expect(downloadPodcastEpisodeToDesktopPathMock).not.toHaveBeenCalled();
+  });
+
   it("sends local profile header for desktop backend-proxy downloads without access token", async () => {
     vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     getAccessTokenMock.mockResolvedValue(null);

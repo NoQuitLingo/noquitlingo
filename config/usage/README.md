@@ -1,12 +1,9 @@
 # Usage configuration
 
-These three JSON files document the formats for tariffs, FX and the free
-policy. Keep live bundles, business limits and target mappings outside this
-checkout, in private operator storage with separate protected backups. Keep
-credentials out of all three files. The default catalog contains
-reference prices, including a Kitten Nano planning estimate. None grants
-production approval. Feature profile lists are empty and USD budgets are unset
-by default.
+These JSON files illustrate the tariff, exchange rate and usage policy formats.
+The default catalog contains reference prices, not approved rates. Feature
+profile lists are empty and USD budgets are unset by default. Keep credentials
+out of all three files.
 
 ```bash
 python scripts/check_usage_config.py
@@ -38,7 +35,7 @@ field and policy allowlist do not bypass backend credentials, feature switches,
 account eligibility, or atomic reservations.
 
 For text chat, Fun-ASR publisher URLs, Podcast Clip and Fun-ASR captions, operators may choose
-`status: "fixed_estimate"` in the private catalog. Bind the actual account,
+`status: "fixed_estimate"` in the price catalog. Bind the account,
 endpoint, protocol and model, set `effective_from` (optionally `effective_until`),
 leave `rules_verified` and `max_work_verified` false, omit `off_peak` and specify
 positive rates for **every** required meter. For chat and publisher URLs,
@@ -109,6 +106,14 @@ account; its binding must match the actual provider endpoint and model.
   queue ceilings as one complete object. Feature `max_active_per_user` and
   `max_active_global` cap active operations across workers, including unresolved
   execution. Lowering a limit blocks new claims; it does not evict current work.
+- Optional `capacity.user_collocation_waiting_sentences` and
+  `capacity.user_collocation_prefetch_batches` replace the corresponding
+  shared Reading limits with per-account limits **within each App process**.
+  Omit either field to keep its shared limit. Zero disables waiting or prefetch
+  respectively. A prefetch batch processes up to five sentences sequentially
+  and never joins the foreground queue. Neither setting changes active detection
+  slots or metered operation and attempt limits. Upgrade all readers before
+  adding these fields to a bundle.
 - `paid_speech.queue_wait_seconds` bounds waiting for an available slot before
   synthesis. Zero means immediate rejection. It does not retry a provider call.
   `realtime_captions.dictation_max_seconds` further limits dictation within
@@ -167,17 +172,38 @@ bounded before submission and the configured maximum output is sent to the
 provider. Larger multi-call workflows use named `workflows` bounds. For example,
 `library_collections` needs explicitly selected `max_input_units`,
 `max_output_units`, and `max_attempts` sufficient for taxonomy, both assignment
-passes, repairs and empty-content retries. The workflow reserves this whole
-bounded envelope first and cancels unused child reservations. With LLM fallback,
-it conservatively funds `workflows.<name>.max_attempts` slots for **each**
-selected endpoint before submitting anything. `max_attempts_per_operation`
-must cover their sum (twice the workflow bound for two endpoints), and budgets
-must cover both sets of holds. Each lane consumes only its exact allowlisted
-profile; uncertain primary liability is never transferred to a backup. Unused
-slots are canceled on workflow completion. No sample values
-in documentation grant an allowance. Clients send one `Idempotency-Key` per
+passes, repairs and empty-content retries. Before submitting anything, fund
+the entire request plan for **each** selected endpoint. Workflows without a
+per-request plan reserve the configured maximum. `max_attempts_per_operation`
+must cover the sum of the configured attempt ceilings (twice the workflow bound
+for two endpoints), and budgets must cover the planned holds. Each lane consumes
+only its exact allowlisted profile; uncertain primary liability is never
+transferred to a backup. Unused slots are canceled on workflow completion.
+No sample values in documentation grant an allowance. Clients send one `Idempotency-Key` per
 intentional action and retain it across transport retries; replay returns the
 existing operation status without repeating upstream work.
+
+### Library organization example
+
+The [synthetic example](../usage-examples/library-collections.json) illustrates
+the `features.text_ai` fields for two explicit `text_routes`. The attempt
+limits include headroom for the test fixture. These values are not defaults.
+The example does not enable a feature or set a budget.
+
+Both initial and pending previews use `library_collections`. Each selected
+route reserves two taxonomy calls (including one possible repair) plus two
+assignment calls per batch of up to 80 items. Count only the items being
+organized: 1–80 items reserve four calls per route, 81–160 reserve six.
+A pending preview counts only pending items. A single endpoint that retries
+empty responses in place also needs room for those retries.
+
+Each call uses the workflow input ceiling and the requested output cap for
+that step. Input limits apply to the serialized UTF-8 bytes of each call,
+including tools and template allowances. A character count alone does not
+establish that a request fits. The output limit must cover the larger of the
+taxonomy and assignment requests. Unused repair and fallback holds are released.
+
+### Text and media tariffs
 
 Supported hosted text usage contracts are `deepseek_chat_v1`, `openai_chat_v1`,
 `dashscope_chat_v1`, and `minimax_chat_v1`, with disjoint cached/uncached input and

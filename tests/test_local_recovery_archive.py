@@ -282,6 +282,15 @@ def _record_older_schema(database, revision):
             db.execute("ALTER TABLE podcast_episodes DROP COLUMN transcript_revision")
         if revision < 6:
             db.execute("ALTER TABLE content_ocr_jobs DROP COLUMN document_revision")
+        if revision < 50:
+            db.execute(
+                "ALTER TABLE content_upload_claims DROP COLUMN quota_pending_month"
+            )
+            db.execute("ALTER TABLE content_upload_claims DROP COLUMN quota_used_month")
+            db.execute("ALTER TABLE content_upload_sessions DROP COLUMN quota_month")
+            db.execute(
+                "ALTER TABLE content_upload_sessions DROP COLUMN quota_max_bytes"
+            )
         if revision < 7:
             db.execute("DROP TABLE content_upload_claims")
             db.execute("DROP TABLE content_upload_assets")
@@ -391,6 +400,7 @@ def _record_older_schema(database, revision):
         45,
         47,
         48,
+        49,
         LOCAL_SCHEMA_REVISIONS[-1][0],
     ],
 )

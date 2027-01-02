@@ -406,6 +406,8 @@
     "increaseSpeed": "เพิ่มความเร็วในการเล่น",
     "nextChapterOffline": "ยังไม่ได้ดาวน์โหลดบทถัดไป โปรดเชื่อมต่ออีกครั้งหรือเลือกบทที่ดาวน์โหลดแล้ว",
     "nextChapterOfflineNotice": "ตอนนี้เล่นบทถัดไปไม่ได้",
+    "insecureAudio": "ต้องใช้เสียงผ่าน HTTPS",
+    "insecureAudioNotice": "เสียงนี้ใช้การเชื่อมต่อ HTTP ที่ไม่ปลอดภัย โปรดเลือกบทหรือหนังสือเสียงที่ใช้ HTTPS",
     "notDownloaded": "ยังไม่ได้ดาวน์โหลด",
     "playbackSpeed": "ความเร็วในการเล่น",
     "preparingDownload": "กำลังเตรียมดาวน์โหลด…",

@@ -6,7 +6,7 @@ const fixture = vi.hoisted(() => ({
   getEpisode: vi.fn(),
   getInfo: vi.fn(),
   getScope: vi.fn(),
-  getItem: vi.fn(),
+  relay: false,
   downloads: {} as Record<string, DownloadedEpisode>,
 }));
 vi.mock("@noquitlingo/api", async (original) => ({
@@ -15,13 +15,13 @@ vi.mock("@noquitlingo/api", async (original) => ({
 }));
 vi.mock("@noquitlingo/store", () => ({
   useDownloadStore: { getState: () => ({ downloads: fixture.downloads }) },
+  useSettingsStore: {
+    getState: () => ({ podcastProxyPlaybackEnabled: fixture.relay }),
+  },
 }));
 vi.mock("expo-file-system/legacy", () => ({ getInfoAsync: fixture.getInfo }));
 vi.mock("../../lib/persistenceScope", () => ({
   getActiveMobilePersistenceScope: fixture.getScope,
-}));
-vi.mock("../../lib/mmkvStorage", () => ({
-  mobileStorageAsync: { getItem: fixture.getItem },
 }));
 const episode = {
   id: 1,
@@ -32,41 +32,47 @@ const episode = {
   is_finished: false,
   transcript_status: "completed",
 };
+const channelEpisode = {
+  id: 1,
+  feed_id: 7,
+  guid: "episode-1",
+  title: "Saved episode",
+  audio_url: "https://cdn.publisher.test/episode.mp3?updated=123",
+  transcript_available: false,
+  preview: { id: 1, position_seconds: 72, is_finished: false },
+};
 const expectedScope = JSON.stringify(["https://a.test", "account-a"]);
 const signal = () => new AbortController().signal;
 
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.downloads = {};
+  fixture.relay = false;
   fixture.getScope.mockResolvedValue({
     scopeId: "scope-a",
     accountId: "account-a",
     backendBaseUrl: "https://a.test",
   });
   fixture.getInfo.mockResolvedValue({ exists: true });
-  fixture.getItem.mockResolvedValue(null);
   fixture.getEpisode.mockResolvedValue(episode);
 });
 afterEach(() => vi.useRealTimers());
 
 describe("podcast read-preview actions", () => {
-  it("replays an explicit local file whose saved cursor reached EOF without claiming completion", async () => {
-    fixture.downloads.one = {
-      episode: { ...episode, duration_seconds: 100 },
-      scopeId: "scope-a",
-      localPath: "file:///offline.mp3",
-      size: 100,
-      downloadedAt: 1,
-    };
-    fixture.getItem.mockResolvedValue("100");
-    const resolved = await resolvePodcastReadAction(1, {
+  it("uses admitted publisher metadata only with direct playback enabled", async () => {
+    const options = {
       expectedScope,
       allowDownloadedAudio: true,
+      channelEpisode,
       signal: signal(),
+    };
+    expect(await resolvePodcastReadAction(1, options)).toMatchObject({
+      audio_url: channelEpisode.audio_url,
+      position_seconds: 0,
     });
-    expect(resolved.position_seconds).toBe(0);
-    expect(resolved.is_finished).toBe(false);
     expect(fixture.getEpisode).not.toHaveBeenCalled();
+    fixture.relay = true;
+    expect(await resolvePodcastReadAction(1, options)).toEqual(episode);
   });
   it("fails closed when persistence scope is unavailable or belongs to another binding", async () => {
     for (const scope of [
@@ -102,7 +108,7 @@ describe("podcast read-preview actions", () => {
     });
     expect(fixture.getScope).toHaveBeenCalledOnce();
   });
-  it("keeps explicit downloads playable offline using locally saved position, not a list preview", async () => {
+  it("passes verified downloads to the player without promoting a list preview", async () => {
     fixture.downloads.one = {
       episode,
       scopeId: "scope-a",
@@ -110,18 +116,15 @@ describe("podcast read-preview actions", () => {
       size: 100,
       downloadedAt: 1,
     };
-    fixture.getItem.mockResolvedValue("93.5");
     expect(
       await resolvePodcastReadAction(1, {
         expectedScope,
         allowDownloadedAudio: true,
+        channelEpisode,
         signal: signal(),
       }),
-    ).toEqual({ ...episode, position_seconds: 93.5, is_finished: false });
+    ).toEqual({ ...episode, audio_url: channelEpisode.audio_url });
     expect(fixture.getEpisode).not.toHaveBeenCalled();
-    expect(fixture.getItem).toHaveBeenCalledWith(
-      "mobile:podcast:position:scope-a:1",
-    );
   });
   it("never uses another account's download or a missing audio file", async () => {
     fixture.downloads.one = {

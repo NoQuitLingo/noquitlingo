@@ -33,6 +33,7 @@ import {
   registerVisualPreparation,
   registerAudioContent,
 } from "@noquitlingo/shared/local-data";
+import { mobileStreamingRequest } from "./mobileStreamingRequest";
 import {
   mobileReadingRequest,
   mobileChapterDelivery,
@@ -137,7 +138,7 @@ export function getMobileClientCache(): ClientReadCache {
   registerNotes(localData);
   registerPdfAnnotations(localData);
   registerVocabulary(localData);
-  registerAudioContent(localData, cache, authFetch);
+  registerAudioContent(localData, cache, mobileStreamingRequest);
   registerPodcastClips(
     localData,
     createMobilePodcastClipAudioStorage(),
@@ -145,7 +146,7 @@ export function getMobileClientCache(): ClientReadCache {
   );
   bindActiveWordbookSnapshot(localData);
   registerStatisticsPreparation(localData);
-  registerPodcastPreparation(localData, authFetch);
+  registerPodcastPreparation(localData, mobileStreamingRequest);
   registerLibraryPreparation(localData, authFetch);
   const images = localImageOwner({
     cache: (kind) => (kind === "pages" ? owner.pageImages! : owner.media),

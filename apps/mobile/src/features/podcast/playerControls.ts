@@ -1,3 +1,4 @@
+import { podcastResumeSeconds } from "@noquitlingo/shared/local-data";
 import type {
   ActiveDownload,
   PodcastPlaybackErrorCategory,
@@ -21,8 +22,6 @@ export function getPodcastSpeedSteps(rate: number) {
     faster: Math.min(20, Math.ceil((percent + 1) / 10)) / 10,
   };
 }
-
-const PODCAST_REPLAY_END_EPSILON_MILLIS = 3000;
 
 export type PodcastPlayerPrimaryAction = {
   key: "speed";
@@ -100,19 +99,18 @@ export function getPodcastPlayerVisibleProgress({
   const safePositionMillis = Number.isFinite(sourcePositionMillis)
     ? Math.max(0, sourcePositionMillis)
     : 0;
-  const shouldReplayFromBeginning = Boolean(
-    !isCurrentEpisode &&
-    episodeIsFinished &&
-    safeDurationMillis > 0 &&
-    safePositionMillis >=
-      safeDurationMillis - PODCAST_REPLAY_END_EPSILON_MILLIS,
-  );
+  const visiblePosition = isCurrentEpisode
+    ? safePositionMillis
+    : podcastResumeSeconds(
+        {
+          position_seconds: safePositionMillis / 1000,
+          is_finished: episodeIsFinished,
+        },
+        safeDurationMillis / 1000,
+      ) * 1000;
 
   return {
-    positionMillis:
-      safeDurationMillis > 0 && !shouldReplayFromBeginning
-        ? Math.min(safePositionMillis, safeDurationMillis)
-        : 0,
+    positionMillis: Math.min(visiblePosition, safeDurationMillis),
     durationMillis: safeDurationMillis,
   };
 }
