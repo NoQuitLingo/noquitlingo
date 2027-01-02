@@ -13,6 +13,8 @@ from typing import (
     Literal,
     cast,
 )
+from urllib.parse import urlsplit
+
 from openai import AsyncOpenAI, DefaultAsyncHttpxClient
 from google import genai
 from app.config import settings
@@ -387,14 +389,30 @@ class LLMService:
             raise usage_error("temporarily_unavailable", feature="text_ai")
         return selected
 
+    @staticmethod
     def _provider_extra_body(
-        self, model: Optional[str] = None, *, provider: Optional[str] = None
+        endpoint: ChatEndpoint, model: str, *, prefer_non_thinking: bool
     ) -> Dict[str, Any]:
-        provider = provider or self.provider
-        if provider == "minimax":
+        # Model Studio and native DeepSeek use different switches for the same
+        # model family. Resolve this for the actual destination, including failover.
+        if prefer_non_thinking and re.match(
+            r"deepseek-v4(?:\.1)?-(?:flash|pro)(?:-|$)", model
+        ):
+            url = urlsplit(endpoint.base_url)
+            host = url.hostname or ""
+            if url.path.rstrip("/") == "/compatible-mode/v1" and (
+                host.endswith(".maas.aliyuncs.com")
+                or host
+                in {
+                    "dashscope.aliyuncs.com",
+                    "dashscope-intl.aliyuncs.com",
+                    "dashscope-us.aliyuncs.com",
+                }
+            ):
+                return {"enable_thinking": False}
+        if endpoint.provider == "minimax":
             return {"reasoning_split": True}
-        resolved_model = (model or self.model_name or "").strip()
-        if provider == "deepseek" and resolved_model.startswith("deepseek-v4-"):
+        if endpoint.provider == "deepseek" and model.startswith("deepseek-v4-"):
             return {"thinking": {"type": "disabled"}}
         return {}
 
@@ -409,6 +427,7 @@ class LLMService:
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[Any] = None,
         extra_body: Optional[Dict[str, Any]] = None,
+        prefer_non_thinking: bool = False,
         _endpoint: ChatEndpoint | None = None,
     ) -> Dict[str, Any]:
         endpoint = _endpoint or self.routing_endpoints()[0]
@@ -430,7 +449,7 @@ class LLMService:
             kwargs["tool_choice"] = tool_choice
 
         merged_extra = self._provider_extra_body(
-            resolved_model, provider=endpoint.provider
+            endpoint, resolved_model.strip(), prefer_non_thinking=prefer_non_thinking
         )
         merged_extra.update(endpoint.extra_body)
         if extra_body:
@@ -452,6 +471,7 @@ class LLMService:
         tools: Optional[List[Dict[str, Any]]] = None,
         tool_choice: Optional[Any] = None,
         extra_body: Optional[Dict[str, Any]] = None,
+        prefer_non_thinking: bool = False,
         empty_content_retries: int = 0,
         log_message_content: bool = True,
         _response_validator=None,
@@ -480,6 +500,7 @@ class LLMService:
                 tools=tools,
                 tool_choice=tool_choice,
                 extra_body=extra_body if primary else None,
+                prefer_non_thinking=prefer_non_thinking,
                 _endpoint=endpoint,
             )
             if routes is not None:

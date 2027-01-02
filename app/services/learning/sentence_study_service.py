@@ -1824,6 +1824,8 @@ class SentenceStudyService:
                     model=model,
                     max_tokens=max_tokens,
                     temperature=0.0,
+                    # Reasoning shares the compact answer's token budget.
+                    prefer_non_thinking=True,
                     empty_content_retries=1,
                 )
                 if not getattr(response, "choices", None):

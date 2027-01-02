@@ -420,6 +420,22 @@ async def test_permanent_or_local_failure_never_retries_or_returns_provider_deta
     lanes.primary.assert_not_awaited()
 
 
+async def test_length_stop_is_settled_but_not_accepted_or_retried(lanes, db_session):
+    truncated = response("fallback-fixture", "-")
+    truncated.choices[0].finish_reason = "length"
+    truncated.usage["completion_tokens"] = 160
+    lanes.fallback.return_value = truncated
+    with pytest.raises(UnusableLLMResponse, match="incomplete_response"):
+        await lanes.service.create_primary_chat_completion(
+            messages=MESSAGES, max_tokens=160, empty_content_retries=1
+        )
+    lanes.primary.assert_not_awaited()
+    lanes.fallback.assert_awaited_once()
+    attempt = (await db_session.scalars(sa.select(UsageAttempt))).one()
+    assert attempt.state == "settled"
+    assert attempt.observed_quantities["output_tokens"] == 160
+
+
 async def test_empty_output_does_not_duplicate_a_policy_lane(lanes):
     lanes.configure(("fallback",))
     lanes.fallback.return_value = response("fallback-fixture", "")
