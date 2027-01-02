@@ -383,6 +383,18 @@ async def test_missing_lane_fails_closed_instead_of_using_an_unlisted_endpoint(l
     lanes.primary.assert_not_awaited()
 
 
+async def test_endpoint_option_override_still_requires_hosted_approval(
+    lanes, db_session
+):
+    lanes.service.fallback_extra_body = {"enable_thinking": True}
+    with pytest.raises(ApplicationError) as denied:
+        await lanes.service.chat_complete(MESSAGES)
+    assert denied.value.code == "usage.temporarily_unavailable"
+    lanes.primary.assert_not_awaited()
+    lanes.fallback.assert_not_awaited()
+    assert await db_session.scalar(sa.select(UsageAttempt.id)) is None
+
+
 async def test_quota_denial_does_not_try_another_lane(lanes, monkeypatch):
     reserve = AsyncMock(side_effect=usage_error("quota_exhausted", feature="text_ai"))
     monkeypatch.setattr(lanes.usage.service, "reserve", reserve)

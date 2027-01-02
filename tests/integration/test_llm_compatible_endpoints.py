@@ -70,11 +70,12 @@ class SSE(httpx.AsyncByteStream):
 async def test_sdk_routes_distinct_urls_keys_models_and_stream_lifetimes(
     monkeypatch, mode
 ):
+    first_host = "fixture.ap-northeast-1.maas.aliyuncs.com"
     settings = Settings(
         _env_file=None,
-        LLM_PRIMARY_BASE_URL="https://first.invalid/v1",
+        LLM_PRIMARY_BASE_URL=f"https://{first_host}/compatible-mode/v1",
         LLM_PRIMARY_API_KEY="owned-first-key",
-        LLM_PRIMARY_MODEL="first-model",
+        LLM_PRIMARY_MODEL="qwen3.8-flash",
         LLM_PRIMARY_EXTRA_BODY={"first_only": True},
         LLM_FALLBACK_BASE_URL="https://second.invalid/v1",
         LLM_FALLBACK_API_KEY="owned-second-key",
@@ -86,12 +87,13 @@ async def test_sdk_routes_distinct_urls_keys_models_and_stream_lifetimes(
     seen, streams, clients = [], [], []
 
     async def handle(request):
-        assert request.url.path == "/v1/chat/completions"
         body = json.loads(request.content)
         seen.append(request.url.host)
-        if request.url.host == "first.invalid":
+        if request.url.host == first_host:
+            assert request.url.path == "/compatible-mode/v1/chat/completions"
             assert request.headers["authorization"] == "Bearer owned-first-key"
-            assert body["model"] == "first-model" and body["first_only"]
+            assert body["model"] == "qwen3.8-flash" and body["first_only"]
+            assert body["enable_thinking"] is False
             if mode == "http_error":
                 return httpx.Response(
                     503, json={"error": {"message": "controlled outage"}}
@@ -99,9 +101,10 @@ async def test_sdk_routes_distinct_urls_keys_models_and_stream_lifetimes(
             upstream = SSE(request, fail=True, partial=mode == "partial_disconnect")
         else:
             assert request.url.host == "second.invalid"
+            assert request.url.path == "/v1/chat/completions"
             assert request.headers["authorization"] == "Bearer owned-second-key"
             assert body["model"] == "backup-model" and body["second_only"]
-            assert "first_only" not in body
+            assert "first_only" not in body and "enable_thinking" not in body
             if mode == "http_error":
                 return httpx.Response(200, json=completion('{"ok":true}'))
             upstream = SSE(request)
@@ -140,9 +143,9 @@ async def test_sdk_routes_distinct_urls_keys_models_and_stream_lifetimes(
                 )
             assert all(upstream.closed for upstream in streams)
         assert seen == (
-            ["first.invalid"]
+            [first_host]
             if mode == "partial_disconnect"
-            else ["first.invalid", "second.invalid"]
+            else [first_host, "second.invalid"]
         )
     finally:
         for client in clients:

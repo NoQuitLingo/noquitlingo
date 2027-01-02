@@ -371,10 +371,32 @@ You can use your own ID (1–32 lowercase letters, digits, dots, underscores or
 hyphens). The ID controls hosted pricing bindings and provider-specific request
 defaults where available. It does not supply a URL, key or model.
 
-For custom options, set endpoint-local JSON
-`LLM_PRIMARY_EXTRA_BODY` / `LLM_FALLBACK_EXTRA_BODY`. Primary-specific options and
-model overrides are never copied to the alternate endpoint. Qualification must
-cover tools, JSON, streaming and usage receipts, not just an HTTP 200 response.
+The shared [Chat Completions options](../../app/services/core/llm_options.py)
+are resolved for the selected endpoint and model on every attempt. They apply
+to ordinary text, JSON, tools and streams, not just Reading:
+
+- Native DeepSeek V4 and `deepseek-flash` default to `{"thinking":{"type":"disabled"}}`.
+- Supported Alibaba Cloud Model Studio DeepSeek and Qwen models use
+  `{"enable_thinking":false}` on the `/compatible-mode/v1` endpoint, even with a
+  custom provider ID. Only documented hybrid models receive this switch;
+  [some snapshots require thinking](https://help.aliyun.com/zh/model-studio/deep-thinking).
+- `minimax` retains `reasoning_split` and its minimum temperature adjustment.
+  A familiar model name alone does not add options to an unknown provider.
+
+Set `LLM_PRIMARY_EXTRA_BODY` and `LLM_FALLBACK_EXTRA_BODY` independently as JSON
+objects. Each top-level key overrides the corresponding built-in default. `{}`
+keeps the defaults. For example, a self-hosted operator can opt a supported
+Model Studio primary into thinking with `LLM_PRIMARY_EXTRA_BODY='{"enable_thinking":true}'`.
+Leave enough output tokens for both reasoning and the answer. A primary-only
+request override takes precedence for that call; neither primary options nor
+model overrides are copied to fallback, even when fallback is selected first.
+Hosted usage policy still validates the merged options before submission.
+
+When changing endpoints, remove options from the previous API. For example,
+`thinking` and `enable_thinking` are different JSON keys, not aliases; leaving a
+native DeepSeek override on a Model Studio route can send both. Verify complete
+answers under the actual output limits, tools, JSON, streaming and usage
+receipts, not just an HTTP 200 response.
 
 Each shared generation call makes at most one alternate submission for an eligible network error,
 timeout, provider 429/5xx, or unusable provider response. Local quota/admission,

@@ -25,6 +25,7 @@ from app.models.core.ai_consent_schemas import (
 from app.models.core.preferences_orm import UserPreference
 from app.config import settings
 from app.services.asr import resolve_asr_route
+from app.services.core.llm_options import is_model_studio_destination
 from app.services.core.observability import ApplicationError
 from app.services.core.preferences_service import preferences_service
 from app.services.voice.realtime_caption.models import ResolvedCaptionProfile
@@ -75,15 +76,9 @@ def _chat_recipient(url: str) -> str | None:
             return None
     except ValueError:
         return None
-    if (
-        host.endswith(".maas.aliyuncs.com")
-        and parsed.path.rstrip("/") == "/compatible-mode/v1"
-    ):
+    if is_model_studio_destination(parsed):
         return "Alibaba Cloud Model Studio"
     return {
-        "dashscope.aliyuncs.com": "Alibaba Cloud Model Studio",
-        "dashscope-intl.aliyuncs.com": "Alibaba Cloud Model Studio",
-        "dashscope-us.aliyuncs.com": "Alibaba Cloud Model Studio",
         "api.deepseek.com": "DeepSeek",
         "api.openai.com": "OpenAI",
         "api.minimax.chat": "MiniMax",

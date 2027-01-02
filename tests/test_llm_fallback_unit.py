@@ -228,9 +228,61 @@ async def test_compact_collocations_use_the_answer_budget_for_both_prompts(servi
     ]
     fallback(service).assert_not_awaited()
 
-    # The same endpoint keeps its default for non-collocation requests.
-    with pytest.raises(UnusableLLMResponse, match="incomplete_response"):
-        await service.create_primary_chat_completion(messages=MESSAGES, max_tokens=160)
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "url,model,expected",
+    [
+        (
+            "https://api.deepseek.com/v1",
+            "deepseek-flash",
+            {"thinking": {"type": "disabled"}},
+        ),
+        (
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "deepseek-v4-pro",
+            {"enable_thinking": False},
+        ),
+        (
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "qwen3.7-max-2026-05-20",
+            {"enable_thinking": False},
+        ),
+        (
+            "https://dashscope.aliyuncs.com/compatible-mode/v1",
+            "qwen3.7-max-2026-05-17",
+            None,
+        ),
+        ("https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-unknown", None),
+        (
+            "https://fixture.maas.aliyuncs.com.invalid/compatible-mode/v1",
+            "qwen3.8-flash",
+            None,
+        ),
+    ],
+)
+async def test_chat_defaults_follow_destination_and_requested_model(
+    service, url, model, expected
+):
+    service.provider = "openai"
+    service.base_url = url
+    await service.chat_complete(MESSAGES, model=model)
+    assert primary(service).call_args.kwargs.get("extra_body") == expected
+
+
+@pytest.mark.asyncio
+async def test_explicit_options_override_defaults_without_changing_later_calls(service):
+    service.base_url = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1"
+    service.model_name = "qwen3.8-flash"
+    service.primary_extra_body = {"enable_thinking": True, "custom": "keep"}
+    await service.create_primary_chat_completion(
+        messages=MESSAGES, extra_body={"enable_thinking": False}
+    )
+    await service.chat_complete(MESSAGES)
+    assert [call.kwargs["extra_body"] for call in primary(service).await_args_list] == [
+        {"enable_thinking": False, "custom": "keep"},
+        {"enable_thinking": True, "custom": "keep"},
+    ]
 
 
 @pytest.mark.asyncio
