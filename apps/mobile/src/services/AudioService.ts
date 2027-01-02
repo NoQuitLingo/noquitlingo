@@ -73,6 +73,10 @@ import {
   type NativePodcastProgressSnapshot,
 } from "../features/podcast/media3Audio";
 import { getScopedPodcastDownload } from "../features/podcast/downloadScope";
+import {
+  withPodcastPosition,
+  writeLocalPodcastPosition,
+} from "../features/podcast/localPodcastPosition";
 import type {
   MobileLiveCaptionAudioInput,
   MobileLiveCaptionSampleSubscription,
@@ -206,6 +210,27 @@ function getPlaybackChannelTitle(context: PodcastPlaybackContext) {
     cleanMetadataText(context.feedTitle) ||
     cleanMetadataText(context.sourceName)
   );
+}
+
+// Completion includes a matching EOF progress fact. Only a later explicit
+// replay supersedes it, both when choosing a cursor and when acknowledging it.
+function latestNativePodcastFact(snapshot: NativePodcastProgressSnapshot) {
+  const { completion, progress } = snapshot;
+  for (const fact of [completion, progress]) {
+    if (
+      fact &&
+      (fact.syncScopeId !== snapshot.syncScopeId ||
+        fact.episodeId !== snapshot.episodeId)
+    )
+      return null;
+  }
+  if (
+    completion &&
+    (!progress?.startedFromFinished ||
+      completion.snapshotSeq >= progress.snapshotSeq)
+  )
+    return completion;
+  return progress;
 }
 
 class AudioService {
@@ -936,8 +961,14 @@ class AudioService {
     this.pendingInitialPlayback = true;
     this.playbackIntent = null;
 
+    const channelSelection =
+      Platform.OS === "android" &&
+      listeningMode === "normal" &&
+      playbackContext?.mode === "channel" &&
+      playbackContext.feedId > 0 &&
+      !playbackContext.queue?.length;
     if (this.player || this.media3PlaybackSession) {
-      await this.unload();
+      await this.unload(undefined, { deferProgress: channelSelection });
     }
     if (
       !playbackRuntimeCurrent() ||
@@ -1054,10 +1085,13 @@ class AudioService {
       options.preferLocalDownloadProgress &&
       !hasExplicitStartPosition,
     );
-    if (startWithLocalDownload) {
+    if (
+      startWithLocalDownload ||
+      (useMedia3 && channelSelection && !hasExplicitStartPosition)
+    ) {
       let withProgress: PodcastEpisode | null = null;
       if (useMedia3) {
-        withProgress = await this.readMedia3DownloadResumeEpisode(episode);
+        withProgress = await this.readMedia3ResumeEpisode(episode);
       } else if (
         cacheOwnerScope &&
         downloadScope.accountId &&
@@ -1117,10 +1151,13 @@ class AudioService {
       }
       return podcastApi.session.getCurrentList(limit);
     };
-    // When falling back to the iOS download and its local cursor, an optional
-    // server queue must not hold up starting the retained audio.
+    const directChannelStart = channelSelection && playbackUriKind === "direct";
+    // A feed selection already supplies the source and filter. Let Media3's
+    // post-start repair fill just the successors, not replace that context
+    // with the server's previous source. Expo can use the channel as-is.
     const discoverCurrentList =
       listeningMode === "normal" &&
+      !directChannelStart &&
       !(Platform.OS === "ios" && startWithLocalDownload);
     const preparePlaybackPlan = async (
       forMedia3: boolean,
@@ -1193,10 +1230,9 @@ class AudioService {
       return isCurrentPlayback() ? repaired : null;
     };
 
-    // A retained file must be playable even when its successor lookup is
-    // unavailable. Online near-end resumes and explicit queues keep their
-    // existing native queue preparation order.
-    const deferUpcomingQueue = Boolean(
+    // Direct feed taps need only the selected URI and cursor. Keep the
+    // existing pre-seeding rules for explicit queues and retained files.
+    const deferDownloadedQueue = Boolean(
       useMedia3 &&
       localAudioUri &&
       listeningMode === "normal" &&
@@ -1204,6 +1240,7 @@ class AudioService {
       (startWithLocalDownload ||
         !isPodcastPlaybackNearCompletion(resolvedStartPosition, savedDuration)),
     );
+    const deferUpcomingQueue = directChannelStart || deferDownloadedQueue;
     const prepared = deferUpcomingQueue
       ? null
       : await preparePlaybackPlan(useMedia3);
@@ -1254,6 +1291,7 @@ class AudioService {
       const startedMedia3 = await this.startMedia3PodcastPlayback({
         cacheOwnerScope,
         completedDownloadResumePosition,
+        directChannelStart,
         playbackRuntimeCurrent,
         episode: playbackEpisode,
         initialFallbackUri,
@@ -1271,7 +1309,7 @@ class AudioService {
       if (startedMedia3 || !isCurrentPlayback()) return;
     }
 
-    if (deferUpcomingQueue) {
+    if (deferDownloadedQueue) {
       // A failed native start must not leave Expo with an unprepared context.
       const fallback = await preparePlaybackPlan(false);
       if (!fallback || !isCurrentPlayback()) return;
@@ -1292,11 +1330,7 @@ class AudioService {
     }
 
     await this.deferNativeAudioWork();
-    if (
-      !playbackRuntimeCurrent() ||
-      playbackGeneration !== this.playerGeneration
-    )
-      return;
+    if (!isCurrentPlayback()) return;
 
     try {
       const expoStartPosition = await this.startExpoAudioPodcastPlayback({
@@ -1324,12 +1358,13 @@ class AudioService {
         uri,
       });
 
-      await this.startPodcastListeningSession({
+      const listening = this.startPodcastListeningSession({
         episode: playbackEpisode,
         listeningMode,
         playbackGeneration,
         resolvedStartPosition: expoStartPosition,
       });
+      if (!directChannelStart) await listening;
     } catch (error) {
       const diagnostics = reportMobileActionFailure(error, {
         operation: "podcast.audio.load",
@@ -1545,6 +1580,7 @@ class AudioService {
   private async startMedia3PodcastPlayback({
     cacheOwnerScope = authService.getSessionScope(),
     completedDownloadResumePosition,
+    directChannelStart,
     playbackRuntimeCurrent = authService.captureRuntimeGuard(),
     episode,
     initialFallbackUri,
@@ -1559,6 +1595,7 @@ class AudioService {
   }: {
     cacheOwnerScope?: string | null;
     completedDownloadResumePosition?: number;
+    directChannelStart: boolean;
     playbackRuntimeCurrent?: () => boolean;
     episode: PodcastEpisode;
     initialFallbackUri?: string;
@@ -1756,10 +1793,13 @@ class AudioService {
     }
 
     if (prepareUpcomingQueue) {
-      await this.prepareMedia3UpcomingQueue(
+      const upcoming = this.prepareMedia3UpcomingQueue(
         prepareUpcomingQueue,
         initialQueueContext,
       );
+      // A download may still need to discover the session's source. A feed
+      // tap already knows it, so neither lookup nor upload gates startup.
+      if (!directChannelStart) await upcoming;
       if (
         !isCurrent() ||
         playbackGeneration !== this.media3PlaybackGeneration ||
@@ -1770,14 +1810,13 @@ class AudioService {
       }
     }
 
-    // Discover the final queue context before publishing the listening session:
-    // startV2 can otherwise overwrite the server's source with "single".
-    await this.startPodcastListeningSession({
+    const listening = this.startPodcastListeningSession({
       episode,
       listeningMode,
       playbackGeneration,
       resolvedStartPosition: handle.initialPositionSeconds,
     });
+    if (!directChannelStart) await listening;
 
     return true;
   }
@@ -1885,6 +1924,12 @@ class AudioService {
     resolvedStartPosition: number;
   }) {
     const lease = this.audioOwnershipLease;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const isCurrent = () =>
+      runtimeCurrent() &&
+      lease?.isCurrent() &&
+      playbackGeneration === this.playerGeneration &&
+      usePodcastStore.getState().currentEpisode?.id === episode.id;
     try {
       const sessionPlaybackContext = this.toSessionPlaybackContext(
         this.playbackContext,
@@ -1896,17 +1941,20 @@ class AudioService {
         undefined,
         this.nativeActivityTracking ? "native" : "client",
       );
-      if (playbackGeneration !== this.playerGeneration || !lease?.isCurrent())
-        return;
+      if (!isCurrent()) return;
       if (res && res.session_id) {
         this.sessionId = res.session_id;
         this.sessionToken = res.session_token;
         this.sessionEpisodeId = episode.id;
         this.sessionSeq = 0;
-        const initialSnapshotPosition = Math.max(
-          this.getActivePlaybackPositionSeconds(),
-          resolvedStartPosition,
-        );
+        // Media3's clock is initialized to the actual start position and also
+        // tracks seeks while startV2 is in flight. A rewind must win here.
+        const initialSnapshotPosition = this.media3PlaybackSession
+          ? this.media3PlaybackPositionSeconds
+          : Math.max(
+              this.getActivePlaybackPositionSeconds(),
+              resolvedStartPosition,
+            );
         await this.commitListeningSnapshot(
           "manual",
           initialSnapshotPosition,
@@ -1918,6 +1966,7 @@ class AudioService {
             severity: "warning",
           });
         });
+        if (!isCurrent()) return;
         notifyContentProgressChanged({
           sourceType: "podcast",
           contentId: String(episode.id),
@@ -1956,7 +2005,7 @@ class AudioService {
     }
   }
 
-  private async readMedia3DownloadResumeEpisode(episode: PodcastEpisode) {
+  private async readMedia3ResumeEpisode(episode: PodcastEpisode) {
     try {
       const syncScopeId = await this.resolveActiveNativePodcastSyncScopeId();
       if (!syncScopeId) return null;
@@ -1966,23 +2015,22 @@ class AudioService {
         (item) =>
           item.syncScopeId === syncScopeId && item.episodeId === episode.id,
       );
-      const progress = snapshot?.progress;
-      const completion = snapshot?.completion;
-      const latest =
-        completion &&
-        (!progress || completion.snapshotSeq >= progress.snapshotSeq)
-          ? completion
-          : progress;
-      if (
-        !latest ||
-        latest.syncScopeId !== syncScopeId ||
-        latest.episodeId !== episode.id
-      )
-        return null;
+      const latest = snapshot && latestNativePodcastFact(snapshot);
+      if (!latest) return null;
 
       // Reading the native journal is local-only. Leave reconciliation and
       // acknowledgement to the existing guarded progress owner.
       const finished = latest.fact === "completion";
+      const observedAt = finished ? latest.completedAtMs : latest.updatedAtMs;
+      if (!Number.isFinite(observedAt) || observedAt <= 0) return null;
+      const wasFinished = finished || latest.startedFromFinished;
+      if (
+        episode.position_updated_at_ms &&
+        episode.position_updated_at_ms >= observedAt
+      )
+        return wasFinished && !episode.is_finished
+          ? { ...episode, is_finished: true }
+          : null;
       const seconds = finished
         ? latest.completedPositionSeconds
         : latest.positionSeconds;
@@ -1998,16 +2046,18 @@ class AudioService {
           : finished && seconds > 0
             ? seconds
             : episode.duration_seconds;
-      return {
-        ...episode,
-        duration_seconds: duration,
-        position_seconds:
-          duration && duration > 0 ? Math.min(seconds, duration) : seconds,
-        is_finished: finished || episode.is_finished,
-      };
+      return withPodcastPosition(
+        { ...episode, duration_seconds: duration },
+        {
+          position_seconds:
+            duration && duration > 0 ? Math.min(seconds, duration) : seconds,
+          position_updated_at_ms: observedAt,
+          is_finished: wasFinished,
+        },
+      );
     } catch (error) {
       reportMobileActionFailure(error, {
-        operation: "podcast.native_progress.download_resume",
+        operation: "podcast.native_progress.resume",
         severity: "warning",
       });
       return null;
@@ -2535,6 +2585,7 @@ class AudioService {
       // a status that confirms the requested position.
       currentStore.setBuffering(true);
       this.media3PlaybackSession.seek(safeSeconds);
+      this.saveLocalPodcastPosition(currentStore.currentEpisode, safeSeconds);
       currentStore.setProgress(
         durationMillis > 0 ? safeMillis : 0,
         durationMillis || 1,
@@ -2622,7 +2673,10 @@ class AudioService {
     );
   }
 
-  async unload(expoEndPositionSeconds?: number) {
+  async unload(
+    expoEndPositionSeconds?: number,
+    { deferProgress = false } = {},
+  ) {
     this.cancelCompletedDownloadResume();
     this.recentPcm.reset();
     this.learningAttempt?.dispose();
@@ -2632,9 +2686,14 @@ class AudioService {
     const ownershipLease = this.audioOwnershipLease;
     this.audioOwnershipLease = null;
     ownershipLease?.release();
-    if (this.media3PlaybackSession) {
-      const shouldEndSession = Boolean(this.sessionId);
-      const finalPosition = this.media3PlaybackPositionSeconds;
+    const media3 = this.media3PlaybackSession;
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const shouldEndSession = Boolean(this.sessionId);
+    let finalPosition = expoEndPositionSeconds ?? 0;
+    let finalDuration: number | undefined;
+    if (media3) {
+      finalPosition = this.media3PlaybackPositionSeconds;
+      if (deferProgress) finalDuration = this.media3PlaybackDurationSeconds;
       this.clearPendingSessionSync();
       // Native removal is asynchronous and may emit one final status. Reject
       // that status before yielding so it cannot overwrite a new episode's
@@ -2645,8 +2704,9 @@ class AudioService {
       if (this.playbackHandle?.id === "media3") {
         await this.playbackHandle.remove();
       } else {
-        await this.media3PlaybackSession.remove();
+        await media3.remove();
       }
+      if (media3 !== this.media3PlaybackSession) return;
       this.playbackHandle = null;
       this.media3PlaybackSession = null;
       this.media3PendingSeek = null;
@@ -2669,24 +2729,16 @@ class AudioService {
       this.clearResumeProbe();
       this.clearMedia3ResumeProbe();
       this.clearInitialPlaybackProbe();
-
-      if (shouldEndSession) {
-        await this.endSession(finalPosition, false);
-      }
-      await this.reconcileMedia3NativeProgressSnapshots();
-      return;
-    }
-
-    if (this.player) {
+    } else if (this.player) {
       const player = this.player;
       this.clearPendingSessionSync();
       const isCurrentPlayer = player === this.player;
-      const shouldEndSession = Boolean(this.sessionId);
-      let finalPosition = expoEndPositionSeconds ?? 0;
 
       if (shouldEndSession && expoEndPositionSeconds === undefined) {
         try {
           finalPosition = this.getPlayerPositionSeconds(player);
+          if (deferProgress)
+            finalDuration = this.getPlayerDurationSeconds(player);
         } catch (error) {
           reportMobileActionFailure(error, {
             operation: "podcast.audio.position_before_unload",
@@ -2702,12 +2754,25 @@ class AudioService {
         this.clearResumeProbe();
         this.clearInitialPlaybackProbe();
       }
+    } else return;
 
-      // End session if active
-      if (shouldEndSession) {
-        await this.endSession(finalPosition, false); // Unload = stop = not finished (unless already finished)
+    // Native removal must finish before another player starts. Submit the
+    // outgoing session's own clock now, then drain its durable facts in order.
+    const syncProgress = async () => {
+      if (!runtimeCurrent()) return;
+      if (shouldEndSession)
+        await this.endSession(finalPosition, false, finalDuration);
+      if (media3 && runtimeCurrent()) {
+        await this.reconcileMedia3NativeProgressSnapshots();
       }
-    }
+    };
+    if (!deferProgress) return syncProgress();
+    void syncProgress().catch((error) => {
+      reportMobileActionFailure(error, {
+        operation: "podcast.playback.unload_progress",
+        severity: "warning",
+      });
+    });
   }
 
   async checkpoint() {
@@ -3592,7 +3657,11 @@ class AudioService {
     const positionSeconds = getMedia3LedgerEventPositionSeconds(event);
     const durationSeconds = this.getMedia3LedgerEventDurationSeconds(event);
     const episode = this.findPodcastEpisodeForMedia3EpisodeId(episodeId);
-    this.saveLocalPodcastPosition(episode, positionSeconds);
+    this.saveLocalPodcastPosition(
+      episode,
+      positionSeconds,
+      event.atWallClockMs,
+    );
 
     const safeDurationSeconds = Math.max(
       durationSeconds,
@@ -3711,29 +3780,40 @@ class AudioService {
     }
     if (!snapshots.length) return;
 
+    const owner = await getActiveMobilePersistenceScope();
+    const current = () =>
+      guard() && this.isActiveNativePodcastSyncScope(syncScopeId);
     const acks: NativePodcastProgressAck[] = [];
     for (const snapshot of snapshots) {
+      if (!current()) return;
       if (snapshot.syncScopeId !== syncScopeId) {
         continue;
       }
 
-      const completionSynced = await this.syncMedia3NativeCompletionSnapshot(
-        snapshot,
-        syncScopeId,
-      );
-      if (completionSynced && snapshot.completion) {
-        acks.push(this.toMedia3NativeProgressAck(snapshot.completion));
+      const latest = latestNativePodcastFact(snapshot);
+      if (!latest) continue;
+      const { completion, progress } = snapshot;
+      if (completion) {
+        const synced = await this.syncMedia3NativeCompletionSnapshot(
+          completion,
+          owner.scopeId,
+          current,
+        );
+        if (!synced) continue;
+        acks.push(this.toMedia3NativeProgressAck(completion));
       }
-
-      const progressSynced = snapshot.completion
-        ? completionSynced && Boolean(snapshot.progress)
-        : await this.syncMedia3NativeProgressSnapshot(snapshot, syncScopeId);
-      if (progressSynced && snapshot.progress) {
-        acks.push(this.toMedia3NativeProgressAck(snapshot.progress));
-      }
+      if (!progress || !current()) continue;
+      const synced =
+        latest === completion ||
+        (await this.syncMedia3NativeProgressSnapshot(
+          progress,
+          owner.scopeId,
+          current,
+        ));
+      if (synced) acks.push(this.toMedia3NativeProgressAck(progress));
     }
 
-    if (!acks.length) return;
+    if (!acks.length || !current()) return;
     try {
       const results = await ackMedia3PodcastProgressSnapshots(acks);
       const failedResults = results.filter(
@@ -3757,13 +3837,10 @@ class AudioService {
   }
 
   private async syncMedia3NativeCompletionSnapshot(
-    snapshot: NativePodcastProgressSnapshot,
-    syncScopeId: string,
+    completion: NativePodcastCompletionFact,
+    scopeId: string,
+    current: () => boolean,
   ) {
-    const completion = snapshot.completion;
-    if (!completion) return false;
-    if (completion.syncScopeId !== syncScopeId) return false;
-
     try {
       const positionSeconds = this.safeNativeFactPosition(
         completion.completedPositionSeconds,
@@ -3779,6 +3856,7 @@ class AudioService {
       const preflight = await podcastApi.getPositionPreflight(
         completion.episodeId,
       );
+      if (!current()) return false;
       const catchupSynced = await this.recordNativeListeningCatchup(
         completion,
         preflight.position_seconds,
@@ -3791,8 +3869,9 @@ class AudioService {
           isPlaying: false,
         },
       );
-      if (!catchupSynced) return false;
-
+      if (!catchupSynced || !current()) return false;
+      const deviceId = await this.getDeviceId();
+      if (!current()) return false;
       const response = await podcastApi.syncCompletionPosition(
         completion.episodeId,
         {
@@ -3802,18 +3881,31 @@ class AudioService {
             completion.completedAtMs,
             completion.updatedAtMs,
           ),
-          device_id: await this.getDeviceId(),
+          device_id: deviceId,
           device_type: "android",
           playback_rate: playbackRate,
         },
       );
-      if (!this.isDurableCompletionSyncProof(response)) return false;
+      if (!current() || !this.isDurableCompletionSyncProof(response))
+        return false;
 
-      this.markPodcastEpisodeFinishedLocally(
+      // Native status/ledger events own stopping playback. A delayed HTTP
+      // acknowledgement may belong to an earlier play of this very episode.
+      this.markPodcastEpisodeProgressLocally(
         completion.episodeId,
-        positionSeconds,
-        durationSeconds,
+        response.state,
+        scopeId,
+        this.safeNativeFactTimestamp(
+          response.state.server_timestamp,
+          completion.completedAtMs,
+        ),
       );
+      notifyContentProgressChanged({
+        sourceType: "podcast",
+        contentId: String(completion.episodeId),
+        status: "finished",
+        origin: "mobile",
+      });
       return true;
     } catch (error) {
       reportMobileActionFailure(error, {
@@ -3825,18 +3917,22 @@ class AudioService {
   }
 
   private async syncMedia3NativeProgressSnapshot(
-    snapshot: NativePodcastProgressSnapshot,
-    syncScopeId: string,
+    progress: NativePodcastProgressFact,
+    scopeId: string,
+    current: () => boolean,
   ) {
-    const progress = snapshot.progress;
-    if (!progress) return false;
-    if (progress.syncScopeId !== syncScopeId) return false;
-
     try {
       const preflight = await podcastApi.getPositionPreflight(
         progress.episodeId,
       );
+      if (!current()) return false;
       if (this.isNativeProgressSnapshotObsolete(progress, preflight)) {
+        this.markPodcastEpisodeProgressLocally(
+          progress.episodeId,
+          preflight,
+          scopeId,
+          preflight.server_timestamp,
+        );
         return true;
       }
 
@@ -3866,29 +3962,35 @@ class AudioService {
           isPlaying: progress.isPlaying,
         },
       );
-      if (!catchupSynced) return false;
-
+      if (!catchupSynced || !current()) return false;
+      const deviceId = await this.getDeviceId();
+      if (!current()) return false;
       const response = await podcastApi.repairPositionConditional(
         progress.episodeId,
         {
           position_seconds: positionSeconds,
           duration_seconds: durationSeconds,
-          device_id: await this.getDeviceId(),
+          device_id: deviceId,
           device_type: "android",
           playback_rate: playbackRate,
           expected,
         },
       );
 
-      if (this.isDurableProgressSyncProof(response)) {
-        this.markPodcastEpisodeProgressLocally(
-          progress.episodeId,
-          response.state,
-        );
-        return true;
-      }
-
-      return this.isNativeProgressSnapshotObsolete(progress, response.state);
+      if (!current()) return false;
+      const applied = this.isDurableProgressSyncProof(response);
+      if (
+        !applied &&
+        !this.isNativeProgressSnapshotObsolete(progress, response.state)
+      )
+        return false;
+      this.markPodcastEpisodeProgressLocally(
+        progress.episodeId,
+        response.state,
+        scopeId,
+        applied ? progress.updatedAtMs : response.state.server_timestamp,
+      );
+      return true;
     } catch (error) {
       reportMobileActionFailure(error, {
         operation: "podcast.native_progress.repair",
@@ -4015,13 +4117,15 @@ class AudioService {
   ) {
     if (!state?.exists) return false;
     if (state.is_finished && !progress.startedFromFinished) return true;
+    // Without an observation the API substitutes its response clock, which
+    // does not prove that a newer cross-device seek occurred.
+    if (state.last_synced_at === null) return false;
     const serverTimestamp = Number(state.server_timestamp);
     const factTimestamp = Number(progress.updatedAtMs);
     return Boolean(
       Number.isFinite(serverTimestamp) &&
       Number.isFinite(factTimestamp) &&
-      serverTimestamp >= factTimestamp &&
-      state.position_seconds >= progress.positionSeconds,
+      serverTimestamp >= factTimestamp,
     );
   }
 
@@ -4072,8 +4176,18 @@ class AudioService {
   private markPodcastEpisodeProgressLocally(
     episodeId: number,
     state: PodcastPositionState,
+    scopeId: string,
+    observedAt: number,
   ) {
-    const positionSeconds = this.safeNativeFactPosition(state.position_seconds);
+    const serverPosition = this.safeNativeFactPosition(state.position_seconds);
+    const episode = this.findPodcastEpisodeForMedia3EpisodeId(episodeId);
+    const saved = this.saveLocalPodcastPosition(
+      episode && { ...episode, is_finished: state.is_finished },
+      serverPosition,
+      observedAt,
+      scopeId,
+    );
+    const positionSeconds = saved?.position_seconds ?? serverPosition;
     const durationSeconds = this.safeNativeFactDuration(
       state.duration_seconds,
       positionSeconds,
@@ -4083,21 +4197,26 @@ class AudioService {
       durationSeconds > 0
         ? Math.max(0, Math.min(100, (positionSeconds / durationSeconds) * 100))
         : undefined;
+    const metadata = {
+      ...(durationSeconds > 0 ? { duration_seconds: durationSeconds } : {}),
+      position_updated_at_ms: saved?.position_updated_at_ms ?? observedAt,
+      is_finished: saved?.is_finished ?? state.is_finished,
+      position_seconds: positionSeconds,
+      ...(progressPercent !== undefined
+        ? { progress_percent: progressPercent }
+        : {}),
+    };
     const store = usePodcastStore.getState();
     const currentEpisode = store.currentEpisode;
     if (currentEpisode?.id === episodeId) {
-      const updatedEpisode = {
-        ...currentEpisode,
-        duration_seconds: durationSeconds || currentEpisode.duration_seconds,
-        is_finished: state.is_finished,
-        position_seconds: positionSeconds,
-        ...(progressPercent !== undefined
-          ? { progress_percent: progressPercent }
-          : {}),
-      };
+      const updatedEpisode = { ...currentEpisode, ...metadata };
       // A checkpoint can lag playback and carry a longer catalog duration.
       // Keep it as resume metadata, not a new clock for a retained player.
-      if (this.hasRetainedPlayer()) {
+      if (
+        this.hasRetainedPlayer() ||
+        this.pendingInitialPlayback ||
+        store.isBuffering
+      ) {
         store.setEpisode(updatedEpisode);
       } else {
         store.setEpisodeProgress(
@@ -4110,21 +4229,14 @@ class AudioService {
       }
     }
 
-    const episode = this.findPodcastEpisodeForMedia3EpisodeId(episodeId);
-    this.saveLocalPodcastPosition(episode, positionSeconds);
-    useDownloadStore.getState().updateDownloadEpisode(
-      episodeId,
-      {
-        ...(durationSeconds > 0 ? { duration_seconds: durationSeconds } : {}),
-        is_finished: state.is_finished,
-        position_seconds: positionSeconds,
-        ...(progressPercent !== undefined
-          ? { progress_percent: progressPercent }
-          : {}),
-      },
-      this.currentPlaybackScopeId || undefined,
-      "server",
-    );
+    useDownloadStore
+      .getState()
+      .updateDownloadEpisode(
+        episodeId,
+        metadata,
+        scopeId,
+        metadata.position_updated_at_ms > observedAt ? "local" : "server",
+      );
   }
 
   private async endMedia3LedgerSessionCompletion(
@@ -4188,7 +4300,7 @@ class AudioService {
           progress_percent: 100,
           is_finished: true,
         }
-      : ({ id: episodeId } as PodcastEpisode);
+      : ({ id: episodeId, is_finished: true } as PodcastEpisode);
 
     this.saveLocalPodcastPosition(finishedEpisode, safePositionSeconds);
     useDownloadStore.getState().updateDownloadEpisode(
@@ -5029,18 +5141,37 @@ class AudioService {
   private saveLocalPodcastPosition(
     episode: PodcastEpisode | null | undefined,
     positionSeconds: number,
+    observedAt = Date.now(),
+    scopeId = this.currentPlaybackScopeId,
   ) {
-    if (!episode) return;
-    getPodcastPositionStorageKey(episode.id)
-      .then((storageKey) =>
-        mobileStorageAsync.setItem(storageKey, positionSeconds.toString()),
-      )
-      .catch((error) => {
-        reportMobileActionFailure(error, {
-          operation: "podcast.playback_position.device_save",
-          severity: "warning",
-        });
+    if (!episode || !Number.isFinite(positionSeconds) || positionSeconds < 0)
+      return;
+    const report = (error: unknown) => {
+      reportMobileActionFailure(error, {
+        operation: "podcast.playback_position.device_save",
+        severity: "warning",
       });
+    };
+    if (Platform.OS === "android") {
+      // Capture the owner with the observation, not when a later async lookup
+      // happens to finish. Never adopt an unscoped cursor for this account.
+      if (!scopeId) return;
+      try {
+        return writeLocalPodcastPosition(scopeId, episode.id, {
+          position_seconds: positionSeconds,
+          position_updated_at_ms: observedAt,
+          is_finished: episode.is_finished,
+        });
+      } catch (error) {
+        report(error);
+        return;
+      }
+    }
+    getPodcastPositionStorageKey(episode.id)
+      .then((key) =>
+        mobileStorageAsync.setItem(key, positionSeconds.toString()),
+      )
+      .catch(report);
   }
 
   private setActiveLockScreenControls(
@@ -5324,13 +5455,28 @@ class AudioService {
     await podcastApi.session.ingestV2(payload);
   }
 
-  private async endSession(position: number, isFinished: boolean) {
+  private async endSession(
+    position: number,
+    isFinished: boolean,
+    durationSeconds?: number,
+  ) {
     const sessionId = this.sessionId;
     const sessionToken = this.sessionToken;
+    const sessionEpisodeId = this.sessionEpisodeId;
     if (!sessionId || (typeof sessionId === "number" && !sessionToken)) return;
     try {
-      await this.commitListeningSnapshot("end", position, false, isFinished);
-      if (this.sessionId === sessionId && this.sessionToken === sessionToken) {
+      await this.commitListeningSnapshot(
+        "end",
+        position,
+        false,
+        isFinished,
+        durationSeconds,
+      );
+      if (
+        this.sessionId === sessionId &&
+        this.sessionToken === sessionToken &&
+        this.sessionEpisodeId === sessionEpisodeId
+      ) {
         this.sessionId = null; // Clear session so we don't update again
         this.sessionToken = null;
         this.sessionEpisodeId = null;

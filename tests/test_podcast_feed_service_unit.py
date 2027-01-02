@@ -261,6 +261,7 @@ async def test_get_feed_with_episodes_applies_query_and_pagination():
     )
     state = SimpleNamespace(
         position_seconds=10.5,
+        last_synced_at=None,
         duration_seconds=45.0,
         is_finished=False,
     )
@@ -289,6 +290,7 @@ async def test_get_feed_with_episodes_applies_query_and_pagination():
     assert len(data["episodes"]) == 1
     assert data["episodes"][0]["id"] == 9
     assert data["episodes"][0]["position_seconds"] == 10.5
+    assert data["episodes"][0]["position_updated_at_ms"] is None
     assert data["episodes"][0]["progress_percent"] == pytest.approx(23.3)
     assert "current_position" not in data["episodes"][0]
 
@@ -315,6 +317,7 @@ async def test_feed_detail_schedules_existing_feed_artwork_prewarm():
     )
     state = SimpleNamespace(
         position_seconds=0,
+        last_synced_at=None,
         duration_seconds=45.0,
         is_finished=False,
     )
@@ -352,6 +355,7 @@ async def test_get_feed_with_episodes_filters_finished_rows_in_count_and_page_qu
     )
     state = SimpleNamespace(
         position_seconds=45.0,
+        last_synced_at=None,
         duration_seconds=45.0,
         is_finished=True,
     )

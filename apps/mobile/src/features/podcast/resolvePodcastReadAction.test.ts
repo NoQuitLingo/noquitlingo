@@ -7,6 +7,7 @@ const fixture = vi.hoisted(() => ({
   getInfo: vi.fn(),
   getScope: vi.fn(),
   getItem: vi.fn(),
+  relay: false,
   downloads: {} as Record<string, DownloadedEpisode>,
 }));
 vi.mock("@noquitlingo/api", async (original) => ({
@@ -15,6 +16,9 @@ vi.mock("@noquitlingo/api", async (original) => ({
 }));
 vi.mock("@noquitlingo/store", () => ({
   useDownloadStore: { getState: () => ({ downloads: fixture.downloads }) },
+  useSettingsStore: {
+    getState: () => ({ podcastProxyPlaybackEnabled: fixture.relay }),
+  },
 }));
 vi.mock("expo-file-system/legacy", () => ({ getInfoAsync: fixture.getInfo }));
 vi.mock("../../lib/persistenceScope", () => ({
@@ -32,12 +36,22 @@ const episode = {
   is_finished: false,
   transcript_status: "completed",
 };
+const channelEpisode = {
+  id: 1,
+  feed_id: 7,
+  guid: "episode-1",
+  title: "Saved episode",
+  audio_url: "https://cdn.publisher.test/episode.mp3?updated=123",
+  transcript_available: false,
+  preview: { id: 1, position_seconds: 72, is_finished: false },
+};
 const expectedScope = JSON.stringify(["https://a.test", "account-a"]);
 const signal = () => new AbortController().signal;
 
 beforeEach(() => {
   vi.clearAllMocks();
   fixture.downloads = {};
+  fixture.relay = false;
   fixture.getScope.mockResolvedValue({
     scopeId: "scope-a",
     accountId: "account-a",
@@ -50,6 +64,81 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("podcast read-preview actions", () => {
+  it.each([
+    { server: 1000, device: 2000, saved: 4, observed: 72, expected: 4 },
+    { server: 2000, device: 1000, saved: 72, observed: 4, expected: 4 },
+    { server: 2000, device: 0, saved: 72, observed: 0, expected: 0 },
+  ])(
+    "resumes the newest scoped observation even after a rewind (server=$server, device=$device)",
+    async ({ server, device, saved, observed, expected }) => {
+      fixture.getItem.mockResolvedValue(
+        device
+          ? JSON.stringify({
+              position_seconds: saved,
+              position_updated_at_ms: device,
+            })
+          : String(saved),
+      );
+      const result = await resolvePodcastReadAction(1, {
+        expectedScope,
+        allowDownloadedAudio: true,
+        channelEpisode: {
+          ...channelEpisode,
+          preview: {
+            ...channelEpisode.preview,
+            position_seconds: observed,
+            position_updated_at_ms: server,
+            is_finished: true,
+          },
+        },
+        signal: signal(),
+      });
+      expect(result).toMatchObject({
+        audio_url: channelEpisode.audio_url,
+        position_seconds: expected,
+        is_finished: true,
+      });
+      expect(fixture.getEpisode).not.toHaveBeenCalled();
+    },
+  );
+  it("starts a public stream at zero without promoting an untimed preview or a corrupt device cursor", async () => {
+    fixture.getItem.mockResolvedValue("{broken");
+    const result = await resolvePodcastReadAction(1, {
+      expectedScope,
+      allowDownloadedAudio: true,
+      channelEpisode,
+      signal: signal(),
+    });
+    expect(result).toMatchObject({ position_seconds: 0, is_finished: false });
+    expect(fixture.getEpisode).not.toHaveBeenCalled();
+  });
+  it("keeps untrusted addresses and relay playback on live resolution", async () => {
+    const options = {
+      expectedScope,
+      allowDownloadedAudio: true,
+      signal: signal(),
+    };
+    for (const audio_url of [
+      "/api/podcast/audio",
+      "http://publisher.test/audio",
+      "https://a.test/audio",
+      "https://user:pass@publisher.test/audio",
+      "https://127.0.0.1/audio",
+      "https://publisher.test/audio?Signature=private",
+      "https://publisher.test/audio?expires=123",
+    ]) {
+      expect(
+        await resolvePodcastReadAction(1, {
+          ...options,
+          channelEpisode: { ...channelEpisode, audio_url },
+        }),
+      ).toEqual(episode);
+    }
+    fixture.relay = true;
+    expect(
+      await resolvePodcastReadAction(1, { ...options, channelEpisode }),
+    ).toEqual(episode);
+  });
   it("replays an explicit local file whose saved cursor reached EOF without claiming completion", async () => {
     fixture.downloads.one = {
       episode: { ...episode, duration_seconds: 100 },
@@ -115,6 +204,7 @@ describe("podcast read-preview actions", () => {
       await resolvePodcastReadAction(1, {
         expectedScope,
         allowDownloadedAudio: true,
+        channelEpisode,
         signal: signal(),
       }),
     ).toEqual({ ...episode, position_seconds: 93.5, is_finished: false });

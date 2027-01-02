@@ -198,6 +198,81 @@ describe("retained catalog journeys", () => {
     }).read(ctx);
     expect(search.data?.episodes.map((row) => row.id)).toEqual([229]);
   });
+  it("previews only known progress in the local search window until the filter is acquired", async () => {
+    const ctx = await context();
+    const feed = { id: 1, title: "Feed" };
+    await ingestPodcastRecords(ctx, [
+      {
+        feed,
+        episode: { ...episode(1), position_seconds: 0, is_finished: false },
+      },
+      {
+        feed,
+        episode: { ...episode(2), position_seconds: 0, is_finished: true },
+      },
+      { feed, episode: episode(3) },
+    ]);
+    const request = async () =>
+      Response.json({ feed, total_episodes: 0, episodes: [] });
+    const options = {
+      feedId: 1,
+      query: "",
+      filter: "unfinished" as const,
+      limit: 2,
+    };
+    const head = await podcastFeedLocalResource(request, options).read(ctx);
+    expect(head.data?.episodes).toEqual([]);
+    expect(head.data?.hasMoreLocal).toBe(true);
+    expect(head.complete).toBe(false);
+    const search = podcastFeedLocalResource(request, {
+      ...options,
+      query: "Episode 1",
+    });
+    const preview = await search.read(ctx);
+    expect(preview.data?.episodes.map(({ id }) => id)).toEqual([1]);
+    expect(preview.complete).toBe(false);
+    await search.synchronize(ctx);
+    const confirmed = await search.read(ctx);
+    expect(confirmed.data?.episodes).toEqual([]);
+    expect(confirmed.complete).toBe(true);
+  });
+
+  it("keeps a newer feed rewind when an older episode batch arrives last", async () => {
+    const ctx = await context();
+    const feed = { id: 9, title: "Feed" };
+    const item = {
+      ...episode(42),
+      position_seconds: 6,
+      position_updated_at_ms: 2000,
+      is_finished: false,
+    };
+    const resource = podcastFeedLocalResource(
+      async () =>
+        Response.json({
+          feed,
+          is_subscribed: true,
+          total_episodes: 1,
+          episodes: [item],
+        }),
+      { feedId: 9, query: "", filter: "all", limit: 50 },
+    );
+    await resource.synchronize(ctx);
+    await ingestPodcastRecords(ctx, [
+      {
+        feed,
+        episode: {
+          ...item,
+          position_seconds: 75,
+          position_updated_at_ms: 1000,
+        },
+      },
+    ]);
+    expect((await resource.read(ctx)).data?.episodes[0].preview).toMatchObject({
+      position_seconds: 6,
+      position_updated_at_ms: 2000,
+    });
+  });
+
   it("retains fuller episode fields when a recent-play summary arrives", async () => {
     const ctx = await context();
     const feed = { id: 9, title: "Feed" };

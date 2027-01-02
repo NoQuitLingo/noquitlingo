@@ -39,6 +39,7 @@ export interface CachedPodcastFeedStatePage {
   episodes: Array<{
     id: number;
     position_seconds: number;
+    position_updated_at_ms?: number;
     progress_percent?: number;
     is_finished: boolean;
   }>;
@@ -108,8 +109,7 @@ export function projectPodcastFeedPage(
           ? (cacheSafeResourceUrl(row.guid) ?? "")
           : string(row.guid),
         title: string(row.title),
-        // Credential-bearing remote URLs are not persisted. Playback resolves
-        // authoritative media from the episode ID / explicit download owner.
+        // A stripped URL must be resolved live, never reconstructed from a preview.
         audio_url: cacheSafeResourceUrl(row.audio_url) ?? "",
         feed_title: projectedFeed.title,
         transcript_available:
@@ -153,6 +153,9 @@ export function projectPodcastFeedStatePage(
       return {
         id: id(row.id),
         position_seconds: number(row.position_seconds),
+        ...(row.position_updated_at_ms == null
+          ? {}
+          : { position_updated_at_ms: integer(row.position_updated_at_ms) }),
         ...(progress == null ? {} : { progress_percent: progress }),
         is_finished: boolean(row.is_finished),
       };

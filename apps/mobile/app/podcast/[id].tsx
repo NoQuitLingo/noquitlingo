@@ -1,5 +1,11 @@
 import { playMobileHaptic } from "../../src/lib/mobileHaptics";
-import { View, ActivityIndicator, Text, TouchableOpacity } from "react-native";
+import {
+  View,
+  ActivityIndicator,
+  Platform,
+  Text,
+  TouchableOpacity,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   useIsFocused,
@@ -813,7 +819,10 @@ export default function PodcastDetailScreen() {
             : undefined
         }
         isUpdating={canRetainFilterView}
-        updateFailed={canRetainFilterView && Boolean(feedModel.data.failure)}
+        updateFailed={
+          (canRetainFilterView || feedModel.data.hasProvisionalEpisodes) &&
+          Boolean(feedModel.data.failure)
+        }
         onRetryUpdate={() => {
           void retry();
         }}
@@ -841,6 +850,13 @@ export default function PodcastDetailScreen() {
             const episode = await resolvePodcastReadAction(preview.id, {
               expectedScope: cacheScope,
               allowDownloadedAudio: true,
+              // Pass the scoped record, not the list's compatibility defaults.
+              channelEpisode:
+                Platform.OS === "android"
+                  ? feedModel.data.episodes.find(
+                      (row) => row.id === preview.id && row.feed_id === feedId,
+                    )
+                  : undefined,
               signal,
             });
             if (signal.aborted || intent !== playIntent.current) return;

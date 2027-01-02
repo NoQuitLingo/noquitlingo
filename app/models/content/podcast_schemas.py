@@ -200,6 +200,7 @@ class EpisodeResponse(BaseModel):
     transcript_segments: Optional[List[dict]] = None  # Time-aligned segments
     # User state for resume playback
     position_seconds: float = 0.0
+    position_updated_at_ms: Optional[int] = None
     progress_percent: Optional[float] = None
     is_finished: bool = False
 

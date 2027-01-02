@@ -2262,6 +2262,28 @@ describe("PodcastPlayerScreen", () => {
     ).toBeTruthy();
   });
 
+  it("does not restart or seek a channel stream when fresh progress arrives late", async () => {
+    mockParams = { episodeId: "42" };
+    mockPodcastState.currentEpisode = { ...episode, position_seconds: 12 };
+    let finish!: (value: PodcastEpisode) => void;
+    jest.mocked(podcastApi.getEpisode).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const { client } = renderPlayer();
+    expect(await screen.findByText("Resume episode")).toBeTruthy();
+    await act(async () => finish({ ...episode, position_seconds: 78 }));
+    await waitFor(() =>
+      expect(
+        client.getQueryState(["podcast", "scope-a", "episode", 42])?.status,
+      ).toBe("success"),
+    );
+    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(audioService.seek).not.toHaveBeenCalled();
+    expect(audioService.pause).not.toHaveBeenCalled();
+  });
+
   it("keeps a matching active episode visible when metadata fails", async () => {
     mockPodcastState.currentEpisode = episode;
     jest

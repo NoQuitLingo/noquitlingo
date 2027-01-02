@@ -5,6 +5,7 @@ from typing import Any, Dict, Optional
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.datetime_utils import ensure_utc_datetime
 from app.models.content.podcast_orm import (
     PodcastEpisode,
     PodcastEpisodeProgress,
@@ -61,8 +62,13 @@ def build_episode_progress_fields(
         if progress and progress.duration_seconds > 0
         else float(episode.duration_seconds or 0.0)
     )
+    # Preserve the observation time, not the time this list was fetched.
+    observed = ensure_utc_datetime(progress.last_synced_at) if progress else None
     return {
         "position_seconds": position,
+        "position_updated_at_ms": int(observed.timestamp() * 1000)
+        if observed
+        else None,
         "progress_percent": calculate_progress_percent(position, duration_base),
         "is_finished": bool(progress.is_finished) if progress else False,
     }

@@ -3,12 +3,43 @@ import {
   runWithRequestDeadline,
   type PodcastEpisode,
 } from "@noquitlingo/api";
-import { useDownloadStore } from "@noquitlingo/store";
+import { useDownloadStore, useSettingsStore } from "@noquitlingo/store";
+import type { SavedPodcastEpisode } from "@noquitlingo/shared/local-data";
+import {
+  cacheSafeResourceUrl,
+  createCacheScope,
+} from "@noquitlingo/shared/client-cache";
 import { getInfoAsync } from "expo-file-system/legacy";
 import { getActiveMobilePersistenceScope } from "../../lib/persistenceScope";
-import { mobileStorageAsync } from "../../lib/mmkvStorage";
 import { getScopedPodcastDownload } from "./downloadScope";
-import { createCacheScope } from "@noquitlingo/shared/client-cache";
+import {
+  readLocalPodcastPosition,
+  withPodcastPosition,
+} from "./localPodcastPosition";
+
+// Only stable publisher URLs are reusable without revalidation. Leave IPs,
+// internal names, backend URLs and opaque/signed queries to the live owner.
+function isReusablePublisherUrl(raw: string, backend: string) {
+  if (!/^https:\/\//i.test(raw) || !cacheSafeResourceUrl(raw)) return false;
+  try {
+    const url = new URL(raw);
+    const host = url.hostname.toLowerCase();
+    if (
+      url.hash ||
+      host === new URL(backend).hostname.toLowerCase() ||
+      !/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(host) ||
+      /\.(?:localhost|local|internal|lan|home|arpa)$/.test(host)
+    )
+      return false;
+    for (const key of url.searchParams.keys()) {
+      if (!/^(?:updated|v|version|rss|source|download|utm_[a-z]+)$/i.test(key))
+        return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function assertActive(signal: AbortSignal) {
   if (signal.aborted)
@@ -17,13 +48,14 @@ function assertActive(signal: AbortSignal) {
     });
 }
 
-/** Read previews never supply playback progress, signed audio URLs, or download
- * metadata. Resolve from the live domain API, or the explicit download owner.
+/** Only normal channel Play passes an admitted episode record. Display defaults
+ * and untimed previews are not resume observations; new downloads still go live.
  * The caller owns intent/account cancellation and checks it before acting. */
 export async function resolvePodcastReadAction(
   episodeId: number,
   options: {
     allowDownloadedAudio: boolean;
+    channelEpisode?: SavedPodcastEpisode;
     signal: AbortSignal;
     expectedScope: string | null;
   },
@@ -47,25 +79,37 @@ export async function resolvePodcastReadAction(
           episodeId,
           scope.scopeId,
         );
+        const saved = options.channelEpisode;
+        let episode: PodcastEpisode | undefined;
         if (download && (await getInfoAsync(download.localPath)).exists) {
-          const position = await mobileStorageAsync.getItem(
-            ["mobile:podcast:position", scope.scopeId, episodeId].join(":"),
+          episode = download.episode;
+        } else if (
+          saved?.id === episodeId &&
+          !useSettingsStore.getState().podcastProxyPlaybackEnabled &&
+          isReusablePublisherUrl(saved.audio_url, scope.backendBaseUrl)
+        ) {
+          const { preview, detail, transcript_available, ...metadata } = saved;
+          episode = {
+            ...metadata,
+            transcript_status: transcript_available ? "completed" : "none",
+            position_seconds: 0,
+            is_finished: false,
+          };
+        }
+        if (episode) {
+          const observed = saved?.id === episodeId ? saved.preview : undefined;
+          if (
+            observed?.id === episodeId &&
+            observed.position_updated_at_ms &&
+            observed.position_updated_at_ms > 0
+          )
+            episode = withPodcastPosition(episode, observed);
+          const local = await readLocalPodcastPosition(
+            scope.scopeId,
+            episodeId,
           );
           assertActive(signal);
-          const seconds = position == null ? NaN : Number(position);
-          const duration = Number(download.episode.duration_seconds);
-          // A saved cursor at EOF is a local replay seek, not a completion fact.
-          // Never start a local file beyond EOF or manufacture a finished event.
-          const resume =
-            Number.isFinite(duration) && duration > 0 && seconds >= duration
-              ? 0
-              : seconds;
-          return {
-            ...download.episode,
-            ...(Number.isFinite(seconds) && seconds >= 0
-              ? { position_seconds: resume, is_finished: false }
-              : {}),
-          };
+          return withPodcastPosition(episode, local);
         }
       }
       assertActive(signal);

@@ -9194,6 +9194,8 @@ export interface components {
              * @default 0
              */
             position_seconds: number;
+            /** Position Updated At Ms */
+            position_updated_at_ms?: number | null;
             /** Progress Percent */
             progress_percent?: number | null;
             /**

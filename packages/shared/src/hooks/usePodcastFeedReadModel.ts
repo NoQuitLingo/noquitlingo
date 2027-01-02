@@ -87,9 +87,12 @@ export function usePodcastFeedReadModel({
     syncFailure?.admission === admission && syncFailure.identity === identity
       ? syncFailure.error
       : null;
-  const denied =
+  // A transient failure must not recreate the resource and retry on render.
+  const denial =
     failureForWindow instanceof CacheReadError &&
-    ["forbidden", "not-found"].includes(failureForWindow.code);
+    ["forbidden", "not-found"].includes(failureForWindow.code)
+      ? failureForWindow
+      : null;
   const resource = useMemo(() => {
     const owner = podcastFeedLocalResource(request, {
       feedId: valid ? feedId : 1,
@@ -100,7 +103,7 @@ export function usePodcastFeedReadModel({
     return {
       ...owner,
       synchronize: async (context) => {
-        if (denied && !context.refreshRequested) throw failureForWindow;
+        if (denial && !context.refreshRequested) throw denial;
         try {
           await owner.synchronize(context);
           if (!context.signal.aborted && currentRequest()) setSyncFailure(null);
@@ -127,8 +130,7 @@ export function usePodcastFeedReadModel({
     limit,
     admission,
     identity,
-    denied,
-    failureForWindow,
+    denial,
     currentRequest,
   ]);
   const local = useLocalDataResource({
@@ -138,7 +140,7 @@ export function usePodcastFeedReadModel({
     enabled: enabled && valid,
     continuityKey: identity,
   });
-  const value = denied ? undefined : local.data;
+  const value = denial ? undefined : local.data;
   // Search/filter changes replace the episode window, not the feed header.
   // Keep only metadata admitted for this feed and account, never prior rows.
   const headerIdentity = JSON.stringify([admission, scopeKey, feedId]);
@@ -150,7 +152,7 @@ export function usePodcastFeedReadModel({
     isSubscribed?: boolean;
   } | null>(null);
   const canShowHeader =
-    enabled && valid && !denied && local.availability !== "restricted";
+    enabled && valid && !denial && local.availability !== "restricted";
   const retainedHeader =
     canShowHeader &&
     previousHeader.current?.runtime === runtime &&
@@ -258,20 +260,27 @@ export function usePodcastFeedReadModel({
     local.reread,
     currentRequest,
   ]);
-  const failure =
-    (denied || !local.isLoading ? failureForWindow : null) ??
-    (local.failure
-      ? local.failure instanceof CacheReadError
-        ? local.failure
-        : new CacheReadError("unavailable")
-      : null);
+  // A saved header alone is not a usable episode window. Deferred and
+  // cooldown-skipped reads do not enter this observer's synchronize callback.
+  const windowUnavailable =
+    value?.episodes.length === 0 &&
+    local.coverage !== "complete" &&
+    (local.refreshStatus === "deferred" || local.refreshStatus === "failed");
+  const readFailure = useMemo(() => {
+    if (local.failure instanceof CacheReadError) return local.failure;
+    return local.failure || windowUnavailable
+      ? new CacheReadError("unavailable")
+      : null;
+  }, [local.failure, windowUnavailable]);
+  const failure = (local.isLoading ? denial : failureForWindow) ?? readFailure;
   return {
     data: {
       feed,
       episodes: value?.episodes ?? [],
+      hasProvisionalEpisodes: value?.hasProvisionalEpisodes ?? false,
       isSubscribed,
       totalEpisodes: value?.totalEpisodes ?? 0,
-      isLoading: enabled && valid && !denied && local.isLoading,
+      isLoading: enabled && valid && !denial && local.isLoading,
       isLoadingMore: loadingMore || local.isPlaceholderData,
       isLoadMoreError: !!loadFailure,
       isRefreshing: enabled && valid && local.refreshStatus === "running",

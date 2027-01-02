@@ -18,10 +18,12 @@ import {
   hasMedia3LocalActivity,
 } from "../features/podcast/media3Audio";
 import {
+  getActiveMobilePersistenceScope,
   invalidateMobilePersistenceScopeCache,
   refreshActiveNativePodcastSyncScopeId,
 } from "../lib/persistenceScope";
 import { mobileMMKV } from "../lib/mmkvStorage";
+import { readLocalPodcastPosition } from "../features/podcast/localPodcastPosition";
 
 const appStateListeners = vi.hoisted(() => new Set<(state: string) => void>());
 
@@ -980,7 +982,9 @@ describe("AudioService Media3 reconciliation", () => {
     expect(ackPlaybackLedgerEvents).toHaveBeenCalledWith(10);
   });
 
-  it("syncs active-scope native completion snapshots before acking", async () => {
+  it("acks a delayed native completion without stopping or rewinding a newer replay", async () => {
+    (Platform as any).OS = "android";
+    const { scopeId } = await getActiveMobilePersistenceScope();
     await refreshActiveNativePodcastSyncScopeId();
     vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValue([
       {
@@ -1003,7 +1007,38 @@ describe("AudioService Media3 reconciliation", () => {
         },
       },
     ] as any);
-    vi.mocked((podcastApi as any).syncCompletionPosition).mockResolvedValue({
+    const reply =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof podcastApi.syncCompletionPosition>>
+      >();
+    vi.mocked(podcastApi.syncCompletionPosition).mockReturnValueOnce(
+      reply.promise,
+    );
+    const service = audioService as any;
+    const pending = service.reconcileMedia3NativeProgressSnapshots();
+    await flushMicrotasksUntil(
+      () => vi.mocked(podcastApi.syncCompletionPosition).mock.calls.length > 0,
+      40,
+    );
+    expect(ackMedia3PodcastProgressSnapshots).not.toHaveBeenCalled();
+    service.currentPlaybackScopeId = scopeId;
+    service.media3PlaybackSession = { seek: vi.fn() };
+    usePodcastStore.getState().setEpisodeProgress(
+      {
+        id: 42,
+        guid: "episode-42",
+        title: "Replay",
+        transcript_status: "none",
+        audio_url: "https://publisher.test/audio",
+        duration_seconds: 100,
+        is_finished: true,
+      },
+      0,
+      100_000,
+    );
+    usePodcastStore.getState().setIsPlaying(true);
+    await audioService.seek(4000);
+    reply.resolve({
       success: true,
       outcome: "applied",
       applied: true,
@@ -1018,8 +1053,15 @@ describe("AudioService Media3 reconciliation", () => {
         progress_version: 4,
       },
     });
-
-    await (audioService as any).reconcileMedia3NativeProgressSnapshots("test");
+    await pending;
+    expect(usePodcastStore.getState()).toMatchObject({
+      isPlaying: true,
+      position: 4000,
+    });
+    expect(await readLocalPodcastPosition(scopeId, 42)).toMatchObject({
+      position_seconds: 4,
+      is_finished: true,
+    });
 
     expect((podcastApi as any).syncCompletionPosition).toHaveBeenCalledWith(
       42,
@@ -1189,6 +1231,60 @@ describe("AudioService Media3 reconciliation", () => {
     ).not.toHaveBeenCalled();
     expect(ackMedia3PodcastProgressSnapshots).not.toHaveBeenCalled();
   });
+
+  it.each(["active", "retired"])(
+    "only adopts and acknowledges a newer cross-device rewind for the active account (scope %s)",
+    async (scope) => {
+      (Platform as any).OS = "android";
+      const { scopeId } = await getActiveMobilePersistenceScope();
+      const owner = { syncScopeId: "test-native-scope", episodeId: 42 };
+      vi.mocked(getPendingMedia3PodcastProgressSnapshots).mockResolvedValueOnce(
+        [
+          {
+            ...owner,
+            progress: {
+              ...owner,
+              fact: "progress",
+              reason: "release",
+              isPlaying: false,
+              nativeRunId: "previous-run",
+              sourceGeneration: 2,
+              positionSeconds: 75,
+              updatedAtMs: 1000,
+              snapshotSeq: 7,
+            },
+          },
+        ],
+      );
+      vi.mocked(podcastApi.getPositionPreflight).mockImplementationOnce(
+        async () => {
+          if (scope === "retired") invalidateMobilePersistenceScopeCache();
+          return {
+            exists: true,
+            position_seconds: 5,
+            duration_seconds: 100,
+            is_finished: false,
+            server_timestamp: 2000,
+            progress_version: 8,
+          };
+        },
+      );
+      await (audioService as any).reconcileMedia3NativeProgressSnapshots();
+      expect(podcastApi.repairPositionConditional).not.toHaveBeenCalled();
+      if (scope === "retired") {
+        expect(ackMedia3PodcastProgressSnapshots).not.toHaveBeenCalled();
+        expect(await readLocalPodcastPosition(scopeId, 42)).toBeUndefined();
+        return;
+      }
+      expect(ackMedia3PodcastProgressSnapshots).toHaveBeenCalledWith([
+        { ...owner, fact: "progress", snapshotSeq: 7 },
+      ]);
+      expect(await readLocalPodcastPosition(scopeId, 42)).toMatchObject({
+        position_seconds: 5,
+        position_updated_at_ms: 2000,
+      });
+    },
+  );
 
   it("records active-scope native progress snapshots as listening catch-up before repair", async () => {
     await refreshActiveNativePodcastSyncScopeId();

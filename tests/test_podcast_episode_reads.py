@@ -85,6 +85,7 @@ async def episode_graph(db_session):
                 user_id="reader",
                 episode_id=episodes[1].id,
                 position_seconds=20,
+                last_synced_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
                 duration_seconds=200,
                 is_finished=False,
             ),
@@ -215,6 +216,7 @@ async def test_metadata_surfaces_project_no_episode_bodies(
             "published_at": "2026-01-02T00:00:00+00:00",
             "transcript_status": "processing",
             "position_seconds": 20.0,
+            "position_updated_at_ms": 1767225600000,
             "progress_percent": 10.0,
             "is_finished": False,
         }
