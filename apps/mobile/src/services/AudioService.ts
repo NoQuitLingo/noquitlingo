@@ -1001,6 +1001,7 @@ class AudioService {
       proxyPlaybackEnabled: resolveProxyPlaybackEnabled,
       proxyPlaybackUriMap,
       proxyPrefetchEpisodes: [episode, ...explicitQueue],
+      isQueueCurrent: explicitQueue.length ? isCurrentPlayback : undefined,
     }).catch((error) => {
       if (isCurrentPlayback()) {
         reportMobileActionFailure(error, {
@@ -1130,6 +1131,7 @@ class AudioService {
                 episodes: queuedEpisodes.filter(
                   (item) => item.id !== episode.id,
                 ),
+                isQueueCurrent: isCurrentPlayback,
                 proxyPlaybackEnabled:
                   seedOnly && playbackUriKind === "proxy"
                     ? true
@@ -1174,14 +1176,17 @@ class AudioService {
       return isCurrentPlayback() ? repaired : null;
     };
 
-    // A relay batch may already contain the entire requested queue. Do not
-    // wait for another token, capability refresh or discovery request to start.
+    // Never wait for a stripped publisher URL or another relay token before
+    // starting the current item. Resolve missing successors after start, in order.
     const seedExplicitQueue =
       useMedia3 &&
       explicitQueue.length > 1 &&
-      (!useSettingsStore.getState().podcastProxyPlaybackEnabled ||
-        (playbackUriKind === "proxy" &&
-          explicitQueue.every((item) => proxyPlaybackUriMap.has(item.id))));
+      (useSettingsStore.getState().podcastProxyPlaybackEnabled
+        ? playbackUriKind === "proxy" &&
+          explicitQueue.every((item) => proxyPlaybackUriMap.has(item.id))
+        : explicitQueue.every(
+            (item) => item.id === episode.id || item.audio_url,
+          ));
     const prepared = !normalPlayback
       ? await preparePlaybackPlan(useMedia3)
       : seedExplicitQueue
@@ -1362,6 +1367,7 @@ class AudioService {
         downloadScopeId,
         downloads: downloadState.downloads,
         episode,
+        isQueueCurrent: isCurrent,
         proxyPlaybackEnabled: () =>
           resolveMobilePodcastPlaybackRelay(isCurrent),
         proxyPlaybackUriMap,

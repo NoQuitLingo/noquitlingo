@@ -364,8 +364,12 @@ export function usePodcastSessionLifecycle({
   useEffect(() => {
     if (sourceType !== "podcast" || !bundle?.id) return;
     if (podcastInitialSeekAppliedRef.current === bundle.id) return;
-    // Interactive play or a manual seek wins over delayed metadata.
-    if (audioState.isPlaying || audioState.currentTime > 0) {
+    // Autoplay can fire in the same render as loadedmetadata at time zero.
+    // Check the media clock too: it can advance before the first timeupdate.
+    if (
+      audioState.currentTime > 0 ||
+      (audioRef.current?.currentTime ?? 0) > 0
+    ) {
       podcastInitialSeekAppliedRef.current = bundle.id;
       return;
     }
@@ -391,8 +395,8 @@ export function usePodcastSessionLifecycle({
     podcastInitialSeekAppliedRef.current = bundle.id;
   }, [
     audioActions,
+    audioRef,
     audioState.duration,
-    audioState.isPlaying,
     audioState.currentTime,
     bundle,
     sourceType,

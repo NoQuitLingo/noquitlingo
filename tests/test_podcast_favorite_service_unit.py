@@ -125,6 +125,7 @@ async def test_get_favorite_episodes_returns_progress_and_feed_metadata():
         position_seconds=12.5,
         duration_seconds=55.0,
         is_finished=False,
+        last_synced_at=None,
     )
 
     db = _FakeDB([_ExecResult(all_rows=[(favorite, episode, feed, state)])])

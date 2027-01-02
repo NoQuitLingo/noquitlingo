@@ -65,6 +65,8 @@ vi.mock("react-native", () => ({
 
 vi.mock("@noquitlingo/api", () => ({
   authFetch: vi.fn(),
+  runWithRequestDeadline: (work: (signal: AbortSignal) => unknown) =>
+    work(new AbortController().signal),
   localStorageAdapter: {
     getItem: vi.fn(() => null),
     setItem: vi.fn(),
@@ -809,6 +811,76 @@ describe("AudioService queue planning", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("starts Media3 before refreshing stripped URLs and appends successors in playlist order", async () => {
+    const { current, session } = media3StartupFixture();
+    const missing = { ...current, id: 43, audio_url: "" };
+    const stable = {
+      ...current,
+      id: 44,
+      audio_url: "https://cdn.example.com/44.mp3",
+    };
+    const gateway = Promise.withResolvers<void>();
+    vi.mocked(podcastApi.getEpisodesBatch).mockImplementationOnce(async () => {
+      await gateway.promise;
+      return [45, 43].map((id) => ({
+        episode: {
+          ...current,
+          id,
+          audio_url: `https://cdn.example.com/${id}?token=fresh`,
+        },
+      })) as any;
+    });
+    await audioService.playEpisode(current, undefined, "normal", {
+      mode: "playlist",
+      playlistId: "saved",
+      queue: [current, missing, stable, { ...missing, id: 45 }],
+    } as any);
+    await flushMicrotasksUntil(
+      () => vi.mocked(podcastApi.getEpisodesBatch).mock.calls.length > 0,
+    );
+    expect(startMedia3Audio).toHaveBeenCalledBefore(
+      vi.mocked(podcastApi.getEpisodesBatch),
+    );
+    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledWith(
+      [43, 45],
+      expect.any(Object),
+    );
+    expect(session.appendQueue).not.toHaveBeenCalled();
+    gateway.resolve();
+    await (audioService as any).media3QueueLookaheadInFlight;
+    expect(session.appendQueue).toHaveBeenCalledWith([
+      expect.objectContaining({
+        episodeId: "43",
+        uri: "https://cdn.example.com/43?token=fresh",
+      }),
+      expect.objectContaining({ episodeId: "44", uri: stable.audio_url }),
+      expect.objectContaining({
+        episodeId: "45",
+        uri: "https://cdn.example.com/45?token=fresh",
+      }),
+    ]);
+    expect(podcastApi.getEpisodesBatch).toHaveBeenCalledOnce();
+    await audioService.unload();
+  });
+
+  it("refreshes the next saved playlist item on Expo when its publisher URL was stripped", async () => {
+    (audioService as any).playbackContext = {
+      mode: "playlist",
+      playlistId: "saved",
+      queue: [
+        { id: 42 },
+        { id: 43, audio_url: "", title: "Next", duration_seconds: 60 },
+      ],
+    };
+    await (audioService as any).playNextFromQueueIfAvailable(42);
+    expect(createAudioPlayer).toHaveBeenCalledWith(
+      { uri: "https://example.com/43.mp3" },
+      expect.any(Object),
+    );
+    expect(player.play).toHaveBeenCalledOnce();
+    await audioService.unload();
   });
 
   it("batch resolves proxy URLs before seeding Media3 native queue", async () => {

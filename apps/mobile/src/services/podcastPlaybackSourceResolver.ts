@@ -1,4 +1,8 @@
-import type { PodcastEpisode } from "@noquitlingo/api";
+import {
+  podcastApi,
+  runWithRequestDeadline,
+  type PodcastEpisode,
+} from "@noquitlingo/api";
 import type { DownloadedEpisode } from "@noquitlingo/store";
 import {
   assertSecurePodcastAudioUrl,
@@ -35,6 +39,8 @@ type SharedResolverOptions = {
   // A lazy decision lets retained audio win without waiting on server policy.
   proxyPlaybackEnabled: boolean | (() => Promise<boolean>);
   proxyPlaybackUriMap?: Map<number, string>;
+  // Only a live queue may refresh a publisher address stripped from saved metadata.
+  isQueueCurrent?: () => boolean;
 };
 
 export type ResolvePodcastPlaybackSourceOptions = SharedResolverOptions & {
@@ -90,10 +96,7 @@ async function resolveLocalAudioUri({
   return fileInfo.exists ? download.localPath : null;
 }
 
-function mergeProxyUris(
-  target: Map<number, string>,
-  source: Map<number, string>,
-) {
+function mergeUris(target: Map<number, string>, source: Map<number, string>) {
   for (const [episodeId, uri] of source) {
     target.set(episodeId, uri);
   }
@@ -105,6 +108,33 @@ function resolveProxyPlaybackEnabled(
   return typeof enabled === "function" ? enabled() : enabled;
 }
 
+// Refresh only direct misses, in one bounded read. Keep temporary URLs in the
+// playback plan, never in saved episode metadata or the playlist context.
+async function refreshQueueUris(
+  ids: number[],
+  isCurrent: () => boolean,
+  proxyEnabled: SharedResolverOptions["proxyPlaybackEnabled"],
+) {
+  if (!isCurrent()) throw new Error("Podcast queue retired");
+  const rows = await runWithRequestDeadline(
+    (signal) => podcastApi.getEpisodesBatch(ids, { signal }),
+    15_000,
+  );
+  if (!isCurrent() || (await resolveProxyPlaybackEnabled(proxyEnabled)))
+    throw new Error("Podcast queue source changed");
+  const urls = new Map(
+    rows.map(({ episode }) => [episode.id, episode.audio_url]),
+  );
+  return new Map(
+    ids.map((id) => {
+      const url = urls.get(id);
+      if (!url) throw new Error("Podcast queue episode unavailable");
+      assertSecurePodcastAudioUrl(url);
+      return [id, url] as const;
+    }),
+  );
+}
+
 export async function resolvePodcastPlaybackSource({
   dependencies: dependencyOverrides,
   downloadScopeId,
@@ -113,6 +143,7 @@ export async function resolvePodcastPlaybackSource({
   proxyPlaybackEnabled,
   proxyPlaybackUriMap = new Map(),
   proxyPrefetchEpisodes,
+  isQueueCurrent,
 }: ResolvePodcastPlaybackSourceOptions): Promise<PodcastPlaybackSourceResolution> {
   const dependencies = resolveDependencies(dependencyOverrides);
   const localAudioUri = await resolveLocalAudioUri({
@@ -142,18 +173,23 @@ export async function resolvePodcastPlaybackSource({
           }),
         ),
       );
-      mergeProxyUris(proxyPlaybackUriMap, fetchedProxyUris);
+      mergeUris(proxyPlaybackUriMap, fetchedProxyUris);
       proxyUri = proxyPlaybackUriMap.get(episode.id);
     }
     proxyUri ||= await dependencies.buildProxyUri(episode.id);
     return { kind: "proxy", localAudioUri: null, uri: proxyUri };
   }
 
-  return {
-    kind: "direct",
-    localAudioUri: null,
-    uri: episode.audio_url || null,
-  };
+  let uri = episode.audio_url;
+  if (!uri && isQueueCurrent) {
+    const urls = await refreshQueueUris(
+      [episode.id],
+      isQueueCurrent,
+      proxyPlaybackEnabled,
+    );
+    uri = urls.get(episode.id)!;
+  }
+  return { kind: "direct", localAudioUri: null, uri: uri || null };
 }
 
 export async function resolvePodcastPlaybackSourceMap({
@@ -163,6 +199,7 @@ export async function resolvePodcastPlaybackSourceMap({
   episodes,
   proxyPlaybackEnabled,
   proxyPlaybackUriMap = new Map(),
+  isQueueCurrent,
 }: ResolvePodcastPlaybackSourceMapOptions): Promise<Map<number, string>> {
   const dependencies = resolveDependencies(dependencyOverrides);
   const uris = new Map<number, string>();
@@ -194,6 +231,7 @@ export async function resolvePodcastPlaybackSourceMap({
 
   const proxyEnabled = await resolveProxyPlaybackEnabled(proxyPlaybackEnabled);
   const remoteProxyEpisodeIds: number[] = [];
+  const missingDirectIds: number[] = [];
   for (const episode of remoteEpisodes) {
     if (proxyEnabled) {
       const proxyUri = proxyPlaybackUriMap.get(episode.id);
@@ -207,15 +245,25 @@ export async function resolvePodcastPlaybackSourceMap({
 
     if (episode.audio_url) {
       uris.set(episode.id, episode.audio_url);
+    } else {
+      missingDirectIds.push(episode.id);
     }
   }
 
+  if (missingDirectIds.length && isQueueCurrent) {
+    const urls = await refreshQueueUris(
+      missingDirectIds,
+      isQueueCurrent,
+      proxyPlaybackEnabled,
+    );
+    mergeUris(uris, urls);
+  }
   if (remoteProxyEpisodeIds.length > 0) {
     const fetchedProxyUris = await dependencies.buildProxyUriMap(
       remoteProxyEpisodeIds,
     );
-    mergeProxyUris(proxyPlaybackUriMap, fetchedProxyUris);
-    mergeProxyUris(uris, fetchedProxyUris);
+    mergeUris(proxyPlaybackUriMap, fetchedProxyUris);
+    mergeUris(uris, fetchedProxyUris);
   }
 
   return uris;
