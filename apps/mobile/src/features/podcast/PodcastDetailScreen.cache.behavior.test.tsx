@@ -1,5 +1,4 @@
 import React from "react";
-import { Platform } from "react-native";
 import {
   act,
   fireEvent,
@@ -387,14 +386,7 @@ describe("mobile podcast feed read-cache integration", () => {
       ).toBe(true),
     );
   });
-  it("plays a saved Unfinished match after a restart while the gateway is stalled", async ({
-    onTestFinished,
-  }) => {
-    const previousPlatform = Platform.OS;
-    Object.assign(Platform, { OS: "android" });
-    onTestFinished(() => {
-      Object.assign(Platform, { OS: previousPlatform });
-    });
+  it("plays a saved Unfinished match after a restart while the gateway is stalled", async () => {
     const { resolvePodcastReadAction } = await vi.importActual<
       typeof import("./resolvePodcastReadAction")
     >("./resolvePodcastReadAction");

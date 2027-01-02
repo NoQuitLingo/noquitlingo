@@ -66,8 +66,20 @@ Audio transfers and progress keep their existing owners. Legacy unscoped playlis
 files are recovery material and cannot be silently imported into an active account.
 
 Resume cursors and downloaded audio are business-owned offline data, not
-disposable feed previews. Server progress remains authoritative while online;
+disposable feed previews. The backend owns cross-device progress; Desktop
 Local-Only progress continues through the Python sidecar.
+
+- `packages/shared/src/localData/features/podcastPlayback.ts` owns playback
+  eligibility and resume decisions for Android, iOS, Web and Desktop. Clients
+  verify file ownership, read their scoped cursors and drive the audio engine.
+  Prefer verified local bytes. In direct mode a matching stored episode can
+  supply a reusable HTTPS publisher URL; a display row, expired grant or old
+  download address cannot. New downloads still require current metadata.
+- Do not wait for remote progress, session calls or queue discovery before
+  starting eligible media. A newer observation can inform the initial seek,
+  not move a running player. Enrich the queue without replacing the current
+  item. Selecting an episode resumes it; “Play from top” explicitly starts
+  the first episode at zero.
 
 - IndexedDB `podcast_progress_db` v2 keys progress by full backend/account (or
   Local Profile) scope plus episode ID. Missing identity fails closed. Legacy
@@ -205,7 +217,7 @@ uv run python scripts/benchmark_podcast_feed_refresh.py --assert-budgets
 
 - Authoritative podcast progress lives in `podcast_episode_progress` (`PodcastEpisodeProgress`), keyed by `(user_id, episode_id)`.
 - `position_seconds` is the only saved playback position. It controls resume and visible progress bars and may move backward when the learner rewinds, restarts, or replays a completed episode.
-- iOS normal playback journals the native cursor separately from v3 listening time. Replays use the observation timestamp, including paused seeks; they must not overwrite a newer action from another device. Home Resume reuses a matching paused player. A cold Home Resume still requires fresh metadata (or a scoped download); only a pending timestamped cursor can supersede a server observation, never a legacy scalar or the furthest position.
+- Compare observation timestamps, not distances, request completion times or pending status. A newer rewind wins, including a paused seek. A legacy device scalar is a fallback only; an untimed display preview is not a cursor. Home Resume reuses a matching paused player. iOS normal playback journals the native cursor separately from v3 listening time.
 - Periodic iOS cursor writes do not fan out into Library or statistics refreshes.
   After acknowledgement, the next ordinary Home Continue or Podcast Recently
   Played read revalidates its own snapshot. Pause, seek and finish keep the
@@ -369,7 +381,7 @@ flowchart LR
 - Automatic recovery preserves the current queue, progress, and `PodcastSessionTracker`; duplicate errors from the failed source do not consume the retry budget before the replacement source is assigned. A replacement-source failure becomes explicit `failed` state, and a manual Retry resets the budget.
 - Normal Podcast playback and Podcast Intensive Listening are mutually exclusive. Entering or starting the unified Podcast player must pause `PodcastContext`, and a pending normal source must not auto-play after that handoff.
 - Normal-mode playback should integrate `navigator.mediaSession` handlers and interruption recovery flags (`intendedPlaying`, `resumePending`), with auto-resume only on foreground return (`visibilitychange`/`pageshow`) and never for explicit pause or near-end completion.
-- Relay playback and new relay downloads require the saved opt-in (`podcastProxyPlaybackEnabled`, default off) and `features.podcast_audio_relay.state === "available"` from the [shared capability response](api-client.md#backend-capabilities). Without permission, a new source uses publisher audio; existing local copies still take precedence. The policy never rewrites the opt-in. See [Client Policy configuration](environment-configuration.md#client-policy-podcast-audio-and-beta-features).
+- Relay playback and new relay downloads require the saved opt-in (`podcastProxyPlaybackEnabled`, default off) and `features.podcast_audio_relay.state === "available"` from the [shared capability response](api-client.md#backend-capabilities). Existing local copies still take precedence. With the opt-in on, a failed or unavailable relay must not fall back to direct publisher access, including in Local-Only mode. The policy never rewrites the opt-in. See [Client Policy configuration](environment-configuration.md#client-policy-podcast-audio-and-beta-features).
 - Playback reuses `/api/podcast/episode/{id}/download` with scoped `media_token` values from single/batch playback-token endpoints; browser and native media elements can issue delayed Range requests after network or background interruptions. Turning off the relay rejects token issuance and subsequent relay requests, including GET/HEAD with old tokens and Nginx cache hits. It does not delete downloaded files or bytes already delivered to a player. RSS fetches are independent and remain on the server.
 
 ## Intensive Player Bundle Memory Boundary
@@ -399,7 +411,7 @@ flowchart LR
   be read as v2 entries; explicit downloads remain independent. Rewind checks
   scoped L1 first, then authenticated L2, avoiding another origin request on a hit.
 - Android Media3 startup liveness belongs to the native `MediaSessionService`, because RN JS timers and callbacks may pause in the background. With active play intent, an unexpected native `IDLE` state or the outer startup timeout consumes the same single recovery budget as a retriable player error. JS projects native status/events; it must not run a competing Media3 initial-playback timeout.
-- A proxy-backed Media3 request may carry the episode's direct URL as a one-time initial fallback. Native recovery may switch to it only before playback has ever been confirmed, while preserving the queue position and stable episode cache key; it must never switch sources after playback has started.
+- Do not supply a direct publisher fallback for proxy-backed Media3 playback, even before the first confirmed frame.
 - Native automatic recovery gets one full rebuild. After exhaustion it emits `playback_failed` with category, recoverability, media id, and saved position. A recoverable manual retry refreshes the proxy token, rebuilds from that position, never switches to the direct URL midstream, and clears the UI error only after playback is confirmed.
 - Decoder/non-recoverable source errors remain explicit and do not expose a Retry action. User pause, buffering/recovery, and terminal failure are separate states.
 - The retired FastAPI `.bin` read-ahead/warming cache (`PodcastFileStore`) must not be reintroduced; explicit offline downloads remain an independent user-owned subsystem.

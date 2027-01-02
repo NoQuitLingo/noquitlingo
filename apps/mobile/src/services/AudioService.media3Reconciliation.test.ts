@@ -344,8 +344,8 @@ describe("AudioService Media3 reconciliation", () => {
       title: "Media3 queue next",
       audio_url: "https://example.com/media3-next.mp3",
       duration_seconds: 80,
-      position_seconds: 0,
-      is_finished: false,
+      position_seconds: 80,
+      is_finished: true,
     } as any;
     (audioService as any).media3PlaybackSession = { remove: vi.fn() };
     (audioService as any).playerGeneration = 1;
@@ -404,7 +404,12 @@ describe("AudioService Media3 reconciliation", () => {
     );
 
     expect(usePodcastStore.getState().currentEpisode).toEqual(
-      expect.objectContaining({ id: 43, title: "Media3 queue next" }),
+      expect.objectContaining({
+        id: 43,
+        title: "Media3 queue next",
+        is_finished: true,
+        position_seconds: 2,
+      }),
     );
     expect(notifyContentProgressChanged).toHaveBeenCalledWith({
       sourceType: "podcast",

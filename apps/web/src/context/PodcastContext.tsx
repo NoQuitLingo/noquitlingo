@@ -24,6 +24,7 @@ import {
 } from "@noquitlingo/shared/podcast-media";
 import { authService, type PodcastSessionIdentity } from "@noquitlingo/api";
 import { useGlobalState } from "./GlobalContext";
+import { podcastResumeSeconds } from "@noquitlingo/shared/local-data";
 import { useOptionalDesktopRuntime } from "./DesktopRuntimeContext";
 import * as podcastApi from "../api/podcast";
 import { useToast } from "../components/ui";
@@ -104,6 +105,7 @@ interface PodcastEpisode {
   } | null;
   file_size?: number;
   position_seconds?: number;
+  position_updated_at_ms?: number | null;
   duration_seconds?: number;
   is_finished?: boolean;
   transcript_status?: string;
@@ -182,7 +184,10 @@ interface PodcastContextValue {
   skip: (seconds: number) => void;
   stop: () => Promise<void>;
   setPlaybackRate: (rate: number) => void;
-  startDownload: (episode: PodcastEpisode) => Promise<void>;
+  startDownload: (
+    episode: PodcastEpisode,
+    metadata?: "current" | "saved",
+  ) => Promise<void>;
   cancelDownload: (episodeId: number) => void;
   removeDownload: (episodeId: number, audioUrl: string) => Promise<boolean>;
   clearAllDownloads: () => Promise<boolean>;
@@ -842,9 +847,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       ? String(user?.id || user?.email || user?.username || "auth")
       : "anon",
     desktopContentDownloadDir: settings.desktopContentDownloadDir,
-    useBackendAudioProxy: localOnlyMode
-      ? false
-      : settings.podcastProxyPlaybackEnabled,
+    useBackendAudioProxy: settings.podcastProxyPlaybackEnabled,
+    localOnly: localOnlyMode,
     allowBackendMetadataLookup: !localOnlyMode,
     updateDesktopContentDownloadDir: (path) => {
       updateSetting("desktopContentDownloadDir", path);
@@ -1047,24 +1051,11 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         }
       };
 
-      if (desktopRuntime && saved) {
-        notifyFinishedProgress();
-        void reconcilePosition();
-        return playbackCurrent();
-      }
-
-      await activityEnd;
-      // Preserve the browser's existing activity notification fallback.
-      if (tracker && !desktopRuntime) notifyFinishedProgress();
-      await reconcilePosition();
+      if (saved || tracker) notifyFinishedProgress();
+      void reconcilePosition();
       return playbackCurrent();
     },
-    [
-      desktopRuntime,
-      localOnlyMode,
-      playbackProgressStore,
-      publishCurrentTimeImmediate,
-    ],
+    [localOnlyMode, playbackProgressStore, publishCurrentTimeImmediate],
   );
 
   useEffect(() => {
@@ -1505,7 +1496,6 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     (audio: HTMLAudioElement) => {
       const episode = currentEpisodeRef.current;
       if (
-        !desktopRuntime ||
         !episode ||
         !audio.paused ||
         intendedPlayingRef.current ||
@@ -1531,7 +1521,7 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         });
       });
     },
-    [desktopRuntime, localOnlyMode],
+    [localOnlyMode],
   );
 
   const tryResumeInterruptedPlayback = useCallback(async () => {
@@ -2033,7 +2023,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       setCurrentPlaybackContext(effectivePlaybackContext);
 
       let resumePosition = startPosition ?? 0;
-      let resumeIsFinished = Boolean(episode.is_finished);
+      let resumeIsFinished = false;
+      let initialSeekCommitted = false;
       const previousAudio = audioRef.current;
       const audio =
         previousAudio &&
@@ -2064,19 +2055,21 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       const handleLoaded = async () => {
         if (!isCurrentRequest()) return;
         pendingLoadedMetadataHandlerRef.current = null;
+        initialSeekCommitted = true;
         // RSS duration can be stale; use media metadata to distinguish an
         // end-position replay from a completed episode replayed mid-track.
         const loadedDuration =
           Number.isFinite(audio.duration) && audio.duration > 0
             ? audio.duration
             : Number(episode.duration_seconds || 0);
-        if (
-          resumeIsFinished &&
-          loadedDuration > 0 &&
-          resumePosition >= loadedDuration - 0.5
-        ) {
-          resumePosition = 0;
-        }
+        if (startPosition === null)
+          resumePosition = podcastResumeSeconds(
+            {
+              position_seconds: resumePosition,
+              is_finished: resumeIsFinished,
+            },
+            loadedDuration,
+          );
         // Seek to resume position
         if (resumePosition > 0) {
           audio.currentTime = resumePosition;
@@ -2091,34 +2084,43 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
         // Session activity is persisted by the scoped local owner in both
         // Remote and Local-Only. Resume position keeps its existing owner.
         if (!options.preserveRecoveryAttempt || !sessionTrackerRef.current) {
-          try {
-            const tracker = new PodcastSessionTracker({
-              episodeId: episode.id,
-              listeningMode: "normal",
-              playbackContext: effectivePlaybackContext,
-              getSnapshot: () => {
-                const node = audioRef.current;
-                return {
-                  positionSeconds: node?.currentTime || 0,
-                  playbackRate: playbackRateRef.current || 1,
-                  isPlaying: playbackActiveRef.current,
-                };
-              },
+          const tracker = new PodcastSessionTracker({
+            episodeId: episode.id,
+            listeningMode: "normal",
+            playbackContext: effectivePlaybackContext,
+            getSnapshot: () => ({
+              positionSeconds: audioRef.current?.currentTime || 0,
+              playbackRate: playbackRateRef.current || 1,
+              isPlaying: playbackActiveRef.current,
+            }),
+          });
+          sessionTrackerRef.current = tracker;
+          setSessionId(null);
+          void tracker
+            .start()
+            .then((started) => {
+              if (!isCurrentRequest() || sessionTrackerRef.current !== tracker)
+                return;
+              setSessionId(started.session_id);
+              // A playing event before start resolved had no session to ingest.
+              if (playbackActiveRef.current)
+                void tracker.ingest("manual").catch((error) =>
+                  reportWebActionFailure(error, {
+                    operation: "podcast.session.play",
+                    severity: "warning",
+                  }),
+                );
+            })
+            .catch((error) => {
+              if (!isCurrentRequest() || sessionTrackerRef.current !== tracker)
+                return;
+              sessionTrackerRef.current = null;
+              tracker.dispose();
+              reportWebActionFailure(error, {
+                operation: "podcast.session.start",
+                severity: "warning",
+              });
             });
-            sessionTrackerRef.current = tracker;
-
-            const started = await tracker.start();
-            if (!isCurrentRequest()) return;
-            setSessionId(started.session_id);
-          } catch (error) {
-            if (!isCurrentRequest()) return;
-            sessionTrackerRef.current = null;
-            setSessionId(null);
-            reportWebActionFailure(error, {
-              operation: "podcast.session.start",
-              severity: "warning",
-            });
-          }
         }
 
         // Apply playback rate
@@ -2161,13 +2163,16 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
           episode.id,
           episode.audio_url,
           {
-            proxyPlaybackEnabled: localOnlyMode
-              ? false
-              : settings.podcastProxyPlaybackEnabled,
+            ...((queue && effectivePlaybackContext.mode === "playlist") ||
+            effectivePlaybackContext.entryPoint === "favorites" ||
+            effectivePlaybackContext.entryPoint === "downloads"
+              ? { savedProjection: { isCurrent: isCurrentRequest } }
+              : {}),
+            ...(localOnlyMode ? { localOnly: true } : {}),
+            proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
           },
         );
-        const fallbackSrc = episode.audio_url;
-        const audioSrc = resolvedSource.audioUrl || fallbackSrc;
+        const audioSrc = resolvedSource.audioUrl;
         if (!audioSrc) throw new Error("Podcast audio source is unavailable");
         const ownedObjectUrl =
           resolvedSource.ownedObjectUrl ??
@@ -2178,19 +2183,20 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
             : null);
         if (startPosition === null && isCurrentRequest()) {
           try {
-            // Give the server a chance to reconcile, but don't hold a
-            // confirmed local file behind the streaming startup deadline.
-            const { position, isFinished } = await getLatestPosition(
-              episode.id,
-              {
-                desktopLocal: localOnlyMode,
-                ...(!localOnlyMode && resolvedSource.source === "desktop-file"
-                  ? { serverDeadlineMs: 1_000 }
-                  : {}),
-              },
-            );
-            resumePosition = position || 0;
-            resumeIsFinished = Boolean(isFinished || episode.is_finished);
+            const initial = await getLatestPosition(episode.id, {
+              desktopLocal: localOnlyMode,
+              ...(localOnlyMode
+                ? {}
+                : { playback: resolvedSource.resume ?? episode }),
+            });
+            resumePosition = initial.position || 0;
+            resumeIsFinished = initial.isFinished;
+            void initial.refresh?.then((latest) => {
+              if (!latest || !isCurrentRequest() || initialSeekCommitted)
+                return;
+              resumePosition = latest.position;
+              resumeIsFinished = latest.isFinished;
+            });
           } catch (error) {
             reportWebActionFailure(error, {
               operation: "podcast.progress.resume_load",
@@ -2291,33 +2297,8 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
     const currentIndex = queueIndexRef.current;
     const context = playbackContextRef.current;
 
-    if (!queue || currentIndex < 0) {
-      if (context.mode !== "playlist" && context.mode !== "channel") return;
-      if (localOnlyMode) return;
-      try {
-        const nextItem = await podcastApi.getCurrentPodcastListNext(
-          currentEpisodeRef.current?.id,
-        );
-        if (nextItem?.episode && nextItem.feed) {
-          await playEpisode(
-            nextItem.episode,
-            nextItem.feed,
-            null,
-            null,
-            context,
-          );
-        }
-      } catch (error) {
-        reportWebActionFailure(error, {
-          operation: "podcast.queue.next",
-        });
-        addToast(t("podcast:player.nextUnavailableNotice"), "warning");
-      }
-      return;
-    }
-
     const nextIndex = currentIndex + 1;
-    if (nextIndex < queue.length) {
+    if (queue && currentIndex >= 0 && nextIndex < queue.length) {
       const nextItem = queue[nextIndex];
       await playEpisode(
         nextItem.episode,
@@ -2338,16 +2319,24 @@ export function PodcastProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    const runtimeCurrent = authService.captureRuntimeGuard();
+    const requestId = audioSourceRequestIdRef.current;
+    const isCurrent = () =>
+      runtimeCurrent() &&
+      audioSourceRequestIdRef.current === requestId &&
+      playbackContextRef.current === context;
     try {
       const nextItem = await podcastApi.getCurrentPodcastListNext(
         currentEpisodeRef.current?.id,
       );
+      if (!isCurrent()) return;
       if (!nextItem?.episode || !nextItem.feed) {
         clearPlaybackQueue();
         return;
       }
       await playEpisode(nextItem.episode, nextItem.feed, null, null, context);
     } catch (error) {
+      if (!isCurrent()) return;
       reportWebActionFailure(error, {
         operation: "podcast.queue.next",
       });

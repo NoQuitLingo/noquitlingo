@@ -1,5 +1,10 @@
 import { getCachedAudioUrl } from "../../utils/offline";
 import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
+import {
+  type PodcastPosition,
+  requirePodcastPlaybackRelay,
+  resolvePodcastReadEpisode,
+} from "@noquitlingo/shared/local-data";
 import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 import {
@@ -30,12 +35,15 @@ export type ResolvedPodcastAudioSource = {
   source: PodcastAudioUrlSource;
   desktopDownload?: DesktopAudioRecord;
   ownedObjectUrl?: string;
+  resume?: PodcastPosition;
   release?: () => void;
   reason?: string;
 };
 
 export type ResolvePodcastAudioSourceOptions = {
   proxyPlaybackEnabled?: boolean;
+  localOnly?: boolean;
+  savedProjection?: { isCurrent: () => boolean };
 };
 
 export function canUseRealtimeCaptionsForPodcastAudio(
@@ -307,12 +315,29 @@ async function resolveAudioForRuntime(
     }
   }
 
+  // A saved row is a projection. Check file owners first, then use the
+  // same metadata and cursor admission as the feed, even on auto-advance.
+  let resume: PodcastPosition | undefined;
+  if (options.savedProjection) {
+    const { episode } = await resolvePodcastReadEpisode(episodeId, {
+      intent: "play",
+      scope: authService.getSessionScope() ?? "",
+      proxyPlaybackEnabled: Boolean(options.proxyPlaybackEnabled),
+      localOnly: options.localOnly,
+      isCurrent: options.savedProjection.isCurrent,
+    });
+    resume = episode;
+    remoteAudioUrl = episode.audio_url;
+  }
   if (remoteAudioUrl) assertSecurePodcastAudioUrl(remoteAudioUrl);
 
   if (!isCurrent()) throw new AuthRuntimeChangedError();
   if (
-    options.proxyPlaybackEnabled &&
-    (await ensurePodcastAudioRelayAllowed())
+    await requirePodcastPlaybackRelay(
+      Boolean(options.proxyPlaybackEnabled),
+      ensurePodcastAudioRelayAllowed,
+      options.localOnly,
+    )
   ) {
     if (!isCurrent()) throw new AuthRuntimeChangedError();
     const proxyPlaybackUrl = await buildEpisodeProxyPlaybackUrl(episodeId);
@@ -320,9 +345,11 @@ async function resolveAudioForRuntime(
       return {
         audioUrl: proxyPlaybackUrl,
         source: "backend-proxy",
+        resume,
         reason: "proxy-playback-enabled",
       };
     }
+    throw new Error("Podcast audio relay unavailable");
   }
 
   if (isDesktopRuntime() && remoteAudioUrl) {
@@ -332,6 +359,7 @@ async function resolveAudioForRuntime(
       return {
         audioUrl: mediaUrl,
         source: "desktop-remote",
+        resume,
         reason: "desktop-publisher-stream",
         release: () => {
           void releaseDesktopPodcastMediaUrl(mediaUrl).catch(() => undefined);
@@ -344,6 +372,7 @@ async function resolveAudioForRuntime(
       ? buildEpisodePlaybackUrl(episodeId, remoteAudioUrl)
       : "",
     source: "remote",
+    resume,
     reason: "desktop-miss-and-cache-miss",
   };
 }

@@ -714,6 +714,7 @@ export default function UnifiedPlayerRoute() {
     podcastTranscriptRevision,
     podcastJobStatus,
     podcastCacheScope,
+    podcastResume,
     playbackUrl,
     playbackAccessPending,
     playbackSessionKey,
@@ -1107,6 +1108,7 @@ export default function UnifiedPlayerRoute() {
     savedDurationSeconds: podcastDownloadDuration,
     savePosition: savePodcastDownloadPosition,
   } = usePodcastDownloadPosition({
+    resume: podcastResume,
     episodeId: podcastEpisodeId,
     scopeKey: podcastAccountScopeKey,
     localPath: playingPodcastDownloadPath,

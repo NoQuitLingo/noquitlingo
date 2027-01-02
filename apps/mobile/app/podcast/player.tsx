@@ -18,7 +18,7 @@ import {
   useLocalSearchParams,
   useRouter,
 } from "expo-router";
-import { onlineManager, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   authService,
   podcastApi,
@@ -105,7 +105,7 @@ import { PodcastPlaylistModal } from "../../src/features/podcast/PodcastPlaylist
 import { upsertPodcastPlaylist } from "../../src/features/podcast/podcastPlaylistState";
 import { useActiveMobilePersistenceScopeKey } from "../../src/lib/useActiveMobilePersistenceScopeKey";
 import { refreshMobileQueryConnectivity } from "../../src/lib/queryLifecycle";
-import { getIosPodcastResumeEpisode } from "@noquitlingo/shared/local-data";
+import { selectSavedPodcastPlayback } from "@noquitlingo/shared/local-data";
 import {
   getScopedPodcastActiveDownload,
   getScopedPodcastDownload,
@@ -161,10 +161,6 @@ const CAPTION_LOOKAHEAD_MIN = -3;
 const CAPTION_LOOKAHEAD_MAX = 8;
 const CAPTION_LOOKAHEAD_STEP = 0.5;
 const CAPTION_LOOKAHEAD_DEFAULT = 4;
-const DOWNLOAD_PROGRESS_GRACE_MS = 1_000;
-
-const subscribeOnline = (notify: () => void) => onlineManager.subscribe(notify);
-const getIsOnline = () => onlineManager.isOnline();
 
 const normalizeCaptionLookahead = (seconds: number) => {
   if (!Number.isFinite(seconds)) return CAPTION_LOOKAHEAD_DEFAULT;
@@ -356,7 +352,8 @@ function PodcastPlayerScreen() {
     { enabled: !isInvalidEpisodeId && observeEpisode, observeOnly: true },
   );
   const isResumeRoute = resume === "1" || resume === "true";
-  // Online playback authority is separate from the retained display metadata.
+  // Keep refreshing for other devices and new downloads. The guarded route
+  // effect starts at most once, independently of this response.
   const {
     data: episode,
     isError: isEpisodeError,
@@ -365,10 +362,7 @@ function PodcastPlayerScreen() {
     refetch: refetchEpisode,
   } = useQuery({
     queryKey: ["podcast", scopeKey, "episode", id],
-    queryFn: () =>
-      Platform.OS === "ios" && isResumeRoute && currentEpisode?.id !== id
-        ? getIosPodcastResumeEpisode(id)
-        : podcastApi.getEpisode(id),
+    queryFn: () => podcastApi.getEpisode(id),
     enabled: !isInvalidEpisodeId && observeEpisode,
   });
 
@@ -406,57 +400,37 @@ function PodcastPlayerScreen() {
   const isInitializingRoute =
     routeSyncRef.current.routeEpisodeId !== id ||
     !routeSyncRef.current.hasInitializedRoute;
-  const isOnline = useSyncExternalStore(
-    subscribeOnline,
-    getIsOnline,
-    getIsOnline,
+  const proxyPlaybackEnabled = useSettingsStore(
+    (state) => state.podcastProxyPlaybackEnabled,
   );
-  // At cold start, connectivity can still report online while the server is
-  // unreachable. Give native downloads a short window for fresh progress,
-  // then start from the scoped file and its retained cursor.
-  const downloadRefreshKey =
-    (Platform.OS === "android" || Platform.OS === "ios") &&
-    isInitializingRoute &&
-    download &&
-    isOnline &&
-    isEpisodeFetching
-      ? `${scopeKey}:${id}`
-      : null;
-  const [expiredDownloadRefreshKey, setExpiredDownloadRefreshKey] = useState<
-    string | null
-  >(null);
-  useEffect(() => {
-    if (!downloadRefreshKey) {
-      setExpiredDownloadRefreshKey(null);
-      return;
-    }
-    const timer = setTimeout(
-      () => setExpiredDownloadRefreshKey(downloadRefreshKey),
-      DOWNLOAD_PROGRESS_GRACE_MS,
-    );
-    return () => clearTimeout(timer);
-  }, [downloadRefreshKey]);
-  const startFromLocalDownload =
-    isInitializingRoute &&
-    !!download &&
-    (!isOnline ||
-      (downloadRefreshKey !== null &&
-        expiredDownloadRefreshKey === downloadRefreshKey));
+  const cacheScope = getMobileClientCache().getScope();
+  const savedPlayback = useMemo(
+    () =>
+      selectSavedPodcastPlayback(id, {
+        scope: cacheScope ?? "",
+        saved: retainedEpisode.data,
+        // AudioService rechecks the scoped path before opening any file.
+        owned: download?.episode,
+        proxyPlaybackEnabled,
+      }),
+    [
+      cacheScope,
+      id,
+      retainedEpisode.data,
+      download?.episode,
+      proxyPlaybackEnabled,
+    ],
+  );
   const isInitialEpisodeRefresh =
-    isInitializingRoute && isEpisodeFetching && !startFromLocalDownload;
-  // Cached server data cannot choose the initial position of a retained
-  // download or a Home Resume whose refresh failed/paused.
+    isInitializingRoute && isEpisodeFetching && !savedPlayback;
+  const liveEpisode =
+    !isEpisodeFetching && !isEpisodeError && episodeFetchStatus !== "paused"
+      ? episode
+      : undefined;
   const episodeForPlayback =
-    startFromLocalDownload ||
-    (isInitializingRoute &&
-      (isResumeRoute || (Platform.OS === "ios" && download)) &&
-      (isEpisodeError || episodeFetchStatus === "paused"))
-      ? undefined
-      : episode;
-  const preferLocalDownloadProgress =
-    Platform.OS === "ios"
-      ? Boolean(download && !episodeForPlayback)
-      : Platform.OS === "android" && startFromLocalDownload;
+    liveEpisode ??
+    savedPlayback ??
+    (!isInitializingRoute ? episode : undefined);
   const routeEpisode = useMemo(() => {
     const downloadedEpisode = download?.episode;
     const saved = retainedEpisode.data;
@@ -489,8 +463,6 @@ function PodcastPlayerScreen() {
     isInitialEpisodeRefresh,
     isResumeRoute,
   ]);
-  // A scoped download can paint the full player immediately without letting its
-  // stale progress start playback. Only routeEpisode drives initialization below.
   const displayEpisode = routeEpisode ?? download?.episode;
   const showEntryLoading = useDelayedPending(
     !displayEpisode && isEpisodeFetching,
@@ -602,9 +574,6 @@ function PodcastPlayerScreen() {
           undefined,
           "normal",
           routePlaybackContext,
-          ...(preferLocalDownloadProgress
-            ? [{ preferLocalDownloadProgress: true }]
-            : []),
         );
         return;
       }
@@ -638,7 +607,6 @@ function PodcastPlayerScreen() {
       returnTo,
       isResumeRoute,
       routePlaybackContext,
-      preferLocalDownloadProgress,
       router,
     ]),
   );
@@ -1409,8 +1377,8 @@ function PodcastPlayerScreen() {
         preview?.uri,
         ...resolvePodcastPlayerArtworkUrls(target),
       ]);
-    } else if (episode) {
-      void downloadService.downloadEpisode(episode, true);
+    } else if (liveEpisode) {
+      void downloadService.downloadEpisode(liveEpisode, true);
     }
   };
 
@@ -1694,7 +1662,9 @@ function PodcastPlayerScreen() {
               selected: downloadPresentation.selected,
             }}
             disabled={
-              downloadBusy || Boolean(activeDownload) || (!download && !episode)
+              downloadBusy ||
+              Boolean(activeDownload) ||
+              (!download && !liveEpisode)
             }
             onPress={() => {
               handleDownload();

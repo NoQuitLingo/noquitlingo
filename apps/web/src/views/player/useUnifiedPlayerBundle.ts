@@ -7,7 +7,8 @@ import {
   getAudiobookProgress,
   type AudiobookContentOrigin,
 } from "../../api/audiobook";
-import { getLatestPosition, getLocalPosition } from "../../utils/localProgress";
+import { readSavedPodcastEpisode } from "@noquitlingo/shared/local-data";
+import { getLatestPosition } from "../../utils/localProgress";
 import { getWebClientCache } from "../../lib/webClientCache";
 import {
   reportWebActionFailure,
@@ -75,12 +76,32 @@ export function useUnifiedPlayerBundle({
       try {
         const metadata: Record<string, unknown> = {};
         if (sourceType === "podcast") {
-          const latest = await getLatestPosition(Number(contentId), {
+          const saved = desktopLocal
+            ? undefined
+            : await readSavedPodcastEpisode(Number(contentId), scope);
+          if (cancelled || getWebClientCache().getScope() !== scope) return;
+          const initial = await getLatestPosition(Number(contentId), {
             desktopLocal,
+            ...(desktopLocal ? {} : { playback: saved?.preview ?? {} }),
             signal: controller.signal,
           });
-          metadata.position_seconds = latest.position;
-          metadata.is_finished = latest.isFinished;
+          metadata.position_seconds = initial.position;
+          metadata.is_finished = initial.isFinished;
+          // The session applies a cursor only once, before the clock starts.
+          void initial.refresh?.then((latest) => {
+            if (
+              latest &&
+              !cancelled &&
+              getWebClientCache().getScope() === scope
+            )
+              setPosition({
+                identity,
+                metadata: {
+                  position_seconds: latest.position,
+                  is_finished: latest.isFinished,
+                },
+              });
+          });
         } else {
           const latest = await getAudiobookProgress(
             contentId,
@@ -116,40 +137,6 @@ export function useUnifiedPlayerBundle({
     contentId,
     audiobookOrigin,
     audiobookTrackIndex,
-    desktopLocal,
-    reloadVersion,
-  ]);
-
-  useEffect(() => {
-    if (!scope || !liveAudio.owned || desktopLocal || !contentId) return;
-    let cancelled = false;
-    // Download position remains independent of the review/session authority.
-    void getLocalPosition(Number(contentId))
-      .then((local) => {
-        if (!cancelled && getWebClientCache().getScope() === scope)
-          setPosition((previous) =>
-            previous?.identity === identity
-              ? previous
-              : {
-                  identity,
-                  metadata: {
-                    position_seconds:
-                      local?.position ?? local?.current_position ?? 0,
-                  },
-                },
-          );
-      })
-      .catch((error) => {
-        if (!cancelled) setProgressError({ identity, error });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    scope,
-    identity,
-    contentId,
-    liveAudio.owned,
     desktopLocal,
     reloadVersion,
   ]);

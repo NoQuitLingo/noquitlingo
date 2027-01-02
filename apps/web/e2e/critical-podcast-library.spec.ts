@@ -1,4 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
+import { createPcmS16leWavHeader } from "../../../packages/api/src/endpoints/speechSynthesis";
 import { seedPodcastOfflineFixture } from "./helpers/podcastOfflineFixture";
 import {
   fulfillCommonAuthenticatedRoute,
@@ -52,11 +53,11 @@ async function fulfillEmptyTranscriptionJobsBatch(route: Route) {
   return false;
 }
 
-async function mockPodcastApis(page: Page) {
+async function mockPodcastApis(page: Page, { realAudio = false } = {}) {
   const sessionStarts: Array<Record<string, unknown>> = [];
 
   await installAuthenticatedSession(page);
-  await installDeterministicAudio(page);
+  if (!realAudio) await installDeterministicAudio(page);
   await installStrictApiMock(page, "critical podcast", async (route, url) => {
     if (await fulfillCommonAuthenticatedRoute(route, url)) return true;
     if (await fulfillEmptyTranscriptionJobsBatch(route)) return true;
@@ -129,8 +130,7 @@ async function mockPodcastApis(page: Page) {
       case "/api/podcast/episodes/batch": {
         const body = await readJsonBody<{ episode_ids: number[] }>(route);
         expect(body.episode_ids).toEqual([podcastEpisode.id]);
-        // Display-only episode cores resolve current playback metadata before
-        // starting a session; they must not play a persisted signed URL.
+        // Signed or unavailable addresses still require a current episode.
         await fulfillJson(route, [
           { episode: podcastEpisode, feed: podcastFeed },
         ]);
@@ -761,6 +761,139 @@ test("podcast feed opens an episode and starts normal playback", async ({
   await expect(
     page.getByRole("button", { name: "Open current podcast list" }),
   ).toBeVisible();
+});
+
+test("saved publisher playback survives a stalled gateway and a late remote position", async ({
+  page,
+}) => {
+  await mockPodcastApis(page, { realAudio: true });
+  const pcm = Buffer.alloc(8000 * 2 * 60);
+  const wav = Buffer.concat([
+    createPcmS16leWavHeader(pcm.length, 8000, 1),
+    pcm,
+  ]);
+  await page.route(podcastEpisode.audio_url, async (route) => {
+    const start = Number(
+      route
+        .request()
+        .headers()
+        .range?.match(/^bytes=(\d+)-/)?.[1] ?? 0,
+    );
+    await route.fulfill({
+      status: 206,
+      contentType: "audio/wav",
+      headers: {
+        "Accept-Ranges": "bytes",
+        "Content-Range": `bytes ${start}-${wav.length - 1}/${wav.length}`,
+      },
+      body: wav.subarray(start),
+    });
+  });
+  const held = Promise.withResolvers<void>();
+  let stalled = false;
+  const calls = new Set<string>();
+  await page.route("**/api/podcast/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (stalled) {
+      calls.add(path);
+      await held.promise;
+    }
+    if (path === "/api/podcast/feed/7")
+      return fulfillJson(route, {
+        feed: podcastFeed,
+        is_subscribed: true,
+        total_episodes: 1,
+        episodes: [
+          {
+            ...podcastEpisode,
+            duration_seconds: 60,
+            position_seconds: 30,
+            position_updated_at_ms: Date.now() - 60000,
+          },
+        ],
+      });
+    if (path === "/api/podcast/episode/701/position")
+      return fulfillJson(route, {
+        exists: true,
+        position_seconds: 49,
+        is_finished: false,
+        last_synced_at: new Date().toISOString(),
+      });
+    return route.fallback();
+  });
+  await page.goto("/podcast/feed/7");
+  await expect(
+    page.getByRole("heading", { name: podcastEpisode.title }),
+  ).toBeVisible();
+  await expect
+    .poll(async () =>
+      (await readCommittedBusinessRows(page, "podcast-episodes")).some(
+        (row) => row.id === "701",
+      ),
+    )
+    .toBe(true);
+  await page.evaluate(async () => {
+    const path = "/src/utils/localProgress.ts";
+    const { savePositionLocal } = await import(/* @vite-ignore */ path);
+    await savePositionLocal(701, 8);
+  });
+  stalled = true;
+  try {
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(
+      page.getByRole("heading", { name: podcastEpisode.title }),
+    ).toBeVisible();
+    // Observe the real detached HTMLAudioElement without simulating media events.
+    await page.evaluate(() => {
+      const play = HTMLMediaElement.prototype.play;
+      const starts: HTMLMediaElement[] = [];
+      Object.assign(window, { podcastStarts: starts });
+      HTMLMediaElement.prototype.play = function () {
+        starts.push(this);
+        return play.call(this);
+      };
+    });
+    const clock = () =>
+      page.evaluate(() => {
+        const starts = (
+          window as Window & { podcastStarts?: HTMLMediaElement[] }
+        ).podcastStarts;
+        const audio = starts?.[0];
+        return {
+          count: starts?.length,
+          time: audio?.currentTime ?? 0,
+          playing: audio?.paused === false,
+          url: audio?.currentSrc,
+        };
+      });
+    await page.locator('button[title="Play"]').first().click();
+    await expect.poll(async () => (await clock()).time).toBeGreaterThan(8.1);
+    const before = await clock();
+    expect(before).toMatchObject({
+      count: 1,
+      playing: true,
+      url: podcastEpisode.audio_url,
+    });
+    expect(before.time).toBeLessThan(15);
+    expect(calls.has("/api/podcast/episodes/batch")).toBe(false);
+    await expect
+      .poll(() => calls.has("/api/podcast/episode/701/position"))
+      .toBe(true);
+    const response = page.waitForResponse(
+      "**/api/podcast/episode/701/position",
+    );
+    stalled = false;
+    held.resolve();
+    await response;
+    await expect
+      .poll(async () => (await clock()).time)
+      .toBeGreaterThan(before.time + 0.5);
+    const after = await clock();
+    expect(after).toMatchObject({ count: 1, playing: true });
+    expect(after.time).toBeLessThan(20);
+  } finally {
+    held.resolve();
+  }
 });
 
 test("expanded episode actions move mobile content but leave desktop content stationary", async ({

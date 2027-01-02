@@ -541,16 +541,13 @@ export async function startListeningSessionV2(
 export async function getCurrentPodcastListNext(
   finishedEpisodeId?: number,
 ): Promise<PodcastCurrentListItem | null> {
-  const suffix = finishedEpisodeId
-    ? `?finished_episode_id=${finishedEpisodeId}`
-    : "";
-  return apiGet(`${BASE_URL}/current-list/next${suffix}`);
+  return sharedPodcastApi.session.getCurrentListNext(finishedEpisodeId);
 }
 
 export async function getCurrentPodcastList(
   limit = 25,
 ): Promise<PodcastCurrentListResponse> {
-  return apiGet(`${BASE_URL}/current-list?limit=${limit}`);
+  return sharedPodcastApi.session.getCurrentList(limit);
 }
 
 export async function ingestListeningSessionV2(

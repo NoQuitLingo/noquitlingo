@@ -273,6 +273,7 @@ describe("PodcastFeedDetailView", () => {
       isPlaying: false,
       isLoading: false,
       playEpisode: vi.fn(),
+      resumeLoadedEpisode: vi.fn(() => false),
       togglePlayPause: vi.fn(),
       downloadState: {},
       offlineEpisodes: new Set(),

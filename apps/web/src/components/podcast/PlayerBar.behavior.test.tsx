@@ -900,7 +900,7 @@ describe("PlayerBar behavior", () => {
     expect(playEpisode).toHaveBeenCalledWith(
       secondEpisode,
       feed,
-      0,
+      null,
       null,
       expect.objectContaining({
         mode: "playlist",

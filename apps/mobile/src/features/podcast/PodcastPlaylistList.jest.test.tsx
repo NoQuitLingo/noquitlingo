@@ -12,7 +12,6 @@ import { setupUser } from "../../test/renderWithProviders";
 import { podcastApi } from "@noquitlingo/api";
 import { audioService } from "../../services/AudioService";
 import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
-import { CacheReadError } from "@noquitlingo/shared/client-cache";
 jest.mock("./resolvePodcastReadAction", () => ({
   resolvePodcastReadAction: jest.fn(),
 }));
@@ -142,9 +141,6 @@ describe("PodcastPlaylistList", () => {
     jest
       .mocked(resolvePodcastReadAction)
       .mockResolvedValueOnce(episode as never);
-    jest
-      .mocked(podcastApi.getEpisodesBatch)
-      .mockRejectedValueOnce(new CacheReadError("unavailable"));
     render(<PodcastPlaylistList playlists={[playlist]} coverImageUrls={{}} />);
     fireEvent.press(
       screen.getByRole("button", { name: "Play playlist Focus from top" }),
@@ -157,6 +153,7 @@ describe("PodcastPlaylistList", () => {
         expect.objectContaining({ playlistId: playlist.id }),
       ),
     );
+    expect(podcastApi.getEpisodesBatch).not.toHaveBeenCalled();
     expect(resolvePodcastReadAction).toHaveBeenCalledWith(
       42,
       expect.objectContaining({ allowDownloadedAudio: true }),

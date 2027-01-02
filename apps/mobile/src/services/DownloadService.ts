@@ -29,7 +29,7 @@ import {
   getScopedPodcastDownload,
 } from "../features/podcast/downloadScope";
 import { buildPodcastBackendProxyPlaybackUri } from "../utils/podcastProxyUrl";
-import { canUsePodcastAudioRelay } from "../utils/podcastAudioRelay";
+import { resolveMobilePodcastPlaybackRelay } from "../utils/podcastAudioRelay";
 import { reportMobileActionFailure } from "../utils/mobileActionFailure";
 
 const PODCAST_DIR = documentDirectory + "podcasts/";
@@ -296,17 +296,14 @@ class DownloadService {
 
       const isRelayRequestCurrent = () =>
         runtimeCurrent() && isDownloadStillActive();
-      const useRelay = await canUsePodcastAudioRelay(isRelayRequestCurrent);
-      const relayUri =
-        useRelay && isRelayRequestCurrent()
-          ? await buildPodcastBackendProxyPlaybackUri(episode.id)
-          : null;
-      if (!isDownloadStillActive()) {
-        return;
-      }
-
-      const downloadUri =
-        relayUri && runtimeCurrent() ? relayUri : episode.audio_url;
+      const useRelay = await resolveMobilePodcastPlaybackRelay(
+        isRelayRequestCurrent,
+      );
+      if (!isRelayRequestCurrent()) return;
+      const downloadUri = useRelay
+        ? await buildPodcastBackendProxyPlaybackUri(episode.id)
+        : episode.audio_url;
+      if (!isRelayRequestCurrent()) return;
       if (!downloadUri) {
         throw new Error("Episode audio URL is missing");
       }

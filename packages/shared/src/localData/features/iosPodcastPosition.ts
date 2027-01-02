@@ -1,9 +1,4 @@
-import {
-  ApiError,
-  authService,
-  podcastApi,
-  type PodcastEpisode,
-} from "@noquitlingo/api";
+import { ApiError, authService, podcastApi } from "@noquitlingo/api";
 import { newReadingProgressWriteId } from "../../utils/readingProgressOutbox";
 import { LocalDataError } from "../contracts";
 import { projectedRecord, readRecord, readRecords } from "../records";
@@ -183,12 +178,11 @@ export async function readAcknowledgedPodcastPositions(
   return result;
 }
 
-/** Use the last device observation only for a verified download without fresh
- * metadata. Acknowledgement clears replay intent, not the retained cursor. */
-export async function readIosPodcastDownloadResumeEpisode(
-  episode: PodcastEpisode,
+/** Acknowledgement clears replay intent, not the retained device observation. */
+export async function readMobilePodcastPosition(
+  episodeId: number,
   scope: string,
-): Promise<PodcastEpisode | null> {
+) {
   const runtime = getLocalDataRuntime();
   const admission = runtime?.getAdmission();
   if (!runtime || admission?.scope !== scope) return null;
@@ -200,72 +194,23 @@ export async function readIosPodcastDownloadResumeEpisode(
     runtime.getAdmission()?.epoch !== admission.epoch
   )
     return null;
-  const row = await readRecord(
-    context,
-    "resource-snapshots",
-    rowId(episode.id),
-  );
+  const row = await readRecord(context, "resource-snapshots", rowId(episodeId));
   if (!current() || context.signal.aborted) return null;
 
   const position = row?.value as unknown as Position | undefined;
   if (
     !position ||
-    position.device_type !== "ios" ||
+    (position.device_type !== "ios" && position.device_type !== "android") ||
     !Number.isFinite(position.timestamp) ||
     !Number.isFinite(position.position_seconds) ||
     position.position_seconds < 0
   )
     return null;
 
-  const duration =
-    position.duration &&
-    Number.isFinite(position.duration) &&
-    position.duration > 0
-      ? position.duration
-      : episode.duration_seconds;
   return {
-    ...episode,
-    duration_seconds: duration,
-    position_seconds:
-      duration && duration > 0
-        ? Math.min(position.position_seconds, duration)
-        : position.position_seconds,
-    is_finished: Boolean(episode.is_finished || position.is_finished),
-  };
-}
-
-/** Fresh episode metadata is still required. Only an unacknowledged, newer
- * observation may override the server cursor; old scalar device saves cannot. */
-export async function getIosPodcastResumeEpisode(episodeId: number) {
-  const runtime = getLocalDataRuntime();
-  const admission = runtime?.getAdmission();
-  if (!runtime || !admission) return podcastApi.getEpisode(episodeId);
-  const current = authService.captureRuntimeGuard();
-  const check = () => {
-    if (!current() || runtime.getAdmission()?.epoch !== admission.epoch)
-      throw new LocalDataError("retired");
-  };
-  const pending = await readRecord(
-    await runtime.context(),
-    "resource-snapshots",
-    rowId(episodeId),
-  );
-  check();
-  if (!pending?.pendingOperation) return podcastApi.getEpisode(episodeId);
-  const [episode, state] = await Promise.all([
-    podcastApi.getEpisode(episodeId),
-    podcastApi.getPositionPreflight(episodeId),
-  ]);
-  check();
-  const position = pending.value as unknown as Position;
-  const localWins =
-    !state.exists ||
-    position.timestamp > Date.parse(state.last_synced_at ?? "");
-  return {
-    ...episode,
-    position_seconds: localWins
-      ? position.position_seconds
-      : state.position_seconds,
-    is_finished: state.is_finished || (localWins && position.is_finished),
+    position_seconds: position.position_seconds,
+    position_updated_at_ms: position.timestamp,
+    is_finished: position.is_finished,
+    duration_seconds: position.duration,
   };
 }

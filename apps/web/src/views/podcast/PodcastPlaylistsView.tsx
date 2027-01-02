@@ -4,6 +4,7 @@ import { message as describeMessage } from "@noquitlingo/i18n";
 import { useI18n } from "@noquitlingo/i18n/react";
 import {
   readPodcastLibraryEpisodes,
+  readSavedPodcastPlaylist,
   subscribePodcastLists,
 } from "@noquitlingo/shared/local-data";
 import { useNavigate } from "react-router-dom";
@@ -12,6 +13,8 @@ import PodcastLayout from "../../components/podcast/PodcastLayout";
 import PodcastPlaylistRailRow from "../../components/podcast/PodcastPlaylistRailRow";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { usePodcast } from "../../context/PodcastContext";
+import { useGlobalState } from "../../context/GlobalContext";
+import { resolvePodcastReadAction } from "./resolvePodcastReadAction";
 import {
   createPlaylist,
   deletePlaylist,
@@ -37,6 +40,9 @@ export default function PodcastPlaylistsView() {
   const { addToast } = useToast();
   const { formatter, t } = useI18n();
   const { playEpisode } = usePodcast();
+  const {
+    state: { settings },
+  } = useGlobalState();
   const [playlists, setPlaylists] = useState<PodcastPlaylist[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -223,33 +229,37 @@ export default function PodcastPlaylistsView() {
   async function handlePlayFromTop(playlist: PodcastPlaylist) {
     if (playingPlaylistId || playlist.items.length === 0) return;
 
+    const isCurrent = authService.captureRuntimeGuard();
     try {
       setPlayingPlaylistId(playlist.id);
       const episodeIds = playlist.items.map((item) => item.episodeId);
-      const data = (await readPodcastLibraryEpisodes(episodeIds)).data;
-      const indexMap = new Map<number, number>();
-      episodeIds.forEach((id, index) => indexMap.set(id, index));
-      const sorted = [...data].sort(
-        (a, b) =>
-          (indexMap.get(a.episode.id) ?? Number.MAX_SAFE_INTEGER) -
-          (indexMap.get(b.episode.id) ?? Number.MAX_SAFE_INTEGER),
-      );
-      const firstItem = sorted[0];
-      if (!firstItem) return;
-
-      await playEpisode(
-        firstItem.episode,
-        firstItem.feed,
-        0,
-        sorted.map((item) => ({ episode: item.episode, feed: item.feed })),
-        {
-          mode: "playlist",
-          playlistId: playlist.id,
-          playlistName: playlist.name,
-          sourceName: playlist.name,
-        },
-      );
+      const expectedScope = authService.getSessionScope();
+      const queue = await readSavedPodcastPlaylist(episodeIds, expectedScope);
+      if (!isCurrent()) return;
+      const first = queue[0];
+      const episode =
+        first?.episode ??
+        (
+          await resolvePodcastReadAction(
+            { id: episodeIds[0], title: playlist.name, audio_url: "" },
+            {
+              allowDownloadedAudio: true,
+              expectedScope,
+              proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
+              localOnly: localOnlyMode,
+              signal: new AbortController().signal,
+            },
+          )
+        ).episode;
+      if (!isCurrent()) return;
+      await playEpisode(episode, first?.feed ?? null, 0, first ? queue : null, {
+        mode: "playlist",
+        playlistId: playlist.id,
+        playlistName: playlist.name,
+        sourceName: playlist.name,
+      });
     } catch (error: unknown) {
+      if (!isCurrent()) return;
       addToast(
         getErrorMessage(
           error,

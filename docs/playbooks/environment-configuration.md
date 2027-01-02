@@ -787,8 +787,9 @@ BETA_OPT_IN_AVAILABLE=true
 
 - `PODCAST_AUDIO_RELAY_ALLOWED=false` disables new relay playback and downloads,
   including token issuance and access with previously issued relay tokens.
-  Clients use publisher audio or an existing local copy instead. RSS fetching
-  remains server-side and is unaffected.
+  Existing local copies still play. Only clients with the relay preference
+  off may use publisher audio directly. RSS fetching remains server-side
+  and is unaffected.
 - `BETA_OPT_IN_AVAILABLE=false` hides **Beta features** and disables the
   client Beta experience. It does not change release channels or clear the
   saved opt-in. This UI policy is not an API authorization mechanism.

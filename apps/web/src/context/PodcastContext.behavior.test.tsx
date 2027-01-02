@@ -73,6 +73,7 @@ const mocks = vi.hoisted(() => ({
   realtimeCaptionControllerDispose: vi.fn(async () => undefined),
   realtimeCaptionControllerPause: vi.fn(),
   realtimeCaptionControllerResume: vi.fn(),
+  startSession: vi.fn(),
   trackerInstances: [] as Array<{
     episodeId: number;
     start: ReturnType<typeof vi.fn>;
@@ -202,10 +203,13 @@ vi.mock("./podcast/PodcastSessionTracker", () => ({
   PodcastSessionTracker: vi.fn().mockImplementation(function ({ episodeId }) {
     const instance = {
       episodeId,
-      start: vi.fn(async () => ({
-        session_id: episodeId,
-        session_token: `token-${episodeId}`,
-      })),
+      start: vi.fn(
+        async () =>
+          mocks.startSession() ?? {
+            session_id: episodeId,
+            session_token: `token-${episodeId}`,
+          },
+      ),
       end: vi.fn(async () => undefined),
       ingest: vi.fn(async () => undefined),
       dispose: vi.fn(),
@@ -595,7 +599,39 @@ describe("PodcastProvider playlist completion", () => {
     expect(audio.play).toHaveBeenCalled();
   });
 
-  it("starts an indexed desktop file at the bounded resume result without a publisher URL", async () => {
+  it.each([false, true])(
+    "does not gate playback on session or progress, and freezes the initial seek (desktop: %s)",
+    async (desktop) => {
+      mocks.isDesktopRuntime.mockReturnValue(desktop);
+      const session = Promise.withResolvers<object>();
+      const remote = Promise.withResolvers<object>();
+      mocks.startSession.mockReturnValueOnce(session.promise);
+      mocks.getLatestPosition.mockResolvedValueOnce({
+        position: 14,
+        isFinished: false,
+        refresh: remote.promise,
+      });
+      render(
+        <PodcastProvider>
+          <Harness />
+        </PodcastProvider>,
+      );
+      await act(async () => latestPodcast?.playEpisode(firstEpisode, feed));
+      await finishMetadataLoad();
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.currentTime).toBe(14);
+      audio.currentTime = 3;
+      await act(async () => {
+        remote.resolve({ position: 58, isFinished: true });
+        session.resolve({ session_id: 1 });
+        await flushPromises();
+      });
+      expect(audio.play).toHaveBeenCalledOnce();
+      expect(audio.currentTime).toBe(3);
+    },
+  );
+
+  it("starts an indexed desktop file at the local resume result without a publisher URL", async () => {
     mocks.isDesktopRuntime.mockReturnValue(true);
     mocks.resolvePodcastAudioSource.mockResolvedValueOnce({
       audioUrl: "blob:desktop-download",
@@ -621,7 +657,7 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(mocks.getLatestPosition).toHaveBeenCalledWith(firstEpisode.id, {
       desktopLocal: false,
-      serverDeadlineMs: 1_000,
+      playback: expect.objectContaining({ id: firstEpisode.id }),
     });
     expect(audio.src).toBe("blob:desktop-download");
     expect(audio.currentTime).toBe(37.5);
@@ -1098,7 +1134,7 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(firstTracker.end).toHaveBeenCalledWith(true);
     expect(firstTracker.end).not.toHaveBeenCalledWith(false);
-    expect(screen.getByTestId("current-time")).toHaveTextContent("60.00");
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("2");
 
     await act(async () => {
       resolveFinishedEnd?.();
@@ -1160,7 +1196,7 @@ describe("PodcastProvider playlist completion", () => {
     expect(audio.currentTime).toBe(12);
     expect(mocks.getLatestPosition).toHaveBeenCalledWith(2, {
       desktopLocal: false,
-      serverDeadlineMs: 1000,
+      playback: expect.objectContaining({ id: secondEpisode.id }),
     });
     expect(mocks.syncPosition).toHaveBeenCalledExactlyOnceWith(
       1,
@@ -1204,6 +1240,44 @@ describe("PodcastProvider playlist completion", () => {
     expect(mocks.trackerInstances[0].end).toHaveBeenCalledExactlyOnceWith(true);
   });
 
+  it("discards a remote next item after the listener has switched episodes", async () => {
+    const pending =
+      Promise.withResolvers<
+        Awaited<ReturnType<typeof podcastApi.getCurrentPodcastListNext>>
+      >();
+    vi.mocked(podcastApi.getCurrentPodcastListNext).mockReturnValueOnce(
+      pending.promise,
+    );
+    render(
+      <PodcastProvider>
+        <Harness />
+      </PodcastProvider>,
+    );
+    await act(async () =>
+      latestPodcast?.playEpisode(firstEpisode, feed, 0, null, {
+        mode: "channel",
+        feedId: feed.id,
+      }),
+    );
+    await finishMetadataLoad();
+    await act(async () => {
+      audio.ended = true;
+      audio.currentTime = 60;
+      audio.dispatch("ended");
+      await flushPromises();
+    });
+    expect(podcastApi.getCurrentPodcastListNext).toHaveBeenCalledWith(
+      firstEpisode.id,
+    );
+    await act(async () =>
+      latestPodcast?.playEpisode({ ...firstEpisode, id: 3 }, feed, 0),
+    );
+    await finishMetadataLoad();
+    await act(async () => pending.resolve({ episode: secondEpisode, feed }));
+    expect(screen.getByTestId("current-episode")).toHaveTextContent("3");
+    expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledTimes(2);
+  });
+
   it("resumes the next queued episode from saved progress after auto-advancing", async () => {
     await startPlaylist();
     mocks.getLatestPosition.mockResolvedValueOnce({
@@ -1221,6 +1295,7 @@ describe("PodcastProvider playlist completion", () => {
 
     expect(mocks.getLatestPosition).toHaveBeenCalledWith(secondEpisode.id, {
       desktopLocal: false,
+      playback: secondEpisode,
     });
     expect(audio.currentTime).toBe(37.5);
   });
@@ -1237,14 +1312,18 @@ describe("PodcastProvider playlist completion", () => {
     await startPlaylist();
     expect(mocks.usePodcastDownloadManager).toHaveBeenCalledWith(
       expect.objectContaining({
-        useBackendAudioProxy: false,
+        useBackendAudioProxy: true,
+        localOnly: true,
         allowBackendMetadataLookup: false,
       }),
     );
     expect(mocks.resolvePodcastAudioSource).toHaveBeenCalledWith(
       firstEpisode.id,
       firstEpisode.audio_url,
-      { proxyPlaybackEnabled: false },
+      expect.objectContaining({
+        proxyPlaybackEnabled: true,
+        localOnly: true,
+      }),
     );
     // The scoped activity owner now records Local-Only listening too;
     // resume delivery and remote-next lookup remain explicitly disabled.
@@ -1777,7 +1856,10 @@ describe("PodcastProvider playlist completion", () => {
     expect(mocks.resolvePodcastAudioSource).toHaveBeenLastCalledWith(
       firstEpisode.id,
       firstEpisode.audio_url,
-      { proxyPlaybackEnabled: false },
+      {
+        proxyPlaybackEnabled: false,
+        savedProjection: { isCurrent: expect.any(Function) },
+      },
     );
     expect(audio).not.toBe(failedAudio);
     expect(audio.src).toBe(firstEpisode.audio_url);

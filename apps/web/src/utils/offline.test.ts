@@ -225,6 +225,21 @@ describe("downloadEpisodeForOffline", () => {
     },
   );
 
+  it("does not even probe the publisher when the requested relay is unavailable", async () => {
+    vi.stubGlobal("fetch", vi.fn());
+    await expect(
+      downloadEpisodeForOffline(
+        42,
+        "https://media.example/audio.mp3",
+        undefined,
+        null,
+        null,
+        true,
+      ),
+    ).rejects.toThrow("Podcast audio relay unavailable");
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
   it("preserves a policy reason on a bodyless proxy HEAD response without falling back", async () => {
     vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(true);
     vi.stubGlobal("fetch", vi.fn());

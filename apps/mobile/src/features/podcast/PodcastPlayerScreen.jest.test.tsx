@@ -385,7 +385,7 @@ const metadataEpisode = {
   is_finished: false,
 };
 
-async function reopenRetainedMetadata() {
+async function reopenRetainedMetadata(direct = false) {
   const request = jest.fn(async (path: string) => {
     const offset = Number(
       new URL(path, "https://api.test").searchParams.get("offset"),
@@ -403,7 +403,14 @@ async function reopenRetainedMetadata() {
                 guid: `head-${index + 1}`,
                 is_finished: false,
               }))
-            : [metadataEpisode],
+            : [
+                direct
+                  ? metadataEpisode
+                  : {
+                      ...metadataEpisode,
+                      audio_url: "https://api.test/audio/584",
+                    },
+              ],
       }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     );
@@ -1779,6 +1786,36 @@ describe("PodcastPlayerScreen", () => {
     },
   );
 
+  it("opens Continue from a saved publisher while the gateway is stalled, ignoring untimed progress and a late refresh", async () => {
+    await reopenRetainedMetadata(true);
+    mockParams = { episodeId: "584", resume: "1" };
+    onlineManager.setOnline(true);
+    let release!: (value: PodcastEpisode) => void;
+    jest.mocked(podcastApi.getEpisode).mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }),
+    );
+    renderPlayer();
+    await waitFor(() =>
+      expect(audioService.playEpisode).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 584,
+          audio_url: metadataEpisode.audio_url,
+          position_seconds: 0,
+        }),
+        undefined,
+        "normal",
+        undefined,
+      ),
+    );
+    await act(async () =>
+      release({ ...metadataEpisode, position_seconds: 210 }),
+    );
+    expect(audioService.playEpisode).toHaveBeenCalledTimes(1);
+    expect(audioService.seek).not.toHaveBeenCalled();
+  });
+
   it("rechecks reachability from retained metadata and starts once from the live episode, not the preview", async () => {
     await reopenRetainedMetadata();
     const liveEpisode = { ...metadataEpisode, position_seconds: 144 };
@@ -1893,11 +1930,10 @@ describe("PodcastPlayerScreen", () => {
       } else {
         expect(audioService.playEpisode).toHaveBeenCalledTimes(1);
         expect(audioService.playEpisode).toHaveBeenCalledWith(
-          metadataEpisode,
+          { ...metadataEpisode, audio_url: "" },
           undefined,
           "normal",
           { mode: "single", sourceName: "Listen", entryPoint: "library" },
-          { preferLocalDownloadProgress: true },
         );
       }
     },
@@ -2042,7 +2078,7 @@ describe("PodcastPlayerScreen", () => {
     );
   });
 
-  it("shows the downloaded player immediately but waits for fresh progress and native playback", async () => {
+  it("starts the download immediately and waits only for native playback", async () => {
     mockParams = { episodeId: "42", sourceType: "downloads" };
     mockPodcastState.currentEpisode = { ...episode, id: 99 };
     mockDownloadState.downloads = {
@@ -2076,7 +2112,7 @@ describe("PodcastPlayerScreen", () => {
     ).toBeTruthy();
     fireEvent.press(loadingButton);
     fireEvent.press(screen.getByRole("button", { name: "Back 10 seconds" }));
-    expect(audioService.playEpisode).not.toHaveBeenCalled();
+    expect(audioService.playEpisode).toHaveBeenCalledTimes(1);
     expect(audioService.pause).not.toHaveBeenCalled();
     expect(audioService.resume).not.toHaveBeenCalled();
     expect(audioService.seek).not.toHaveBeenCalled();
@@ -2086,12 +2122,15 @@ describe("PodcastPlayerScreen", () => {
       expect(audioService.playEpisode).toHaveBeenCalledTimes(1),
     );
     expect(audioService.playEpisode).toHaveBeenCalledWith(
-      episode,
+      expect.objectContaining({
+        title: "Downloaded episode",
+        position_seconds: 10,
+      }),
       undefined,
       "normal",
       expect.objectContaining({ entryPoint: "downloads" }),
     );
-    expect(screen.getByText("Resume episode")).toBeTruthy();
+    await screen.findByText("Resume episode");
     act(() =>
       publishPlaybackState({
         currentEpisode: episode,
@@ -2135,11 +2174,10 @@ describe("PodcastPlayerScreen", () => {
       expect(audioService.playEpisode).toHaveBeenCalledTimes(1),
     );
     expect(audioService.playEpisode).toHaveBeenCalledWith(
-      episode,
+      { ...episode, audio_url: "" },
       undefined,
       "normal",
       expect.objectContaining({ entryPoint: "downloads" }),
-      { preferLocalDownloadProgress: true },
     );
     expect(screen.queryByText("Episode unavailable")).toBeNull();
   });
@@ -2456,11 +2494,10 @@ describe("PodcastPlayerScreen", () => {
 
     expect(screen.getByText("Resume episode")).toBeTruthy();
     expect(audioService.playEpisode).toHaveBeenCalledWith(
-      episode,
+      { ...episode, audio_url: "" },
       undefined,
       "normal",
       undefined,
-      { preferLocalDownloadProgress: true },
     );
     expect(podcastApi.getEpisode).not.toHaveBeenCalled();
     expect(screen.queryByText("Audio unavailable")).toBeNull();

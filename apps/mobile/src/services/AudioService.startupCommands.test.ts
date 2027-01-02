@@ -872,13 +872,13 @@ describe("AudioService startup and commands", () => {
   });
 
   it.each([
-    { local: true, fallback: true, override: undefined, seconds: 13 },
-    { local: true, fallback: false, override: undefined, seconds: 4 },
-    { local: false, fallback: true, override: undefined, seconds: 4 },
-    { local: true, fallback: true, override: 0, seconds: 0 },
+    { local: true, serverTime: 100, override: undefined, seconds: 13 },
+    { local: false, serverTime: 100, override: undefined, seconds: 13 },
+    { local: true, serverTime: 300, override: undefined, seconds: 4 },
+    { local: true, serverTime: 100, override: 0, seconds: 0 },
   ])(
-    "starts iOS at $seconds seconds (local=$local, fallback=$fallback, override=$override)",
-    async ({ local, fallback, override, seconds }) => {
+    "starts iOS at $seconds seconds (local=$local, serverTime=$serverTime, override=$override)",
+    async ({ local, serverTime, override, seconds }) => {
       const episode = {
         id: 42,
         guid: "startup-42",
@@ -887,6 +887,7 @@ describe("AudioService startup and commands", () => {
         transcript_status: "none",
         duration_seconds: 60,
         position_seconds: 4,
+        position_updated_at_ms: serverTime,
       };
       const localPath = "file:///downloads/episode.mp3";
       const scope = {
@@ -898,17 +899,20 @@ describe("AudioService startup and commands", () => {
         .spyOn(persistenceScope, "getActiveMobilePersistenceScope")
         .mockResolvedValue(scope);
       const readPosition = vi
-        .spyOn(localData, "readIosPodcastDownloadResumeEpisode")
-        .mockResolvedValue({ ...episode, position_seconds: 13 });
+        .spyOn(localData, "readMobilePodcastPosition")
+        .mockResolvedValue({
+          position_seconds: 13,
+          position_updated_at_ms: 200,
+          is_finished: false,
+          duration_seconds: 60,
+        });
       useDownloadStore
         .getState()
         .addDownload(episode, localPath, 1024, scope.scopeId);
       vi.mocked(getInfoAsync).mockResolvedValue({ exists: local } as any);
 
       try {
-        await audioService.playEpisode(episode, override, "normal", undefined, {
-          preferLocalDownloadProgress: fallback,
-        });
+        await audioService.playEpisode(episode, override);
         expect(createAudioPlayer).toHaveBeenCalledWith(
           { uri: local ? localPath : episode.audio_url },
           expect.any(Object),
@@ -1057,7 +1061,7 @@ describe("AudioService startup and commands", () => {
     }
   });
 
-  it("passes direct audio to Media3 as the one-time initial proxy fallback", async () => {
+  it("never arms a Media3 publisher fallback when the proxy is enabled", async () => {
     vi.useFakeTimers();
     try {
       const media3Session = {
@@ -1087,9 +1091,11 @@ describe("AudioService startup and commands", () => {
       await vi.advanceTimersByTimeAsync(0);
       await playPromise;
 
+      expect(
+        vi.mocked(startMedia3Audio).mock.calls[0][0].initialFallbackUri,
+      ).toBeUndefined();
       expect(startMedia3Audio).toHaveBeenCalledWith(
         expect.objectContaining({
-          initialFallbackUri: directUri,
           uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
         }),
         expect.any(Object),
@@ -1399,15 +1405,11 @@ describe("AudioService startup and commands", () => {
     vi.mocked(authService.captureRuntimeGuard).mockReturnValueOnce(
       () => current,
     );
-    let completeContext!: (value: null) => void;
+    const scope = await persistenceScope.getActiveMobilePersistenceScope();
+    const pending = Promise.withResolvers<typeof scope>();
     const context = vi
-      .spyOn(audioService as any, "resolvePlaybackContextForEpisode")
-      .mockImplementationOnce(
-        () =>
-          new Promise<null>((resolve) => {
-            completeContext = resolve;
-          }),
-      );
+      .spyOn(persistenceScope, "getActiveMobilePersistenceScope")
+      .mockReturnValueOnce(pending.promise);
     try {
       const playback = audioService.playEpisode({
         id: 42,
@@ -1418,7 +1420,7 @@ describe("AudioService startup and commands", () => {
       await flushMicrotasksUntil(() => context.mock.calls.length > 0);
       // The same stable scope has returned, but the initiating lifetime is gone.
       current = false;
-      completeContext(null);
+      pending.resolve(scope);
       await playback;
       expect(startMedia3Audio).not.toHaveBeenCalled();
       expect(createAudioPlayer).not.toHaveBeenCalled();
@@ -1754,15 +1756,7 @@ describe("AudioService startup and commands", () => {
         },
       );
       try {
-        const play = audioService.playEpisode(
-          episode,
-          undefined,
-          "normal",
-          undefined,
-          {
-            preferLocalDownloadProgress: true,
-          },
-        );
+        const play = audioService.playEpisode(episode);
         await flushMicrotasksUntil(
           () => vi.mocked(startMedia3Audio).mock.calls.length > 0,
           100,
@@ -1819,6 +1813,10 @@ describe("AudioService startup and commands", () => {
           if (intent === "play")
             expect(session.seek).toHaveBeenCalledBefore(session.resume);
         } else expect(session.seek).not.toHaveBeenCalled();
+        await flushMicrotasksUntil(
+          () => vi.mocked(podcastApi.session.ingestV2).mock.calls.length > 0,
+          80,
+        );
         expect(podcastApi.session.ingestV2).toHaveBeenCalledWith(
           expect.objectContaining({
             position_seconds: expectedStart,
@@ -2160,7 +2158,7 @@ describe("AudioService startup and commands", () => {
     }
   });
 
-  it("falls back from backend proxy to direct audio when initial playback never confirms", async () => {
+  it("reports a proxy stall without switching to the publisher", async () => {
     vi.useFakeTimers();
     try {
       const proxyPlayer = createMockPlayer({
@@ -2171,10 +2169,7 @@ describe("AudioService startup and commands", () => {
           playing: false,
         },
       });
-      const directPlayer = createMockPlayer();
-      vi.mocked(createAudioPlayer)
-        .mockReturnValueOnce(proxyPlayer as any)
-        .mockReturnValueOnce(directPlayer as any);
+      vi.mocked(createAudioPlayer).mockReturnValueOnce(proxyPlayer as any);
       (audioService as any).player = null;
       (audioService as any).isLoaded = false;
       useSettingsStore.setState({ podcastProxyPlaybackEnabled: true });
@@ -2202,20 +2197,13 @@ describe("AudioService startup and commands", () => {
 
       await vi.advanceTimersByTimeAsync(16_000);
       await vi.advanceTimersByTimeAsync(0);
-      await flushMicrotasksUntil(
-        () => vi.mocked(createAudioPlayer).mock.calls.length >= 2,
-      );
-
+      expect(createAudioPlayer).toHaveBeenCalledTimes(1);
+      expect(usePodcastStore.getState().playbackError).toBeTruthy();
       expect(createAudioPlayer).toHaveBeenNthCalledWith(
         1,
         {
           uri: "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
         },
-        expect.objectContaining({ updateInterval: 500 }),
-      );
-      expect(createAudioPlayer).toHaveBeenNthCalledWith(
-        2,
-        { uri: "https://cdn.example.com/proxy-stall.mp3" },
         expect.objectContaining({ updateInterval: 500 }),
       );
     } finally {

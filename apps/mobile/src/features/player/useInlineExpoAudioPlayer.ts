@@ -21,10 +21,8 @@ import {
   mobileAudioOwnership,
   type MobileAudioOwnershipLease,
 } from "../../services/MobileAudioOwnership";
-import {
-  createPodcastResumeDurationProbe,
-  resolvePodcastResumePosition,
-} from "../../services/podcastResumePosition";
+import { podcastResumeSeconds } from "@noquitlingo/shared/local-data";
+import { createPodcastResumeDurationProbe } from "../../services/podcastResumePosition";
 import { intensivePodcastSource } from "../podcast/podcastPlaybackCache";
 import type { UnifiedSourceType } from "./unifiedPlayerTypes";
 import { clamp } from "./unifiedPlayerUtils";
@@ -772,9 +770,10 @@ export function useInlineExpoAudioPlayer({
           if (sound.isLoaded) resumeDuration.observe(sound.duration);
           nativeDuration = (await resumeDuration.wait()) ?? 0;
           if (!isAdmitted()) return;
-          safeInitialPosition = resolvePodcastResumePosition(
-            safeInitialPosition,
+          safeInitialPosition = podcastResumeSeconds(
+            { position_seconds: safeInitialPosition },
             nativeDuration || seed.savedPodcastDuration,
+            "intensive",
           );
         }
         if (!failedBeforeInstall && safeInitialPosition > 0) {

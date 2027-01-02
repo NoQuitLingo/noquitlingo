@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authService, AuthRuntimeChangedError } from "@noquitlingo/api";
+import { resolvePodcastReadEpisode } from "@noquitlingo/shared/local-data";
 import {
   INSECURE_PODCAST_AUDIO,
   isInsecurePodcastAudioError,
@@ -197,6 +198,7 @@ interface UsePodcastDownloadManagerParams {
   scopeRefreshKey: string;
   desktopContentDownloadDir?: string;
   useBackendAudioProxy?: boolean;
+  localOnly?: boolean;
   allowBackendMetadataLookup?: boolean;
   updateDesktopContentDownloadDir: (path: string) => void;
   addToast: (
@@ -211,6 +213,7 @@ export const usePodcastDownloadManager = ({
   scopeRefreshKey,
   desktopContentDownloadDir,
   useBackendAudioProxy = false,
+  localOnly = false,
   allowBackendMetadataLookup = true,
   updateDesktopContentDownloadDir,
   addToast,
@@ -646,7 +649,10 @@ export const usePodcastDownloadManager = ({
   }, []);
 
   const startDownload = useCallback(
-    async (episode: PodcastDownloadEpisode) => {
+    async (
+      episode: PodcastDownloadEpisode,
+      metadata: "current" | "saved" = "current",
+    ) => {
       const isCurrent = authService.captureRuntimeGuard();
       const episodeId = episode.id;
 
@@ -682,6 +688,20 @@ export const usePodcastDownloadManager = ({
           : null;
         if (!isCurrent()) return;
 
+        // The feed has already resolved its download action. A favorite or
+        // retry is only a saved row; never download a projected URL.
+        if (metadata === "saved") {
+          const current = await resolvePodcastReadEpisode(episodeId, {
+            intent: "fresh",
+            scope: authService.getSessionScope() ?? "",
+            signal: controller.signal,
+            proxyPlaybackEnabled: useBackendAudioProxy,
+            localOnly,
+            isCurrent,
+          });
+          if (!isCurrent() || controller.signal.aborted) return;
+          episode = current.episode;
+        }
         await downloadEpisodeForRuntime(
           desktopRuntime,
           episode,
@@ -708,6 +728,7 @@ export const usePodcastDownloadManager = ({
           },
           controller.signal,
           useBackendAudioProxy,
+          localOnly,
         );
         if (!isCurrent()) return;
 
@@ -813,6 +834,7 @@ export const usePodcastDownloadManager = ({
       scheduleProgressRender,
       t,
       useBackendAudioProxy,
+      localOnly,
     ],
   );
 

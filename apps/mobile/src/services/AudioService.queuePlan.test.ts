@@ -367,10 +367,11 @@ describe("AudioService queue planning", () => {
     expect(podcastApi.session.ingestV2).not.toHaveBeenCalled();
   });
 
-  it.each(["failed", "unavailable"])(
-    "starts a direct channel stream with Expo while Media3 is %s and the gateway stalls",
+  it.each(["failed", "unavailable", "ios"])(
+    "starts a direct channel stream with Expo while the gateway stalls (%s)",
     async (backend) => {
       const { current } = media3StartupFixture();
+      if (backend === "ios") Object.assign(Platform, { OS: "ios" });
       vi.mocked(isMedia3AudioAvailable).mockReturnValue(backend === "failed");
       vi.mocked(startMedia3Audio).mockResolvedValue(null);
       vi.mocked(podcastApi.session.getCurrentList).mockReturnValue(
@@ -399,6 +400,10 @@ describe("AudioService queue planning", () => {
         id: 41,
         duration_seconds: 95,
       });
+      await flushMicrotasksUntil(
+        () => vi.mocked(podcastApi.session.ingestV2).mock.calls.length > 0,
+        80,
+      );
       await (audioService as any).onMedia3PlaybackStatusUpdate(
         createMedia3Status({
           mediaId: "41",
@@ -521,6 +526,9 @@ describe("AudioService queue planning", () => {
     expect(podcastApi.session.getCurrentList).toHaveBeenCalledOnce();
     resolveList(list);
     await Promise.all([playing, completion]);
+    await flushMicrotasksUntil(
+      () => vi.mocked(podcastApi.session.startV2).mock.calls.length > 0,
+    );
 
     expect(session.appendQueue).toHaveBeenCalledOnce();
     expect(session.appendQueue).toHaveBeenCalledWith([
@@ -627,6 +635,10 @@ describe("AudioService queue planning", () => {
     });
     resolveList(list);
     await playing;
+    await flushMicrotasksUntil(
+      () => vi.mocked(podcastApi.session.startV2).mock.calls.length > 0,
+      60,
+    );
     expect(session.appendQueue).not.toHaveBeenCalled();
     expect(podcastApi.session.startV2).toHaveBeenCalledWith(
       42,
@@ -638,34 +650,26 @@ describe("AudioService queue planning", () => {
     await audioService.unload();
   });
 
-  it("keeps successors preseeded for a downloaded near-end resume", async () => {
-    const { current, list } = await downloadedStartupFixture();
-    let resolveList!: (value: any) => void;
+  it("does not gate even a near-end download on successor discovery", async () => {
+    const { current, list, session } = await downloadedStartupFixture();
+    const pending = Promise.withResolvers<typeof list>();
     vi.mocked(podcastApi.session.getCurrentList).mockReturnValueOnce(
-      new Promise((resolve) => {
-        resolveList = resolve;
-      }),
+      pending.promise as never,
     );
-    const playing = audioService.playEpisode(current, 598);
-    await flushMicrotasksUntil(
-      () => vi.mocked(podcastApi.session.getCurrentList).mock.calls.length > 0,
-      60,
-    );
-    expect(podcastApi.session.getCurrentList).toHaveBeenCalledOnce();
-    expect(startMedia3Audio).not.toHaveBeenCalled();
-    resolveList(list);
-    await playing;
+    await audioService.playEpisode(current, 598);
     expect(startMedia3Audio).toHaveBeenCalledWith(
-      expect.objectContaining({
-        startPositionSeconds: 598,
-        queue: [
-          expect.objectContaining({ episodeId: "42" }),
-          expect.objectContaining({ episodeId: "43" }),
-          expect.objectContaining({ episodeId: "44" }),
-        ],
-      }),
+      expect.objectContaining({ startPositionSeconds: 598, queue: undefined }),
       expect.any(Object),
     );
+    pending.resolve(list);
+    await flushMicrotasksUntil(
+      () => session.appendQueue.mock.calls.length > 0,
+      60,
+    );
+    expect(session.appendQueue).toHaveBeenCalledWith([
+      expect.objectContaining({ episodeId: "43" }),
+      expect.objectContaining({ episodeId: "44" }),
+    ]);
     await audioService.unload();
   });
 
@@ -680,6 +684,10 @@ describe("AudioService queue planning", () => {
       expect(startMedia3Audio).toHaveBeenCalledOnce();
       expect(session.remove).not.toHaveBeenCalled();
       expect(createAudioPlayer).not.toHaveBeenCalled();
+      await flushMicrotasksUntil(
+        () => vi.mocked(podcastApi.session.startV2).mock.calls.length > 0,
+        60,
+      );
       expect(podcastApi.session.startV2).toHaveBeenCalledOnce();
       const requests = vi.mocked(podcastApi.session.getCurrentList).mock.calls
         .length;
@@ -692,7 +700,7 @@ describe("AudioService queue planning", () => {
     }
   });
 
-  it("prepares the downloaded context before Expo fallback after a failed native start", async () => {
+  it("enriches downloaded context on Expo fallback after a failed native start", async () => {
     vi.useFakeTimers();
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
@@ -991,6 +999,7 @@ describe("AudioService queue planning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const media3Session = {
+        appendQueue: vi.fn().mockResolvedValue({ appended: true }),
         getStats: vi.fn(() => null),
         pause: vi.fn(),
         remove: vi.fn(),
@@ -1064,12 +1073,13 @@ describe("AudioService queue planning", () => {
       await playPromise;
 
       const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
-      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+      expect(request.queue?.map((item: any) => item.episodeId)).toEqual([
         "42",
         "43",
-        "44",
-        "45",
       ]);
+      expect(media3Session.appendQueue).toHaveBeenCalledWith(
+        ["44", "45"].map((episodeId) => expect.objectContaining({ episodeId })),
+      );
       expect(warn).not.toHaveBeenCalledWith(
         "[AudioService] Media3 autoplay queue under-seeded",
         expect.anything(),
@@ -1085,6 +1095,7 @@ describe("AudioService queue planning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const media3Session = {
+        appendQueue: vi.fn().mockResolvedValue({ appended: true }),
         getStats: vi.fn(() => null),
         pause: vi.fn(),
         remove: vi.fn(),
@@ -1156,11 +1167,13 @@ describe("AudioService queue planning", () => {
       await playPromise;
 
       const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
-      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+      expect(request.queue?.map((item: any) => item.episodeId)).toEqual([
         "42",
         "43",
-        "44",
       ]);
+      expect(media3Session.appendQueue).toHaveBeenCalledWith(
+        ["44"].map((episodeId) => expect.objectContaining({ episodeId })),
+      );
       expect(
         (podcastApi.session as any).getCurrentListNext,
       ).toHaveBeenCalledWith(43);
@@ -1174,10 +1187,11 @@ describe("AudioService queue planning", () => {
     }
   });
 
-  it("seeds direct Media3 playback from current-list when no explicit queue is provided", async () => {
+  it("appends current-list successors via the relay after starting Media3", async () => {
     vi.useFakeTimers();
     try {
       const media3Session = {
+        appendQueue: vi.fn().mockResolvedValue({ appended: true }),
         getStats: vi.fn(() => null),
         pause: vi.fn(),
         remove: vi.fn(),
@@ -1238,11 +1252,10 @@ describe("AudioService queue planning", () => {
       await playPromise;
 
       const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
-      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
-        "42",
-        "43",
-        "44",
-      ]);
+      expect(request.episodeId).toBe("42");
+      expect(request.queue).toBeUndefined();
+      const appended = media3Session.appendQueue.mock.calls[0][0];
+      expect(appended.map((item: any) => item.episodeId)).toEqual(["43", "44"]);
       expect(podcastApi.getPlaybackTokens).toHaveBeenNthCalledWith(1, [42]);
       expect(podcastApi.getPlaybackTokens).toHaveBeenNthCalledWith(2, [43, 44]);
       expect(authService.authFetch).not.toHaveBeenCalledWith(
@@ -1251,7 +1264,7 @@ describe("AudioService queue planning", () => {
       expect(authService.authFetch).not.toHaveBeenCalledWith(
         "/api/podcast/episode/44/playback-token",
       );
-      expect(request.queue.map((item: any) => item.uri)).toEqual([
+      expect([request.uri, ...appended.map((item: any) => item.uri)]).toEqual([
         "https://api.example.com/api/podcast/episode/42/download?media_token=media-token-42",
         "https://api.example.com/api/podcast/episode/43/download?media_token=media-token-43",
         "https://api.example.com/api/podcast/episode/44/download?media_token=media-token-44",
@@ -1266,6 +1279,7 @@ describe("AudioService queue planning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const media3Session = {
+        appendQueue: vi.fn().mockResolvedValue({ appended: true }),
         getStats: vi.fn(() => null),
         pause: vi.fn(),
         remove: vi.fn(),
@@ -1331,11 +1345,12 @@ describe("AudioService queue planning", () => {
       await playPromise;
 
       const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
-      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
-        "42",
-        "43",
-        "44",
-      ]);
+      expect(request.queue?.map((item: any) => item.episodeId)).toEqual(
+        undefined,
+      );
+      expect(media3Session.appendQueue).toHaveBeenCalledWith(
+        ["43", "44"].map((episodeId) => expect.objectContaining({ episodeId })),
+      );
       expect(
         (podcastApi.session as any).getCurrentListNext,
       ).toHaveBeenCalledWith(42);
@@ -1357,6 +1372,7 @@ describe("AudioService queue planning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const media3Session = {
+        appendQueue: vi.fn().mockResolvedValue({ appended: true }),
         getStats: vi.fn(() => null),
         pause: vi.fn(),
         remove: vi.fn(),
@@ -1437,6 +1453,7 @@ describe("AudioService queue planning", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const media3Session = {
+        appendQueue: vi.fn().mockResolvedValue({ appended: true }),
         getStats: vi.fn(() => null),
         pause: vi.fn(),
         remove: vi.fn(),
@@ -1505,11 +1522,13 @@ describe("AudioService queue planning", () => {
       await playPromise;
 
       const request = vi.mocked(startMedia3Audio).mock.calls[0]?.[0] as any;
-      expect(request.queue.map((item: any) => item.episodeId)).toEqual([
+      expect(request.queue?.map((item: any) => item.episodeId)).toEqual([
         "42",
         "43",
-        "44",
       ]);
+      expect(media3Session.appendQueue).toHaveBeenCalledWith(
+        ["44"].map((episodeId) => expect.objectContaining({ episodeId })),
+      );
       expect(warn).not.toHaveBeenCalledWith(
         "[AudioService] Media3 autoplay queue under-seeded",
         expect.anything(),

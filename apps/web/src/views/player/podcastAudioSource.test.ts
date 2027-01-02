@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authService } from "@noquitlingo/api";
+import { authService, podcastApi } from "@noquitlingo/api";
 import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
 import { getPodcastEpisodeOfflineKey } from "../../utils/podcastOfflineIdentity";
 
@@ -438,6 +438,54 @@ describe("resolvePodcastAudioUrl", () => {
     expect(resolved.audioUrl).toContain("/api/podcast/episode/101/download");
     expect(resolved.audioUrl).toContain("media_token=media-token");
     expect(resolved.audioUrl).not.toContain("token=short-access-token");
+  });
+
+  it("resolves a playlist projection through the episode owner rather than streaming the displayed URL", async () => {
+    authService.setSessionScope("account-a");
+    const read = vi.spyOn(podcastApi, "getEpisode").mockResolvedValue({
+      id: 42,
+      audio_url: "https://publisher.test/current.mp3",
+      position_seconds: 17,
+      position_updated_at_ms: 1234,
+    } as never);
+    try {
+      const result = await resolvePodcastAudioSource(
+        42,
+        "https://publisher.test/old?token=expired",
+        {
+          savedProjection: { isCurrent: () => true },
+        },
+      );
+      expect(result.audioUrl).toBe("https://publisher.test/current.mp3");
+      expect(result.resume).toMatchObject({
+        position_seconds: 17,
+        position_updated_at_ms: 1234,
+      });
+    } finally {
+      read.mockRestore();
+    }
+  });
+
+  it("uses only owned bytes when Local-Only cannot honor the saved relay preference", async () => {
+    const options = { proxyPlaybackEnabled: true, localOnly: true };
+    vi.mocked(getCachedAudioUrl).mockResolvedValue(null);
+    await expect(
+      resolvePodcastAudioSource(42, "https://publisher.test/audio", options),
+    ).rejects.toThrow("relay unavailable");
+    expect(ensurePodcastAudioRelayAllowed).not.toHaveBeenCalled();
+    vi.mocked(getCachedAudioUrl).mockResolvedValue("blob:owned");
+    expect((await resolvePodcastAudioSource(42, "", options)).audioUrl).toBe(
+      "blob:owned",
+    );
+  });
+
+  it("does not silently bypass relay opt-in when capabilities are unavailable", async () => {
+    vi.mocked(ensurePodcastAudioRelayAllowed).mockResolvedValue(false);
+    await expect(
+      resolvePodcastAudioSource(42, "https://publisher.test/episode.mp3", {
+        proxyPlaybackEnabled: true,
+      }),
+    ).rejects.toThrow("relay unavailable");
   });
 
   it("keeps direct remote playback when proxy playback is disabled", async () => {

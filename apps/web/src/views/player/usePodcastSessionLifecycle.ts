@@ -14,6 +14,7 @@ import {
   type AudioPlayerActions,
   type AudioPlayerState,
 } from "@noquitlingo/shared";
+import { podcastResumeSeconds } from "@noquitlingo/shared/local-data";
 import type { ContentBundle } from "../../components/content/types";
 import * as podcastApi from "../../api/podcast";
 import {
@@ -46,19 +47,14 @@ export function resolvePodcastInitialSeekPosition({
   duration,
 }: ResolvePodcastInitialSeekPositionArgs): number | null {
   const safeDuration = Number(duration || 0);
-  const safePosition = Number(currentPosition || 0);
-
-  if (!Number.isFinite(safeDuration) || safeDuration <= 0) {
-    return null;
-  }
-  if (!Number.isFinite(safePosition) || safePosition <= 1) {
-    return null;
-  }
-  if (safePosition >= safeDuration - 1) {
-    return null;
-  }
-
-  return safePosition;
+  if (!Number.isFinite(safeDuration) || safeDuration <= 0) return null;
+  return (
+    podcastResumeSeconds(
+      { position_seconds: Number(currentPosition) },
+      safeDuration,
+      "intensive",
+    ) || null
+  );
 }
 
 function isPodcastInteractionActiveAt({
@@ -368,6 +364,11 @@ export function usePodcastSessionLifecycle({
   useEffect(() => {
     if (sourceType !== "podcast" || !bundle?.id) return;
     if (podcastInitialSeekAppliedRef.current === bundle.id) return;
+    // Interactive play or a manual seek wins over delayed metadata.
+    if (audioState.isPlaying || audioState.currentTime > 0) {
+      podcastInitialSeekAppliedRef.current = bundle.id;
+      return;
+    }
     if (!audioState.duration || audioState.duration <= 0) return;
     // A restored transcript has no cursor. Do not consume the one-shot resume
     // before the independently owned position has actually arrived.
@@ -388,7 +389,14 @@ export function usePodcastSessionLifecycle({
     }
 
     podcastInitialSeekAppliedRef.current = bundle.id;
-  }, [audioActions, audioState.duration, bundle, sourceType]);
+  }, [
+    audioActions,
+    audioState.duration,
+    audioState.isPlaying,
+    audioState.currentTime,
+    bundle,
+    sourceType,
+  ]);
 
   useEffect(() => {
     const episodeId = Number(bundle?.metadata?.episode_id || 0);

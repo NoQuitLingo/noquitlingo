@@ -4,6 +4,7 @@ export * from "./runtime";
 export * from "./registry";
 export * from "./productRegistry";
 export * from "./features/podcast";
+export * from "./features/podcastPlayback";
 export * from "./features/podcastClips";
 export * from "./features/podcastClipAudio";
 export * from "./features/podcastLists";

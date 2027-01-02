@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { podcastApi, runWithRequestDeadline } from "@noquitlingo/api";
+import { resolvePodcastReadEpisode } from "@noquitlingo/shared/local-data";
 import { useCacheAdmission } from "@noquitlingo/shared";
 import { cacheReadErrorForStatus } from "@noquitlingo/shared/client-cache";
 import { getWebClientCache } from "../../lib/webClientCache";
@@ -23,8 +23,7 @@ export function usePodcastPlaybackSource({
   reloadVersion?: number;
 }) {
   const desktopRuntime = useOptionalDesktopRuntime();
-  const preferBackendAudioProxy =
-    desktopRuntime?.desktopRuntimeMode !== "local-only" && proxyPlaybackEnabled;
+  const localOnly = desktopRuntime?.desktopRuntimeMode === "local-only";
   const cache = getWebClientCache();
   const admission = useCacheAdmission(cache);
   const { scope, epoch } = admission;
@@ -32,7 +31,8 @@ export function usePodcastPlaybackSource({
     scope,
     epoch,
     episodeId,
-    preferBackendAudioProxy,
+    localOnly,
+    proxyPlaybackEnabled,
     reloadVersion,
   ]);
   const enabled = Boolean(
@@ -89,18 +89,19 @@ export function usePodcastPlaybackSource({
           // A download miss lets the shared transcript load without waiting
           // for publisher metadata or a playback credential.
           setAudio({ identity, resolvingRemote: true });
-          const episode = await runWithRequestDeadline(
-            (signal) => podcastApi.getEpisode(episodeId, { signal }),
-            15_000,
-            controller.signal,
-          );
+          const { episode } = await resolvePodcastReadEpisode(episodeId, {
+            intent: "play",
+            scope,
+            proxyPlaybackEnabled,
+            localOnly,
+            signal: controller.signal,
+            isCurrent: current,
+          });
           if (!current()) return;
-          if (episode.id !== episodeId || !episode.audio_url)
-            throw new Error("playback_unavailable");
           resolved = await resolvePodcastAudioSource(
             episodeId,
             episode.audio_url,
-            { proxyPlaybackEnabled: preferBackendAudioProxy },
+            { proxyPlaybackEnabled, localOnly },
           );
           if (!adopt(resolved)) return;
         }
@@ -131,7 +132,8 @@ export function usePodcastPlaybackSource({
     scope,
     identity,
     episodeId,
-    preferBackendAudioProxy,
+    localOnly,
+    proxyPlaybackEnabled,
     reloadVersion,
   ]);
   const currentAudio =

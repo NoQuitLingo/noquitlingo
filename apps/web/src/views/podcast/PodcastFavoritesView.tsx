@@ -610,7 +610,7 @@ export default function PodcastFavoritesView() {
       }
 
       void cacheDesktopLocalPodcastEpisode(item.episode, item.feed);
-      await startDownload(item.episode);
+      await startDownload(item.episode, "saved");
       setSwipedEpisodeId(null);
     },
     [

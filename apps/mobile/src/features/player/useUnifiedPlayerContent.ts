@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { File } from "expo-file-system";
 import {
   audiobookApi,
   authFetch,
-  podcastApi,
   runWithRequestDeadline,
   type PodcastEpisode,
 } from "@noquitlingo/api";
@@ -22,12 +22,17 @@ import {
 import { useI18n } from "@noquitlingo/i18n/react";
 import { message } from "@noquitlingo/i18n";
 import {
+  resolvePodcastReadEpisode,
+  withPodcastPosition,
   rememberActiveAudio,
   retryActiveAudioPreparation,
   audiobookTranscriptResource,
 } from "@noquitlingo/shared/local-data";
-import { useDownloadStore } from "@noquitlingo/store";
+import { useDownloadStore, useSettingsStore } from "@noquitlingo/store";
+import { resolveMobilePodcastPlaybackRelay } from "../../utils/podcastAudioRelay";
+import { buildPodcastBackendProxyPlaybackUri } from "../../utils/podcastProxyUrl";
 
+import { readMobilePodcastCursor } from "../podcast/localPodcastPosition";
 import { getScopedPodcastDownload } from "../podcast/downloadScope";
 import { downloadIntensivePodcast } from "../podcast/intensivePodcastDownload";
 import type { SegmentItem, UnifiedSourceType } from "./unifiedPlayerTypes";
@@ -49,6 +54,7 @@ import {
 type MobilePlayerPlaybackAccess = {
   audio_url?: string | null;
   podcastEpisode?: PodcastEpisode;
+  fresh?: boolean;
 };
 
 type UseUnifiedPlayerContentOptions = {
@@ -450,9 +456,41 @@ export function useUnifiedPlayerContent({
     if (!Number.isFinite(episodeId) || episodeId <= 0) return undefined;
     return getScopedPodcastDownload(downloadMap, episodeId, podcastScopeKey);
   }, [contentId, downloadMap, normalizedSourceType, podcastScopeKey]);
-  const downloadedPodcastAudioPath = downloadedPodcast?.localPath || null;
+  const downloadedPodcastAudioPath = useMemo(() => {
+    const path = downloadedPodcast?.localPath;
+    if (!path) return null;
+    // The scoped index can outlive its file. Only probe a new file identity,
+    // not every progress update on the download record.
+    try {
+      return new File(path).exists ? path : null;
+    } catch {
+      return null;
+    }
+  }, [downloadedPodcast?.localPath, downloadedPodcast?.downloadedAt]);
+  const readPodcastCursor = Boolean(
+    normalizedSourceType === "podcast" && validId && scope && podcastScopeKey,
+  );
+  const cursor = useQuery({
+    queryKey: [
+      "mobile-unified-player",
+      "podcast-cursor",
+      scope,
+      epoch,
+      podcastScopeKey,
+      contentId,
+    ],
+    queryFn: () =>
+      readMobilePodcastCursor(podcastScopeKey!, Number(contentId), scope),
+    enabled: readPodcastCursor,
+    networkMode: "always",
+    staleTime: Infinity,
+    gcTime: 0,
+    retry: false,
+  });
+  const cursorPending = readPodcastCursor && cursor.isPending;
 
-  // This Query is live-only. Explicit downloads do not need a media grant.
+  // Saved publisher media can start without a live grant. Automatic download
+  // still uses fresh episode metadata and never the saved media address.
   const playbackQuery = useQuery<MobilePlayerPlaybackAccess>({
     queryKey:
       normalizedSourceType === "audiobook"
@@ -472,6 +510,7 @@ export function useUnifiedPlayerContent({
             ...buildPodcastPlayerQueryKey(podcastScopeKey, contentId),
             "playback",
             scope,
+            epoch,
           ],
     queryFn: ({ signal }) =>
       runWithRequestDeadline<MobilePlayerPlaybackAccess>(
@@ -489,12 +528,27 @@ export function useUnifiedPlayerContent({
                   { signal },
                 );
           }
-          const episode = await podcastApi.getEpisode(Number(contentId), {
-            signal,
-          });
-          if (episode.id !== Number(contentId))
-            throw new Error("Unexpected podcast episode");
-          return { audio_url: episode.audio_url, podcastEpisode: episode };
+          if (!scope) throw new Error("Podcast account unavailable");
+          const isCurrent = () =>
+            !signal.aborted && cache.getAdmission() === admission;
+          const { episode, fresh } = await resolvePodcastReadEpisode(
+            Number(contentId),
+            {
+              intent: "play",
+              scope,
+              signal,
+              isCurrent,
+              proxyPlaybackEnabled:
+                useSettingsStore.getState().podcastProxyPlaybackEnabled,
+            },
+          );
+          const relay = await resolveMobilePodcastPlaybackRelay(isCurrent);
+          if (!isCurrent()) throw new Error("Podcast playback retired");
+          const audio_url = relay
+            ? await buildPodcastBackendProxyPlaybackUri(episode.id)
+            : episode.audio_url;
+          if (!isCurrent()) throw new Error("Podcast playback retired");
+          return { audio_url, podcastEpisode: episode, fresh };
         },
         15_000,
         signal,
@@ -514,6 +568,9 @@ export function useUnifiedPlayerContent({
     networkMode: "always",
     staleTime: 0,
     gcTime: 0,
+    // Reconnecting is not a request to reload an already playing episode.
+    refetchOnReconnect: normalizedSourceType !== "podcast",
+    refetchOnWindowFocus: normalizedSourceType !== "podcast",
     retry: false,
   });
   const playbackStatus = (playbackQuery.error as { status?: number } | null)
@@ -557,6 +614,7 @@ export function useUnifiedPlayerContent({
       !contentId ||
       (!scope && !offlineChapter) ||
       !coreData ||
+      cursorPending ||
       insecureAudio ||
       playbackDenied ||
       (normalizedSourceType === "audiobook" &&
@@ -579,6 +637,7 @@ export function useUnifiedPlayerContent({
     coreData,
     scope,
     offlineChapter,
+    cursorPending,
     playbackDenied,
     contentId,
     downloadedPodcastAudioPath,
@@ -600,7 +659,7 @@ export function useUnifiedPlayerContent({
     )
       return;
     // Completed transcripts can open straight from a retained feed preview.
-    // Reuse the player's live episode instead of fetching a second media grant.
+    // A playback-only projection is not a download grant.
     const episode = playbackQuery.data?.podcastEpisode;
     if (
       !downloadedPodcastAudioPath &&
@@ -615,6 +674,7 @@ export function useUnifiedPlayerContent({
       void downloadIntensivePodcast(
         { ...episode, transcript_status: "completed" },
         podcastScopeKey,
+        { refresh: !playbackQuery.data?.fresh },
       );
     }
   }, [
@@ -623,6 +683,7 @@ export function useUnifiedPlayerContent({
     playbackUrl,
     openedPodcast,
     playbackQuery.data?.podcastEpisode,
+    playbackQuery.data?.fresh,
     playbackQuery.isFetchedAfterMount,
     downloadedPodcastAudioPath,
   ]);
@@ -851,7 +912,13 @@ export function useUnifiedPlayerContent({
     adjustedSegments,
     playbackUrl,
     // The transcript and the live media grant settle independently.
-    playbackAccessPending: !playbackUrl && playbackQuery.isFetching,
+    // The native decoder checks the selected cursor against its actual duration.
+    podcastResume: withPodcastPosition(
+      playbackQuery.data?.podcastEpisode ?? {},
+      cursor.data,
+    ),
+    playbackAccessPending:
+      !playbackUrl && (playbackQuery.isFetching || cursorPending),
     playbackSessionKey: JSON.stringify([
       scope,
       epoch,

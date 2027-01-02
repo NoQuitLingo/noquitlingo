@@ -79,8 +79,17 @@ vi.mock("../../components/podcast/PodcastLayout", () => ({
   default: ({ children }: { children: ReactNode }) => <div>{children}</div>,
 }));
 
+vi.mock("../../context/GlobalContext", () => ({
+  useGlobalState: () => ({
+    state: { settings: { podcastProxyPlaybackEnabled: true } },
+  }),
+}));
 vi.mock("../../context/PodcastContext", () => ({
-  usePodcast: () => ({ playEpisode: mocks.playEpisode, currentEpisode: null }),
+  usePodcast: () => ({
+    playEpisode: mocks.playEpisode,
+    currentEpisode: null,
+    resumeLoadedEpisode: () => false,
+  }),
   usePodcastPlaybackProgress: () => ({ currentTime: 0, duration: 0 }),
 }));
 vi.mock("./resolvePodcastReadAction", () => ({
@@ -470,6 +479,7 @@ describe("PodcastLibraryView cover actions", () => {
       expect.objectContaining({
         expectedScope: scope,
         allowDownloadedAudio: true,
+        proxyPlaybackEnabled: true,
       }),
     );
   });

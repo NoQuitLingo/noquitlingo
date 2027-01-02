@@ -1,9 +1,15 @@
 import { ensurePodcastAudioRelayAllowed } from "@noquitlingo/shared/client-policy";
+import { requirePodcastPlaybackRelay } from "@noquitlingo/shared/local-data";
 import { useSettingsStore } from "@noquitlingo/store";
 
-export async function canUsePodcastAudioRelay(isCurrent: () => boolean) {
-  const optedIn = () =>
-    isCurrent() && useSettingsStore.getState().podcastProxyPlaybackEnabled;
-
-  return optedIn() && (await ensurePodcastAudioRelayAllowed()) && optedIn();
+export function resolveMobilePodcastPlaybackRelay(isCurrent: () => boolean) {
+  const optedIn = () => useSettingsStore.getState().podcastProxyPlaybackEnabled;
+  return requirePodcastPlaybackRelay(
+    optedIn(),
+    async () =>
+      isCurrent() &&
+      (await ensurePodcastAudioRelayAllowed()) &&
+      isCurrent() &&
+      optedIn(),
+  );
 }

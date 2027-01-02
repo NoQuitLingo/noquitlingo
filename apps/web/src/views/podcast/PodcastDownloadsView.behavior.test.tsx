@@ -815,6 +815,7 @@ describe("PodcastDownloadsView", () => {
     fireEvent.click(retry);
     expect(mocks.usePodcast().startDownload).toHaveBeenCalledWith(
       expect.objectContaining({ id: 42 }),
+      "saved",
     );
     fireEvent.click(
       screen.getByRole("button", {

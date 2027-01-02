@@ -5,6 +5,11 @@
 
 import { authService, runWithRequestDeadline } from "@noquitlingo/api";
 import {
+  withPodcastPosition,
+  observedPodcastPosition,
+  type PodcastPosition,
+} from "@noquitlingo/shared/local-data";
+import {
   createPodcastPositionStorage,
   type PodcastLocalPosition,
 } from "./podcastPositionStorage";
@@ -28,7 +33,7 @@ interface ServerPosition {
 interface LatestPositionResult {
   position: number;
   isFinished: boolean;
-  timestamp?: number;
+  refresh?: Promise<LatestPositionResult | null>;
 }
 
 type LocalProgressOptions = {
@@ -40,23 +45,36 @@ type LocalProgressOptions = {
 export function resolveLatestPositionFromSources({
   local,
   server,
+  episode,
 }: {
   local: LocalPositionRecord | null;
   server: ServerPosition | null;
+  episode?: PodcastPosition;
 }): LatestPositionResult {
-  if (server) {
-    return {
-      position: server.position_seconds ?? 0,
-      isFinished: Boolean(server.is_finished),
-    };
-  }
-  if (local) {
-    return {
-      position: local.position ?? local.current_position ?? 0,
-      isFinished: local.isFinished,
-    };
-  }
-  return { position: 0, isFinished: false };
+  // Only a timestamped episode projection is progress. In particular, neither
+  // an arbitrary row nor the time a response arrived is an observation.
+  const saved = observedPodcastPosition(episode) ?? {};
+  const remote =
+    server && server.exists !== false
+      ? {
+          position_seconds: server.position_seconds,
+          is_finished: server.is_finished,
+          position_updated_at_ms: Date.parse(server.last_synced_at ?? ""),
+        }
+      : undefined;
+  const device = local && {
+    position_seconds: local.position ?? local.current_position,
+    position_updated_at_ms: local.timestamp,
+    is_finished: local.isFinished,
+  };
+  const selected = withPodcastPosition(
+    withPodcastPosition(saved, remote),
+    device,
+  );
+  return {
+    position: selected.position_seconds ?? 0,
+    isFinished: Boolean(selected.is_finished),
+  };
 }
 
 function hasIndexedDB(): boolean {
@@ -229,7 +247,7 @@ export async function getLocalPosition(
 
 export async function getLatestPosition(
   episodeId: number,
-  options: LocalProgressOptions & { serverDeadlineMs?: number } = {},
+  options: LocalProgressOptions & { playback?: PodcastPosition } = {},
 ): Promise<LatestPositionResult> {
   const scope = authService.getSessionScope();
   const isCurrent = authService.captureRuntimeGuard();
@@ -240,47 +258,66 @@ export async function getLatestPosition(
 
     options.signal?.throwIfAborted();
     if (!isCurrent()) return { position: 0, isFinished: false };
-    let server: ServerPosition | null = null;
-    try {
-      server = (await runWithRequestDeadline(
-        (signal) => podcastApi.getEpisodePosition(episodeId, { signal }),
-        options.serverDeadlineMs ?? 15_000,
-        options.signal,
-      )) as ServerPosition;
-    } catch (error) {
-      if (options.signal?.aborted) throw error;
-      reportWebActionFailure(error, {
-        operation: "podcast.progress.server_read",
-        severity: "warning",
-      });
-    }
-
-    if (!isCurrent()) return { position: 0, isFinished: false };
-    if (local?.pendingSync && server) {
-      const serverTime = Date.parse(server.last_synced_at ?? "");
-      if (server.exists === false || local.timestamp > serverTime) {
-        void syncPendingPosition(scope, local, isCurrent);
-        return {
-          position: local.position,
-          isFinished: Boolean(local.isFinished || server.is_finished),
-        };
-      }
-      if (Number.isFinite(serverTime)) {
-        void positionStorage
-          .settlePending(scope, local, {
-            position: server.position_seconds ?? 0,
-            isFinished: Boolean(server.is_finished),
-            timestamp: serverTime,
-          })
-          .catch((error) => {
-            reportWebActionFailure(error, {
-              operation: "podcast.progress.pending_acknowledge",
-              severity: "warning",
-            });
+    const refresh = async (): Promise<LatestPositionResult | null> => {
+      let server: ServerPosition;
+      try {
+        server = (await runWithRequestDeadline(
+          (signal) => podcastApi.getEpisodePosition(episodeId, { signal }),
+          15_000,
+          options.signal,
+        )) as ServerPosition;
+      } catch (error) {
+        if (!options.signal?.aborted)
+          reportWebActionFailure(error, {
+            operation: "podcast.progress.server_read",
+            severity: "warning",
           });
+        return null;
       }
-    }
-    return resolveLatestPositionFromSources({ local, server });
+      if (!server || !isCurrent() || options.signal?.aborted) return null;
+      if (local?.pendingSync) {
+        const serverTime = Date.parse(server.last_synced_at ?? "");
+        if (
+          server.exists === false ||
+          !Number.isFinite(serverTime) ||
+          local.timestamp > serverTime
+        ) {
+          void syncPendingPosition(scope, local, isCurrent);
+        } else {
+          void positionStorage
+            .settlePending(scope, local, {
+              position: server.position_seconds ?? 0,
+              isFinished: Boolean(server.is_finished),
+              timestamp: serverTime,
+            })
+            .catch((error) =>
+              reportWebActionFailure(error, {
+                operation: "podcast.progress.pending_acknowledge",
+                severity: "warning",
+              }),
+            );
+        }
+      }
+      return resolveLatestPositionFromSources({
+        local,
+        server,
+        episode: options.playback,
+      });
+    };
+    const initial = resolveLatestPositionFromSources({
+      local,
+      server: null,
+      episode: options.playback,
+    });
+    // The desktop Local-Only position endpoint is the local storage adapter.
+    // Other players may use a refresh that wins the race with media loading,
+    // but never wait for the gateway or apply it to a running clock.
+    if (options.playback && !options.desktopLocal)
+      return { ...initial, refresh: refresh() };
+    const latest = await refresh();
+    options.signal?.throwIfAborted();
+    if (!isCurrent()) return { position: 0, isFinished: false };
+    return latest ?? initial;
   } catch (error) {
     if (options.signal?.aborted) throw error;
     reportWebActionFailure(error, {

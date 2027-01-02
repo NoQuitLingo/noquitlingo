@@ -18,6 +18,7 @@ import {
 import { resolveListCoverImageUrl } from "../../utils/coverResource";
 import { useOptionalDesktopRuntime } from "../../context/DesktopRuntimeContext";
 import { getWebClientCache } from "../../lib/webClientCache";
+import { useGlobalState } from "../../context/GlobalContext";
 import { resolvePodcastReadAction } from "../../views/podcast/resolvePodcastReadAction";
 import { useToast } from "../ui";
 import PodcastArtworkImage from "./PodcastArtworkImage";
@@ -89,6 +90,9 @@ export default function RecentlyPlayed({
   const { playEpisode, resumeLoadedEpisode, currentEpisode } = usePodcast();
   const { currentTime, duration } = usePodcastPlaybackProgress();
   const { formatMessage, t } = useI18n();
+  const {
+    state: { settings },
+  } = useGlobalState();
   const desktopRuntime = useOptionalDesktopRuntime();
   const { addToast } = useToast();
   const [resolvingId, setResolvingId] = useState<number | null>(null);
@@ -108,7 +112,7 @@ export default function RecentlyPlayed({
       progressPercent: formatProgress(positionSec, durationSec),
     });
     pendingResume.current?.abort();
-    if (desktopRuntime?.isDesktop && resumeLoadedEpisode(item.episode.id)) {
+    if (resumeLoadedEpisode(item.episode.id)) {
       pendingResume.current = null;
       setResolvingId(null);
       return;
@@ -124,12 +128,12 @@ export default function RecentlyPlayed({
       cache.getAdmission() === admission;
     setResolvingId(item.episode.id);
     try {
-      // Continue is a display preview. Resolve live audio/progress (or an owned
-      // download) before handing it to the existing player.
+      // Continue is a preview; the scoped episode owner supplies playback metadata.
       const resolved = await resolvePodcastReadAction(
         { ...item.episode, audio_url: "" },
         {
           allowDownloadedAudio: true,
+          proxyPlaybackEnabled: settings.podcastProxyPlaybackEnabled,
           localOnly: desktopRuntime?.desktopRuntimeMode === "local-only",
           expectedScope: admission.scope,
           signal: controller.signal,
@@ -139,9 +143,7 @@ export default function RecentlyPlayed({
       await playEpisode(
         resolved.episode,
         item.feed,
-        currentEpisode?.id === item.episode.id
-          ? currentTime
-          : resolved.startPosition,
+        resolved.startPosition,
         null,
         {
           mode: "single",

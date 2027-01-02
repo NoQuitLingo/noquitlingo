@@ -867,7 +867,7 @@ export function PlayerBarSurface({
     await playEpisode(
       item.episode,
       item.feed,
-      0,
+      null,
       null,
       buildPlaybackContextFromCurrentList(currentList),
     );

@@ -1,4 +1,9 @@
-import { authService, podcastApi, type PodcastEpisode } from "@noquitlingo/api";
+import {
+  authService,
+  podcastApi,
+  runWithRequestDeadline,
+  type PodcastEpisode,
+} from "@noquitlingo/api";
 import { message } from "@noquitlingo/i18n";
 import { useDownloadStore } from "@noquitlingo/store";
 import { showNativeNotice } from "../../components/ui/nativeNotice";
@@ -14,6 +19,7 @@ import {
 export async function downloadIntensivePodcast(
   episode: PodcastEpisode,
   scopeKey: string,
+  { refresh = false } = {},
 ) {
   const current = authService.captureRuntimeGuard();
   try {
@@ -25,9 +31,13 @@ export async function downloadIntensivePodcast(
       return;
 
     // Retained favorites can have display metadata but no media URL.
-    const source = episode.audio_url
-      ? episode
-      : await podcastApi.getEpisode(episode.id);
+    const source =
+      !refresh && episode.audio_url
+        ? episode
+        : await runWithRequestDeadline(
+            (signal) => podcastApi.getEpisode(episode.id, { signal }),
+            15_000,
+          );
     if (!current() || source.id !== episode.id) return;
     await downloadService.downloadEpisode(source, false, scopeKey);
   } catch (error) {
