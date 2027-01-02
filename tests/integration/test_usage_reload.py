@@ -26,6 +26,7 @@ def stage(
     expired=False,
     routes=None,
     estimated=False,
+    capacity=None,
 ):
     config = usage_config(version=name, budget="0.05", rate=rate, estimated=estimated)
     policy = config.policy.model_dump(mode="json")
@@ -38,6 +39,7 @@ def stage(
         global_attempts=9,
         user_voice=1,
         user_queued=1,
+        **(capacity or {}),
     )
     catalog = config.catalog.model_dump(mode="json")
     profile = catalog["profiles"][0]
@@ -125,6 +127,64 @@ async def test_atomic_activation_stale_workers_and_receipt_survive_rollback(
     resumed = await begin(running.service, "next")
     assert resumed.created
     await running.service.finish(resumed.id)
+
+
+async def test_reading_limits_follow_activation_and_rollback(tmp_path, monkeypatch):
+    from app.services.learning.collocation_detection_service import (
+        CollocationAdmission,
+        CollocationOverloadedError,
+    )
+    from app.services.usage.runtime import owned_usage_scope
+
+    previous = stage(tmp_path, "before")
+    updated = stage(
+        tmp_path,
+        "after",
+        capacity=dict(
+            user_collocation_waiting_sentences=2, user_collocation_prefetch_batches=3
+        ),
+    )
+    switch(tmp_path, previous)
+    runtime = worker(tmp_path, object())
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    admission = CollocationAdmission(
+        max_concurrent=1,
+        max_queued=1,
+        queue_wait_timeout_seconds=1,
+        retry_after_seconds=1,
+    )
+    active = admission.reserve(allow_queue=True)
+    await runtime.reload_usage("usage-prepare", updated)
+    async with owned_usage_scope("a", "before", []):
+        first = admission.reserve(allow_queue=True)
+    async with owned_usage_scope("b", "before", []):
+        with pytest.raises(CollocationOverloadedError):
+            admission.reserve(allow_queue=True)
+
+    switch(tmp_path, updated)
+    await runtime.reload_usage("usage-activate", updated)
+    assert runtime.service.capacity.user_collocation_prefetch_batches == 3
+    async with owned_usage_scope("a", "after", []):
+        second = admission.reserve(allow_queue=True)
+        with pytest.raises(CollocationOverloadedError, match="queue_full"):
+            admission.reserve(allow_queue=True)
+        await second.release()
+        replacement = admission.reserve(allow_queue=True)
+    async with owned_usage_scope("b", "after", []):
+        other = admission.reserve(allow_queue=True)
+    assert admission.active_count == 1
+    assert admission.queued_count == 3
+
+    switch(tmp_path, previous)
+    await runtime.reload_usage("usage-activate", previous)
+    assert runtime.service.capacity.user_collocation_prefetch_batches is None
+    async with owned_usage_scope("c", "rollback", []):
+        with pytest.raises(CollocationOverloadedError):
+            admission.reserve(allow_queue=True)
+    for reservation in (active, first, replacement, other):
+        assert reservation.active
+        await reservation.release()
+    assert admission.queued_count == admission.active_count == 0
 
 
 async def test_switch_during_start_fences_both_old_worker_and_old_hold(

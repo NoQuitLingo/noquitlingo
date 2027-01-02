@@ -189,7 +189,7 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
     service.configuration = usage_config(budget="0.01")
     runtime = runtime_for(service)
     monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
-    monkeypatch.setattr(routes, "_collocation_prefetch_running", [])
+    monkeypatch.setattr(routes, "_collocation_prefetch_running", {})
     client, create = fake_client()
     release = asyncio.Event()
     request_scopes = []
@@ -228,7 +228,7 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
                 },
                 headers=headers,
             )
-        tasks = list(routes._collocation_prefetch_running)
+        tasks = list(routes._collocation_prefetch_running["1"])
         assert response.status_code == 200
         assert response.json() == {"status": "prefetching", "count": 2, "dropped": 0}
         assert request_scopes[0].closed
@@ -252,6 +252,69 @@ async def test_prefetch_owns_and_releases_usage_after_http_response(
         assert len(attempts) == 2
         assert all(a.state == "settled" and not a.capacity_held for a in attempts)
         assert all(b.reserved == 0 for b in await db.scalars(sa.select(UsageBucket)))
+
+
+async def test_readers_prefetch_independently_without_narrowing_other_batches(
+    ledger, monkeypatch
+):
+    from app.api.routers.learning import sentence_study as routes
+    from app.services.usage.runtime import current_scope
+
+    service, sessions, _ = ledger
+    service.capacity = CapacityLimits(
+        user_attempts=5, user_collocation_prefetch_batches=1
+    )
+    runtime = runtime_for(service)
+    monkeypatch.setattr("app.services.usage.runtime.get_usage_runtime", lambda: runtime)
+    running = {}
+    monkeypatch.setattr(routes, "_collocation_prefetch_running", running)
+    release = asyncio.Event()
+    started = asyncio.Event()
+    calls = []
+
+    async def prefetch(sentence, _sessions):
+        calls.append((current_scope.get().account_key, sentence))
+        if len(calls) == 2:
+            started.set()
+        await release.wait()
+
+    monkeypatch.setattr(routes.collocation_detection_coordinator, "prefetch", prefetch)
+
+    async def start(owner):
+        async with owned_usage_scope(owner, "reader-" + owner, []):
+            request = routes.PrefetchCollocationsRequest(
+                learning_language="en", sentences=["first", "second"]
+            )
+            return await routes.prefetch_collocations(
+                request, user_id=owner, session_factory=sessions
+            )
+
+    try:
+        assert (await start("1"))["count"] == 2
+        assert (await start("1"))["dropped"] == 2
+        async with owned_usage_scope("2", "foreground", []):
+            assert routes._collocation_batch_width(10, cache_only=False) == 4
+        assert (await start("2"))["count"] == 2
+        async with owned_usage_scope("1", "foreground", []):
+            assert routes._collocation_batch_width(10, cache_only=False) == 3
+        # Both readers still count against a smaller global attempt pool.
+        service.capacity = CapacityLimits(
+            user_attempts=5, global_attempts=5, user_collocation_prefetch_batches=1
+        )
+        async with owned_usage_scope("1", "foreground", []):
+            assert routes._collocation_batch_width(10, cache_only=False) == 2
+        await asyncio.wait_for(started.wait(), timeout=1)
+        assert sorted(calls) == [("1", "first"), ("2", "first")]
+        task = running["1"][0]
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert (await start("1"))["count"] == 2
+    finally:
+        release.set()
+        await asyncio.gather(*(task for tasks in running.values() for task in tasks))
+    assert not running
+    assert calls.count(("2", "second")) == 1
 
 
 async def test_reading_batch_shares_hosted_capacity_with_wordwise(ledger, monkeypatch):

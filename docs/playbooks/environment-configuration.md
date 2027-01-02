@@ -424,10 +424,15 @@ COLLOCATION_MAX_CONCURRENT_DETECTIONS=4
 COLLOCATION_MAX_QUEUED_DETECTIONS=8
 COLLOCATION_QUEUE_WAIT_TIMEOUT_SECONDS=5
 COLLOCATION_RETRY_AFTER_SECONDS=5
+COLLOCATION_PREFETCH_MAX_CONCURRENT=1
 ```
 
-These caps apply per App process. Re-evaluate aggregate provider concurrency
-before adding replicas; do not treat larger pool or queue values as the database
+These caps apply per App process. With usage enforcement enabled, the
+[optional Reading controls](../../config/usage/README.md#optional-policy-controls)
+can replace the shared waiting and prefetch caps independently with per-account
+limits within that process. Active detection slots and the queue deadline remain
+shared settings. Re-evaluate aggregate provider concurrency before adding
+replicas; do not treat larger pool or queue values as the database
 connection-lifecycle fix.
 
 ## Speech Synthesis

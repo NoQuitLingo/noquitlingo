@@ -7,7 +7,12 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from app.models.usage.pricing import FxConfig, PriceCatalog, PriceProfile
+from app.models.usage.pricing import (
+    CapacityPolicy,
+    FxConfig,
+    PriceCatalog,
+    PriceProfile,
+)
 from app.services.usage.configuration import (
     ConfigurationError,
     load_configuration,
@@ -469,6 +474,28 @@ def test_unit_mismatch_ambiguous_binding_and_secret_endpoint_reject():
     data["meters"][0]["unit"] = "seconds"
     with pytest.raises(ValidationError):
         make_snapshot(data)
+
+
+def test_optional_reading_limits_preserve_existing_bundle_revisions():
+    previous = dict(
+        user_operations=2,
+        global_operations=9,
+        user_attempts=4,
+        global_attempts=9,
+        user_voice=1,
+        user_queued=1,
+    )
+    # The revision hashes the serialized policy, including its capacity object.
+    assert CapacityPolicy(**previous).model_dump(mode="json") == previous
+    for field in (
+        "user_collocation_waiting_sentences",
+        "user_collocation_prefetch_batches",
+    ):
+        disabled = {**previous, field: 0}
+        assert CapacityPolicy(**disabled).model_dump(mode="json") == disabled
+        for invalid in (-1, True, "2"):
+            with pytest.raises(ValidationError):
+                CapacityPolicy(**previous, **{field: invalid})
 
 
 def test_repository_defaults_are_unoffered_and_missing_budgets_are_zero():

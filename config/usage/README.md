@@ -106,6 +106,14 @@ account; its binding must match the actual provider endpoint and model.
   queue ceilings as one complete object. Feature `max_active_per_user` and
   `max_active_global` cap active operations across workers, including unresolved
   execution. Lowering a limit blocks new claims; it does not evict current work.
+- Optional `capacity.user_collocation_waiting_sentences` and
+  `capacity.user_collocation_prefetch_batches` replace the corresponding
+  shared Reading limits with per-account limits **within each App process**.
+  Omit either field to keep its shared limit. Zero disables waiting or prefetch
+  respectively. A prefetch batch processes up to five sentences sequentially
+  and never joins the foreground queue. Neither setting changes active detection
+  slots or metered operation and attempt limits. Upgrade all readers before
+  adding these fields to a bundle.
 - `paid_speech.queue_wait_seconds` bounds waiting for an available slot before
   synthesis. Zero means immediate rejection. It does not retry a provider call.
   `realtime_captions.dictation_max_seconds` further limits dictation within
